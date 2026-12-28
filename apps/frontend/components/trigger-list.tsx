@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { StatusIcon } from "@/components/trigger-run-row";
+import { StatusIcon } from "@/components/trigger-run-parts";
 import { CountTooltip } from "@/components/count-tooltip";
 import {
   Timer,

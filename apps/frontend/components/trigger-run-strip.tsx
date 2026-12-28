@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useTriggerRunDetail } from "@/hooks/use-trigger-run-detail";
+import { useId, useMemo, useState } from "react";
+import {
+  triggerRunIsLive,
+  useRefreshOnEnd,
+  useTriggerRunDetail,
+} from "@/hooks/use-trigger-run-detail";
 import {
   statusBadge,
   TriggerRunNotices,
   TriggerRunStats,
   triggerRunDuration,
   triggerRunMenuActions,
-} from "@/components/trigger-run-row";
+} from "@/components/trigger-run-parts";
 import { ListError } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -23,35 +27,26 @@ export function TriggerRunStrip({
   orgId,
   workspaceId,
   runId,
-  sessionLive,
   className,
 }: {
   orgId: string;
   workspaceId: string;
   runId: string;
-  sessionLive: boolean;
   className?: string;
 }) {
   const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
   const { data, error, mutate } = useTriggerRunDetail(scope, runId);
   const [statsOpen, setStatsOpen] = useState(false);
   const statsId = useId();
-  const wasSessionLive = useRef(sessionLive);
-
-  useEffect(() => {
-    const ended = wasSessionLive.current && !sessionLive;
-    wasSessionLive.current = sessionLive;
-    if (ended) void mutate();
-  }, [sessionLive, mutate]);
-
   const run = data?.run;
   const duration = run ? triggerRunDuration(run) : null;
+  useRefreshOnEnd(triggerRunIsLive(run?.status), mutate);
 
   return (
     <section aria-label="Trigger run" className="shrink-0 border-b bg-muted/30">
       <div className="flex justify-center px-4 py-3">
         <div className={cn("min-w-0", className)}>
-          {error && !run ? (
+          {error ? (
             <ListError
               error={error}
               subject="run details"
@@ -97,7 +92,7 @@ export function TriggerRunStrip({
                         aria-expanded={statsOpen}
                         aria-controls={statsId}
                         onClick={() => setStatsOpen(!statsOpen)}
-                        className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                        className="rounded-sm text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       >
                         {statsOpen ? "Hide stats" : "Show stats"}
                       </button>

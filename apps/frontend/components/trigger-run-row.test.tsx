@@ -1,12 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import type { TriggerRunWithTrigger } from "@platypus/schemas";
-import {
-  StatusIcon,
-  TriggerRunRow,
-  triggerRunDetailHref,
-  RUN_WARNINGS_LABEL,
-} from "./trigger-run-row";
+import { TriggerRunRow, triggerRunDetailHref } from "./trigger-run-row";
+import { StatusIcon, RUN_WARNINGS_LABEL } from "./trigger-run-parts";
 import { openDropdownMenu } from "@/test/test-utils";
 import type { Serialized } from "@/lib/api-write";
 

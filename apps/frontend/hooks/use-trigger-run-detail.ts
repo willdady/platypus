@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { RunEvent, TriggerRunDetailResponse } from "@platypus/schemas";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useRevalidateOnRestore } from "@/hooks/use-revalidate-on-restore";
@@ -16,18 +16,32 @@ export function triggerRunIsLive(
   return status === "running" || status === "pending";
 }
 
+export function useRefreshOnEnd(live: boolean, refresh: () => unknown) {
+  const wasLive = useRef(live);
+  useEffect(() => {
+    const ended = wasLive.current && !live;
+    wasLive.current = live;
+    if (ended) void refresh();
+  }, [live, refresh]);
+}
+
 export function useTriggerRunDetail(scope: Scope, runId: string) {
-  const heldEvents = useRef<RunEvent[]>([]);
+  const held = useRef<{ runId: string; events: RunEvent[] }>({
+    runId,
+    events: [],
+  });
   const fetchIncrementally = useCallback(
     async (url: string): Promise<Serialized<TriggerRunDetailResponse>> => {
-      const sinceSeq = nextSinceSeq(heldEvents.current);
+      const previous = held.current.runId === runId ? held.current.events : [];
+      const sinceSeq = nextSinceSeq(previous);
       const page = await fetcher<Serialized<TriggerRunDetailResponse>>(
         sinceSeq === undefined ? url : `${url}?sinceSeq=${sinceSeq}`,
       );
-      heldEvents.current = mergeRunEvents(heldEvents.current, page.events);
-      return { run: page.run, events: heldEvents.current };
+      const events = mergeRunEvents(previous, page.events);
+      held.current = { runId, events };
+      return { run: page.run, events };
     },
-    [],
+    [runId],
   );
 
   const result = useScopedSWR<TriggerRunDetailResponse>(

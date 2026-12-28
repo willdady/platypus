@@ -8,6 +8,10 @@ import {
 } from "@testing-library/react";
 import type { RunEvent, TriggerRunDetail } from "@platypus/schemas";
 import { formatDateTime } from "@/lib/format-date";
+import {
+  triggerRunDetail as run,
+  TRIGGER_RUN_FIXTURE_STARTED_AT,
+} from "@/test/trigger-run-fixtures";
 import { formatTokens } from "@/lib/context-window";
 import {
   RUN_CUT_SHORT_NOTICE,
@@ -81,28 +85,7 @@ vi.mock("@/lib/utils", async () => {
   };
 });
 
-const T0 = 1_767_258_000_000;
-
-function run(over: Partial<TriggerRunDetail> = {}): TriggerRunDetail {
-  return {
-    id: "run-1",
-    triggerId: "trigger-1",
-    triggerName: "Nightly digest",
-    status: "success",
-    eventType: null,
-    eventData: null,
-    startedAt: new Date(T0),
-    completedAt: new Date(T0 + 90_000),
-    errorMessage: null,
-    stats: null,
-    unloadedToolSets: [],
-    failedToolCalls: 0,
-    createdAt: new Date(T0),
-    finalText: null,
-    eventsTruncated: false,
-    ...over,
-  };
-}
+const T0 = TRIGGER_RUN_FIXTURE_STARTED_AT;
 
 function event(over: Partial<RunEvent> & { id: string }): RunEvent {
   return {
@@ -121,13 +104,12 @@ function event(over: Partial<RunEvent> & { id: string }): RunEvent {
   };
 }
 
-function strip(props: { sessionLive?: boolean } = {}) {
+function strip(props: { runId?: string } = {}) {
   return (
     <TriggerRunStrip
       orgId="org-1"
       workspaceId="ws-1"
-      runId="run-1"
-      sessionLive={props.sessionLive ?? false}
+      runId={props.runId ?? "run-1"}
     />
   );
 }
@@ -335,6 +317,18 @@ describe("TriggerRunStrip", () => {
     expect(state.mutate).toHaveBeenCalledOnce();
   });
 
+  it("shows a failed refresh with a retry even after the run loaded", () => {
+    state.data = { run: run(), events: [] };
+    state.error = Object.assign(new Error("offline"), { status: 500 });
+
+    render(strip());
+
+    expect(screen.getByText(/Failed to load run/)).toBeInTheDocument();
+    expect(screen.queryByText("Success")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(state.mutate).toHaveBeenCalledOnce();
+  });
+
   it("shows a loading placeholder until the run detail arrives", () => {
     render(strip());
 
@@ -427,15 +421,47 @@ describe("TriggerRunStrip", () => {
     expect(screen.getByText("The model call failed")).toBeInTheDocument();
   });
 
-  it("refreshes the run once more when the Session's run ends", async () => {
+  it("does not read the next run incrementally from the previous run's events", async () => {
     state.data = {
       run: run({ status: "running", completedAt: null }),
       events: [],
     };
-    const view = render(strip({ sessionLive: true }));
+    state.responses = [
+      {
+        run: run({ status: "running", completedAt: null }),
+        events: [
+          event({ id: "a", seq: 0 }),
+          event({ id: "b", seq: 1, durationMs: null, status: "running" }),
+        ],
+      },
+      { run: run({ id: "run-2" }), events: [] },
+    ];
+    const view = render(strip());
+    await act(async () => {
+      await state.fetcher!(state.key!);
+    });
+
+    state.data = { run: run({ id: "run-2" }), events: [] };
+    view.rerender(strip({ runId: "run-2" }));
+    await act(async () => {
+      await state.fetcher!(state.key!);
+    });
+
+    expect(state.urls[1]).toBe(
+      "https://backend.example/organizations/org-1/workspaces/ws-1/trigger-runs/run-2",
+    );
+  });
+
+  it("refreshes the run once more when it ends", async () => {
+    state.data = {
+      run: run({ status: "running", completedAt: null }),
+      events: [],
+    };
+    const view = render(strip());
     expect(state.mutate).not.toHaveBeenCalled();
 
-    view.rerender(strip({ sessionLive: false }));
+    state.data = { run: run({ status: "success" }), events: [] };
+    view.rerender(strip());
 
     await waitFor(() => expect(state.mutate).toHaveBeenCalledOnce());
   });
@@ -443,7 +469,7 @@ describe("TriggerRunStrip", () => {
   it("does not refresh on mount when the run already ended", () => {
     state.data = { run: run(), events: [] };
 
-    render(strip({ sessionLive: false }));
+    render(strip());
 
     expect(state.mutate).not.toHaveBeenCalled();
   });

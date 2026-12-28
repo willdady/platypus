@@ -520,10 +520,10 @@ export function AgentSessionView({
   const canInteract = canSendMessages && !agentSessionReadOnlyReason;
   const triggerRunStrip = triggerRunReadOnly ? (
     <TriggerRunStrip
+      key={agentSessionId}
       orgId={orgId}
       workspaceId={workspaceId}
       runId={agentSessionId}
-      sessionLive={agentSessionData?.status === "running"}
       className={agentSessionColumnClass(sidePanelOpen)}
     />
   ) : null;

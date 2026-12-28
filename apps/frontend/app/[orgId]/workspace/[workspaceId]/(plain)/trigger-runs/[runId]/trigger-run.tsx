@@ -1,12 +1,13 @@
 "use client";
 
-import { use, useEffect, useMemo, useRef } from "react";
+import { use, useMemo } from "react";
 import type { ReactNode } from "react";
 import type { AgentResponse, ArchivedAgent } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import {
   RUN_DETAIL_POLL_MS,
   triggerRunIsLive,
+  useRefreshOnEnd,
   useTriggerRunDetail,
 } from "@/hooks/use-trigger-run-detail";
 import { useAgentSessionPages } from "@/hooks/use-agent-session-pages";
@@ -31,8 +32,6 @@ import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { agentSessionLabel } from "@/lib/agent-session-label";
 import { canChangeAgentSession } from "@/lib/authorization";
 import { workspaceRoutes } from "@/lib/routes";
-
-export { RUN_DETAIL_POLL_MS };
 
 export const RUN_DETAIL_ERROR_NOTICE =
   "This run could not be read. It may have been pruned by the trigger's Max runs to keep, or it belongs to another workspace.";
@@ -70,12 +69,7 @@ function TriggerRunDetailPage({
     fetchAll: true,
     refreshInterval: runIsLive ? RUN_DETAIL_POLL_MS : 0,
   });
-  const wasRunLive = useRef(runIsLive);
-  useEffect(() => {
-    const ended = wasRunLive.current && !runIsLive;
-    wasRunLive.current = runIsLive;
-    if (ended) void mutateDelegated();
-  }, [runIsLive, mutateDelegated]);
+  useRefreshOnEnd(runIsLive, mutateDelegated);
 
   const hasDelegatedTasks = delegatedResults.length > 0;
   const {

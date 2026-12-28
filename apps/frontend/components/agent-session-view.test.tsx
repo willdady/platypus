@@ -14,8 +14,13 @@ import {
   type ChatStatus,
   type FileUIPart,
 } from "ai";
-import type { AgentSessionStatus, PlatypusUIMessage } from "@platypus/schemas";
+import type {
+  AgentSessionStatus,
+  PlatypusUIMessage,
+  TriggerRunDetail,
+} from "@platypus/schemas";
 import { alternativesRow, reportPdf } from "@/test/agent-session-test-fixtures";
+import { triggerRunDetail } from "@/test/trigger-run-fixtures";
 import {
   navigationMock,
   stubAcceptedSave,
@@ -3619,31 +3624,13 @@ describe("an archived Agent's Session", () => {
 describe("a Trigger run's Session", () => {
   const TRIGGER_RUN_KEY = `http://test/organizations/org1/workspaces/ws1/trigger-runs/${AGENT_SESSION_ID}`;
 
-  function runDetail(over: Record<string, unknown> = {}) {
+  function runDetail(over: Partial<TriggerRunDetail> = {}) {
     return {
-      run: {
+      run: triggerRunDetail({
         id: AGENT_SESSION_ID,
-        triggerId: "trigger-1",
-        triggerName: "Nightly digest",
-        status: "success",
         eventType: "card.created",
-        eventData: null,
-        startedAt: "2026-01-01T09:00:00.000Z",
-        completedAt: "2026-01-01T09:01:30.000Z",
-        errorMessage: null,
-        stats: {
-          steps: 2,
-          toolCalls: [],
-          inputTokens: 10,
-          outputTokens: 5,
-        },
-        unloadedToolSets: [],
-        failedToolCalls: 0,
-        createdAt: "2026-01-01T09:00:00.000Z",
-        finalText: null,
-        eventsTruncated: false,
         ...over,
-      },
+      }),
       events: [],
     };
   }
