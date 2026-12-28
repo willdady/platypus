@@ -266,4 +266,28 @@ describe("MessageResponse diagrams", () => {
     );
     expect(await screen.findByText("default")).toBeInTheDocument();
   });
+
+  it("zooms a diagram by how far the wheel moves", async () => {
+    stubIntersectionObserver();
+    render(
+      <MessageResponse>{"```mermaid\ngraph TD; A-->B;\n```"}</MessageResponse>,
+    );
+    const diagram = await screen.findByRole("img");
+    const zoom = () =>
+      Number(
+        /scale\((.+)\)/.exec(
+          screen.getByRole("application").style.transform,
+        )?.[1],
+      );
+    expect(zoom()).toBe(1);
+
+    for (let i = 0; i < 10; i++) fireEvent.wheel(diagram, { deltaY: -10 });
+    expect(zoom()).toBeCloseTo(1.162, 2);
+
+    fireEvent.wheel(diagram, { deltaY: 100 });
+    expect(zoom()).toBeCloseTo(1, 2);
+
+    fireEvent.wheel(diagram, { deltaY: -10, ctrlKey: true });
+    expect(zoom()).toBeCloseTo(1.105, 2);
+  });
 });

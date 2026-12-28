@@ -8,6 +8,7 @@ overrides:
 # See patches/README.md for why and when to drop.
 patchedDependencies:
   drizzle-kit@0.31.11: patches/drizzle-kit@0.31.11.patch
+  streamdown@2.7.1: patches/streamdown@2.7.1.patch
 # No dependency needs its install script: esbuild/workerd ship prebuilt
 # binaries as optional deps; ssh2/cpu-features compile optional native
 # speedups with a JS fallback; protobufjs's postinstall is a version check.
