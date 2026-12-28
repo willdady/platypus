@@ -19,6 +19,7 @@ import type { SandboxBackend } from "@platypuschat/plugin-sdk";
 import { getStorage } from "../storage/index.ts";
 import { useTempDiskStorage } from "../storage/temp-disk.test-fixtures.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
+import { logger } from "../logger.ts";
 
 const { holder } = vi.hoisted(() => ({
   holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
@@ -765,6 +766,39 @@ describe("copying a bundled Skill into the Sandbox", () => {
     expect(result.directory).toBeUndefined();
     expect(result.note).toMatch(/no Sandbox, .*readSkillFile/);
   });
+
+  it.each([
+    ["its backend is not registered", `"backend" = 'gone'`],
+    ["its config is not valid", `"config" = '[]'`],
+    ["its credentials are not valid", `"credentials" = '[]'`],
+  ])(
+    "treats the Agent as having no Sandbox tools when %s, for loadSkill and a slash command",
+    async (_label, broken) => {
+      await addSandbox();
+      await pg.exec(`UPDATE "sandbox" SET ${broken}`);
+      const row = await importSkillBundle(wsScope, scriptsZip());
+      await pg.exec(
+        `INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "skill_ids", "tool_set_ids") VALUES ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm', '["${row.id}"]', '["sandbox"]')`,
+      );
+      const warn = vi.spyOn(logger, "warn");
+
+      const result = await load(row.id, "tool");
+      const seeded = await seedUserInvokedSkill({
+        messages: [
+          { id: "m1", role: "user", parts: [{ type: "text", text: "/tool" }] },
+        ],
+        orgId: "org-1",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+      });
+
+      expect(result).toEqual(await load(row.id, "tool", false));
+      const part = seeded.at(-1)!.parts[0] as { output: unknown };
+      expect(part.output).toEqual(result);
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    },
+  );
 
   it("still returns the body and files when the Sandbox errors during the copy", async () => {
     sandboxState.failing = true;

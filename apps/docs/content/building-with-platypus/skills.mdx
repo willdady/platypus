@@ -277,7 +277,9 @@ rewrites the whole folder, and files no longer in the Skill are removed.
 
 If the Agent has no Sandbox Tool set, the Workspace has no Sandbox, or the copy
 fails (for example because the Sandbox is stopped), the Skill still loads: the
-Agent is told why it wasn't copied and reads text files with `readSkillFile`.
+Agent is told why it wasn't copied and reads text files with `readSkillFile`. A
+Sandbox whose Plugin isn't loaded, or whose settings are no longer valid, gives
+the Agent no Sandbox tools, so nothing is copied there either.
 
 Some Sandbox backends can't receive binary files. With one of those, only the
 Skill's text files are copied, and the Agent is told which files were left out.

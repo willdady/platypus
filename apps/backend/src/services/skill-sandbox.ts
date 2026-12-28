@@ -4,7 +4,10 @@ import type {
   SandboxContext,
 } from "@platypuschat/plugin-sdk";
 import { logger } from "../logger.ts";
-import { openSandboxRow } from "../sandbox/open-row.ts";
+import {
+  createSandboxBackend,
+  loadSandboxContext,
+} from "../sandbox/open-row.ts";
 import { shQuote } from "../sandbox/transport.ts";
 import { runCloser } from "../tools/closers.ts";
 import { buildSkillMd, startsWithShebang } from "./skill-bundle-format.ts";
@@ -136,11 +139,17 @@ const copySkillToSandbox = async (
   });
   if (!sandbox) return { kind: "not-copied", reason: "no-sandbox" };
 
-  let backend: SandboxBackend | undefined;
+  const action = "copy a skill into it";
+  let backend: SandboxBackend;
   try {
-    const opened = await openSandboxRow(sandbox, "copy a skill into it");
-    backend = opened.backend;
-    const skipped = await syncSkill(database, backend, opened.ctx, row, files, {
+    backend = createSandboxBackend(sandbox, action);
+  } catch {
+    // why: such a Sandbox gives the turn no Sandbox tools, and resolving those already logged it
+    return { kind: "not-copied", reason: "no-toolset" };
+  }
+  try {
+    const ctx = await loadSandboxContext(sandbox, action);
+    const skipped = await syncSkill(database, backend, ctx, row, files, {
       signal: access.signal ?? new AbortController().signal,
     });
     return {
@@ -155,7 +164,7 @@ const copySkillToSandbox = async (
     );
     return { kind: "not-copied", reason: "failed" };
   } finally {
-    await runCloser(() => backend?.close?.(), {
+    await runCloser(() => backend.close?.(), {
       workspaceId: access.workspaceId,
       sandboxId: sandbox.id,
     });
