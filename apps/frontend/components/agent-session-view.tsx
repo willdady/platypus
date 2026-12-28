@@ -546,7 +546,7 @@ export function AgentSessionView({
   };
   const triggerRunStrip = triggerRunReadOnly ? (
     <TriggerRunStrip
-      key={agentSessionId}
+      key={`trigger-run-${agentSessionId}`}
       orgId={orgId}
       workspaceId={workspaceId}
       detail={triggerRunDetailState}
@@ -795,18 +795,6 @@ export function AgentSessionView({
         closeArtifact();
         if (!timelineShown) setTimelinePanelOpen(true);
       }}
-    >
-      <ChartGantt />
-      <span className="hidden lg:inline">Timeline</span>
-    </Button>
-  ) : agentSessionData === undefined && !isNewSessionRoute ? (
-    // why: hold the header slot while the Session loads, before we know whether it is a Trigger run
-    <Button
-      variant="ghost"
-      size="sm"
-      className="size-7 p-0! lg:w-auto lg:px-2.5!"
-      aria-label="Timeline"
-      disabled
     >
       <ChartGantt />
       <span className="hidden lg:inline">Timeline</span>

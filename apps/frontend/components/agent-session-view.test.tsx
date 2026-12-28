@@ -3701,7 +3701,7 @@ describe("a Trigger run's Session", () => {
     expect(screen.getByRole("button", { name: "Copy u1" })).toBeInTheDocument();
   });
 
-  it("holds a disabled Timeline control in the header while the Session loads", () => {
+  it("shows no Timeline button while a Session loads", () => {
     harness.responses.set(AGENT_SESSION_KEY, {
       data: undefined,
       isLoading: true,
@@ -3710,7 +3710,9 @@ describe("a Trigger run's Session", () => {
 
     renderAgentSession();
 
-    expect(screen.getByRole("button", { name: "Timeline" })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Timeline" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the run strip above the conversation and keeps the Session read-only", () => {

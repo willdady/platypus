@@ -59,16 +59,14 @@ export type TriggerRunDetailState = {
 };
 
 // why: the strip and timeline panel share one request, so both show its failure and loading the same way
-export function TriggerRunDetailGate({
+export function TriggerRunDetailFallback({
   detail,
   loading,
-  children,
 }: {
   detail: TriggerRunDetailState;
   loading: ReactNode;
-  children?: ReactNode;
 }) {
-  if (detail.error && !detail.run) {
+  if (detail.error) {
     return (
       <ListError
         error={detail.error}
@@ -77,8 +75,7 @@ export function TriggerRunDetailGate({
       />
     );
   }
-  if (!detail.run) return <>{loading}</>;
-  return <>{children}</>;
+  return <>{loading}</>;
 }
 
 export function fallbackNotice(from: string, to: string): string {

@@ -6,7 +6,7 @@ import { IconAction } from "@/components/icon-action";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { RunTimeline } from "@/components/run-timeline";
 import {
-  TriggerRunDetailGate,
+  TriggerRunDetailFallback,
   type TriggerRunDetailState,
 } from "@/components/trigger-run-parts";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,7 +40,7 @@ export function TriggerRunTimelinePanel({
             eventsTruncated={run.eventsTruncated}
           />
         ) : (
-          <TriggerRunDetailGate
+          <TriggerRunDetailFallback
             detail={detail}
             loading={
               <LoadingRegion

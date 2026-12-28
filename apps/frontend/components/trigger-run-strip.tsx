@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 import {
   statusBadge,
-  TriggerRunDetailGate,
+  TriggerRunDetailFallback,
   TriggerRunNotices,
   TriggerRunStats,
   triggerRunDuration,
@@ -97,7 +97,7 @@ export function TriggerRunStrip({
               </div>
             </div>
           ) : (
-            <TriggerRunDetailGate
+            <TriggerRunDetailFallback
               detail={detail}
               loading={
                 <LoadingRegion
