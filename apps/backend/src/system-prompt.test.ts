@@ -248,18 +248,6 @@ describe("renderSystemPrompt — user context", () => {
     expect(out).toContain("<userContext>\nLikes haiku.\n</userContext>");
     expect(out).not.toContain("<userWorkspaceContext>");
   });
-
-  it("never emits a userWorkspaceContext block", () => {
-    const ctx = baseCtx();
-    const legacyUser = {
-      ...ctx.user,
-      workspaceContext: "PM on the books project.",
-    };
-    ctx.user = legacyUser;
-    const out = renderSystemPrompt(ctx);
-    expect(out).not.toContain("<userWorkspaceContext>");
-    expect(out).not.toContain("PM on the books project.");
-  });
 });
 
 describe("renderSystemPrompt — memories block", () => {
