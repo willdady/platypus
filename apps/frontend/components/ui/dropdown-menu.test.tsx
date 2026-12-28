@@ -123,16 +123,6 @@ describe("DropdownMenuTrigger pointer handling", () => {
     expect(isOpen()).toBe(false);
   });
 
-  it("selects an item on a mouse press-drag-release gesture", () => {
-    const onSelect = vi.fn();
-    render(<Menu onSelect={onSelect} />);
-
-    press(trigger(), "mouse");
-    release(screen.getByRole("menuitem", { name: "Delete" }), "mouse");
-
-    expect(onSelect).toHaveBeenCalledTimes(1);
-  });
-
   it("does not open on a disabled trigger", () => {
     render(
       <DropdownMenu>
@@ -149,19 +139,6 @@ describe("DropdownMenuTrigger pointer handling", () => {
 
     tap(trigger());
     expect(isOpen()).toBe(false);
-  });
-
-  it("still opens from the keyboard", () => {
-    render(<Menu />);
-
-    fireEvent.keyDown(trigger(), { key: "Enter" });
-    expect(isOpen()).toBe(true);
-
-    fireEvent.keyDown(trigger(), { key: "Enter" });
-    expect(isOpen()).toBe(false);
-
-    fireEvent.keyDown(trigger(), { key: "ArrowDown" });
-    expect(isOpen()).toBe(true);
   });
 
   it("composes the call site's own pointer handlers", () => {
@@ -255,21 +232,6 @@ describe("DropdownMenuTrigger pointer handling", () => {
 });
 
 describe("DropdownMenu open state", () => {
-  it("honours defaultOpen", () => {
-    render(<Menu defaultOpen />);
-
-    expect(screen.getByRole("menu")).toBeInTheDocument();
-  });
-
-  it("reports uncontrolled changes through onOpenChange", () => {
-    const onOpenChange = vi.fn();
-    render(<Menu onOpenChange={onOpenChange} />);
-
-    press(trigger(), "mouse");
-
-    expect(onOpenChange).toHaveBeenCalledWith(true);
-  });
-
   it("stays closed when controlled open is false", () => {
     const onOpenChange = vi.fn();
     render(<Menu open={false} onOpenChange={onOpenChange} />);

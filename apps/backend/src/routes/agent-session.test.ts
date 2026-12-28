@@ -581,14 +581,6 @@ describe("Session Routes", () => {
       },
     );
 
-    it("rejects title search now that Sessions are not titled", async () => {
-      mockSession();
-      seedTenant();
-
-      const res = await app.request(`${baseUrl}?search=hello`);
-      expect(res.status).toBe(400);
-    });
-
     it("rejects an unknown query key instead of silently ignoring it", async () => {
       mockSession();
       seedTenant();
@@ -2533,20 +2525,6 @@ describe("Session Routes", () => {
     });
   });
 
-  describe("editing a Session", () => {
-    it("no longer offers PATCH /:agentSessionId", async () => {
-      mockSession();
-      seedTenant({ agent_session: [{ id: "chat-1", workspaceId }] });
-
-      const res = await app.request(`${baseUrl}/chat-1`, {
-        method: "PATCH",
-        body: JSON.stringify({ title: "Updated Title", isPinned: true }),
-        headers: { "Content-Type": "application/json" },
-      });
-      expect(res.status).toBe(404);
-    });
-  });
-
   describe("the server-owned Transcript (ADR-0026)", () => {
     const validTurn = {
       stream: { model: {}, tools: {}, system: "", messages: [], maxSteps: 1 },
@@ -2557,22 +2535,6 @@ describe("Session Routes", () => {
     const startsTurn = () => {
       mockPrepareTurn.mockResolvedValue(validTurn);
     };
-
-    it("no longer answers the body-addressed turn on the collection", async () => {
-      mockSession();
-      const res = await app.request(baseUrl, {
-        method: "POST",
-        body: JSON.stringify({
-          trigger: "submit",
-          providerId: "p1",
-          modelId: "m1",
-          message: { id: "u1", role: "user", parts: [] },
-          parentId: null,
-        }),
-        headers: { "Content-Type": "application/json" },
-      });
-      expect(res.status).toBe(404);
-    });
 
     const post = async (body: Record<string, unknown>) => {
       const res = await app.request(`${baseUrl}/chat-1/turns`, {

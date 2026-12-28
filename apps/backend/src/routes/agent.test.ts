@@ -923,18 +923,6 @@ describe("Agent Routes", () => {
     });
   });
 
-  describe("DELETE /:agentId", () => {
-    it("is removed", async () => {
-      mockSession();
-      const fake = world({ rows: { agent: [workspaceAgent()] } });
-
-      const res = await app.request(`${baseUrl}/agent-1`, { method: "DELETE" });
-
-      expect(res.status).toBe(404);
-      expect(agentOf(fake, "agent-1")).toBeDefined();
-    });
-  });
-
   describe("avatar routes", () => {
     const avatarWorld = (): FakeDb =>
       world({

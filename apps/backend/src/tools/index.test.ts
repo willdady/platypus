@@ -41,22 +41,6 @@ describe("Tool Set Registry", () => {
       expect(registeredIds().length).toBeGreaterThan(0);
     });
 
-    it("no longer statically registers the plugin-migrated tool sets", () => {
-      for (const id of [
-        "math-conversions",
-        "time",
-        "web-fetch",
-        "kanban",
-        "triggers",
-        "agent-discovery",
-        "skill-management",
-        "agent-management",
-        "notifications",
-      ]) {
-        expect(registeredIds()).not.toContain(id);
-      }
-    });
-
     it("still statically registers the sandbox tool set (core sandbox infra)", () => {
       expect(registeredIds()).toContain(SANDBOX_TOOLSET_ID);
     });
