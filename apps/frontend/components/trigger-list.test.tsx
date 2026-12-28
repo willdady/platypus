@@ -446,6 +446,22 @@ describe("TriggerList fired-only empty state", () => {
     ).toBeInTheDocument();
   });
 
+  it("points at Show fired under a type filter while another type has a live trigger", async () => {
+    await renderTriggers([
+      firedOneOff,
+      {
+        ...cronTrigger,
+        id: "live-event",
+        name: "Live event",
+        type: "event",
+        config: { events: ["card.created"] },
+      } as unknown as Trigger,
+    ]);
+    await selectOption("All types", "Cron");
+
+    expect(screen.getByText(/Turn on Show fired/)).toBeInTheDocument();
+  });
+
   it("keeps the type-filtered message when Show fired cannot reveal any", async () => {
     await renderTriggers([firedOneOff]);
     await selectOption("All types", "Event");

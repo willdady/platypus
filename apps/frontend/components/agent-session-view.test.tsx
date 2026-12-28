@@ -3851,6 +3851,57 @@ describe("a Trigger run's Session", () => {
     expect(mutate).toHaveBeenCalledOnce();
   });
 
+  const renderRun = (running: boolean, ownsWorkspace = true) => {
+    Object.assign(harness.auth, {
+      ownsWorkspace,
+      actor: ownsWorkspace ? "workspace-owner" : "org-admin",
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: running ? "running" : "succeeded",
+      messages: [],
+      agentId: "a1",
+      readOnlyReason: "trigger_run",
+    });
+    return renderAgentSession();
+  };
+
+  it.each(["button", "Escape"])(
+    "stops a live run once from its %s",
+    async (from) => {
+      const { fetchMock, resolve } = stubPendingSave();
+      renderRun(true);
+
+      const stop = screen.getByRole("button", { name: "Stop" });
+      const press = () =>
+        from === "button"
+          ? fireEvent.click(stop)
+          : fireEvent.keyDown(document.body, { key: "Escape" });
+      press();
+      press();
+
+      expect(stop).toBeDisabled();
+      expect(
+        fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/cancel")),
+      ).toHaveLength(1);
+      expect(harness.stop).not.toHaveBeenCalled();
+      resolve();
+      await waitFor(() =>
+        expect(harness.agentSessionMutate).toHaveBeenCalled(),
+      );
+    },
+  );
+
+  it.each([
+    ["a finished run", false, true],
+    ["an Org Admin", true, false],
+  ])("offers no Stop for %s", (_label, running, ownsWorkspace) => {
+    renderRun(running, ownsWorkspace);
+
+    expect(
+      screen.queryByRole("button", { name: "Stop" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("updates a live run's strip and conversation to the final status without a reload", () => {
     const messages = [message("u1", "q"), message("a1", "a")];
     const sessionResponse = {

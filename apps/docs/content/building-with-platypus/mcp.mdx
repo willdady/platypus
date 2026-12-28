@@ -38,7 +38,9 @@ Go to **Workspace settings → MCP servers** and click **Add MCP server**.
 - **Name** — a label for this server (3–30 characters). It must contain at
   least one letter or digit, because it also becomes this server's
   **tool-namespace prefix** — see below.
-- **URL** — the server's HTTP endpoint, e.g. `https://example.com/mcp`.
+- **URL** — the server's HTTP endpoint, e.g. `https://example.com/mcp`. It must
+  pass the deployment's [egress guard](/self-hosting/configuration#the-egress-guard),
+  which refuses `localhost` unless your Operator allows it.
 
 ### Choose how it authenticates
 
@@ -96,7 +98,8 @@ Under **Custom headers**, add any extra HTTP headers to send with every request
 - Click **Test connection** to verify the server responds — on success it lists
   the tools the server exposes, already shown under the namespaced names
   described below. On an **Authorization code (user)** MCP the button stays
-  disabled until the MCP is saved and **Authorized**. A **Client credentials (service account)** MCP
+  disabled until the MCP is saved and **Authorized**, and it tests the saved MCP,
+  so save your edits first. A **Client credentials (service account)** MCP
   is tested with what the form holds, saved or not; a blank **Client secret**
   uses the saved one, unless the **URL**, **Client ID** or **Issuer** changed:
   then enter it again, to test and to save. Then **Save** (**Update** on an MCP that already exists).
@@ -127,8 +130,8 @@ day, or for a server that has never answered, the MCP contributes no tools until
 it is reachable again.
 
 A server that rejects the MCP's credentials gets no such grace: reconnecting
-won't fix it, so the MCP contributes no tools until you click **Re-authorize**
-or update its token or headers. A remembered tool that meets the rejection
+won't fix it, so the MCP contributes no tools until you click **Authorize** or
+**Re-authorize**, whichever it shows, or update its token or headers. A remembered tool that meets the rejection
 mid-turn fails saying the MCP needs re-authorizing. On a **Client credentials
 (service account)** MCP the error says what went wrong with the token instead:
 fix the service account's access or scopes, or the **Issuer**, **Client ID** or

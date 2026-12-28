@@ -517,6 +517,9 @@ export function AgentSessionView({
   const a2aClientReadOnly = agentSessionData?.readOnlyReason === "a2a_client";
   const delegatedTaskReadOnly =
     agentSessionData?.readOnlyReason === "delegated_task";
+  // why: these Sessions have no composer, so Stop and Escape cancel the run itself
+  const runStopsWithoutComposer =
+    a2aClientReadOnly || delegatedTaskReadOnly || triggerRunReadOnly;
   const delegatedBy = agentSessionData?.delegatedBy;
   const delegatedReadOnlyReason = delegatedTaskReadOnly
     ? `This task was delegated by ${delegatedBy?.agentName ?? "another Agent"}, so you can't reply to it.`
@@ -679,7 +682,7 @@ export function AgentSessionView({
       ) {
         return;
       }
-      if (a2aClientReadOnly || delegatedTaskReadOnly) {
+      if (runStopsWithoutComposer) {
         stopAgentSession();
         return;
       }
@@ -687,13 +690,7 @@ export function AgentSessionView({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [
-    canEscapeCancel,
-    cancelTurn,
-    a2aClientReadOnly,
-    delegatedTaskReadOnly,
-    stopAgentSession,
-  ]);
+  }, [canEscapeCancel, cancelTurn, runStopsWithoutComposer, stopAgentSession]);
 
   const handleCopyMessage = useCallback(
     async (content: string, messageId: string) => {
@@ -1609,7 +1606,7 @@ export function AgentSessionView({
                           <p>It was stopped.</p>
                         )}
                     </div>
-                    {(a2aClientReadOnly || delegatedTaskReadOnly) &&
+                    {runStopsWithoutComposer &&
                       canSendMessages &&
                       turnInFlight && (
                         <AgentSessionStopButton

@@ -54,14 +54,10 @@ to a general-purpose assistant because they looked harmless in a list.
 an Agent granted Kanban Cards can delete or bulk-edit cards — but none of them
 changes your Agents, Skills, Triggers or Boards.
 
-Agent Management exposes `archiveAgent` in place of the old `deleteAgent`, with
-the same inputs; it archives rather than deletes, and the Workspace Owner can
-restore the Agent. Stored messages that called `deleteAgent` still display.
-
-**Agent Discovery** is the safe half of Agent Management: it reads Agents, Tool
-sets and Providers, and changes nothing. If an Agent needs to answer "what
-Agents exist
-here?", that is the one to grant.
+**Agent Discovery** only reads: it lists Agents, Tool sets and Providers, and
+changes nothing. If an Agent needs to answer "what Agents exist here?", grant
+that one alone. Grant it alongside **Agent Management** too, which has no way of
+its own to look up the Agents, Providers and models it works with.
 
 ## Two need something switched on elsewhere
 

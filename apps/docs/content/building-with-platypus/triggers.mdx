@@ -220,7 +220,8 @@ background job — there's no live Session window. The run is captured as a
 **trigger run** record: it starts as _Running_ (an Inbound or One-off run is
 _Pending_ first), accrues stats (steps, tool calls,
 token counts, how full the Context window got), and ends _Success_, _Failed_ or
-_Cancelled_. A _Failed_ run also posts a
+_Cancelled_. To stop a run, the Workspace Owner opens its Session and presses
+**Stop** or **Escape**; any task it delegated stops too. A _Failed_ run also posts a
 [Notification](/building-with-platypus/notifications#when-a-trigger-run-fails)
 to the Workspace bell, naming the Trigger and the reason. A run still _Pending_
 after five minutes lost its server before it could start, and is marked
@@ -351,8 +352,8 @@ recaps or either past-Session tool.
 Off is the default because it keeps a firing repeatable. A run has no stored
 snapshot: each firing reads the current facts and recaps, and a search reads
 whichever Sessions exist at that moment, while the Instruction, Agent and
-cadence stay the same. Recaps of Trigger runs and A2A Sessions are never among
-the five. Turn it on where the Instruction is about you — a daily briefing, a
+cadence stay the same. The recaps a run starts with never come from
+Trigger runs or A2A Sessions. Turn it on where the Instruction is about you — a daily briefing, a
 summary written in your voice — and leave it off for a narrow, repetitive job.
 
 **Advanced settings → Extract memories** writes a recap of each run, which this

@@ -95,6 +95,8 @@ import {
   partialWithoutDefaults,
   artifactListQuerySchema,
   paginationQuerySchema,
+  a2aEndpointCreateSchema,
+  AGENT_DESCRIPTION_MAX_LENGTH,
 } from "./index";
 
 describe("Organization Schema", () => {
@@ -3126,5 +3128,16 @@ describe("artifactListQuerySchema", () => {
     expect(artifactListQuerySchema.safeParse({ sort: "title" }).success).toBe(
       false,
     );
+  });
+});
+
+describe("A2A endpoint description", () => {
+  it("accepts the longest description its Agent can have", () => {
+    expect(
+      a2aEndpointCreateSchema.safeParse({
+        agentId: "agent-1",
+        description: "x".repeat(AGENT_DESCRIPTION_MAX_LENGTH),
+      }).success,
+    ).toBe(true);
   });
 });

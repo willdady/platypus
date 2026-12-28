@@ -123,8 +123,8 @@ The card's ⋮ menu offers:
 - **Delete** removes the Artifact after you confirm. Every version goes with
   it, and any Session card for it then reads as deleted.
 
-**Rename** and **Delete** are the Workspace Owner's. A member with access to
-the Workspace sees **Download** and **Open session** only.
+**Rename** and **Delete** are the Workspace Owner's. An Org Admin or Super Admin
+who opens your Workspace sees **Download** and **Open session** only.
 
 ## Upload a file
 
@@ -155,8 +155,8 @@ an Agent wrote — see
 <Callout type="info">
   An Artifact records the Agent that created it, and its **Created by** keeps
   that Agent's name even while the Agent is archived or detached. Deleting the
-  Session that made it also keeps the Artifact. A later rewrite or edit by
-  another Agent or by you never changes who created it. Deleting the Workspace
+  Session that made it also keeps the Artifact. A later change by another Agent,
+  or a rename by you, never changes who created it. Deleting the Workspace
   deletes its Artifacts.
 </Callout>
 
@@ -231,9 +231,7 @@ never contacts a third-party host on its own.
 
 Every change to an Artifact's content is a new version, and nothing an Agent or
 you wrote is lost. A rename changes the title and writes no version. Creating one writes the first version — attributed to the Agent when
-its Tool made it and to you when you uploaded it. The Artifact also remembers
-the Agent whose Tool call created it, even when another Agent or you change it
-later. A targeted update adds one
+its Tool made it and to you when you uploaded it. A targeted update adds one
 version for the whole call, however many replacements it carried; a rewrite
 adds one version with the whole content.
 

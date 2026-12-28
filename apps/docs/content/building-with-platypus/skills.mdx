@@ -58,8 +58,8 @@ Name, description and body can't be empty; there is no other minimum.
 ## Import a Skill from a zip
 
 Skills published in the [Agent Skills](https://agentskills.io) format — a
-folder holding a `SKILL.md` and any other files it refers to — import as they
-are. Zip the folder, then click **Import zip** beside **Create skill** and pick
+folder holding a `SKILL.md` and any other files it refers to — import
+without changes when they meet the limits below. Zip the folder, then click **Import zip** beside **Create skill** and pick
 the file. An Org Admin can do the same from **Organization settings → Skills**
 to create a Shared Skill.
 
@@ -97,6 +97,11 @@ compressed with anything other than Deflate (or stored uncompressed), or if two
 entries name the same path. A zip
 inside the zip is stored as an ordinary file. Any problem rejects the whole
 import with a message naming it, and nothing is saved.
+
+The form's limits on the name, description, body and argument hint apply too.
+Quote an argument hint that starts with `[`, as in
+`argument-hint: "[issue-number]"`: unquoted, YAML reads it as a list and the
+import is refused.
 
 ## Install Skills from GitHub
 
@@ -330,9 +335,10 @@ it](/building-with-platypus/agents#archive-and-restore-an-agent) first, then
 turn the Skill off. **Delete** stays unavailable while the **Agents** switches
 have changes you haven't saved.
 
-An Agent can improve a Skill it owns: grant it **Sessions** and **Skill
-Management**, and it reads past Sessions and updates the Skill by name, which you
-review on the Skill form.
+An Agent can improve your Skills: grant it **Sessions** and **Skill Management**,
+and it reads past Sessions and updates a Skill by name. It can change any Skill
+in the Workspace, not only the ones attached to it, so review its edits on the
+Skill form.
 
 ## Find a Skill
 
@@ -363,7 +369,7 @@ it cannot load a Skill attached only to the parent Agent.
 
 ## Invoking a Skill by name
 
-Anyone using the Session can ask for a Skill directly: type `/` at the start of the
+You can ask for a Skill directly in your own Sessions: type `/` at the start of the
 input and pick from the list of the Agent's Skills. The Skill's body is loaded
 before the Agent answers, exactly as if the model had called for it. The full
 behaviour — what the list shows, what happens to a name that matches nothing —
