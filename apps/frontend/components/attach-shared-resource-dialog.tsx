@@ -5,8 +5,10 @@ import { useScopedList } from "@/hooks/use-scoped-list";
 import { attachResource } from "../lib/api-write";
 import { refreshAgentScope } from "@/lib/agent-scope-refresh";
 import { ATTACHMENT_RESOURCE_LABELS } from "@/lib/attachment-resource";
+import { loadMissingNeeds } from "@/lib/attachment-needs";
 import { useBackendUrl } from "@/components/auth-provider";
-import type { AttachmentResourceType } from "@platypus/schemas";
+import { AttachmentNeedsList } from "@/components/attachment-needs-list";
+import type { AttachmentNeed, AttachmentResourceType } from "@platypus/schemas";
 import { Button } from "./ui/button";
 import { Alert, AlertDescription } from "./ui/alert";
 import {
@@ -65,10 +67,14 @@ function AttachSharedDialogContent({
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [review, setReview] = useState<{
+    resourceId: string;
+    needs: AttachmentNeed[];
+  } | null>(null);
 
   const available = results.filter((r) => !attachedIds.includes(r.id));
 
-  const attach = async (resourceId: string) => {
+  const postAttach = async (resourceId: string, includeNeeds: boolean) => {
     if (!backendUrl) return;
     setBusyId(resourceId);
     setError(null);
@@ -78,6 +84,7 @@ function AttachSharedDialogContent({
         { orgId, workspaceId },
         resourceType,
         resourceId,
+        { includeNeeds },
       );
       if (outcome.outcome !== "success") {
         setError(outcome.message);
@@ -90,7 +97,36 @@ function AttachSharedDialogContent({
           mutateCache,
         );
       }
+      setReview(null);
       onAttached();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const requestAttach = async (resourceId: string) => {
+    if (!backendUrl || resourceType !== "agent") {
+      await postAttach(resourceId, false);
+      return;
+    }
+    setBusyId(resourceId);
+    setError(null);
+    try {
+      const preview = await loadMissingNeeds(
+        backendUrl,
+        { orgId, workspaceId },
+        "agent",
+        resourceId,
+      );
+      if (preview.outcome !== "success") {
+        setError(preview.message);
+        return;
+      }
+      if (preview.needs.length === 0) {
+        await postAttach(resourceId, false);
+        return;
+      }
+      setReview({ resourceId, needs: preview.needs });
     } finally {
       setBusyId(null);
     }
@@ -101,8 +137,9 @@ function AttachSharedDialogContent({
       <DialogHeader className="text-left">
         <DialogTitle>Attach a shared {label}</DialogTitle>
         <DialogDescription>
-          Organization {label}s appear in this workspace only where attached.
-          Choose one to make it available here.
+          {review
+            ? `This ${label} needs these resources in this workspace. Attaching it also attaches them.`
+            : `Organization ${label}s appear in this workspace only where attached. Choose one to make it available here.`}
         </DialogDescription>
       </DialogHeader>
       {error && (
@@ -110,60 +147,89 @@ function AttachSharedDialogContent({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {isLoading ? (
-        <LoadingRegion label={`Loading shared ${label}s`}>
-          <ul>
-            {[0, 1, 2].map((i) => (
-              <li key={i} className="mb-2">
-                <Item variant="outline">
-                  <ItemContent>
-                    <Skeleton className="h-5 w-40" />
-                  </ItemContent>
-                  <ItemActions>
-                    <Skeleton className="h-8 w-[70px]" />
-                  </ItemActions>
-                </Item>
-              </li>
-            ))}
-          </ul>
-        </LoadingRegion>
-      ) : readError && !data ? (
-        <ListError
-          error={readError}
-          subject={`shared ${label}s`}
-          onRetry={() => void mutate()}
-        />
-      ) : available.length === 0 ? (
-        <ListState variant="empty">
-          No shared {label}s available to attach.
-        </ListState>
+      {review ? (
+        <>
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium">Also attaches</p>
+            <AttachmentNeedsList needs={review.needs} />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={busyId !== null}
+              onClick={() => {
+                setReview(null);
+                setError(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={busyId !== null}
+              onClick={() => void postAttach(review.resourceId, true)}
+            >
+              {busyId === review.resourceId ? "Attaching..." : "Attach all"}
+            </Button>
+          </DialogFooter>
+        </>
       ) : (
-        <ul className="max-h-72 overflow-y-auto">
-          {available.map((r) => (
-            <li key={r.id} className="mb-2">
-              <Item variant="outline">
-                <ItemContent>
-                  <ItemTitle>{r.name}</ItemTitle>
-                </ItemContent>
-                <ItemActions>
-                  <Button
-                    size="sm"
-                    disabled={busyId === r.id}
-                    onClick={() => attach(r.id)}
-                  >
-                    {busyId === r.id ? "Attaching..." : "Attach"}
-                  </Button>
-                </ItemActions>
-              </Item>
-            </li>
-          ))}
-        </ul>
+        <>
+          {isLoading ? (
+            <LoadingRegion label={`Loading shared ${label}s`}>
+              <ul>
+                {[0, 1, 2].map((i) => (
+                  <li key={i} className="mb-2">
+                    <Item variant="outline">
+                      <ItemContent>
+                        <Skeleton className="h-5 w-40" />
+                      </ItemContent>
+                      <ItemActions>
+                        <Skeleton className="h-8 w-[70px]" />
+                      </ItemActions>
+                    </Item>
+                  </li>
+                ))}
+              </ul>
+            </LoadingRegion>
+          ) : readError && !data ? (
+            <ListError
+              error={readError}
+              subject={`shared ${label}s`}
+              onRetry={() => void mutate()}
+            />
+          ) : available.length === 0 ? (
+            <ListState variant="empty">
+              No shared {label}s available to attach.
+            </ListState>
+          ) : (
+            <ul className="max-h-72 overflow-y-auto">
+              {available.map((r) => (
+                <li key={r.id} className="mb-2">
+                  <Item variant="outline">
+                    <ItemContent>
+                      <ItemTitle>{r.name}</ItemTitle>
+                    </ItemContent>
+                    <ItemActions>
+                      <Button
+                        size="sm"
+                        disabled={busyId === r.id}
+                        onClick={() => void requestAttach(r.id)}
+                      >
+                        {busyId === r.id ? "Attaching..." : "Attach"}
+                      </Button>
+                    </ItemActions>
+                  </Item>
+                </li>
+              ))}
+            </ul>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              Close
+            </Button>
+          </DialogFooter>
+        </>
       )}
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          Close
-        </Button>
-      </DialogFooter>
     </>
   );
 }

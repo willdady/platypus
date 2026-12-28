@@ -212,3 +212,203 @@ describe("attachment module", () => {
     });
   });
 });
+
+const needsAttachment = (
+  id: string,
+  workspaceId: string,
+  resourceType: string,
+  resourceId: string,
+) => ({ id, workspaceId, resourceType, resourceId });
+
+const needsWorld = (
+  attachments: Record<string, unknown>[] = [],
+  onInsert?: (table: string, values: Record<string, unknown>) => void,
+) =>
+  seedDb(
+    {
+      workspace: [
+        { id: "ws-1", organizationId: "org-1" },
+        { id: "ws-2", organizationId: "org-1" },
+      ],
+      provider: [
+        {
+          id: "p1",
+          name: "Primary",
+          organizationId: "org-1",
+          workspaceId: null,
+        },
+        {
+          id: "p2",
+          name: "Fallback",
+          organizationId: "org-1",
+          workspaceId: null,
+        },
+      ],
+      skill: [
+        {
+          id: "s1",
+          name: "Research",
+          organizationId: "org-1",
+          workspaceId: null,
+        },
+      ],
+      mcp: [
+        {
+          id: "m1",
+          name: "Docs",
+          slug: "docs",
+          authType: "None",
+          organizationId: "org-1",
+          workspaceId: null,
+        },
+      ],
+      agent: [
+        {
+          id: "root",
+          name: "Root",
+          organizationId: "org-1",
+          workspaceId: null,
+          providerId: "p1",
+          fallbackProviderId: "p2",
+          modelId: "m1",
+          skillIds: ["s1"],
+          toolSetIds: ["m1"],
+          subAgentIds: ["child"],
+          archivedAt: null,
+        },
+        {
+          id: "child",
+          name: "Child",
+          organizationId: "org-1",
+          workspaceId: null,
+          providerId: "p1",
+          fallbackProviderId: null,
+          modelId: "m1",
+          skillIds: [],
+          toolSetIds: [],
+          subAgentIds: ["root"],
+          archivedAt: null,
+        },
+      ],
+      attachment: attachments,
+    },
+    {
+      unique: {
+        attachment: [
+          {
+            name: "unique_attachment",
+            columns: ["workspace_id", "resource_type", "resource_id"],
+          },
+        ],
+      },
+      ...(onInsert ? { onInsert } : {}),
+    },
+  );
+
+const agentTarget = {
+  resourceType: "agent",
+  resourceId: "root",
+  workspaceId: "ws-1",
+};
+
+describe("attachResource needs", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetMockDb();
+  });
+
+  it("refuses an Agent whose needs are unattached, naming them, and writes nothing", async () => {
+    const fake = needsWorld();
+
+    await expect(
+      attachResource(WORKSPACE, "org-1", agentTarget),
+    ).rejects.toThrow(ConflictError);
+    await expect(
+      attachResource(WORKSPACE, "org-1", agentTarget),
+    ).rejects.toThrow(/Primary.*Fallback.*Research.*Docs.*Child/);
+    expect(fake.tables.attachment).toEqual([]);
+  });
+
+  it("attaches the Agent and every nested or circular need once each when asked", async () => {
+    const fake = needsWorld();
+
+    const row = await attachResource(WORKSPACE, "org-1", agentTarget, {
+      includeNeeds: true,
+    });
+
+    expect(row).toMatchObject({
+      workspaceId: "ws-1",
+      resourceType: "agent",
+      resourceId: "root",
+    });
+    expect(
+      fake.tables.attachment
+        .map((a) => `${String(a.resourceType)}:${String(a.resourceId)}`)
+        .sort(),
+    ).toEqual([
+      "agent:child",
+      "agent:root",
+      "mcp:m1",
+      "provider:p1",
+      "provider:p2",
+      "skill:s1",
+    ]);
+  });
+
+  it("rolls back every Attachment when one insert fails", async () => {
+    const boom = new Error("insert failed");
+    const fake = needsWorld([], (_table, values) => {
+      if (values.resourceId === "s1") throw boom;
+    });
+
+    await expect(
+      attachResource(WORKSPACE, "org-1", agentTarget, { includeNeeds: true }),
+    ).rejects.toBe(boom);
+    expect(fake.tables.attachment).toEqual([]);
+  });
+
+  it("repairs an already-attached Agent's missing needs without duplicating its Attachment", async () => {
+    const fake = needsWorld([
+      needsAttachment("att-root", "ws-1", "agent", "root"),
+      needsAttachment("att-p1", "ws-1", "provider", "p1"),
+    ]);
+
+    const row = await attachResource(WORKSPACE, "org-1", agentTarget, {
+      includeNeeds: true,
+    });
+
+    expect(row).toMatchObject({
+      id: "att-root",
+      resourceType: "agent",
+      resourceId: "root",
+    });
+    expect(
+      fake.tables.attachment
+        .map((a) => `${String(a.resourceType)}:${String(a.resourceId)}`)
+        .sort(),
+    ).toEqual([
+      "agent:child",
+      "agent:root",
+      "mcp:m1",
+      "provider:p1",
+      "provider:p2",
+      "skill:s1",
+    ]);
+  });
+
+  it("leaves the Agent's needs attached when the Agent is detached", async () => {
+    const fake = needsWorld([
+      needsAttachment("att-root", "ws-1", "agent", "root"),
+      needsAttachment("att-p1", "ws-1", "provider", "p1"),
+      needsAttachment("att-s1", "ws-1", "skill", "s1"),
+    ]);
+
+    await detachResource(WORKSPACE, "org-1", agentTarget);
+
+    expect(
+      fake.tables.attachment.map(
+        (a) => `${String(a.resourceType)}:${String(a.resourceId)}`,
+      ),
+    ).toEqual(["provider:p1", "skill:s1"]);
+  });
+});

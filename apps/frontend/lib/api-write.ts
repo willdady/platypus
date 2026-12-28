@@ -256,9 +256,14 @@ export async function attachResource(
   scope: WorkspaceScope,
   resourceType: AttachmentResourceType,
   resourceId: string,
+  options?: { includeNeeds?: boolean },
 ): Promise<WriteOutcome<unknown>> {
   return writeEntity(backendUrl, "attachments", scope, {
-    data: { resourceType, resourceId },
+    data: {
+      resourceType,
+      resourceId,
+      ...(options?.includeNeeds ? { includeNeeds: true } : {}),
+    },
   });
 }
 

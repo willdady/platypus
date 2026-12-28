@@ -9,6 +9,7 @@ import {
 import { requireAuth } from "../middleware/authentication.ts";
 import { orgScopeOf, requireOrgAccess } from "../middleware/authorization.ts";
 import { validate } from "../validate.ts";
+import { missingNeedsByWorkspace } from "../services/attachment-needs.ts";
 import type { Variables } from "../server.ts";
 
 const orgAttachment = new Hono<{ Variables: Variables }>();
@@ -41,7 +42,18 @@ orgAttachment.get(
         ),
       );
 
-    return c.json({ results: rows });
+    const missingByWorkspace = await missingNeedsByWorkspace(
+      db,
+      orgId,
+      rows.map((row) => row.workspaceId),
+      { resourceType, resourceId },
+    );
+    return c.json({
+      results: rows.map((row) => ({
+        ...row,
+        missing: missingByWorkspace.get(row.workspaceId) ?? [],
+      })),
+    });
   },
 );
 

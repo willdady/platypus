@@ -350,11 +350,11 @@ An Agent, Skill, MCP, or Provider whose row lives at exactly one scope — a Wor
 _Avoid_: dual-scope entity, polymorphic resource.
 
 **Shared resource**:
-An Agent, Skill, MCP, or Provider defined once at Organization scope and _referenced_ (not copied) by Workspaces. A single source of truth: edited only by Org Admins, surfaced as locked to Workspace Owners. A Shared resource may only reference other Shared resources — sharing is always explicit and per-resource, never implicit or cascading.
+An Agent, Skill, MCP, or Provider defined once at Organization scope and _referenced_ (not copied) by Workspaces. A single source of truth: edited only by Org Admins, surfaced as locked to Workspace Owners. A Shared resource may only reference other Shared resources — sharing is always explicit and per-resource, never implicit or cascading. When attaching an Agent also attaches what it needs, the Org Admin sees and confirms the list first.
 _Avoid_: org agent, global agent.
 
 **Attachment**:
-The explicit reference that makes a Shared resource appear inside a Workspace. A Shared resource shows up in a Workspace's lists only where attached; an Org Admin manages every Shared resource regardless of Attachment via the Organization surface.
+The explicit reference that makes a Shared resource appear inside a Workspace. A Shared resource shows up in a Workspace's lists only where attached; an Org Admin manages every Shared resource regardless of Attachment via the Organization surface. Attaching a Shared Agent also attaches what it needs — its Provider, its Fallback model's Provider, its Skills, MCP servers and Sub-Agents, plus everything those Sub-Agents need — after showing the list and confirming it; those Attachments stay when the Agent is later detached.
 
 **Promote**:
 The Org-Admin action that re-scopes a Workspace-private resource to Organization scope, turning it into a Shared resource and auto-attaching its origin Workspace. The resource becomes Org-Admin-governed.

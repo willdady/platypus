@@ -343,6 +343,34 @@ describe("BlueprintForm Tier 2 provider slots", () => {
   });
 });
 
+describe("BlueprintForm Also attaches", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    setDataFor("blueprints/needs?items=agent%3Aa1", {
+      results: [
+        { resourceType: "provider", resourceId: "p1", name: "Primary" },
+        { resourceType: "skill", resourceId: "s1", name: "Research" },
+      ],
+    });
+    setDataFor("/organizations/org1/providers", { results: [] });
+    setDataFor("/organizations/org1/skills", { results: [] });
+    setDataFor("/organizations/org1/mcps", { results: [] });
+    setDataFor("/organizations/org1/agents", {
+      results: [{ id: "a1", name: "Helper" }],
+    });
+  });
+
+  it("lists the resources a selected Agent needs under Also attaches", async () => {
+    render(<BlueprintForm orgId="org1" />);
+
+    fireEvent.click(await screen.findByRole("switch", { name: "Helper" }));
+
+    expect(await screen.findByText("Also attaches")).toBeInTheDocument();
+    expect(screen.getByText("Primary")).toBeInTheDocument();
+    expect(screen.getByText("Research")).toBeInTheDocument();
+  });
+});
+
 describe("BlueprintForm 5.0 notes", () => {
   beforeEach(() => {
     resetFormHarness();

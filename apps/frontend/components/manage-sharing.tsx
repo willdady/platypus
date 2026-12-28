@@ -34,7 +34,11 @@ import {
   detachResource,
 } from "@/lib/api-write";
 import { refreshAgentScope } from "@/lib/agent-scope-refresh";
-import { ATTACHMENT_RESOURCE_LABELS } from "@/lib/attachment-resource";
+import {
+  ATTACHMENT_RESOURCE_LABELS,
+  formatAttachmentNeeds,
+} from "@/lib/attachment-resource";
+import { loadMissingNeeds } from "@/lib/attachment-needs";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useBackendUrl } from "@/components/auth-provider";
 import type { NamedResource } from "@/hooks/use-shared-resource-actions";
@@ -42,9 +46,14 @@ import { ListError } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { AttachmentResourceType } from "@platypus/schemas";
+import { AttachmentNeedsList } from "@/components/attachment-needs-list";
+import type { AttachmentNeed, AttachmentResourceType } from "@platypus/schemas";
 
-type AttachedWorkspace = { workspaceId: string; workspaceName: string };
+type AttachedWorkspace = {
+  workspaceId: string;
+  workspaceName: string;
+  missing?: AttachmentNeed[];
+};
 
 // why: one key per resource, so badge, card warning and dialog revalidate together
 function useAttachments(
@@ -205,6 +214,11 @@ function ManageAttachmentsContent({
   const label = ATTACHMENT_RESOURCE_LABELS[resourceType];
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [review, setReview] = useState<{
+    workspaceId: string;
+    workspaceName: string;
+    needs: AttachmentNeed[];
+  } | null>(null);
 
   const {
     data: attachedData,
@@ -229,24 +243,47 @@ function ManageAttachmentsContent({
   const workspacesFailed = Boolean(workspacesError && !workspacesData);
   const workspaces = sortByName(allWorkspaces);
 
-  const toggle = async (workspaceId: string, isAttached: boolean) => {
+  const postAttach = async (workspaceId: string, includeNeeds: boolean) => {
     if (!backendUrl) return;
     setBusyId(workspaceId);
     setError(null);
     try {
-      const outcome = isAttached
-        ? await detachResource(
-            backendUrl,
-            { orgId, workspaceId },
-            resourceType,
-            resource.id,
-          )
-        : await attachResource(
-            backendUrl,
-            { orgId, workspaceId },
-            resourceType,
-            resource.id,
-          );
+      const outcome = await attachResource(
+        backendUrl,
+        { orgId, workspaceId },
+        resourceType,
+        resource.id,
+        { includeNeeds },
+      );
+      if (outcome.outcome !== "success") {
+        setError(outcome.message);
+        return;
+      }
+      await mutateAtt();
+      if (resourceType === "agent") {
+        await refreshAgentScope(
+          backendUrl,
+          { orgId, workspaceId },
+          mutateCache,
+        );
+      }
+      setReview(null);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const detach = async (workspaceId: string) => {
+    if (!backendUrl) return;
+    setBusyId(workspaceId);
+    setError(null);
+    try {
+      const outcome = await detachResource(
+        backendUrl,
+        { orgId, workspaceId },
+        resourceType,
+        resource.id,
+      );
       if (outcome.outcome !== "success") {
         setError(outcome.message);
         return;
@@ -264,6 +301,45 @@ function ManageAttachmentsContent({
     }
   };
 
+  const toggle = async (workspaceId: string, isAttached: boolean) => {
+    if (!backendUrl) return;
+    if (isAttached) {
+      await detach(workspaceId);
+      return;
+    }
+    if (resourceType !== "agent") {
+      await postAttach(workspaceId, false);
+      return;
+    }
+    setBusyId(workspaceId);
+    setError(null);
+    try {
+      const preview = await loadMissingNeeds(
+        backendUrl,
+        { orgId, workspaceId },
+        "agent",
+        resource.id,
+      );
+      if (preview.outcome !== "success") {
+        setError(preview.message);
+        return;
+      }
+      if (preview.needs.length === 0) {
+        await postAttach(workspaceId, false);
+        return;
+      }
+      setReview({
+        workspaceId,
+        workspaceName:
+          allWorkspaces.find((ws) => ws.id === workspaceId)?.name ??
+          workspaceId,
+        needs: preview.needs,
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const count = attached.length;
 
   return (
@@ -271,8 +347,9 @@ function ManageAttachmentsContent({
       <DialogHeader>
         <DialogTitle>Share “{resource.name}”</DialogTitle>
         <DialogDescription>
-          Choose which workspaces this {label} appears in. It runs against each
-          workspace’s own resources.
+          {review
+            ? `Attaching “${resource.name}” to ${review.workspaceName} also attaches these resources.`
+            : `Choose which workspaces this ${label} appears in. It runs against each workspace’s own resources.`}
         </DialogDescription>
       </DialogHeader>
 
@@ -282,103 +359,171 @@ function ManageAttachmentsContent({
         </Alert>
       )}
 
-      {attLoading ? (
-        <LoadingRegion
-          label="Loading attachments"
-          className="flex flex-wrap gap-1"
-        >
-          <Skeleton className="h-badge w-24 rounded-full" />
-          <Skeleton className="h-badge w-20 rounded-full" />
-        </LoadingRegion>
-      ) : attachedFailed ? (
-        <ListError
-          error={attachedError}
-          subject="attachments"
-          onRetry={() => void mutateAtt()}
-        />
-      ) : count > 0 ? (
-        <div className="flex flex-wrap gap-1">
-          {attached.map((a) => (
-            <Badge key={a.workspaceId} variant="secondary" className="gap-1">
-              {a.workspaceName}
-              <button
-                type="button"
-                aria-label={`Detach ${a.workspaceName}`}
-                aria-busy={busyId === a.workspaceId || undefined}
-                disabled={busyId === a.workspaceId}
-                onClick={() => toggle(a.workspaceId, true)}
-                className="rounded-sm hover:text-destructive disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {busyId === a.workspaceId ? (
-                  <Loader2 className="size-3 animate-spin" />
-                ) : (
-                  <X className="size-3" />
-                )}
-              </button>
-            </Badge>
-          ))}
-        </div>
+      {review ? (
+        <>
+          <AttachmentNeedsList needs={review.needs} />
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={busyId !== null}
+              onClick={() => {
+                setReview(null);
+                setError(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={busyId !== null}
+              onClick={() => void postAttach(review.workspaceId, true)}
+            >
+              {busyId === review.workspaceId ? "Attaching..." : "Attach all"}
+            </Button>
+          </DialogFooter>
+        </>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Not shared with any workspace yet.
-        </p>
-      )}
-
-      <Command label="Search workspaces">
-        <CommandInput placeholder="Search workspaces..." />
-        <CommandList>
-          {wsLoading ? (
-            <LoadingRegion label="Loading workspaces" className="p-1">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="flex items-center gap-2 px-2 py-1.5">
-                  <Skeleton className="mr-2 size-4" />
-                  <Skeleton className="h-4 w-32" />
-                </div>
-              ))}
+        <>
+          {attLoading ? (
+            <LoadingRegion
+              label="Loading attachments"
+              className="flex flex-wrap gap-1"
+            >
+              <Skeleton className="h-badge w-24 rounded-full" />
+              <Skeleton className="h-badge w-20 rounded-full" />
             </LoadingRegion>
-          ) : workspacesFailed ? (
+          ) : attachedFailed ? (
             <ListError
-              error={workspacesError}
-              subject="workspaces"
-              onRetry={() => void mutateWorkspaces()}
+              error={attachedError}
+              subject="attachments"
+              onRetry={() => void mutateAtt()}
             />
-          ) : (
-            <>
-              <CommandEmpty>No workspaces found.</CommandEmpty>
-              <CommandGroup>
-                {workspaces.map((ws) => {
-                  // why: append the id so equal-named workspaces stay distinct; search matches name
-                  const isAtt = attachedIds.has(ws.id);
-                  return (
-                    <CommandItem
-                      key={ws.id}
-                      value={`${ws.name} ${ws.id}`}
-                      disabled={busyId === ws.id}
-                      aria-checked={isAtt}
-                      onSelect={() => toggle(ws.id, isAtt)}
-                    >
-                      <Check
-                        aria-hidden="true"
-                        className={cn(
-                          "mr-2 size-4",
-                          isAtt ? "opacity-100" : "opacity-0",
+          ) : count > 0 ? (
+            <div className="flex max-h-56 flex-col gap-2 overflow-y-auto">
+              {attached.map((a) => {
+                const missing = a.missing ?? [];
+                return (
+                  <div key={a.workspaceId} className="flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant="secondary"
+                        className="gap-1"
+                        title={
+                          missing.length > 0
+                            ? `Missing: ${formatAttachmentNeeds(missing)}`
+                            : undefined
+                        }
+                      >
+                        {missing.length > 0 && (
+                          <TriangleAlert
+                            aria-hidden="true"
+                            className="size-3 text-warning-foreground"
+                          />
                         )}
-                      />
-                      {ws.name}
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            </>
+                        {a.workspaceName}
+                        <button
+                          type="button"
+                          aria-label={`Detach ${a.workspaceName}`}
+                          aria-busy={busyId === a.workspaceId || undefined}
+                          disabled={busyId === a.workspaceId}
+                          onClick={() => void detach(a.workspaceId)}
+                          className="rounded-sm hover:text-destructive disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {busyId === a.workspaceId ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : (
+                            <X className="size-3" />
+                          )}
+                        </button>
+                      </Badge>
+                      {missing.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={busyId === a.workspaceId}
+                          onClick={() => void postAttach(a.workspaceId, true)}
+                        >
+                          {busyId === a.workspaceId
+                            ? "Attaching..."
+                            : "Attach missing"}
+                        </Button>
+                      )}
+                    </div>
+                    {missing.length > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        Missing: {formatAttachmentNeeds(missing)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Not shared with any workspace yet.
+            </p>
           )}
-        </CommandList>
-      </Command>
 
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
-          Done
-        </Button>
-      </DialogFooter>
+          <Command label="Search workspaces">
+            <CommandInput placeholder="Search workspaces..." />
+            <CommandList>
+              {wsLoading ? (
+                <LoadingRegion label="Loading workspaces" className="p-1">
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-2 px-2 py-1.5"
+                    >
+                      <Skeleton className="mr-2 size-4" />
+                      <Skeleton className="h-4 w-32" />
+                    </div>
+                  ))}
+                </LoadingRegion>
+              ) : workspacesFailed ? (
+                <ListError
+                  error={workspacesError}
+                  subject="workspaces"
+                  onRetry={() => void mutateWorkspaces()}
+                />
+              ) : (
+                <>
+                  <CommandEmpty>No workspaces found.</CommandEmpty>
+                  <CommandGroup>
+                    {workspaces.map((ws) => {
+                      // why: append the id so equal-named workspaces stay distinct; search matches name
+                      const isAtt = attachedIds.has(ws.id);
+                      return (
+                        <CommandItem
+                          key={ws.id}
+                          value={`${ws.name} ${ws.id}`}
+                          disabled={busyId === ws.id}
+                          aria-checked={isAtt}
+                          onSelect={() => void toggle(ws.id, isAtt)}
+                        >
+                          <Check
+                            aria-hidden="true"
+                            className={cn(
+                              "mr-2 size-4",
+                              isAtt ? "opacity-100" : "opacity-0",
+                            )}
+                          />
+                          {ws.name}
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                </>
+              )}
+            </CommandList>
+          </Command>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              Done
+            </Button>
+          </DialogFooter>
+        </>
+      )}
     </>
   );
 }

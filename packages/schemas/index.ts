@@ -1548,11 +1548,29 @@ const attachmentBaseSchema = z.object({
 export const attachmentSchema = attachmentBaseSchema;
 
 export const attachmentCreateSchema = strictRequest(
-  attachmentBaseSchema.pick({
-    resourceType: true,
-    resourceId: true,
-  }),
+  attachmentBaseSchema
+    .pick({
+      resourceType: true,
+      resourceId: true,
+    })
+    .extend({
+      // why: attaching an Agent normally refuses while its needs are unattached;
+      // this asks the server to attach the whole set in one transaction
+      includeNeeds: z.boolean().optional(),
+    }),
 );
+
+// One weak dependency the server worked out an Agent needs in a Workspace.
+export const attachmentNeedSchema = z.object({
+  resourceType: attachmentResourceTypeSchema,
+  resourceId: z.string(),
+  name: z.string(),
+});
+export type AttachmentNeed = z.infer<typeof attachmentNeedSchema>;
+
+export const attachmentNeedsResponseSchema = z.object({
+  results: z.array(attachmentNeedSchema),
+});
 
 /**
  * Which Shared resource's attachments to list: the list filter is a query
@@ -1581,6 +1599,12 @@ const blueprintItemSchema = z.object({
   resourceId: z.string(),
 });
 export type BlueprintItem = z.infer<typeof blueprintItemSchema>;
+
+// Why a Blueprint or Agent attach would carry extra Attachments: the form asks
+// the server which Shared resources the selected items need but do not list.
+export const blueprintNeedsQuerySchema = z.strictObject({
+  items: z.string(),
+});
 
 const blueprintBaseSchema = z.object({
   id: z.string(),

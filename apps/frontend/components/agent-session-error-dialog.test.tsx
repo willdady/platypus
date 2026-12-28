@@ -78,6 +78,29 @@ describe("AgentSessionErrorDialog", () => {
     },
   );
 
+  it("shows a JSON API failure's message in plain words", () => {
+    const responseBody = JSON.stringify({
+      error:
+        "This Agent's Provider is not attached to this Workspace. Ask an Organization admin to attach it.",
+    });
+    renderDialog({
+      error: new APICallError({
+        message: responseBody,
+        url: "http://localhost:4001/sessions/turns",
+        requestBodyValues: {},
+        statusCode: 404,
+        responseBody,
+      }),
+    });
+
+    expect(
+      screen.getByText(
+        "This Agent's Provider is not attached to this Workspace. Ask an Organization admin to attach it.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(responseBody)).not.toBeInTheDocument();
+  });
+
   it("closes on OK", async () => {
     const onOpenChange = renderDialog();
 

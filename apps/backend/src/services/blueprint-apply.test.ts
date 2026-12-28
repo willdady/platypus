@@ -38,7 +38,8 @@ describe("applyBlueprintsToWorkspace", () => {
         { resourceType: "agent", resourceId: "agent-1" },
         { resourceType: "agent", resourceId: "agent-1" },
         { resourceType: "skill", resourceId: "skill-1" },
-      ]);
+      ])
+      .mockResolvedValueOnce([]);
     mockDb.returning.mockResolvedValueOnce([{ id: "att-1" }, { id: "att-2" }]);
 
     const result = await applyBlueprintsToWorkspace(asDb(mockDb), scope, [
@@ -66,7 +67,8 @@ describe("applyBlueprintsToWorkspace", () => {
       .mockResolvedValueOnce([
         { resourceType: "agent", resourceId: "agent-1" },
         { resourceType: "skill", resourceId: "skill-1" },
-      ]);
+      ])
+      .mockResolvedValueOnce([]);
     mockDb.returning.mockResolvedValueOnce([{ id: "att-1" }]);
 
     const result = await applyBlueprintsToWorkspace(asDb(mockDb), scope, [

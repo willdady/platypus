@@ -4,9 +4,14 @@ import {
   blueprintCreateSchema,
   blueprintUpdateSchema,
   blueprintApplySchema,
+  blueprintNeedsQuerySchema,
 } from "@platypus/schemas";
 import { requireAuth } from "../middleware/authentication.ts";
 import { orgScopeOf, requireOrgAccess } from "../middleware/authorization.ts";
+import { db } from "../index.ts";
+import { ValidationError } from "../errors.ts";
+import { attachmentNeeds } from "../services/attachment-needs.ts";
+import { isScopedResourceType } from "../services/scoped-resource.ts";
 import type { Variables } from "../server.ts";
 import {
   applyBlueprint,
@@ -34,6 +39,40 @@ orgBlueprint.get("/", requireAuth, requireOrgAccess(["admin"]), async (c) => {
   const { orgId } = orgScopeOf(c);
   return c.json({ results: await listBlueprints(orgId) });
 });
+
+orgBlueprint.get(
+  "/needs",
+  requireAuth,
+  requireOrgAccess(["admin"]),
+  validate("query", blueprintNeedsQuerySchema),
+  async (c) => {
+    const { orgId } = orgScopeOf(c);
+    const { items } = c.req.valid("query");
+    const roots = items
+      .split(",")
+      .filter(Boolean)
+      .map((token) => {
+        const [resourceType, resourceId] = token.split(":");
+        if (
+          !isScopedResourceType(resourceType) ||
+          !resourceId ||
+          resourceId.includes(":")
+        ) {
+          throw new ValidationError("Invalid items query parameter");
+        }
+        return { resourceType, resourceId };
+      });
+    const rootKeys = new Set(
+      roots.map((root) => `${root.resourceType}:${root.resourceId}`),
+    );
+    const needs = await attachmentNeeds(db, orgId, roots);
+    return c.json({
+      results: needs.filter(
+        (need) => !rootKeys.has(`${need.resourceType}:${need.resourceId}`),
+      ),
+    });
+  },
+);
 
 orgBlueprint.get(
   "/:blueprintId",

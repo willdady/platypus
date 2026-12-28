@@ -74,7 +74,9 @@ export const resolveGenerationPlan = async (
     scope.workspaceId,
   );
   if (!provider) {
-    throw new NotFoundError(`Provider with id '${providerId}' not found`);
+    throw new NotFoundError(
+      "This Agent's Provider is not attached to this Workspace. Ask an Organization admin to attach it.",
+    );
   }
 
   const resolvedModelId = resolveModelId(provider, modelReference);
