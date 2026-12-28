@@ -179,7 +179,7 @@ describe("ArtifactDetail", () => {
     expect(screen.getByText("Created by Helper")).toBeInTheDocument();
   });
 
-  it("offers no source Session link on the detail view", () => {
+  it("links to the source Session on the detail view", () => {
     artifactHook.mockImplementation(() => ({
       data: {
         ...latest,
@@ -190,9 +190,10 @@ describe("ArtifactDetail", () => {
 
     renderDetail();
 
-    expect(
-      screen.queryByRole("link", { name: "Open source Session" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/\/sessions\/agent-session-1$/),
+    );
   });
 
   it("writes the Code tab to the URL and reloads on it, then back to Preview", () => {

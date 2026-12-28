@@ -36,7 +36,7 @@ type ArtifactExecutor = ArtifactDatabase | Tx;
 export type ArtifactScope = { workspaceId: string };
 
 type ArtifactRow = typeof artifactTable.$inferSelect;
-type PublicArtifact = Omit<ArtifactRow, "sourceAgentSessionId"> & {
+type PublicArtifact = ArtifactRow & {
   createdByAgentName: string | null;
 };
 
@@ -56,17 +56,13 @@ const creatorNames = async (
 const toPublicArtifact = (
   artifact: ArtifactRow,
   names: Map<string, string>,
-): PublicArtifact => {
-  const { sourceAgentSessionId: _sourceAgentSessionId, ...rest } = artifact;
-  return {
-    ...rest,
-    createdByAgentName: rest.createdByAgentId
-      ? (names.get(rest.createdByAgentId) ?? null)
-      : null,
-  };
-};
+): PublicArtifact => ({
+  ...artifact,
+  createdByAgentName: artifact.createdByAgentId
+    ? (names.get(artifact.createdByAgentId) ?? null)
+    : null,
+});
 
-// why: the source Session is kept in the database for filtering and lookups, not sent to clients
 const loadPublicArtifact = async (
   database: ArtifactExecutor,
   artifact: ArtifactRow,

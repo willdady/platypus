@@ -143,9 +143,9 @@ describe("Artifact Routes", () => {
       id: artifactId,
       title: "Plan",
       type: "markdown",
+      sourceAgentSessionId: "chat-1",
       createdByAgentId: "agent-1",
     });
-    expect(body.artifact).not.toHaveProperty("sourceAgentSessionId");
     expect(body.version).toMatchObject({
       version: 2,
       content: "Second",
@@ -412,12 +412,10 @@ describe("Artifact Routes", () => {
       expect(body.results).toContainEqual(
         expect.objectContaining({
           id: "script",
+          sourceAgentSessionId: "chat-1",
           createdByAgentId: "agent-1",
         }),
       );
-      for (const row of body.results) {
-        expect(row).not.toHaveProperty("sourceAgentSessionId");
-      }
     });
 
     it("includes each Artifact's latest version without its content", async () => {
@@ -611,9 +609,10 @@ describe("Artifact Routes", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { title: string };
-      expect(body.title).toBe("Renamed");
-      expect(body).not.toHaveProperty("sourceAgentSessionId");
+      expect(await res.json()).toMatchObject({
+        title: "Renamed",
+        sourceAgentSessionId: "chat-1",
+      });
     });
 
     it("refuses a title over the limit, naming the rule", async () => {
@@ -701,9 +700,9 @@ describe("Artifact Routes", () => {
       expect(body).toMatchObject({
         title: "Release notes",
         type: "markdown",
+        sourceAgentSessionId: null,
         createdByAgentId: null,
       });
-      expect(body).not.toHaveProperty("sourceAgentSessionId");
 
       expect(fake.tables.artifact).toEqual([
         expect.objectContaining({

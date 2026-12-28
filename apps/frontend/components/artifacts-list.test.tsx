@@ -277,7 +277,8 @@ describe("ArtifactsList", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers no Open source Session action, even with a stored source Session", async () => {
+  it("links to the source Session from the menu, for a member too", async () => {
+    authState.ownsWorkspace = false;
     mockScopedSWR(
       {
         "/artifacts": list([
@@ -291,11 +292,22 @@ describe("ArtifactsList", () => {
     await openRowMenu("Release notes");
 
     expect(
-      screen.queryByRole("menuitem", { name: "Open source Session" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("menuitem", { name: "Open session" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/sessions/agent-session-1");
+  });
+
+  it("offers no Open session for an Artifact with no source Session", async () => {
+    mockScopedSWR(
+      { "/artifacts": list([artifact({ sourceAgentSessionId: null })]) },
+      { strict: true },
+    );
+    renderArtifacts();
+
+    await openRowMenu("Release notes");
+
     expect(
-      screen.getByRole("menuitem", { name: "Download" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("menuitem", { name: "Open session" }),
+    ).not.toBeInTheDocument();
   });
 
   it("renames through a dialog that saves the new title", async () => {

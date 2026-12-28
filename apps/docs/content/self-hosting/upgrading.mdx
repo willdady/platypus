@@ -201,15 +201,6 @@ requests with `409`. `GET …/sessions/<agent-session-id>` now carries
 them over A2A as before, including Sessions from before the upgrade. A Session
 stays read-only after its endpoint or token is deleted.
 
-### Artifacts no longer link to their Chat
-
-**Open source Chat** is gone from the Artifacts list and detail page, and the
-Artifact list and detail responses no longer carry `sourceChatId`. **Created
-by** and its link to the Agent stay. An Artifact still appears in the files
-panel of the Session that made it, and deleting that Session keeps it. To list a
-Session's Artifacts, a script can still pass the Session's id in the `sourceAgentSessionId`
-query filter on the Artifact list.
-
 ### The Task Model and Task Model Provider are gone
 
 Every Provider's **Task Model** and its Job settings, each Workspace's **Task
@@ -313,7 +304,7 @@ aliased.
 | `/chat/:chatId`, including `/turns`, `/cancel`, `/messages/:messageId`, `/compact`, `/active-leaf` | `/sessions/:agentSessionId`, with the same sub-paths                                                                        |
 | Transcript summary field `chatId`                                                                  | `agentSessionId`                                                                                                            |
 | Notification source `{ "kind": "chat", "chatId": "…" }`                                            | `{ "kind": "session", "agentSessionId": "…" }`                                                                              |
-| Artifact list filter `sourceChatId`                                                                | `sourceAgentSessionId`                                                                                                      |
+| Artifact field and list filter `sourceChatId`                                                      | `sourceAgentSessionId`                                                                                                      |
 | app address `…/workspace/:workspaceId/chat` and `…/chat/:id`                                       | `…/workspace/:workspaceId/sessions` and `…/sessions/:id` (`?agentId=` stays; old links redirect permanently)                |
 | Tool set `chats` named **Chats**                                                                   | Tool set `sessions` named **Sessions** (the migration rewrites every Agent's grants, keeping order and removing duplicates) |
 | Tool `listChats`                                                                                   | `listSessions`                                                                                                              |

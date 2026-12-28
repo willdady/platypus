@@ -152,7 +152,7 @@ describe("ArtifactViewer", () => {
       isLoading: false,
     });
 
-    renderViewer({ showCreator: true });
+    renderViewer({ showOrigin: true });
 
     expect(screen.getByText("Created by Helper")).toBeInTheDocument();
     expect(
@@ -161,7 +161,7 @@ describe("ArtifactViewer", () => {
   });
 
   it("shows no Created by when the Artifact has no creator", () => {
-    renderViewer({ showCreator: true });
+    renderViewer({ showOrigin: true });
 
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
   });
@@ -637,7 +637,7 @@ describe("ArtifactViewer", () => {
     expect(screen.getByText("Read-only")).toBeInTheDocument();
   });
 
-  it("offers no source Session link, even for an Artifact with a stored source Session", () => {
+  it("links to the source Session only when asked to show the origin", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
@@ -648,17 +648,33 @@ describe("ArtifactViewer", () => {
       },
       isLoading: false,
     });
-    renderViewer({ showCreator: true });
+    const { unmount } = renderViewer({ showOrigin: true });
+
+    expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      "/org-1/workspace/ws-1/sessions/agent-session-1",
+    );
+
+    unmount();
+    renderViewer();
+    expect(
+      screen.queryByRole("link", { name: "Open session" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers no Session link for an Artifact with no source Session", () => {
+    artifactHook.mockReturnValue({
+      data: {
+        ...markdown,
+        artifact: { ...markdown.artifact, sourceAgentSessionId: null },
+      },
+      isLoading: false,
+    });
+    renderViewer({ showOrigin: true });
 
     expect(
-      screen.queryByRole("link", { name: "Open source Session" }),
+      screen.queryByRole("link", { name: "Open session" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Copy Artifact source" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Download Artifact" }),
-    ).toBeInTheDocument();
   });
 
   it("shows a tooltip matching each icon button's accessible name on focus", () => {

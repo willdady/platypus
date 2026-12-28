@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Download, FileText, Pencil } from "lucide-react";
+import { Download, FileText, MessageSquare, Pencil } from "lucide-react";
 import type { Artifact, ArtifactList, ArtifactType } from "@platypus/schemas";
 import { artifactTypeSchema } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
@@ -246,6 +246,15 @@ export function ArtifactsList({
                 onSelect: () => void download.run(card),
                 disabled: download.pending,
               },
+              ...(card.sourceAgentSessionId
+                ? [
+                    {
+                      label: "Open session",
+                      icon: <MessageSquare />,
+                      href: routes.sessions.detail(card.sourceAgentSessionId),
+                    },
+                  ]
+                : []),
             ]}
             remove={
               canManage

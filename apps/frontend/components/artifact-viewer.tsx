@@ -7,6 +7,7 @@ import {
   CopyIcon,
   DownloadIcon,
   Maximize2Icon,
+  MessageSquareIcon,
   Minimize2Icon,
   XIcon,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import { copyWithToast } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/format-date";
 import { artifactTypeLabel } from "@/lib/artifact-file";
 import { downloadArtifactContent } from "@/lib/artifact-download";
+import { workspaceRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import {
   isArtifactDeleted,
@@ -91,7 +93,7 @@ export function ArtifactViewer({
   tab,
   onTabChange,
   onVersionChange,
-  showCreator = false,
+  showOrigin = false,
 }: {
   orgId: string;
   workspaceId: string;
@@ -101,8 +103,8 @@ export function ArtifactViewer({
   onClose?: () => void;
   fullScreen?: ArtifactFullScreen;
   className?: string;
-  // why: only the detail screen names the creating Agent; the Session panel stays as before
-  showCreator?: boolean;
+  // why: only the detail screen names the creating Agent and links to the source Session; the Session panel already sits beside it
+  showOrigin?: boolean;
   // why: the parent owns the tab when it passes one, so the URL can carry it
   tab?: ArtifactTab;
   onTabChange?: (tab: ArtifactTab) => void;
@@ -131,7 +133,7 @@ export function ArtifactViewer({
     selected,
   );
   const { data: versions } = useArtifactVersions(scope, artifactId);
-  const createdByName = showCreator ? data?.artifact.createdByAgentName : null;
+  const createdByName = showOrigin ? data?.artifact.createdByAgentName : null;
 
   if (error && isArtifactDeleted(error)) {
     return (
@@ -210,6 +212,16 @@ export function ArtifactViewer({
         }
         actions={
           <>
+            {showOrigin && artifact.sourceAgentSessionId && (
+              <IconAction
+                label="Open session"
+                href={workspaceRoutes(orgId, workspaceId).sessions.detail(
+                  artifact.sourceAgentSessionId,
+                )}
+              >
+                <MessageSquareIcon />
+              </IconAction>
+            )}
             <IconAction
               label="Copy Artifact source"
               onClick={() => void copyWithToast(current.content, "Copied")}

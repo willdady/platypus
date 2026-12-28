@@ -5215,6 +5215,8 @@ export const artifactContentSchema = z
 export const artifactSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
+  /** The Session that made the Artifact; null for an upload, or once that Session is deleted. */
+  sourceAgentSessionId: z.string().nullable().optional(),
   /** The Agent whose Tool call created the Artifact; null once that Agent is gone. */
   createdByAgentId: z.string().nullable().optional(),
   /** The creating Agent's name, joined by id; null when there is no Agent. */

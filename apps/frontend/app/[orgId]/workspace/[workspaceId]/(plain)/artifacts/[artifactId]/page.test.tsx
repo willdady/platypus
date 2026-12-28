@@ -30,7 +30,7 @@ describe("ArtifactPage", () => {
         orgId: "org1",
         workspaceId: "ws1",
         artifactId: "a1",
-        showCreator: true,
+        showOrigin: true,
       }),
     );
     expect(viewerProps.mock.calls[0][0]).not.toHaveProperty(

@@ -5,6 +5,11 @@ implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/miles
 
 # Users talk to Agents, and a Session belongs to one Agent
 
+> **Update (2026-12-28): an Artifact links to its Session again.** Where the
+> consequences say an Artifact no longer links to its source conversation, read:
+> the Artifacts list and detail page offer **Open session**. Sessions can be
+> continued, so the link leads back to a conversation the User can pick up.
+
 > **Update (2026-12-25): Sessions can be continued.** After
 > [feedback on #2490](https://github.com/willdady/platypus/issues/2490), the rule
 > of one live Session per Agent is dropped, before any of it was built. It would
