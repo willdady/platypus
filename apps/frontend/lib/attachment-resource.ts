@@ -1,4 +1,9 @@
-import type { AttachmentResourceType } from "@platypus/schemas";
+import {
+  ATTACHMENT_RESOURCE_TITLES,
+  type AttachmentResourceType,
+} from "@platypus/schemas";
+
+export { ATTACHMENT_RESOURCE_TITLES };
 
 export const ATTACHMENT_RESOURCE_LABELS: Record<
   AttachmentResourceType,
@@ -8,16 +13,6 @@ export const ATTACHMENT_RESOURCE_LABELS: Record<
   provider: "provider",
   skill: "skill",
   agent: "agent",
-};
-
-export const ATTACHMENT_RESOURCE_TITLES: Record<
-  AttachmentResourceType,
-  string
-> = {
-  mcp: "MCP server",
-  provider: "Provider",
-  skill: "Skill",
-  agent: "Agent",
 };
 
 export function formatAttachmentNeeds(

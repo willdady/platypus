@@ -76,17 +76,18 @@ never cascading.
 
 ## Amendment: Attaching what an Agent needs
 
-The rejection of implicit cascades above stands: no Attachment is created on an Org
-Admin's behalf without that Admin seeing and confirming it. Attaching a Shared Agent —
-from a Workspace, from **Manage attachments**, or by applying a Blueprint directly or
-through an invitation — now works out the Agent's needs: its Provider, its Fallback
+The rejection of implicit cascades above stands: no Attachment is created without the
+Org Admin being shown it — confirmed on a direct attach, or listed as **Also attaches** on
+the Blueprint that carries it. Attaching a Shared Agent directly — from a Workspace or
+from **Manage attachments** — now works out the Agent's needs: its Provider, its Fallback
 model's Provider, its Skills, MCP servers and Sub-Agents, plus everything those
-Sub-Agents need, found once each even with cycles. The attach shows that list and
-attaches the Agent and its needs together in one transaction after confirmation. The API
+Sub-Agents need, found once each even with cycles. The dialog lists what is missing and,
+after confirmation, attaches the Agent and its needs together in one transaction. The API
 refuses an attach that would leave needs unattached, naming them, unless the caller asks
-to include them.
+to include them (or the Agent is arriving through a Blueprint, whose form lists those
+extra resources under **Also attaches**). Applying a Blueprint, directly or through an
+invitation, attaches its Agents' needs at that moment.
 
-The Blueprint form lists the extra resources its Agents need under **Also attaches**.
 **Manage attachments** marks a Workspace where an attached Agent is missing something,
 including gaps from before this change or from later edits to the Agent, and offers
 **Attach missing**. These are ordinary Attachments: detaching the Agent leaves them in

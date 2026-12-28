@@ -332,9 +332,7 @@ describe("attachResource needs", () => {
   it("attaches the Agent and every nested or circular need once each when asked", async () => {
     const fake = needsWorld();
 
-    const row = await attachResource(WORKSPACE, "org-1", agentTarget, {
-      includeNeeds: true,
-    });
+    const row = await attachResource(WORKSPACE, "org-1", agentTarget, true);
 
     expect(row).toMatchObject({
       workspaceId: "ws-1",
@@ -362,7 +360,7 @@ describe("attachResource needs", () => {
     });
 
     await expect(
-      attachResource(WORKSPACE, "org-1", agentTarget, { includeNeeds: true }),
+      attachResource(WORKSPACE, "org-1", agentTarget, true),
     ).rejects.toBe(boom);
     expect(fake.tables.attachment).toEqual([]);
   });
@@ -373,9 +371,7 @@ describe("attachResource needs", () => {
       needsAttachment("att-p1", "ws-1", "provider", "p1"),
     ]);
 
-    const row = await attachResource(WORKSPACE, "org-1", agentTarget, {
-      includeNeeds: true,
-    });
+    const row = await attachResource(WORKSPACE, "org-1", agentTarget, true);
 
     expect(row).toMatchObject({
       id: "att-root",

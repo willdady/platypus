@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { ATTACHMENT_RESOURCE_TITLES } from "@platypus/schemas";
 import { db, type Tx } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
@@ -18,7 +19,6 @@ import {
 } from "../errors.ts";
 import { isScopedResourceType, resolveOrgScoped } from "./scoped-resource.ts";
 import { agentPinWhere, agentHiddenWhere } from "./agent-marks.ts";
-import { oneRow } from "../db/one-row.ts";
 import { liveAgentSessionRun } from "../runs/agent-session-run-heartbeat.ts";
 import { anyDelegatedTaskRunIsLive } from "./delegated-agent-sessions.ts";
 import { describeNeeds, missingNeedsFor } from "./attachment-needs.ts";
@@ -58,22 +58,11 @@ export const requireWorkspaceInOrg = async (
   }
 };
 
-const ATTACHMENT_RESOURCE_TITLES: Record<string, string> = {
-  agent: "Agent",
-  skill: "Skill",
-  mcp: "MCP server",
-  provider: "Provider",
-};
-
-export type AttachResourceOptions = {
-  includeNeeds?: boolean;
-};
-
 export async function attachResource(
   scope: AttachmentScope,
   orgId: string,
   target: AttachmentTarget,
-  options: AttachResourceOptions = {},
+  includeNeeds = false,
 ): Promise<AttachmentRow> {
   const { resourceType, resourceId, workspaceId } = target;
 
@@ -87,8 +76,6 @@ export async function attachResource(
   if (scope.kind === "organization") {
     await requireWorkspaceInOrg(orgId, workspaceId);
   }
-
-  const includeNeeds = options.includeNeeds === true;
 
   try {
     return await db.transaction(async (tx) => {
@@ -131,7 +118,7 @@ export async function attachResource(
           : [];
       if (missing.length > 0 && !includeNeeds) {
         throw new ConflictError(
-          `This ${ATTACHMENT_RESOURCE_TITLES[resourceType] ?? "resource"} needs resources that are not attached to this Workspace: ${describeNeeds(missing)}. Ask to include them to attach it.`,
+          `This ${ATTACHMENT_RESOURCE_TITLES[resourceType]} needs resources that are not attached to this Workspace: ${describeNeeds(missing)}. Ask to include them to attach it.`,
         );
       }
 
@@ -150,24 +137,22 @@ export async function attachResource(
         }
       }
 
-      if (values.length === 0) {
-        return oneRow(existingRoot ? [existingRoot] : []);
-      }
+      const inserted =
+        values.length === 0
+          ? []
+          : await tx.insert(attachmentTable).values(values).returning();
+      if (existingRoot) return existingRoot;
 
-      const inserted = await tx
-        .insert(attachmentTable)
-        .values(values)
-        .returning();
-      return (
-        existingRoot ??
-        inserted.find(
-          (row) =>
-            row.resourceType === resourceType &&
-            row.resourceId === resourceId &&
-            row.workspaceId === workspaceId,
-        ) ??
-        oneRow(inserted)
+      const rootRow = inserted.find(
+        (row) =>
+          row.resourceType === resourceType &&
+          row.resourceId === resourceId &&
+          row.workspaceId === workspaceId,
       );
+      if (!rootRow) {
+        throw new Error("Attached root row was not returned");
+      }
+      return rootRow;
     });
   } catch (error) {
     if (isUniqueViolation(error)) {

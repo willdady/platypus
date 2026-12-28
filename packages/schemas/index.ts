@@ -1537,6 +1537,16 @@ export type AttachmentResourceType = z.infer<
   typeof attachmentResourceTypeSchema
 >;
 
+export const ATTACHMENT_RESOURCE_TITLES: Record<
+  AttachmentResourceType,
+  string
+> = {
+  mcp: "MCP server",
+  provider: "Provider",
+  skill: "Skill",
+  agent: "Agent",
+};
+
 const attachmentBaseSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
@@ -1560,7 +1570,7 @@ export const attachmentCreateSchema = strictRequest(
     }),
 );
 
-// One weak dependency the server worked out an Agent needs in a Workspace.
+// A Shared resource the server worked out an Agent needs in a Workspace.
 export const attachmentNeedSchema = z.object({
   resourceType: attachmentResourceTypeSchema,
   resourceId: z.string(),
@@ -1580,6 +1590,10 @@ export const attachmentNeedsResponseSchema = z.object({
 export const attachmentListQuerySchema = z.strictObject({
   resourceType: attachmentResourceTypeSchema,
   resourceId: z.string().min(1),
+});
+
+export const orgAttachmentListQuerySchema = attachmentListQuerySchema.extend({
+  includeMissing: z.literal("true").optional(),
 });
 
 // Blueprint — a named, Organization-scoped macro that, applied to a Workspace,

@@ -7,7 +7,7 @@ import { refreshAgentScope } from "@/lib/agent-scope-refresh";
 import { ATTACHMENT_RESOURCE_LABELS } from "@/lib/attachment-resource";
 import { loadMissingNeeds } from "@/lib/attachment-needs";
 import { useBackendUrl } from "@/components/auth-provider";
-import { AttachmentNeedsList } from "@/components/attachment-needs-list";
+import { AttachmentNeedsReview } from "@/components/attachment-needs-review";
 import type { AttachmentNeed, AttachmentResourceType } from "@platypus/schemas";
 import { Button } from "./ui/button";
 import { Alert, AlertDescription } from "./ui/alert";
@@ -148,30 +148,16 @@ function AttachSharedDialogContent({
         </Alert>
       )}
       {review ? (
-        <>
-          <div className="flex flex-col gap-2">
-            <p className="text-sm font-medium">Also attaches</p>
-            <AttachmentNeedsList needs={review.needs} />
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busyId !== null}
-              onClick={() => {
-                setReview(null);
-                setError(null);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={busyId !== null}
-              onClick={() => void postAttach(review.resourceId, true)}
-            >
-              {busyId === review.resourceId ? "Attaching..." : "Attach all"}
-            </Button>
-          </DialogFooter>
-        </>
+        <AttachmentNeedsReview
+          heading="Also attaches"
+          needs={review.needs}
+          busy={busyId !== null}
+          onCancel={() => {
+            setReview(null);
+            setError(null);
+          }}
+          onConfirm={() => void postAttach(review.resourceId, true)}
+        />
       ) : (
         <>
           {isLoading ? (

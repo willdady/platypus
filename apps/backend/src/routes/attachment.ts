@@ -5,7 +5,9 @@ import { attachment as attachmentTable } from "../db/schema.ts";
 import {
   attachmentCreateSchema,
   attachmentListQuerySchema,
+  attachmentNeedsResponseSchema,
 } from "@platypus/schemas";
+import { respond } from "../respond.ts";
 import { eq } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
@@ -50,7 +52,7 @@ attachment.get(
       { orgId, workspaceId },
       { resourceType, resourceId },
     );
-    return c.json({ results });
+    return respond(c, attachmentNeedsResponseSchema, { results });
   },
 );
 
@@ -72,7 +74,7 @@ attachment.post(
         resourceId,
         workspaceId,
       },
-      { includeNeeds },
+      includeNeeds,
     );
     return c.json(record, 201);
   },

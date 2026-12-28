@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { and, eq } from "drizzle-orm";
-import { attachmentListQuerySchema } from "@platypus/schemas";
+import { orgAttachmentListQuerySchema } from "@platypus/schemas";
 import { db } from "../index.ts";
 import {
   attachment as attachmentTable,
@@ -18,10 +18,10 @@ orgAttachment.get(
   "/",
   requireAuth,
   requireOrgAccess(["admin"]),
-  validate("query", attachmentListQuerySchema),
+  validate("query", orgAttachmentListQuerySchema),
   async (c) => {
     const { orgId } = orgScopeOf(c);
-    const { resourceType, resourceId } = c.req.valid("query");
+    const { resourceType, resourceId, includeMissing } = c.req.valid("query");
 
     const rows = await db
       .select({
@@ -42,6 +42,9 @@ orgAttachment.get(
         ),
       );
 
+    if (includeMissing !== "true" || resourceType !== "agent") {
+      return c.json({ results: rows });
+    }
     const missingByWorkspace = await missingNeedsByWorkspace(
       db,
       orgId,

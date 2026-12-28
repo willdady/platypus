@@ -1,23 +1,28 @@
 import { inArray } from "drizzle-orm";
-import type { AttachmentNeed, AttachmentResourceType } from "@platypus/schemas";
+import {
+  ATTACHMENT_RESOURCE_TITLES,
+  type AttachmentNeed,
+  type AttachmentResourceType,
+} from "@platypus/schemas";
 import type { Executor } from "../index.ts";
 import {
   agent as agentTable,
   attachment as attachmentTable,
-  mcp as mcpTable,
-  provider as providerTable,
-  skill as skillTable,
 } from "../db/schema.ts";
 import { hasToolSet } from "../tools/index.ts";
-import { orgScopedWhereIn } from "./scoped-resource.ts";
+import { orgScopedWhereIn, tableOf } from "./scoped-resource.ts";
 
 export type AttachmentRoot = {
   resourceType: AttachmentResourceType;
   resourceId: string;
 };
 
-const keyOf = (type: AttachmentResourceType, id: string): string =>
-  `${type}:${id}`;
+export const attachmentKey = (
+  type: AttachmentResourceType,
+  id: string,
+): string => `${type}:${id}`;
+
+const keyOf = attachmentKey;
 
 const pushUnique = (
   ids: string[],
@@ -36,26 +41,11 @@ const resolveNames = async (
   ids: string[],
 ): Promise<AttachmentNeed[]> => {
   if (ids.length === 0) return [];
-  const rows =
-    resourceType === "provider"
-      ? await exec
-          .select({ id: providerTable.id, name: providerTable.name })
-          .from(providerTable)
-          .where(orgScopedWhereIn("provider", ids, orgId))
-      : resourceType === "skill"
-        ? await exec
-            .select({ id: skillTable.id, name: skillTable.name })
-            .from(skillTable)
-            .where(orgScopedWhereIn("skill", ids, orgId))
-        : resourceType === "mcp"
-          ? await exec
-              .select({ id: mcpTable.id, name: mcpTable.name })
-              .from(mcpTable)
-              .where(orgScopedWhereIn("mcp", ids, orgId))
-          : await exec
-              .select({ id: agentTable.id, name: agentTable.name })
-              .from(agentTable)
-              .where(orgScopedWhereIn("agent", ids, orgId));
+  const table = tableOf(resourceType);
+  const rows = await exec
+    .select({ id: table.id, name: table.name })
+    .from(table)
+    .where(orgScopedWhereIn(resourceType, ids, orgId));
   const names = new Map(rows.map((row) => [row.id, row.name]));
   return ids.flatMap((id) => {
     const name = names.get(id);
@@ -192,14 +182,10 @@ export const missingNeedsFor = async (
   return byWorkspace.get(scope.workspaceId) ?? [];
 };
 
-export const describeNeeds = (needs: readonly AttachmentNeed[]): string => {
-  const titles: Record<AttachmentResourceType, string> = {
-    mcp: "MCP server",
-    provider: "Provider",
-    skill: "Skill",
-    agent: "Agent",
-  };
-  return needs
-    .map((need) => `${titles[need.resourceType]} "${need.name}"`)
+export const describeNeeds = (needs: readonly AttachmentNeed[]): string =>
+  needs
+    .map(
+      (need) =>
+        `${ATTACHMENT_RESOURCE_TITLES[need.resourceType]} "${need.name}"`,
+    )
     .join(", ");
-};

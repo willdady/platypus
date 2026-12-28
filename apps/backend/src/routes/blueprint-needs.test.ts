@@ -143,14 +143,17 @@ describe("Blueprint needs routes", () => {
     });
   });
 
-  it("400s a malformed items parameter", async () => {
-    mockSession();
-    world();
+  it.each(["agent", "agent:root:extra"])(
+    "400s the malformed items parameter %s",
+    async (items) => {
+      mockSession();
+      world();
 
-    const res = await app.request(needsUrl("agent"));
+      const res = await app.request(needsUrl(items));
 
-    expect(res.status).toBe(400);
-  });
+      expect(res.status).toBe(400);
+    },
+  );
 
   it("applies the Blueprint's Agents with everything they need at that moment", async () => {
     mockSession();

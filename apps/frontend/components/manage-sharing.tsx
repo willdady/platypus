@@ -46,7 +46,7 @@ import { ListError } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AttachmentNeedsList } from "@/components/attachment-needs-list";
+import { AttachmentNeedsReview } from "@/components/attachment-needs-review";
 import type { AttachmentNeed, AttachmentResourceType } from "@platypus/schemas";
 
 type AttachedWorkspace = {
@@ -60,9 +60,10 @@ function useAttachments(
   orgId: string | null,
   resourceType: AttachmentResourceType,
   resourceId: string,
+  includeMissing = false,
 ) {
   return useScopedList<AttachedWorkspace>(
-    attachmentsEntity(resourceType, resourceId),
+    attachmentsEntity(resourceType, resourceId, { includeMissing }),
     orgId ? { orgId } : null,
   );
 }
@@ -226,7 +227,12 @@ function ManageAttachmentsContent({
     error: attachedError,
     isLoading: attLoading,
     mutate: mutateAtt,
-  } = useAttachments(orgId, resourceType, resource.id);
+  } = useAttachments(
+    orgId,
+    resourceType,
+    resource.id,
+    resourceType === "agent",
+  );
   const attachedFailed = Boolean(attachedError && !attachedData);
   const attachedIds = new Set(attached.map((a) => a.workspaceId));
 
@@ -360,27 +366,15 @@ function ManageAttachmentsContent({
       )}
 
       {review ? (
-        <>
-          <AttachmentNeedsList needs={review.needs} />
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busyId !== null}
-              onClick={() => {
-                setReview(null);
-                setError(null);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={busyId !== null}
-              onClick={() => void postAttach(review.workspaceId, true)}
-            >
-              {busyId === review.workspaceId ? "Attaching..." : "Attach all"}
-            </Button>
-          </DialogFooter>
-        </>
+        <AttachmentNeedsReview
+          needs={review.needs}
+          busy={busyId !== null}
+          onCancel={() => {
+            setReview(null);
+            setError(null);
+          }}
+          onConfirm={() => void postAttach(review.workspaceId, true)}
+        />
       ) : (
         <>
           {attLoading ? (

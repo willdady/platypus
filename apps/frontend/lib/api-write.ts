@@ -244,8 +244,10 @@ export function organizationEntity(orgId: string): string {
 export function attachmentsEntity(
   resourceType: AttachmentResourceType,
   resourceId: string,
+  options?: { includeMissing?: boolean },
 ): string {
   const query = new URLSearchParams({ resourceType, resourceId });
+  if (options?.includeMissing) query.set("includeMissing", "true");
   return `attachments?${query.toString()}`;
 }
 

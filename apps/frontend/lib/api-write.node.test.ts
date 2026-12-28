@@ -357,6 +357,9 @@ describe("the query-parameterized key builders", () => {
     expect(attachmentsEntity("skill", "s1")).toBe(
       "attachments?resourceType=skill&resourceId=s1",
     );
+    expect(attachmentsEntity("agent", "a1", { includeMissing: true })).toBe(
+      "attachments?resourceType=agent&resourceId=a1&includeMissing=true",
+    );
   });
 
   it("keeps one Organization at the root collection, not nested under itself", () => {

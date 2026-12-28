@@ -217,7 +217,7 @@ describe("Attachment needs routes", () => {
     });
 
     const res = await app.request(
-      `${orgBase}?resourceType=agent&resourceId=root`,
+      `${orgBase}?resourceType=agent&resourceId=root&includeMissing=true`,
     );
 
     expect(res.status).toBe(200);

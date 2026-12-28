@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import {
+  attachmentNeedsResponseSchema,
   blueprintCreateSchema,
   blueprintUpdateSchema,
   blueprintApplySchema,
@@ -10,7 +11,11 @@ import { requireAuth } from "../middleware/authentication.ts";
 import { orgScopeOf, requireOrgAccess } from "../middleware/authorization.ts";
 import { db } from "../index.ts";
 import { ValidationError } from "../errors.ts";
-import { attachmentNeeds } from "../services/attachment-needs.ts";
+import { respond } from "../respond.ts";
+import {
+  attachmentKey,
+  attachmentNeeds,
+} from "../services/attachment-needs.ts";
 import { isScopedResourceType } from "../services/scoped-resource.ts";
 import type { Variables } from "../server.ts";
 import {
@@ -52,23 +57,24 @@ orgBlueprint.get(
       .split(",")
       .filter(Boolean)
       .map((token) => {
-        const [resourceType, resourceId] = token.split(":");
-        if (
-          !isScopedResourceType(resourceType) ||
-          !resourceId ||
-          resourceId.includes(":")
-        ) {
+        const parts = token.split(":");
+        if (parts.length !== 2) {
+          throw new ValidationError("Invalid items query parameter");
+        }
+        const [resourceType, resourceId] = parts;
+        if (!isScopedResourceType(resourceType) || !resourceId) {
           throw new ValidationError("Invalid items query parameter");
         }
         return { resourceType, resourceId };
       });
     const rootKeys = new Set(
-      roots.map((root) => `${root.resourceType}:${root.resourceId}`),
+      roots.map((root) => attachmentKey(root.resourceType, root.resourceId)),
     );
     const needs = await attachmentNeeds(db, orgId, roots);
-    return c.json({
+    return respond(c, attachmentNeedsResponseSchema, {
       results: needs.filter(
-        (need) => !rootKeys.has(`${need.resourceType}:${need.resourceId}`),
+        (need) =>
+          !rootKeys.has(attachmentKey(need.resourceType, need.resourceId)),
       ),
     });
   },

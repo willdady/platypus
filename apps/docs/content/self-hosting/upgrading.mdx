@@ -596,8 +596,16 @@ custom client — must now send exactly the fields each endpoint accepts:
 Attachments are managed through the Workspace's own endpoint only:
 `POST …/workspaces/<workspace-id>/attachments` with a `resourceType` and
 `resourceId`, and `DELETE …/workspaces/<workspace-id>/attachments/<resource-type>/<resource-id>`.
-The Organization attachment list still reads
-`GET …/attachments?resourceType=…&resourceId=…`.
+Attaching a Shared Agent also attaches what it needs: without `includeNeeds: true`
+the `POST` is refused with a `409` naming the missing Provider, Skills, MCP
+servers and Sub-Agents. Send `includeNeeds: true` to attach them with the Agent
+in one transaction.
+`GET …/workspaces/<workspace-id>/attachments/missing?resourceType=…&resourceId=…`
+lists what is missing. The Organization attachment list still reads
+`GET …/attachments?resourceType=…&resourceId=…`, and adds each attached
+Workspace's `missing` needs when it also carries `includeMissing=true`.
+`GET …/blueprints/needs?items=<type:id>,…` lists the extra Shared resources a
+Blueprint's selected Agents need.
 
 ### The Docker Sandbox overlay is renamed
 
