@@ -60,8 +60,8 @@ package specifiers.
   Don't reuse a core Plugin's name without its `@platypus/` scope. `web-fetch`
   and `@platypus/web-fetch` both read `PLATYPUS_PLUGIN_CONFIG_WEB_FETCH`, so the
   backend refuses to start with both loaded. A Plugin named `ssh`, `docker` or
-  `web-fetch` can't run beside that core Plugin, and one named `tools-basic` or
-  `tools-platform` fails on every deployment, because those two always load.
+  `web-fetch` can't run beside that core Plugin, and one named `tools-platform`
+  fails on every deployment, because it always loads.
 </Callout>
 
 ## Boot is fail-loud and all-or-nothing

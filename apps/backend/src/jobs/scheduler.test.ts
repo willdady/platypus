@@ -428,6 +428,7 @@ describe("startScheduler", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
 
   let pg: ReturnType<typeof fakePg>;
@@ -541,6 +542,25 @@ describe("startScheduler", () => {
 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(mockSendReminders).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("ignores the removed SCHEDULE_SCHEDULER_INTERVAL_MS and keeps its one-minute cadence", async () => {
+    vi.stubEnv("SCHEDULE_SCHEDULER_INTERVAL_MS", "5000");
+    noDueTriggers();
+    const stop = startScheduler();
+
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      "Starting scheduler (interval: 60000ms, wall-clock aligned)",
+    );
+    await vi.advanceTimersByTimeAsync(1_050);
+    expect(pg.checkedOut).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(pg.checkedOut).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(56_000);
+    expect(pg.checkedOut).toHaveLength(2);
     stop();
   });
 

@@ -2,7 +2,6 @@ export const BUILTIN_PLUGINS: Record<
   string,
   () => Promise<{ plugin: unknown }>
 > = {
-  "@platypus/tools-basic": () => import("./tools-basic/index.ts"),
   "@platypus/web-fetch": () => import("./web-fetch/index.ts"),
   "@platypus/tools-platform": () => import("./tools-platform/index.ts"),
   "@platypus/docker": () => import("./docker/index.ts"),
@@ -13,6 +12,5 @@ export const BUILTIN_PLUGINS: Record<
 };
 
 export const ALWAYS_ON_PLUGINS: readonly string[] = [
-  "@platypus/tools-basic",
   "@platypus/tools-platform",
 ];

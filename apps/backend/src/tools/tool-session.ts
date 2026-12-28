@@ -44,8 +44,15 @@ import {
   type ToolOwner,
   type ToolSetContext,
 } from "./index.ts";
+import { createTimeTools } from "./time.ts";
 
 type McpRow = typeof mcpTable.$inferSelect;
+
+// why: tools core adds outside a Tool set show no toolSetId to a gate, but a collision log still names core
+const CORE_TURN_TOOLS_OWNER: ToolOwner = {
+  toolSetId: "core",
+  plugin: CORE_BUILTIN_OWNER,
+};
 
 export const LAST_KNOWN_LISTING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -266,16 +273,24 @@ export const openToolSession = async (
     closers.push(guardedCloser(close, attribution));
   };
 
-  const claim = (incoming: Record<string, Tool>, owner: ToolOwner): void => {
-    const fresh = Object.fromEntries(
+  const freshTools = (incoming: Record<string, Tool>): Record<string, Tool> =>
+    Object.fromEntries(
       Object.entries(incoming).filter(
         ([name, tool]) => !isSameSharedTool(tools[name], tool),
       ),
     );
-    reportToolNameCollisions(fresh, owners, owner);
+
+  // why: a null owner records no Tool set for the tool, for a gate that asks where it came from
+  const claim = (
+    incoming: Record<string, Tool>,
+    owner: ToolOwner | null,
+  ): void => {
+    const fresh = freshTools(incoming);
+    reportToolNameCollisions(fresh, owners, owner ?? CORE_TURN_TOOLS_OWNER);
     for (const [name, tool] of Object.entries(fresh)) {
       tools[name] = tool;
-      owners.set(name, owner);
+      if (owner) owners.set(name, owner);
+      else owners.delete(name);
     }
   };
 
@@ -555,6 +570,7 @@ export const openToolSession = async (
       await dispose();
       throw error;
     }
+    claim(createTimeTools(scope.timezone), null);
     if (!interactive) delete tools[DOWNLOAD_TOOL_NAME];
   }
 

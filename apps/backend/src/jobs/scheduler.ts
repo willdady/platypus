@@ -320,8 +320,10 @@ export async function reapFiredOneOffTriggers(): Promise<void> {
 
 const TOKEN_REMINDER_INTERVAL_MS = 60 * 60 * 1000;
 
+export const SCHEDULER_INTERVAL_MS = 60 * 1000;
+
 export function startScheduler(): () => void {
-  const intervalMs = env().SCHEDULE_SCHEDULER_INTERVAL_MS;
+  const intervalMs = SCHEDULER_INTERVAL_MS;
   let lastTokenReminderSweepAt: number | null = null;
   let outboxSweepRunning = false;
   const kickOutboxSweep = (): void => {

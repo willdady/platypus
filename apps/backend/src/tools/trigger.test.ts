@@ -54,7 +54,6 @@ describe("createTriggerTools", () => {
       "createTrigger",
       "updateTrigger",
       "deleteTrigger",
-      "getCurrentTime",
     ]);
   });
 

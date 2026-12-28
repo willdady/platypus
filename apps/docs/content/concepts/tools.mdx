@@ -26,7 +26,8 @@ Tool sets come from two kinds of source:
   without a code change or a Plugin install (see below).
 
 When an Agent runs, each Tool set it's been granted is resolved into the actual
-tools the model can call.
+tools the model can call. The two time tools need no grant — see [Time tools are
+always available](/building-with-platypus/tool-sets#time-tools-are-always-available).
 
 Granting a tool does not guarantee it runs. A **Tool gate**, contributed by a
 Plugin the Operator enabled, sees every call Platypus runs before it runs —

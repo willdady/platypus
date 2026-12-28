@@ -102,6 +102,7 @@ const toolToToolSet: Record<string, string> = {
   archiveAgent: "agent-management",
   // why: stored messages keep their deleteAgent calls and still show this set's icon
   deleteAgent: "agent-management",
+  // why: removed Tool sets, kept so stored messages still show their Tool set's icon
   getCurrentTime: "time",
   convertTimezone: "time",
   generateUuid: "identifiers",
@@ -161,6 +162,7 @@ const toolSetIcons: Record<string, LucideIcon> = {
   "agent-discovery": BotIcon,
   "skill-management": SparklesIcon,
   "agent-management": BotIcon,
+  // why: removed Tool sets, kept for stored Tool parts
   time: ClockIcon,
   identifiers: FingerprintIcon,
   "math-conversions": ArrowRightLeftIcon,

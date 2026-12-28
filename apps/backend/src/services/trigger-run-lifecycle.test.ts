@@ -594,7 +594,6 @@ describe("a run's end", () => {
   it("prunes the ended run's Trigger history once the write has landed", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
-    vi.stubEnv("TRIGGER_BREAKER_WINDOW_SECONDS", "3600");
     const longAgo = new Date("2026-01-01T09:00:00Z");
     const fake = seedDb({
       trigger: [{ id: "trigger-1", workspaceId: "ws-1", maxRunsToKeep: 1 }],
@@ -1256,31 +1255,25 @@ describe("suppression", () => {
   });
 
   it("budgets suppressed rows separately from the runs they displaced", async () => {
-    vi.stubEnv("TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP", "2");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     const old = (n: number) => new Date(NOW.getTime() - n * 60_000);
+    const oldSuppressed = Array.from({ length: 20 }, (_, i) => ({
+      id: `sup-${String(i + 1).padStart(2, "0")}`,
+      triggerId: "trigger-1",
+      status: "suppressed",
+      startedAt: old(i + 1),
+    }));
     const fake = seedDb({
       trigger: [{ id: "trigger-1", workspaceId: "ws-1", maxRunsToKeep: 10 }],
       workspace: [{ id: "ws-1", organizationId: "org-1" }],
       trigger_run: [
-        {
-          id: "sup-1",
-          triggerId: "trigger-1",
-          status: "suppressed",
-          startedAt: old(1),
-        },
-        {
-          id: "sup-2",
-          triggerId: "trigger-1",
-          status: "suppressed",
-          startedAt: old(2),
-        },
+        ...oldSuppressed,
         {
           id: "run-1",
           triggerId: "trigger-1",
           status: "success",
-          startedAt: old(3),
+          startedAt: old(21),
         },
       ],
     });
@@ -1292,12 +1285,13 @@ describe("suppression", () => {
       eventData: cardData,
     });
 
-    expect(
-      fake.tables.trigger_run
-        .filter((run) => run.status === "suppressed")
-        .map((run) => run.id)
-        .sort(),
-    ).toEqual(["run-suppressed", "sup-1"]);
+    const kept = fake.tables.trigger_run
+      .filter((run) => run.status === "suppressed")
+      .map((run) => run.id);
+    expect(kept).toHaveLength(20);
+    expect(kept).toContain("run-suppressed");
+    expect(kept).toContain("sup-01");
+    expect(kept).not.toContain("sup-20");
     expect(runRow(fake, "run-1")).toBeDefined();
   });
 
@@ -1462,7 +1456,6 @@ describe("retainTriggerRuns", () => {
   it("keeps every run inside the breaker window, however small maxRunsToKeep is", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
-    vi.stubEnv("TRIGGER_BREAKER_WINDOW_SECONDS", "3600");
     stubRetention({ newest: [{ id: "newest" }], suppressed: [] });
 
     await retainTriggerRuns("trigger-1", 1);
@@ -1488,7 +1481,7 @@ describe("retainTriggerRuns", () => {
     expect(mockDb.select).toHaveBeenCalledTimes(3);
   });
 
-  it("derives the kept window from the configured breaker window", async () => {
+  it("ignores the removed breaker window variable and keeps the fixed one-hour window", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
     vi.stubEnv("TRIGGER_BREAKER_WINDOW_SECONDS", "60");
@@ -1497,24 +1490,28 @@ describe("retainTriggerRuns", () => {
     await retainTriggerRuns("trigger-1", 1);
 
     expect(deleteWhere().sql).toContain(`"trigger_run"."started_at" <=`);
-    expect(deleteWhere().params).toContain("2026-01-01T11:59:00.000Z");
+    expect(deleteWhere().params).toContain("2026-01-01T11:00:00.000Z");
   });
 
   it("budgets suppressed rows separately from maxRunsToKeep", async () => {
-    vi.stubEnv("TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP", "1");
+    const suppressed = Array.from({ length: 20 }, (_, i) => ({
+      id: `suppressed-${i + 1}`,
+    }));
     stubRetention({
       newest: [{ id: "newest" }],
-      suppressed: [{ id: "suppressed-newest" }],
+      suppressed,
     });
 
     await retainTriggerRuns("trigger-1", 1);
 
-    expect(deleteWhere()).toEqual({
-      sql:
-        `("trigger_run"."trigger_id" = $1 and ` +
-        `"trigger_run"."status" = $2 and "trigger_run"."id" not in ($3))`,
-      params: ["trigger-1", "suppressed", "suppressed-newest"],
-    });
+    expect(deleteWhere().sql).toContain(
+      `"trigger_run"."status" = $2 and "trigger_run"."id" not in (`,
+    );
+    expect(deleteWhere().params).toEqual([
+      "trigger-1",
+      "suppressed",
+      ...suppressed.map((row) => row.id),
+    ]);
   });
 
   it("never prunes a run still in flight, however old", async () => {
@@ -1537,18 +1534,19 @@ describe("retainTriggerRuns", () => {
   });
 
   it("still budgets suppressed rows when maxRunsToKeep is zero", async () => {
-    vi.stubEnv("TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP", "1");
-    mockDb.limit.mockResolvedValueOnce([{ id: "suppressed-newest" }]);
+    const suppressed = Array.from({ length: 20 }, (_, i) => ({
+      id: `suppressed-${i + 1}`,
+    }));
+    mockDb.limit.mockResolvedValueOnce(suppressed);
     mockDb.returning.mockResolvedValueOnce([]);
 
     await retainTriggerRuns("trigger-1", 0);
 
-    expect(deleteWhere()).toEqual({
-      sql:
-        `("trigger_run"."trigger_id" = $1 and ` +
-        `"trigger_run"."status" = $2 and "trigger_run"."id" not in ($3))`,
-      params: ["trigger-1", "suppressed", "suppressed-newest"],
-    });
+    expect(deleteWhere().params).toEqual([
+      "trigger-1",
+      "suppressed",
+      ...suppressed.map((row) => row.id),
+    ]);
   });
 
   it("deletes the stored files under each pruned run Session's prefix", async () => {
