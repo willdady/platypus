@@ -128,7 +128,7 @@ const REMOVED_ENV_VARS = [
   "A2A_MAX_CONCURRENT_STREAMS",
 ] as const;
 
-export const removedEnvVars = (
+export const stillSetRemovedEnvVars = (
   source: NodeJS.ProcessEnv = process.env,
 ): string[] => REMOVED_ENV_VARS.filter((name) => Boolean(source[name]?.trim()));
 

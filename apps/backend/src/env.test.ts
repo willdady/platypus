@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { databaseUrl, parseEnv, removedEnvVars } from "./env.ts";
+import { databaseUrl, parseEnv, stillSetRemovedEnvVars } from "./env.ts";
 
 const valid = {
   DATABASE_URL: "postgres://u:p@db:5432/platypus",
@@ -270,9 +270,9 @@ describe("removed tuning variables", () => {
       const parsed = parseEnv({ ...valid, [name]: "not-a-number" });
 
       expect(parsed).not.toHaveProperty(name);
-      expect(removedEnvVars({})).not.toContain(name);
-      expect(removedEnvVars({ [name]: "   " })).not.toContain(name);
-      expect(removedEnvVars({ [name]: "anything" })).toContain(name);
+      expect(stillSetRemovedEnvVars({})).not.toContain(name);
+      expect(stillSetRemovedEnvVars({ [name]: "   " })).not.toContain(name);
+      expect(stillSetRemovedEnvVars({ [name]: "anything" })).toContain(name);
     },
   );
 });

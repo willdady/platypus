@@ -332,7 +332,7 @@ unrelated Notifications.
 The cap is deployment configuration set by your Operator, not a field on the
 Trigger: see [the run-rate
 breaker](/reference/backend-configuration#the-run-rate-breaker). **Max runs to keep** is not the ceiling — it is how much history to keep, and runs inside the
-breaker's one-hour window are kept beyond it. Suppressed runs do not count toward **Max runs to keep**; they have their own retention cap of 20 rows per Trigger,
+breaker's one-hour window are kept beyond it. Suppressed runs do not count toward **Max runs to keep**; they have their own retention cap: the newest 20 suppressed rows per Trigger,
 described on [the same reference
 page](/reference/backend-configuration#the-run-rate-breaker).
 

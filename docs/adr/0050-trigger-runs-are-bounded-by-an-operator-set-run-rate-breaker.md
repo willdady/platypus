@@ -77,5 +77,8 @@ settings: they are fixed at 3600 seconds and 20 rows per Trigger.
 `TRIGGER_BREAKER_WINDOW_SECONDS` and
 `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` are ignored when set, each logging one
 boot warning. Only `TRIGGER_BREAKER_MAX_RUNS` remains an environment variable.
-The rest of the decision still holds: the ceiling is still the Operator's,
-counted per entity, and the fixed window still sets the retention floor.
+This narrows the earlier claims: the window is no longer configurable, and
+because it cannot be longer than the default, the boot-time warning about a
+longer window is gone. The rest of the decision still holds: the ceiling is
+still the Operator's, counted per entity, and the fixed window still sets the
+retention floor.

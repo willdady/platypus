@@ -288,9 +288,10 @@ const REMOVED_VARS = new Set<string>([]);
 
 /**
  * Real variables that no `.example.env` ships, so the reference page is their
- * only home. The first is read by the frontend's dev server (`next.config.ts`)
- * and is not something a deployment normally sets.
- * `NODE_ENV` is set by the backend image, not in `.env`.
+ * only home. `ALLOWED_DEV_ORIGINS` is read by the frontend's dev server
+ * (`next.config.ts`); `NODE_ENV` is set by the backend image. The tuning
+ * variables are kept out of the example files because they are internal values
+ * a deployment rarely has a reason to change.
  */
 const VARS_WITHOUT_ENV_EXAMPLE_ENTRY = new Set([
   "ALLOWED_DEV_ORIGINS",
@@ -2074,6 +2075,16 @@ const BACKEND_CONSTANTS = [
       "building-with-platypus/triggers.mdx",
     ],
     cost: "An Operator plans breaker retention and suppression around the wrong window.",
+  },
+  {
+    source: "apps/backend/src/services/trigger-breaker.ts",
+    name: "TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP",
+    phrase: (count: number) => `${count} suppressed rows`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/triggers.mdx",
+    ],
+    cost: "A Workspace Owner plans run history around a suppressed-row budget the backend does not keep.",
   },
   {
     source: "apps/backend/src/services/inbound-trigger.ts",
