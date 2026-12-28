@@ -6,6 +6,8 @@ import {
   openSync,
   readFileSync,
   renameSync,
+  rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -56,6 +58,9 @@ const buildBase = async (until?: string): Promise<Blob> => {
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+// why: a killed run leaves its lock behind; under the 30s test timeout so waiters recover, and a wrong guess only builds twice
+const STALE_LOCK_MS = 15_000;
+
 // why: replaying 119 migrations in every test is slow; share one dump per migration prefix across files and workers
 const baseDump = async (until?: string): Promise<Blob> => {
   const cacheFile = path.join(cacheDir, `${migrationKeys(until)}.tar`);
@@ -71,6 +76,11 @@ const baseDump = async (until?: string): Promise<Blob> => {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       if (existsSync(cacheFile)) return load();
+      const lock = statSync(lockFile, { throwIfNoEntry: false });
+      if (lock && Date.now() - lock.mtimeMs > STALE_LOCK_MS) {
+        rmSync(lockFile, { force: true });
+        continue;
+      }
       await sleep(50);
       continue;
     }
