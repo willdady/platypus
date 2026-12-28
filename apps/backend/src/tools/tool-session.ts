@@ -44,6 +44,7 @@ import {
   type ToolOwner,
   type ToolSetContext,
 } from "./index.ts";
+import { createTimeTools } from "./time.ts";
 
 type McpRow = typeof mcpTable.$inferSelect;
 
@@ -266,7 +267,11 @@ export const openToolSession = async (
     closers.push(guardedCloser(close, attribution));
   };
 
-  const claim = (incoming: Record<string, Tool>, owner: ToolOwner): void => {
+  const claim = (
+    incoming: Record<string, Tool>,
+    owner: ToolOwner,
+    { attribute = true }: { attribute?: boolean } = {},
+  ): void => {
     const fresh = Object.fromEntries(
       Object.entries(incoming).filter(
         ([name, tool]) => !isSameSharedTool(tools[name], tool),
@@ -275,7 +280,8 @@ export const openToolSession = async (
     reportToolNameCollisions(fresh, owners, owner);
     for (const [name, tool] of Object.entries(fresh)) {
       tools[name] = tool;
-      owners.set(name, owner);
+      if (attribute) owners.set(name, owner);
+      else owners.delete(name);
     }
   };
 
@@ -555,6 +561,12 @@ export const openToolSession = async (
       await dispose();
       throw error;
     }
+    // why: the time tools belong to every run, not to a Tool set, so a gate sees no Tool set id for them
+    claim(
+      createTimeTools(scope.timezone),
+      { toolSetId: "core", plugin: CORE_BUILTIN_OWNER },
+      { attribute: false },
+    );
     if (!interactive) delete tools[DOWNLOAD_TOOL_NAME];
   }
 

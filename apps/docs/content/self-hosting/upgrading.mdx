@@ -267,6 +267,28 @@ use the **Memory embedding Provider** so search works by meaning. Changing its
 embedding model or dimensions clears nothing: old embeddings are ignored and
 search falls back to keywords until the background job re-embeds the recaps.
 
+### The Time, Math Conversions and Identifiers Tool sets are gone
+
+The **Time**, **Math Conversions** and **Identifiers** Tool sets are no longer
+offered, and upgrading removes all three from every Agent's grants, keeping every
+other Tool set in place and in order.
+
+Every run now gets `getCurrentTime` and `convertTimezone` on its own — Sessions,
+Trigger runs, A2A Sessions and delegated Sub-Agent tasks — with no Tool set to
+grant. Both report in your profile **Timezone**, or the deployment's `TIMEZONE`
+fallback. The System prompt is unchanged and still carries no date or time, so
+its prefix stays cacheable between Turns. The **Triggers** Tool set also no
+longer supplies its own `getCurrentTime`; the always-present one replaces it.
+
+The **Math Conversions** tools (`convertTemperature`, `convertDistance`,
+`convertWeight`, `convertVolume`) and the **Identifiers** tools (`generateUuid`,
+`generateNanoId`) are gone with no replacement. Rewrite any Agent or Skill
+instructions that tell an Agent to call them. Stored messages from before the
+upgrade still show their old Tool calls and icons.
+
+The always-on utilities Plugin that held those three Tool sets is removed. It
+had no deployment configuration, so there is nothing to change.
+
 ### Chats are stored under new names
 
 The database's tables and columns for Chats have new names. Update any script or

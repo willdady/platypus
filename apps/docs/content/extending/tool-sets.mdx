@@ -47,11 +47,11 @@ A **static map** is right when the tools need nothing from the turn:
 
 ```ts
 {
-  id: "math-conversions",
-  name: "Math Conversions",
-  category: "Math",
-  description: "Temperature and unit conversions",
-  tools: { convertTemperature, convertDistance, convertWeight, convertVolume },
+  id: "text-formatting",
+  name: "Text Formatting",
+  category: "Utilities",
+  description: "Change the case and wrap text",
+  tools: { titleCase, wrapText },
 }
 ```
 
@@ -107,7 +107,7 @@ nowhere to log from. Type the manifest (`PlatypusPlugin<Config>`, alongside the
 
 Write **bare** ids. Core prefixes a third-party Plugin's ids with its manifest
 `name` at load, so `greeting` in a Plugin named `example` registers as
-`example.greeting`. Core Plugins keep their ids flat (`kanban`, `time`,
+`example.greeting`. Core Plugins keep their ids flat (`kanban`, `sessions`,
 `web-fetch`).
 
 That split is what stops a third-party id colliding with a core one a later
@@ -253,14 +253,14 @@ If you are working in the repository rather than shipping your own package, a
 new core Tool set is a `ToolSetContribution` added to an existing core Plugin's
 manifest:
 
-- a Platypus-domain set belongs in `@platypus/tools-platform`;
-- a pure utility belongs in `@platypus/tools-basic`;
+- a Platypus-domain or general-purpose utility set belongs in
+  `@platypus/tools-platform`;
 - a capability an Operator would plausibly want to **deny on its own** — network
   egress, infrastructure reach — gets its own Plugin, so it can be left out of
   `PLATYPUS_PLUGINS`. `@platypus/web-fetch` is the pattern.
 
-The first two are always-on and need nothing further. A new Plugin has to be
-named in the deployment's `PLATYPUS_PLUGINS` before it loads at all.
+`@platypus/tools-platform` is always-on and needs nothing further. A new Plugin
+has to be named in the deployment's `PLATYPUS_PLUGINS` before it loads at all.
 
 <Callout type="info">
   Icons and custom in-session rendering for a tool are a frontend concern and

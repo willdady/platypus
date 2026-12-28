@@ -1,6 +1,10 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { timezoneSchema } from "@platypus/schemas";
+import {
+  CONVERT_TIMEZONE_TOOL_NAME,
+  GET_CURRENT_TIME_TOOL_NAME,
+} from "./turn-tool-names.ts";
 
 const EXPLICIT_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$|\b(?:GMT|UTC)\b/i;
 
@@ -133,6 +137,6 @@ export const convertTimezone = tool({
 });
 
 export const createTimeTools = (timezone: string) => ({
-  getCurrentTime: createGetCurrentTime(timezone),
-  convertTimezone,
+  [GET_CURRENT_TIME_TOOL_NAME]: createGetCurrentTime(timezone),
+  [CONVERT_TIMEZONE_TOOL_NAME]: convertTimezone,
 });

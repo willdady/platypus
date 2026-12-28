@@ -94,6 +94,12 @@ import {
   type ToolSessionScope,
 } from "./tool-session.ts";
 import { callTool as call } from "../test-utils.ts";
+import { TIME_TOOL_NAMES } from "./turn-tool-names.ts";
+
+const withoutTimeTools = (tools: Record<string, Tool>) =>
+  Object.fromEntries(
+    Object.entries(tools).filter(([name]) => !TIME_TOOL_NAMES.includes(name)),
+  );
 
 type McpRow = typeof mcpTable.$inferSelect;
 
@@ -236,7 +242,10 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
     server.up = false;
     const stale = await openSession(scope, agent, queries);
 
-    expect(Object.keys(stale.tools)).toEqual(["flaky__search", "flaky__write"]);
+    expect(Object.keys(withoutTimeTools(stale.tools))).toEqual([
+      "flaky__search",
+      "flaky__write",
+    ]);
     expect(await wireTools(stale.tools)).toBe(liveWire);
     expect(stale.readOnlyToolNames).toEqual(live.readOnlyToolNames);
     expect([...stale.readOnlyToolNames]).toEqual(["flaky__search"]);
@@ -266,7 +275,7 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
       await vi.advanceTimersByTimeAsync(TOOL_SET_RESOLVE_TIMEOUT_MS);
       const session = await opening;
 
-      expect(Object.keys(session.tools)).toEqual([
+      expect(Object.keys(withoutTimeTools(session.tools))).toEqual([
         "flaky__search",
         "flaky__write",
       ]);
@@ -284,7 +293,7 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
 
     server.up = false;
     const session = await openSession(scope, agent, queries);
-    expect(session.tools).toEqual({});
+    expect(withoutTimeTools(session.tools)).toEqual({});
   });
 
   it("serves a listing just inside the day", async () => {
@@ -294,14 +303,14 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
 
     server.up = false;
     const session = await openSession(scope, agent, queries);
-    expect(Object.keys(session.tools)).toHaveLength(2);
+    expect(Object.keys(withoutTimeTools(session.tools))).toHaveLength(2);
   });
 
   it("drops the MCP's tools when nothing was ever stored", async () => {
     const { queries } = store();
     server.up = false;
     const session = await openSession(scope, agent, queries);
-    expect(session.tools).toEqual({});
+    expect(withoutTimeTools(session.tools)).toEqual({});
     expect(queries.saveMcpToolListing).not.toHaveBeenCalled();
   });
 
@@ -412,14 +421,14 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
 
     server.up = false;
     const session = await openSession(scope, agent, queries);
-    expect(Object.keys(session.tools)).toHaveLength(2);
+    expect(Object.keys(withoutTimeTools(session.tools))).toHaveLength(2);
   });
 
   it("still serves live tools when saving the listing fails", async () => {
     const { queries } = store();
     queries.saveMcpToolListing.mockRejectedValueOnce(new Error("db down"));
     const session = await openSession(scope, agent, queries);
-    expect(Object.keys(session.tools)).toHaveLength(2);
+    expect(Object.keys(withoutTimeTools(session.tools))).toHaveLength(2);
     await session.dispose();
   });
 
@@ -452,7 +461,7 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
           server.rejectWith = failure();
           const session = await openSession(scope, agent, queries);
 
-          expect(session.tools).toEqual({});
+          expect(withoutTimeTools(session.tools)).toEqual({});
           expect(session.unloadedToolSets).toEqual([
             { toolSetId: "mcp-1", name: "Flaky MCP", reason: "unauthorized" },
           ]);
@@ -501,7 +510,7 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
         server.rejectWith = httpStatusError(500);
         const session = await openSession(scope, agent, queries);
 
-        expect(Object.keys(session.tools)).toHaveLength(2);
+        expect(Object.keys(withoutTimeTools(session.tools))).toHaveLength(2);
         expect(warn.mock.calls.map((c) => String(c[1]))).toContain(
           "MCP 'mcp-1' is unreachable; serving its last-known tool listing",
         );
@@ -519,7 +528,7 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
       server.rejectWith = null;
       server.up = false;
       const session = await openSession(scope, agent, queries);
-      expect(Object.keys(session.tools)).toHaveLength(2);
+      expect(Object.keys(withoutTimeTools(session.tools))).toHaveLength(2);
       expect(queries.saveMcpToolListing).toHaveBeenCalledTimes(1);
     });
 
@@ -574,7 +583,7 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
         const opening = openSession(scope, agent, queries);
         await vi.advanceTimersByTimeAsync(TOOL_SET_RESOLVE_TIMEOUT_MS);
         const session = await opening;
-        expect(session.tools).toEqual({});
+        expect(withoutTimeTools(session.tools)).toEqual({});
         expect(row().lastFetchFailedAt).toBeInstanceOf(Date);
       } finally {
         vi.useRealTimers();
@@ -588,7 +597,7 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
 
       server.rejectWith = new UnauthorizedError();
       const session = await openSession(scope, agent, queries);
-      expect(session.tools).toEqual({});
+      expect(withoutTimeTools(session.tools)).toEqual({});
       expect(row().lastFetchFailedAt).toBeNull();
     });
 
@@ -604,7 +613,7 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
       try {
         const stale = await openSession(scope, agent, queries);
         expect(server.attempts).toBe(attempts);
-        expect(Object.keys(stale.tools)).toEqual([
+        expect(Object.keys(withoutTimeTools(stale.tools))).toEqual([
           "flaky__search",
           "flaky__write",
         ]);
@@ -624,7 +633,7 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
       failedAgo(1_000);
       const session = await openSession(scope, agent, queries);
       expect(server.attempts).toBe(1);
-      expect(Object.keys(session.tools)).toHaveLength(2);
+      expect(Object.keys(withoutTimeTools(session.tools))).toHaveLength(2);
       await session.dispose();
     });
 
@@ -658,7 +667,7 @@ describe("openToolSession — Last-known tool listing (#635)", () => {
       queries.setMcpFetchFailedAt.mockRejectedValueOnce(new Error("db down"));
       server.up = false;
       const session = await openSession(scope, agent, queries);
-      expect(Object.keys(session.tools)).toHaveLength(2);
+      expect(Object.keys(withoutTimeTools(session.tools))).toHaveLength(2);
     });
 
     it("records a stale tool's failed lazy connect, and clears it when one succeeds", async () => {

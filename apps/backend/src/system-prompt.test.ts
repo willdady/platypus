@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   renderSystemPrompt,
   type SystemPromptStableContext,
@@ -293,6 +293,22 @@ describe("renderSystemPrompt — stability (ADR-0020)", () => {
     const first = renderSystemPrompt(ctx);
     const second = renderSystemPrompt(ctx);
     expect(second).toBe(first);
+  });
+
+  it("renders identical bytes on Turns on two different days", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const ctx = baseCtx();
+      ctx.agent = agentRecord({ instructions: "You are a researcher." });
+      ctx.user.timezone = "Australia/Melbourne";
+
+      vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+      const first = renderSystemPrompt(ctx);
+      vi.setSystemTime(new Date("2026-12-31T23:59:00.000Z"));
+      expect(renderSystemPrompt(ctx)).toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

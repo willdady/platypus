@@ -26,7 +26,9 @@ Tool sets come from two kinds of source:
   without a code change or a Plugin install (see below).
 
 When an Agent runs, each Tool set it's been granted is resolved into the actual
-tools the model can call.
+tools the model can call. Two tools do not need a grant: `getCurrentTime` and
+`convertTimezone` are present in every Session, Trigger run, A2A Session and
+delegated task, in the User's timezone.
 
 Granting a tool does not guarantee it runs. A **Tool gate**, contributed by a
 Plugin the Operator enabled, sees every call Platypus runs before it runs —
