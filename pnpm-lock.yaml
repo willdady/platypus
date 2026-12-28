@@ -350,7 +350,7 @@ importers:
         specifier: ^5.0.6
         version: 5.0.6
       '@vercel/nft':
-        specifier: ^1.11.23
+        specifier: 1.11.23
         version: 1.11.23(supports-color@10.2.2)
       '@vitest/coverage-v8':
         specifier: ^5.1.0
