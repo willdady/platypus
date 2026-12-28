@@ -59,7 +59,7 @@ export type InboundTriggerSettings = {
 };
 
 const DEFAULT_INBOUND_TRIGGER_MAX_CONCURRENT_RUNS = 10;
-const DEFAULT_INBOUND_TRIGGER_MAX_BODY_BYTES = 65536;
+export const INBOUND_TRIGGER_MAX_BODY_BYTES = 65536;
 
 export const inboundTriggerSettings = (
   env: NodeJS.ProcessEnv = process.env,
@@ -69,11 +69,7 @@ export const inboundTriggerSettings = (
     DEFAULT_INBOUND_TRIGGER_MAX_CONCURRENT_RUNS,
     env,
   ),
-  maxBodyBytes: readPositiveInt(
-    "INBOUND_TRIGGER_MAX_BODY_BYTES",
-    DEFAULT_INBOUND_TRIGGER_MAX_BODY_BYTES,
-    env,
-  ),
+  maxBodyBytes: INBOUND_TRIGGER_MAX_BODY_BYTES,
 });
 
 export const validateInboundTriggerSettings = (): InboundTriggerSettings => {

@@ -175,7 +175,7 @@ Set these as environment variables on the `bash` side of the pipe:
 | ------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PLATYPUS_VERSION` | the latest release          | The release to install, e.g. `3.13.0`.                                                                                                                                                                                                      |
 | `PLATYPUS_DIR`     | `./platypus`                | The directory to install into.                                                                                                                                                                                                              |
-| `PLATYPUS_HOST`    | `localhost`                 | The host the browser reaches Platypus on — a host name or IP address, with no scheme or port. Sets `FRONTEND_URL`, `BACKEND_URL` and `ALLOWED_ORIGINS` together.                                                                            |
+| `PLATYPUS_HOST`    | `localhost`                 | The host the browser reaches Platypus on — a host name or IP address, with no scheme or port. Sets `FRONTEND_URL` and `BACKEND_URL`; `ALLOWED_ORIGINS` follows the frontend origin unless the example file sets it.                         |
 | `PLATYPUS_DOMAIN`  | _(unset)_                   | The domain to serve HTTPS on — a host name such as `chat.example.com`, not an IP address. Writes the Caddy block into `compose.override.yaml` and points all three URLs at `https://<domain>`. Cannot be set together with `PLATYPUS_HOST`. |
 | `ADMIN_EMAIL`      | `admin@example.com`         | The initial admin's email.                                                                                                                                                                                                                  |
 | `ADMIN_PASSWORD`   | a random 24-character value | The initial admin's password. At least 8 characters.                                                                                                                                                                                        |
@@ -286,15 +286,17 @@ It needs:
   challenge on port 80 and serves HTTPS on 443. A firewall or NAT that blocks
   either stops the certificate from issuing.
 
-Then change all three URL variables in `.env` in one edit (a partial edit
-signs you out straight after sign-in; see the warning under
+Then change the URL variables in `.env` in one edit (a partial edit signs you
+out straight after sign-in; see the warning under
 [Clone and configure](#clone-and-configure)), and bring the stack up:
 
 ```dotenv
 FRONTEND_URL=https://chat.example.com
 BACKEND_URL=https://chat.example.com/api
-ALLOWED_ORIGINS=https://chat.example.com
 ```
+
+If your `.env` also sets `ALLOWED_ORIGINS` (older examples did), set it to
+`https://chat.example.com` too or delete the line so it follows `FRONTEND_URL`.
 
 ```bash
 docker compose up -d
@@ -306,7 +308,7 @@ one-origin layout, so no `AUTH_COOKIE_DOMAIN` is needed: a single host-only
 cookie covers both.
 
 <Callout type="warning">
-  **Change the three URLs together**, as [Configuration &
+  **Change the URLs together**, as [Configuration &
   environment](/self-hosting/configuration#service-urls) warns. Updating only
   some of them gives you a sign-in that appears to succeed and then silently
   signs you out.
@@ -346,16 +348,14 @@ Edit `.env`. At minimum set:
 - `BETTER_AUTH_SECRET` — a secure random string (32+ characters).
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD` — credentials for the initial admin user.
   **Required on first boot**; the backend refuses to start without them.
-- `ALLOWED_ORIGINS` — the origins the browser loads the frontend from. The
-  backend reads this at module load and **throws before the HTTP server
-  starts** if it is unset, so it is required whatever the value.
 - `BACKEND_URL` — the URL the browser uses to reach the backend (e.g.
   `http://localhost:4000`).
 - `FRONTEND_URL` — the URL the backend uses to build links back into the web
-  app (resource links in tool output, MCP OAuth redirects).
+  app (resource links in tool output, MCP OAuth redirects). `ALLOWED_ORIGINS`
+  defaults to its origin, without any path.
 
-The shipped `.example.env` sets all four URL-shaped values for `localhost`, so
-on a laptop only `ADMIN_PASSWORD` needs a value before the stack will start.
+The shipped `.example.env` sets both URL values for `localhost`, so on a laptop
+only `ADMIN_PASSWORD` needs a value before the stack will start.
 
 If you serve the frontend and backend as two subdomains of one parent domain,
 also set `AUTH_COOKIE_DOMAIN` to that shared parent (e.g. `example.com`). Two
@@ -365,15 +365,16 @@ unauthenticated. See
 [Supported topologies](/self-hosting/configuration#supported-topologies).
 
 <Callout type="warning">
-  **The three URL variables change together.** `ALLOWED_ORIGINS`,
-  `FRONTEND_URL` and `BACKEND_URL` are one set — plus `BETTER_AUTH_URL`, which
-  `compose.yaml` derives from `BACKEND_URL`. Moving off `localhost` and
-  updating only some of them produces the hardest failure to diagnose in this
-  stack: you sign in successfully and are immediately signed out again, because
-  the cookie was issued against an origin the browser isn't on. Change all
-  three in one edit.
+  **The URL variables change together.** `FRONTEND_URL` and `BACKEND_URL` are
+  one set — plus `BETTER_AUTH_URL`, which `compose.yaml` derives from
+  `BACKEND_URL`. `ALLOWED_ORIGINS` follows the origin of `FRONTEND_URL` unless
+  you set it; if you set it, it is part of the same set. Moving off `localhost`
+  and updating only some of them produces the hardest failure to diagnose in
+  this stack: you sign in successfully and are immediately signed out again,
+  because the cookie was issued against an origin the browser isn't on. Change
+  them in one edit.
 
-That is separate from the hostname topology above: all four can be right and
+That is separate from the hostname topology above: the URLs can be right and
 the app still cannot authenticate server-side requests if the two origins are
 on unrelated hosts, which is why the backend checks the topology and refuses to
 start when no cookie can cover both.
@@ -507,7 +508,8 @@ A backend stuck in `starting`/`unhealthy` is almost always a database connection
 or a missing required env var — check `docker compose logs backend`. A backend
 that **exited** rather than gone unhealthy is a startup failure: a seed that
 couldn't complete, a `PLATYPUS_PLUGINS` entry that couldn't resolve, or an unset
-`ALLOWED_ORIGINS`. All three name themselves in the log's last line.
+required variable such as `DATABASE_URL`, `FRONTEND_URL` or `BETTER_AUTH_URL`.
+Each names itself in the log's last line.
 
 ## Upgrading
 

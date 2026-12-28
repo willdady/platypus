@@ -487,31 +487,29 @@ describe("fireTrigger", () => {
       );
     });
 
-    it("bounds suppressed rows by their own budget", async () => {
-      process.env.TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP = "2";
-      try {
-        const trigger = eventTrigger();
-        const fake = world(trigger, [
-          ...recentRuns("c1"),
-          oldRun("sup-1", 1, { status: "suppressed", entityId: "c1" }),
-          oldRun("sup-2", 2, { status: "suppressed", entityId: "c1" }),
-        ]);
-
-        await fireTrigger(trigger, {
-          kind: "event",
-          payload: cardEvent("card.updated", { id: "c1" }),
+    it("bounds suppressed rows by their fixed budget of 20", async () => {
+      const trigger = eventTrigger();
+      const oldSuppressed = Array.from({ length: 20 }, (_, i) =>
+        oldRun(`sup-${String(i + 1).padStart(2, "0")}`, i + 1, {
+          status: "suppressed",
           entityId: "c1",
-        });
+        }),
+      );
+      const fake = world(trigger, [...recentRuns("c1"), ...oldSuppressed]);
 
-        expect(
-          fake.tables.trigger_run
-            .filter((r) => r.status === "suppressed")
-            .map((r) => r.id)
-            .sort(),
-        ).toEqual(["run-new", "sup-2"]);
-      } finally {
-        delete process.env.TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP;
-      }
+      await fireTrigger(trigger, {
+        kind: "event",
+        payload: cardEvent("card.updated", { id: "c1" }),
+        entityId: "c1",
+      });
+
+      const kept = fake.tables.trigger_run
+        .filter((r) => r.status === "suppressed")
+        .map((r) => r.id);
+      expect(kept).toHaveLength(20);
+      expect(kept).toContain("run-new");
+      expect(kept).toContain("sup-20");
+      expect(kept).not.toContain("sup-01");
     });
 
     it("counts per entity, so a busy Card does not hold back another", async () => {

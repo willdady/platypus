@@ -6,8 +6,9 @@ import { Callout } from "nextra/components";
 
 # Backend configuration
 
-The exhaustive list of backend environment variables. Source of truth:
-[`apps/backend/.example.env`](https://github.com/willdady/platypus/blob/main/apps/backend/.example.env).
+The exhaustive list of backend environment variables. Most are the ones
+[`apps/backend/.example.env`](https://github.com/willdady/platypus/blob/main/apps/backend/.example.env)
+ships; server tuning variables kept out of that file are documented here only.
 For a guided walkthrough of configuring a deployment, see
 [Self-Hosting](/self-hosting); this page is the flat enumeration.
 
@@ -33,16 +34,16 @@ names the variable at fault. An empty value counts as unset.
 
 ## Core
 
-| Variable            | Purpose                                                                                                                                                                                                                                                                                                                                   | Default   | Required |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | -------- |
-| `PORT`              | Port the backend HTTP server listens on. The backend Docker image sets it to `4000`.                                                                                                                                                                                                                                                      | `4001`    | No       |
-| `ALLOWED_ORIGINS`   | Comma-separated origins allowed by CORS and better-auth's trusted origins. **No default in code** — an unset value stops the backend before it starts. `.example.env` ships `http://localhost:3001`.                                                                                                                                      | _(none)_  | **Yes**  |
-| `DATABASE_URL`      | Postgres 17 connection string (with pgvector), starting `postgres://` or `postgresql://`. **No default in code** and no fallback to node-postgres' `PG*` variables: an unset or malformed value stops the backend before it starts, naming this variable. `.example.env` ships `postgres://postgres:mypassword@localhost:5432/postgres`.  | _(none)_  | **Yes**  |
-| `DATABASE_POOL_MAX` | Maximum connections in the backend's Postgres pool. One connection is held permanently by the Postgres `LISTEN` listener, and one by each background job tick's advisory lock, so raise this when you raise the backend's concurrency. An unset value uses the default; a value that is not a positive integer stops the backend at boot. | `10`      | No       |
-| `LOG_LEVEL`         | Logging verbosity (`trace`, `debug`, `info`, `warn`, `error`, `fatal`).                                                                                                                                                                                                                                                                   | `info`    | No       |
-| `NODE_ENV`          | `production` writes logs as JSON lines to stdout and turns on better-auth's production checks; anything else pretty-prints logs for a terminal. The published image sets `production`.                                                                                                                                                    | _(unset)_ | No       |
-| `TIMEZONE`          | IANA timezone (e.g. `America/New_York`, `Europe/London`) used when a User has no profile timezone — see the note below.                                                                                                                                                                                                                   | `UTC`     | No       |
-| `NODE_OPTIONS`      | Node runtime flags. `.example.env` and `compose.yaml` ship `--disable-warning=ExperimentalWarning` to silence the experimental-feature warning.                                                                                                                                                                                           | _(none)_  | No       |
+| Variable            | Purpose                                                                                                                                                                                                                                                                                                                                   | Default                  | Required |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | -------- |
+| `PORT`              | Port the backend HTTP server listens on. The backend Docker image sets it to `4000`.                                                                                                                                                                                                                                                      | `4001`                   | No       |
+| `ALLOWED_ORIGINS`   | Comma-separated origins allowed by CORS and better-auth's trusted origins. Defaults to the origin of `FRONTEND_URL` — its scheme, host and port, without any path — when unset.                                                                                                                                                           | Origin of `FRONTEND_URL` | No       |
+| `DATABASE_URL`      | Postgres 17 connection string (with pgvector), starting `postgres://` or `postgresql://`. **No default in code** and no fallback to node-postgres' `PG*` variables: an unset or malformed value stops the backend before it starts, naming this variable. `.example.env` ships `postgres://postgres:mypassword@localhost:5432/postgres`.  | _(none)_                 | **Yes**  |
+| `DATABASE_POOL_MAX` | Maximum connections in the backend's Postgres pool. One connection is held permanently by the Postgres `LISTEN` listener, and one by each background job tick's advisory lock, so raise this when you raise the backend's concurrency. An unset value uses the default; a value that is not a positive integer stops the backend at boot. | `10`                     | No       |
+| `LOG_LEVEL`         | Logging verbosity (`trace`, `debug`, `info`, `warn`, `error`, `fatal`).                                                                                                                                                                                                                                                                   | `info`                   | No       |
+| `NODE_ENV`          | `production` writes logs as JSON lines to stdout and turns on better-auth's production checks; anything else pretty-prints logs for a terminal. The published image sets `production`.                                                                                                                                                    | _(unset)_                | No       |
+| `TIMEZONE`          | IANA timezone (e.g. `America/New_York`, `Europe/London`) used when a User has no profile timezone — see the note below.                                                                                                                                                                                                                   | `UTC`                    | No       |
+| `NODE_OPTIONS`      | Node runtime flags. `.example.env` and `compose.yaml` ship `--disable-warning=ExperimentalWarning` to silence the experimental-feature warning.                                                                                                                                                                                           | _(none)_                 | No       |
 
 <Callout type="warning">
   `TIMEZONE` is the fallback for a User who has not set a **Timezone** on their
@@ -143,11 +144,13 @@ it. Any password under 8 characters is refused everywhere.
 
 ## Background workers
 
-| Variable                         | Purpose                                                                                                                                                          | Default              | Required |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | -------- |
-| `MEMORY_EXTRACTION_INTERVAL_MS`  | How often the memory-extraction worker runs, in milliseconds.                                                                                                    | `300000` (5 minutes) | No       |
-| `SCHEDULE_SCHEDULER_INTERVAL_MS` | How often the scheduler runs, in milliseconds. Each pass starts due Triggers and recovers runs and Sessions abandoned by a crash.                                | `60000` (1 minute)   | No       |
-| `SCHEDULE_MAX_CONCURRENT`        | Maximum scheduled (Cron) Trigger runs in flight at once, across all backend instances. Event and Inbound Trigger runs are not counted. `0` pauses Cron Triggers. | `5`                  | No       |
+The scheduler runs every minute, starting due Triggers and recovering runs and
+Sessions abandoned by a crash. Memory extraction runs every five minutes. Both
+cadences are fixed.
+
+| Variable                  | Purpose                                                                                                                                                          | Default | Required |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------- |
+| `SCHEDULE_MAX_CONCURRENT` | Maximum scheduled (Cron) Trigger runs in flight at once, across all backend instances. Event and Inbound Trigger runs are not counted. `0` pauses Cron Triggers. | `5`     | No       |
 
 ## Triggers
 
@@ -170,7 +173,7 @@ If the backend is killed mid-run, neither timeout gets the chance to end the
 run, so its record would otherwise stay _Running_ for ever — and a scheduled
 Trigger it belonged to would never be picked up again. A background sweep
 marks those runs _Failed_ and puts a scheduled Trigger back on its cadence. It
-runs on each scheduler pass (see `SCHEDULE_SCHEDULER_INTERVAL_MS`). A run whose
+runs on each scheduler pass, every minute. A run whose
 Session has stopped sending its heartbeat for about a minute is failed on the next
 pass, so on the defaults a crash frees the run's slot within about two minutes.
 A run with no Session is failed once it is older than `TRIGGER_PER_RUN_TIMEOUT_MS`
@@ -202,17 +205,16 @@ one record (a bulk mark-all-read) are exempt. Why it exists alongside the
 per-Agent guard is in [Triggers → Run
 limits](/building-with-platypus/triggers#run-limits).
 
-The window is also a retention floor: every run inside it is kept even when a
-Trigger has run more than **Max runs to keep** times, because the breaker counts
-those rows. A longer window therefore retains more run records. Suppressed rows
-get their own budget and do not consume **Max runs to keep**. A run still
-pending or running is never pruned.
+The rolling window is a fixed one-hour period. It is also a retention floor:
+every run inside the one-hour window is kept even when a Trigger has run more
+than
+**Max runs to keep** times, because the breaker counts those rows. The newest
+20 suppressed rows per Trigger are kept separately and do not consume **Max
+runs to keep**. A run still pending or running is never pruned.
 
-| Variable                                  | Purpose                                                                                        | Default         | Required |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------- | -------- |
-| `TRIGGER_BREAKER_MAX_RUNS`                | Runs allowed per Trigger per record within the window; firings past it are suppressed.         | `20`            | No       |
-| `TRIGGER_BREAKER_WINDOW_SECONDS`          | Length of the rolling window, in seconds.                                                      | `3600` (1 hour) | No       |
-| `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` | Suppressed run records retained per Trigger, separate from the Trigger's **Max runs to keep**. | `20`            | No       |
+| Variable                   | Purpose                                                                                         | Default | Required |
+| -------------------------- | ----------------------------------------------------------------------------------------------- | ------- | -------- |
+| `TRIGGER_BREAKER_MAX_RUNS` | Runs allowed per Trigger per record within the one-hour window; firings past it are suppressed. | `20`    | No       |
 
 The `TRIGGER_BREAKER_MAX_RUNS` ceiling applies to the whole deployment, not to
 each backend process. With several processes, concurrent Event Trigger firings
@@ -220,8 +222,9 @@ can go over it by up to one run per process firing together; Inbound Triggers
 stay exact. How a burst of events folds into one run is covered in the [Triggers
 guide](/building-with-platypus/triggers).
 
-Each value must be a positive integer; a malformed setting fails the backend at
-startup rather than silently falling back to a default nobody chose.
+`TRIGGER_BREAKER_MAX_RUNS` must be a positive integer; a malformed setting fails
+the backend at startup rather than silently falling back to a default nobody
+chose.
 
 Inbound Trigger runs are always counted: per value of the Trigger's record key
 when one is marked, and across the whole Trigger when none is.
@@ -230,23 +233,26 @@ when one is marked, and across the whole Trigger when none is.
 
 An Inbound Trigger is started by an external system calling `/hooks/*` rather
 than by a schedule or an event. Every route under `/hooks/*` checks its own
-Trigger token and reads no sign-in session, so on a private network you can expose that
-prefix alone through a proxy or tunnel and keep the rest of the API unreachable
-from outside. These settings bound what those callers can make the server do.
-Both apply to each backend instance separately: an inbound run executes on the
-instance that accepted its call, so with three instances behind one address, up
-to three times `INBOUND_TRIGGER_MAX_CONCURRENT_RUNS` inbound runs can be active
-across them. Divide the load you want to allow by the number of instances.
+Trigger token and reads no sign-in session, so on a private network you can
+expose that prefix alone through a proxy or tunnel and keep the rest of the API
+unreachable from outside.
 
-| Variable                              | Purpose                                                                                                                                                                                                           | Default          | Required |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | -------- |
-| `INBOUND_TRIGGER_MAX_CONCURRENT_RUNS` | Inbound runs allowed to be active at once. A call that would start another is answered `429` with `Retry-After`; one that starts none (deduplicated, or suppressed by the run-rate breaker) is answered as usual. | `10`             | No       |
-| `INBOUND_TRIGGER_MAX_BODY_BYTES`      | Largest request body an inbound call may send, in bytes. Larger bodies are answered `413`.                                                                                                                        | `65536` (64 KiB) | No       |
+A call's body is capped at 64 KiB; a larger body is answered `413` before the
+token is checked. The concurrency cap applies to each backend instance
+separately: an inbound run executes on the instance that accepted its call, so
+with three instances behind one address, up to three times
+`INBOUND_TRIGGER_MAX_CONCURRENT_RUNS` inbound runs can be active across them.
+Divide the load you want to allow by the number of instances.
 
-Each value must be a positive integer, and a malformed one fails the backend at
-startup. If you put `/hooks/*` behind a proxy, you can enforce the same body
-limit there too, so oversized requests never reach Platypus. Per-client rate
-limiting is also the proxy's job; the backend has none on `/hooks/*`.
+| Variable                              | Purpose                                                                                                                                                                                                           | Default | Required |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------- |
+| `INBOUND_TRIGGER_MAX_CONCURRENT_RUNS` | Inbound runs allowed to be active at once. A call that would start another is answered `429` with `Retry-After`; one that starts none (deduplicated, or suppressed by the run-rate breaker) is answered as usual. | `10`    | No       |
+
+`INBOUND_TRIGGER_MAX_CONCURRENT_RUNS` must be a positive integer, and a
+malformed one fails the backend at startup. If you put `/hooks/*` behind a
+proxy, you can enforce the same 64 KiB body cap there too, so oversized
+requests never reach Platypus. Per-client rate limiting is also the proxy's job;
+the backend has none on `/hooks/*`.
 
 <Callout type="warning">
   The endpoint a Workspace Owner copies from the Trigger's page is built from
@@ -294,7 +300,7 @@ dropped it, and a _Suppressed_ run was recorded), `rate_limited` (answered
 | `owner_left`      | named a Trigger whose Workspace Owner has left the Organization or is banned | `404`    |
 | `misconfigured`   | named a Trigger whose stored configuration no longer reads                   | `404`    |
 | `invalid_inputs`  | sent a body that isn't JSON, or inputs that don't match the Trigger's        | `400`    |
-| `body_too_large`  | sent a body past `INBOUND_TRIGGER_MAX_BODY_BYTES`                            | `413`    |
+| `body_too_large`  | sent a body past the 64 KiB cap                                              | `413`    |
 | `internal_error`  | failed inside the backend                                                    | `500`    |
 
 <Callout type="warning">
@@ -309,25 +315,30 @@ end _Failed_. Join the two on `runId` to follow a call to its result.
 
 An [A2A endpoint](/building-with-platypus/a2a-endpoints) makes an Agent
 reachable from outside Platypus under `/a2a/*`. Like `/hooks/*`, every route
-under it checks its own token and reads no sign-in session, so you can expose that
-prefix alone through a proxy or tunnel. These settings bound how large a call
-those callers can send, how many runs they can have going, and how many
-callers can follow those runs. Both caps apply to each backend instance
-separately: an A2A run executes on the instance that started it, so with three
-instances behind one address, up to three times `A2A_MAX_CONCURRENT_RUNS` A2A
-runs can be active across them.
+under it checks its own token and reads no sign-in session, so you can expose
+that prefix alone through a proxy or tunnel.
 
-| Variable                          | Purpose                                                                                                                                                                                                                                                                                                                                                                   | Default           | Required |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | -------- |
-| `A2A_MAX_CONCURRENT_RUNS`         | A2A runs allowed to be active at once. A message that would start another is answered `429` with `Retry-After`, and no Session or Task is written. A retry of a message already sent, and every other call, is answered as usual.                                                                                                                                         | `10`              | No       |
-| `A2A_MAX_CONCURRENT_STREAMS`      | Callers allowed to follow a Task at once without having started its run: `SubscribeToTask` streams, retried `SendStreamingMessage` calls, and retried blocking `SendMessage` calls. One past it is answered `429` with `Retry-After`. Each token may hold at most 10 of them, so one client can't take them all. Followers never count against `A2A_MAX_CONCURRENT_RUNS`. | `100`             | No       |
-| `A2A_MAX_BODY_BYTES`              | Largest request body a call may send, in bytes. Larger bodies are answered `413` before the token is checked. The public Agent Card is not affected.                                                                                                                                                                                                                      | `1048576` (1 MiB) | No       |
-| `A2A_PUSH_ALLOW_PRIVATE_NETWORKS` | Whether [push notifications](/building-with-platypus/a2a-endpoints#push-notifications) may be sent to private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`). Set `true` only if your A2A clients live on your own network. `EGRESS_ALLOW_PRIVATE_NETWORKS` does not apply to pushes, since their URLs come from outside callers.                 | `false`           | No       |
+Every call's body is capped at 1 MiB; a larger body is answered `413` before the
+token is checked, and the public Agent Card is not affected. At most 100 streams
+can follow Tasks at once without having started their run: `SubscribeToTask`
+streams, retried `SendStreamingMessage` calls, and retried blocking
+`SendMessage` calls. One past the cap is answered `429` with `Retry-After`, and
+each token may hold at most 10 of them, so one client can't take them all.
+Followers never count against `A2A_MAX_CONCURRENT_RUNS`.
 
-Each value must be a positive integer, and a malformed one fails the backend at
-startup. Runs a Workspace Owner starts in the Session themselves don't count.
-Per-client rate limiting is your proxy's job: each endpoint has its own path,
-so you can limit one noisy client there.
+The run cap applies to each backend instance separately: an A2A run executes on
+the instance that started it, so with three instances behind one address, up to
+three times `A2A_MAX_CONCURRENT_RUNS` A2A runs can be active across them.
+
+| Variable                          | Purpose                                                                                                                                                                                                                                                                                                                                                   | Default | Required |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------- |
+| `A2A_MAX_CONCURRENT_RUNS`         | A2A runs allowed to be active at once. A message that would start another is answered `429` with `Retry-After`, and no Session or Task is written. A retry of a message already sent, and every other call, is answered as usual.                                                                                                                         | `10`    | No       |
+| `A2A_PUSH_ALLOW_PRIVATE_NETWORKS` | Whether [push notifications](/building-with-platypus/a2a-endpoints#push-notifications) may be sent to private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`). Set `true` only if your A2A clients live on your own network. `EGRESS_ALLOW_PRIVATE_NETWORKS` does not apply to pushes, since their URLs come from outside callers. | `false` | No       |
+
+`A2A_MAX_CONCURRENT_RUNS` must be a positive integer, and a malformed one fails
+the backend at startup. Runs a Workspace Owner starts in the Session themselves
+don't count. Per-client rate limiting is your proxy's job: each endpoint has its
+own path, so you can limit one noisy client there.
 
 #### The A2A call log
 
@@ -364,7 +375,7 @@ rejected call's `reason` is one of:
 | `missing_token`                   | carried no `Authorization: Bearer` header                                      | `401`              |
 | `bad_token`                       | carried a wrong or deleted token                                               | `401`              |
 | `expired_token`                   | carried a token after it expired                                               | `401`              |
-| `body_too_large`                  | sent a body past `A2A_MAX_BODY_BYTES`                                          | `413`              |
+| `body_too_large`                  | sent a body past the 1 MiB cap                                                 | `413`              |
 | `busy`                            | sent a message while the conversation's run was still going                    | A2A error          |
 | `notification`                    | sent a request with no `id`, which is never run                                | `204`              |
 | `parse_error`                     | sent a body that isn't JSON                                                    | A2A error          |
