@@ -274,7 +274,9 @@ EOF
       ' "$dir/.example.env" >"$dir/.env.tmp"
   )
   local key
-  for key in BETTER_AUTH_SECRET ADMIN_EMAIL ADMIN_PASSWORD FRONTEND_URL BACKEND_URL ALLOWED_ORIGINS; do
+  # ALLOWED_ORIGINS is optional in 5.0+ and the substitution above fills it in
+  # when an older release's .example.env still has the line.
+  for key in BETTER_AUTH_SECRET ADMIN_EMAIL ADMIN_PASSWORD FRONTEND_URL BACKEND_URL; do
     grep -q "^$key='" "$dir/.env.tmp" || {
       rm -f "$dir/.env.tmp"
       fail "the v$version .example.env has no $key line, so this installer can't configure it."

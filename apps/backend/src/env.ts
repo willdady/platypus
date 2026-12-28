@@ -4,8 +4,6 @@ import { artifactScriptOriginSchema, timezoneSchema } from "@platypus/schemas";
 const DEFAULT_PORT = 4001;
 const DEFAULT_DATABASE_POOL_MAX = 10;
 const DEFAULT_INVITATION_EXPIRY_DAYS = 7;
-const DEFAULT_MEMORY_EXTRACTION_INTERVAL_MS = 5 * 60 * 1000;
-const DEFAULT_SCHEDULE_SCHEDULER_INTERVAL_MS = 60 * 1000;
 const DEFAULT_SCHEDULE_MAX_CONCURRENT = 5;
 const DEFAULT_MAX_AUTOMATIC_TURNS = 10;
 const DEFAULT_CHAT_PER_STEP_TIMEOUT_MS = 2 * 60 * 1000;
@@ -46,7 +44,7 @@ const databaseUrlSchema = requiredUrl(/^postgres(ql)?$/);
 const envSchema = z
   .object({
     PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
-    ALLOWED_ORIGINS: z.string({ error: "is required" }).pipe(commaList),
+    ALLOWED_ORIGINS: commaList.optional(),
     DATABASE_URL: databaseUrlSchema,
     DATABASE_POOL_MAX: positiveInt(DEFAULT_DATABASE_POOL_MAX),
     BETTER_AUTH_URL: requiredUrl(),
@@ -55,12 +53,6 @@ const envSchema = z
     INVITATION_EXPIRY_DAYS: positiveInt(DEFAULT_INVITATION_EXPIRY_DAYS),
     REQUIRE_INVITATION_TO_SIGN_UP: boolean(true),
     TIMEZONE: timezoneSchema.default("UTC"),
-    MEMORY_EXTRACTION_INTERVAL_MS: positiveInt(
-      DEFAULT_MEMORY_EXTRACTION_INTERVAL_MS,
-    ),
-    SCHEDULE_SCHEDULER_INTERVAL_MS: positiveInt(
-      DEFAULT_SCHEDULE_SCHEDULER_INTERVAL_MS,
-    ),
     SCHEDULE_MAX_CONCURRENT: z.coerce
       .number()
       .int()
@@ -116,9 +108,29 @@ const envSchema = z
         });
       }
     }
-  });
+  })
+  .transform((parsed) => ({
+    ...parsed,
+    ALLOWED_ORIGINS: parsed.ALLOWED_ORIGINS ?? [
+      new URL(parsed.FRONTEND_URL).origin,
+    ],
+  }));
 
 export type Env = z.infer<typeof envSchema>;
+
+const REMOVED_ENV_VARS = [
+  "MEMORY_EXTRACTION_INTERVAL_MS",
+  "SCHEDULE_SCHEDULER_INTERVAL_MS",
+  "TRIGGER_BREAKER_WINDOW_SECONDS",
+  "TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP",
+  "INBOUND_TRIGGER_MAX_BODY_BYTES",
+  "A2A_MAX_BODY_BYTES",
+  "A2A_MAX_CONCURRENT_STREAMS",
+] as const;
+
+export const stillSetRemovedEnvVars = (
+  source: NodeJS.ProcessEnv = process.env,
+): string[] => REMOVED_ENV_VARS.filter((name) => Boolean(source[name]?.trim()));
 
 const EMPTY_VALUE_IS_MEANINGFUL = new Set(["ARTIFACT_SCRIPT_ORIGINS"]);
 

@@ -46,15 +46,17 @@ when either is unset or malformed, naming the variable, rather than falling back
 to localhost and serving a deployment whose links and auth redirects are wrong.
 
 <Callout type="warning">
-  **Treat `ALLOWED_ORIGINS`, `FRONTEND_URL` and `BACKEND_URL` as one set that
-  changes together** (plus `BETTER_AUTH_URL`, which compose derives from
-  `BACKEND_URL`). Moving a deployment off `localhost` and updating only some of
-  them gives you a sign-in that appears to succeed and then immediately signs
-  you out — the cookie was issued against an origin the browser isn't on, so
-  the next request arrives unauthenticated. There is no error message for this;
-  change all of them in one edit.
+  **Treat `FRONTEND_URL` and `BACKEND_URL` as one set that changes together**
+  (plus `BETTER_AUTH_URL`, which compose derives from `BACKEND_URL`).
+  `ALLOWED_ORIGINS` follows the origin of `FRONTEND_URL` automatically unless
+  you set it; if you do set it, keep it in step with `FRONTEND_URL` too.
+  Moving a deployment off `localhost` and updating only some of them gives you
+  a sign-in that appears to succeed and then immediately signs you out — the
+  cookie was issued against an origin the browser isn't on, so the next request
+  arrives unauthenticated. There is no error message for this; change them in
+  one edit.
 
-Getting all four right is **necessary but not sufficient**. If the two origins
+Getting the URLs right is **necessary but not sufficient**. If the two origins
 end up on different hosts they must also share a parent domain named by
 `AUTH_COOKIE_DOMAIN`, or server-rendered pages stay signed out. See
 [Supported topologies](#supported-topologies) below.
@@ -74,12 +76,11 @@ Two hosts with **different parent domains** — e.g. `app.example.com` and `api.
 
 `ALLOWED_ORIGINS` is a comma-separated list of origins permitted to call the
 backend. It feeds both the API's CORS policy and better-auth's trusted-origins
-list. Include every origin the browser loads the frontend from; a missing entry
-shows up as blocked cross-origin requests or failed sign-in.
-
-It is **not optional**. The backend reads and splits it at module load, so an
-unset value throws before the HTTP server starts — the container exits rather
-than serving with permissive CORS. Set it even on a single-origin deployment.
+list. Leave it unset when the browser loads the frontend from the origin of
+`FRONTEND_URL`: the backend defaults it to that origin, dropping any path in
+`FRONTEND_URL`. Set it when the frontend is reached from other origins too, and
+include every origin; a missing entry shows up as blocked cross-origin requests
+or failed sign-in.
 
 ## Database
 
@@ -133,13 +134,12 @@ The deeper model — Providers, the role ladder, and the default admin — lives
 Platypus loads its extensions — starting with Tool sets — as **Plugins**.
 Plugins come in two tiers:
 
-- **Always-on core** — `@platypus/tools-basic` (math, time, identifiers) and
-  `@platypus/tools-platform` (kanban, triggers, sessions, notifications,
-  agent discovery/management, skill management, artifacts). These load
-  **unconditionally**; you neither list them nor can you disable them. They carry
-  Platypus's essential tools — none is something an Operator would plausibly deny
-  in isolation — so gating them behind a list would only risk silently
-  tool-stripping every Agent.
+- **Always-on core** — `@platypus/tools-platform` (kanban, triggers, sessions,
+  notifications, agent discovery/management, skill management, artifacts). It
+  loads **unconditionally**; you neither list it nor can you disable it. It
+  carries Platypus's essential tools — no tool is something an Operator would
+  plausibly deny in isolation — so gating it behind a list would only risk
+  silently tool-stripping every Agent.
 - **Gate-able** — everything the Operator turns on and off via `PLATYPUS_PLUGINS`:
   the deny-worthy core Plugins plus any third-party packages. `PLATYPUS_PLUGINS`
   is the single, auditable statement of what _optional_ Plugins run — a
@@ -150,7 +150,6 @@ repeat it.
 
 | Plugin                     | Tier      | Contributes                                                                                                                                                                                                           |
 | -------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@platypus/tools-basic`    | Always-on | Pure-utility Tool sets — math conversions, time, identifiers.                                                                                                                                                         |
 | `@platypus/tools-platform` | Always-on | The Platypus-domain Tool sets — kanban, triggers, sessions, notifications, agent discovery/management, skill management, artifacts.                                                                                   |
 | `@platypus/web-fetch`      | Gate-able | The web-fetch Tool set. Its own Plugin so **network egress** can be denied in isolation.                                                                                                                              |
 | `@platypus/docker`         | Gate-able | The Docker Sandbox backend. Opt-in infra; also needs the `compose.docker-sandbox.yaml` overlay.                                                                                                                       |
@@ -159,8 +158,8 @@ repeat it.
 | `@platypus/exa`            | Gate-able | The Exa Web-search backend — search and page reading through Exa's hosted API. Needs an Exa API key.                                                                                                                  |
 | `@platypus/decision-gate`  | Gate-able | The decision-model Tool gate — asks a decision model whether each tool call is destructive, and, when configured, whether a tool's result carries instructions aimed at the assistant. See [Tool gates](#tool-gates). |
 
-The two always-on Plugins load unconditionally and must not be listed. The six
-gate-able ones load only when named in `PLATYPUS_PLUGINS`. All eight are internal
+The one always-on Plugin loads unconditionally and must not be listed. The six
+gate-able ones load only when named in `PLATYPUS_PLUGINS`. All seven are internal
 backend modules — their `@platypus/*` names are logical ids, not npm packages, so
 there is nothing to install. A third-party Plugin is an npm package that does
 need installing — see [Installing Plugins](/extending/installing-plugins).
@@ -185,9 +184,8 @@ empty list unless it says otherwise, and silently runs without web-fetch.
   it off. Both take effect on the next backend restart (this is a deploy-time
   trust boundary — there is no in-app install button).
 - **Listing an always-on Plugin is a fail-loud misconfiguration.** It is not an
-  enable switch; put `@platypus/tools-basic` or `@platypus/tools-platform` in
-  `PLATYPUS_PLUGINS` and boot aborts with a Plugin-named error telling you to
-  remove it.
+  enable switch; put `@platypus/tools-platform` in `PLATYPUS_PLUGINS` and boot
+  aborts with a Plugin-named error telling you to remove it.
 - **An empty list yields the always-on core tool sets only** — never zero tools.
   The gate-able Plugins (web-fetch, docker, third-party) are simply absent.
 - **Boot is fail-loud.** A listed Plugin that can't be resolved, exports an
@@ -299,11 +297,11 @@ A third-party Plugin's manifest name is the name its line in the boot log and
   layer **above** per-Workspace _resource_ config; the two layer, they do not
   merge.
 - **Only Plugins that declare schemas consume it.** A Plugin with no
-  Plugin-level `configSchema` / `credentialsSchema` (e.g. `@platypus/tools-basic`)
-  ignores its block. `@platypus/docker` **does** take one — its Operator network
-  allowlist lives here as `config.allowedNetworks` (see the Docker bullet under
-  [Sandbox](#sandbox) below); its genuinely per-Workspace settings still live on
-  the Sandbox row.
+  Plugin-level `configSchema` / `credentialsSchema` (e.g.
+  `@platypus/tools-platform`) ignores its block. `@platypus/docker` **does** take
+  one — its Operator network allowlist lives here as `config.allowedNetworks`
+  (see the Docker bullet under [Sandbox](#sandbox) below); its genuinely
+  per-Workspace settings still live on the Sandbox row.
 
 Treat every `PLATYPUS_PLUGIN_CONFIG_<NAME>` like any secret-bearing env var:
 inject it from your secret manager, never commit it.

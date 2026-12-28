@@ -33,6 +33,17 @@ API is reached through the **OpenAI** type with `baseUrl` pointed at it:
 | vLLM              | OpenAI        | `baseUrl` → your vLLM server; usually `apiMode: "chat"`                                                                                                                                            |
 | LiteLLM / a proxy | OpenAI        | `baseUrl` → the gateway (see [Fronting a Provider with a proxy](#fronting-a-provider-with-a-proxy))                                                                                                |
 
+<Callout type="warning">
+  **Ollama and vLLM must accept requests that carry tools.** Every run now sends
+  the two time tools `getCurrentTime` and `convertTimezone`, even when the Agent
+  has no Tool sets. vLLM enables tool calling only when started with
+  `--enable-auto-tool-choice` and a matching `--tool-call-parser`; without
+  automatic tool choice, it rejects a tool-bearing request. Ollama accepts tools
+  only for models that support tool calling, so check the model's capabilities
+  with `ollama show` or use a tool-capable model. A model or server that cannot
+  accept tools fails every run.
+</Callout>
+
 `baseUrl` must be an absolute URL with an `http` or `https` scheme, for
 example `http://192.168.1.10:11434/v1`. A bare host (`localhost:11434`) or
 a path alone (`/v1`) is rejected when the Provider is saved. Leave the field
@@ -646,8 +657,9 @@ rule" isn't a strong enough guarantee for the risk.
 Authentication runs on [better-auth](https://www.better-auth.com/), mounted at
 `/auth/*` on the backend. Out of the box Platypus uses email-and-password sign
 in. Sign-in sessions are cookie-based and signed with `BETTER_AUTH_SECRET`; the auth
-server's canonical URL is `BETTER_AUTH_URL`, and browser origins must appear in
-`ALLOWED_ORIGINS` (see [Configuration & environment](/self-hosting/configuration)).
+server's canonical URL is `BETTER_AUTH_URL`, and browser origins must be allowed
+by `ALLOWED_ORIGINS`, which defaults to the origin of `FRONTEND_URL` (see
+[Configuration & environment](/self-hosting/configuration)).
 
 ## The role ladder
 

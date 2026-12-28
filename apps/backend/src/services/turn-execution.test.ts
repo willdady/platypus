@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { ToolSetContext } from "@platypuschat/plugin-sdk";
 import type { Mock } from "vitest";
-import { makePluginContext, resetMockDb, seedDb } from "../test-utils.ts";
+import {
+  callTool,
+  makePluginContext,
+  resetMockDb,
+  seedDb,
+} from "../test-utils.ts";
 
 type NativeSearchTool = Mock<() => { _nativeSearch: true }>;
 
@@ -2521,6 +2526,49 @@ describe("session-execution", () => {
     it("falls back to UTC when neither is set", async () => {
       delete process.env.TIMEZONE;
       expect((await timezoneTurn({})).timezone).toBe("UTC");
+    });
+  });
+
+  describe("always-on time tools", () => {
+    const timeTurn = (agent = { ...baseAgent, toolSetIds: [] }) =>
+      prepareTurn(
+        { ...baseInput, request: { agentId: agent.id } },
+        createInMemoryTurnQueries({
+          workspaces: [baseWorkspace],
+          agents: [agent],
+          providers: [baseProvider],
+          userTimezones: { "user-1": "Australia/Melbourne" },
+        }),
+      );
+
+    it("gives an Agent with no Tool sets the time tools in the User's timezone", async () => {
+      const turn = await timeTurn();
+
+      expect(turn.stream.tools).toHaveProperty("getCurrentTime");
+      expect(turn.stream.tools).toHaveProperty("convertTimezone");
+      expect(
+        await callTool(turn.stream.tools.getCurrentTime, {}),
+      ).toMatchObject({ timezone: "Australia/Melbourne" });
+      await turn.dispose();
+    });
+
+    it("leaves the system prompt and tools identical between Turns on two different days", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+        const first = await timeTurn();
+        vi.setSystemTime(new Date("2026-12-31T23:59:00.000Z"));
+        const second = await timeTurn();
+
+        expect(second.stream.system).toBe(first.stream.system);
+        expect(Object.keys(second.stream.tools)).toEqual(
+          Object.keys(first.stream.tools),
+        );
+        await first.dispose();
+        await second.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

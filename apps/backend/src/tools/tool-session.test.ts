@@ -43,7 +43,9 @@ import {
 import { CORE_BUILTIN_OWNER } from "../plugins/registry.ts";
 import { logger } from "../logger.ts";
 import type { mcp as mcpTable } from "../db/schema.ts";
-import { makePluginContext } from "../test-utils.ts";
+import { callTool, makePluginContext } from "../test-utils.ts";
+import { TIME_TOOL_NAMES } from "./turn-tool-names.ts";
+import { withoutTimeTools } from "./turn-tool-names.test-fixtures.ts";
 
 const PLUGIN = makePluginContext();
 
@@ -162,13 +164,26 @@ describe("openToolSession", () => {
     mockCreateMCPClient.mockReset();
   });
 
-  it("serves nothing, and needs no lookups, for an Agent with no tool sets", async () => {
+  it("serves nothing, and needs no lookups, when no Agent is given", async () => {
     const queries = noMcps();
     const session = await openSession(scope, undefined, queries);
 
     expect(session.tools).toEqual({});
     expect(queries.getMcp).not.toHaveBeenCalled();
     await expect(session.dispose()).resolves.toBeUndefined();
+  });
+
+  it("gives an Agent with no Tool sets the two time tools in the session's timezone", async () => {
+    const session = await openSession(scope, grantedAgent(), noMcps());
+
+    expect(Object.keys(session.tools).sort()).toEqual(
+      [...TIME_TOOL_NAMES].sort(),
+    );
+    expect(await callTool(session.tools.getCurrentTime, {})).toMatchObject({
+      timezone: "Australia/Melbourne",
+    });
+    expect(session.gateScope.toolSetIds.size).toBe(0);
+    await session.dispose();
   });
 
   it("resolves each registered Tool set with the session's scope", async () => {
@@ -182,7 +197,10 @@ describe("openToolSession", () => {
       noMcps(),
     );
 
-    expect(Object.keys(session.tools).sort()).toEqual(["alpha", "beta"]);
+    expect(Object.keys(withoutTimeTools(session.tools)).sort()).toEqual([
+      "alpha",
+      "beta",
+    ]);
     expect(factory).toHaveBeenCalledWith(
       {
         orgId: "org-1",
@@ -207,7 +225,7 @@ describe("openToolSession", () => {
         { interactive: true },
       );
 
-      expect(Object.keys(session.tools).sort()).toEqual([
+      expect(Object.keys(withoutTimeTools(session.tools)).sort()).toEqual([
         "fsDownload",
         "fsView",
       ]);
@@ -220,7 +238,7 @@ describe("openToolSession", () => {
         noMcps(),
       );
 
-      expect(Object.keys(session.tools)).toEqual(["fsView"]);
+      expect(Object.keys(withoutTimeTools(session.tools))).toEqual(["fsView"]);
     });
   });
 
@@ -236,7 +254,7 @@ describe("openToolSession", () => {
       noMcps(),
     );
 
-    expect(Object.keys(session.tools)).toEqual(["fine"]);
+    expect(Object.keys(withoutTimeTools(session.tools))).toEqual(["fine"]);
   });
 
   it("reports a tool name one Tool set takes from another", async () => {
@@ -285,7 +303,7 @@ describe("openToolSession", () => {
       noMcps(),
     );
 
-    expect(Object.keys(session.tools)).toEqual(["read"]);
+    expect(Object.keys(withoutTimeTools(session.tools))).toEqual(["read"]);
     expect(session.gateScope.toolSetIds.get("read")).toBe("shared.first");
     expect(logger.warn).not.toHaveBeenCalledWith(
       expect.anything(),
@@ -378,7 +396,7 @@ describe("openToolSession", () => {
       );
 
       expect(counts.peak).toBe(3);
-      expect(Object.keys(session.tools).sort()).toEqual([
+      expect(Object.keys(withoutTimeTools(session.tools)).sort()).toEqual([
         "test_mcp__go",
         "three__go",
         "two__go",
@@ -497,7 +515,10 @@ describe("openToolSession", () => {
         ]),
       );
 
-      expect(Object.keys(session.tools).sort()).toEqual(["fine", "two__ok"]);
+      expect(Object.keys(withoutTimeTools(session.tools)).sort()).toEqual([
+        "fine",
+        "two__ok",
+      ]);
       await session.dispose();
       expect(stranded).toHaveBeenCalled();
     });
@@ -539,7 +560,7 @@ describe("openToolSession", () => {
         await vi.advanceTimersByTimeAsync(TOOL_SET_RESOLVE_TIMEOUT_MS);
         const session = await opening;
 
-        expect(Object.keys(session.tools)).toEqual(["fine"]);
+        expect(Object.keys(withoutTimeTools(session.tools))).toEqual(["fine"]);
         expect(logger.warn).toHaveBeenCalledWith(
           expect.objectContaining({
             plugin: "acme",
@@ -570,7 +591,7 @@ describe("openToolSession", () => {
         await vi.advanceTimersByTimeAsync(TOOL_SET_RESOLVE_TIMEOUT_MS);
         const session = await opening;
 
-        expect(session.tools).toEqual({});
+        expect(withoutTimeTools(session.tools)).toEqual({});
         expect(close).toHaveBeenCalled();
         expect(logger.warn).toHaveBeenCalledWith(
           expect.objectContaining({ mcpId: "mcp-1" }),
@@ -628,7 +649,7 @@ describe("openToolSession", () => {
       run.abort(new Error("cancelled"));
       const session = await opening;
 
-      expect(Object.keys(session.tools)).toEqual(["fine"]);
+      expect(Object.keys(withoutTimeTools(session.tools))).toEqual(["fine"]);
     });
   });
 
@@ -687,7 +708,7 @@ describe("openToolSession", () => {
         queriesFor([mcpRow()]),
       );
 
-      expect(Object.keys(session.tools)).toEqual(["fine"]);
+      expect(Object.keys(withoutTimeTools(session.tools))).toEqual(["fine"]);
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({ mcpId: "mcp-1", scope: "ws" }),
         expect.stringContaining("unreachable"),
@@ -708,7 +729,7 @@ describe("openToolSession", () => {
         queriesFor([mcpRow()]),
       );
 
-      expect(session.tools).toEqual({});
+      expect(withoutTimeTools(session.tools)).toEqual({});
       await session.dispose();
       expect(close).toHaveBeenCalledTimes(1);
     });
@@ -720,7 +741,7 @@ describe("openToolSession", () => {
         queriesFor([mcpRow({ url: null })]),
       );
 
-      expect(session.tools).toEqual({});
+      expect(withoutTimeTools(session.tools)).toEqual({});
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining("has no URL configured"),
       );
@@ -730,7 +751,7 @@ describe("openToolSession", () => {
     it("warns for an id that is neither a Tool set nor an MCP", async () => {
       const session = await openSession(scope, grantedAgent("ghost"), noMcps());
 
-      expect(session.tools).toEqual({});
+      expect(withoutTimeTools(session.tools)).toEqual({});
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining("not found as static tool set or MCP"),
       );
@@ -798,7 +819,9 @@ describe("openToolSession", () => {
       );
 
       expect(session.tools).toHaveProperty(`${longSlug}__ok`);
-      expect(Object.keys(session.tools)).toEqual([`${longSlug}__ok`]);
+      expect(Object.keys(withoutTimeTools(session.tools))).toEqual([
+        `${longSlug}__ok`,
+      ]);
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({
           mcpId: "mcp-1",
@@ -916,7 +939,7 @@ describe("openToolSession", () => {
 
       const session = await openSession(scope, grantedAgent("mcp-1"), queries);
 
-      expect(session.tools).toEqual({});
+      expect(withoutTimeTools(session.tools)).toEqual({});
       expect(session.unloadedToolSets).toEqual([
         { toolSetId: "mcp-1", name: "Jira", reason: "unreachable" },
       ]);
@@ -1427,7 +1450,9 @@ describe("openToolSession", () => {
         "sub-session-1",
       );
 
-      expect(Object.keys(child.tools)).toEqual(["acme__createIssue"]);
+      expect(Object.keys(withoutTimeTools(child.tools))).toEqual([
+        "acme__createIssue",
+      ]);
       await parent.dispose();
     });
 
@@ -1480,6 +1505,22 @@ describe("openToolSession", () => {
       );
     });
 
+    it("gives a delegate the time tools even when it has no Tool sets", async () => {
+      const parent = await openSession(scope, undefined, noMcps());
+      const child = await parent.nest(
+        { id: "sub-agent-1", toolSetIds: [] },
+        "sub-session-1",
+      );
+
+      expect(Object.keys(child.tools).sort()).toEqual(
+        [...TIME_TOOL_NAMES].sort(),
+      );
+      expect(await callTool(child.tools.getCurrentTime, {})).toMatchObject({
+        timezone: "Australia/Melbourne",
+      });
+      await parent.dispose();
+    });
+
     it.each([
       ["an interactive turn", true],
       ["a Trigger run", false],
@@ -1498,7 +1539,7 @@ describe("openToolSession", () => {
           "sub-session-1",
         );
 
-        expect(Object.keys(child.tools)).toEqual(["fsView"]);
+        expect(Object.keys(withoutTimeTools(child.tools))).toEqual(["fsView"]);
         await parent.dispose();
       },
     );

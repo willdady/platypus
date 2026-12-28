@@ -267,6 +267,45 @@ use the **Memory embedding Provider** so search works by meaning. Changing its
 embedding model or dimensions clears nothing: old embeddings are ignored and
 search falls back to keywords until the background job re-embeds the recaps.
 
+### The Time, Math Conversions and Identifiers Tool sets are gone
+
+The **Time**, **Math Conversions** and **Identifiers** Tool sets are no longer
+offered, and upgrading removes all three from every Agent's grants, keeping every
+other Tool set in place and in order.
+
+Every run now gets `getCurrentTime` and `convertTimezone` on its own — Sessions,
+Trigger runs, A2A Sessions and delegated Sub-Agent tasks — with no Tool set to
+grant. Both report in your profile **Timezone**, or the deployment's `TIMEZONE`
+fallback. The system prompt is unchanged and still carries no date or time, so
+its prefix stays cacheable between Turns. The **Triggers** Tool set also no
+longer supplies its own `getCurrentTime`; the always-present one replaces it.
+
+The **Math Conversions** tools (`convertTemperature`, `convertDistance`,
+`convertWeight`, `convertVolume`) and the **Identifiers** tools (`generateUuid`,
+`generateNanoId`) are gone with no replacement. Rewrite any Agent or Skill
+instructions that tell an Agent to call them. Stored messages from before the
+upgrade still show their old Tool calls and icons.
+
+**Agents that used to send no tools now need a model that accepts tools.**
+Before this release, an Agent with no Tool sets in a Workspace with Memory off
+sent no tools at all. Every request now carries `getCurrentTime` and
+`convertTimezone`, so the model or server must accept tools or the turn fails.
+Two self-hosted cases need a server or model change:
+
+- **vLLM** enables tool calling only when it is started with
+  `--enable-auto-tool-choice` and a matching `--tool-call-parser` for the model.
+  A server started without automatic tool choice rejects a request that carries
+  tools; add both flags and restart it.
+- **Ollama** needs a model with tool support. It rejects a request that carries
+  tools for a model without it. Use `ollama show` to check the model's
+  capabilities, or choose a tool-capable model.
+
+If a model or server cannot accept tools, move the Agent to a Provider and model
+that can.
+
+The always-on utilities Plugin that held those three Tool sets is removed. It
+had no deployment configuration, so there is nothing to change.
+
 ### Chats are stored under new names
 
 The database's tables and columns for Chats have new names. Update any script or
@@ -372,6 +411,33 @@ A background task's tokens stay on its delegated Session and are no longer
 added to the parent reply's **Token usage**. Trigger runs and A2A Sessions still
 wait for their Sub-Agents and still include their tokens. A task result is never
 saved as a message you wrote, and Memory never learns a User fact from it.
+
+### Seven tuning variables are removed
+
+The backend fixes seven limits at their former defaults. Setting any of these
+variables logs one boot warning naming it and changes nothing; delete it from
+`.env`:
+
+- `MEMORY_EXTRACTION_INTERVAL_MS` — fixed at 5 minutes.
+- `SCHEDULE_SCHEDULER_INTERVAL_MS` — fixed at 1 minute.
+- `TRIGGER_BREAKER_WINDOW_SECONDS` — fixed at 1 hour.
+- `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` — fixed at 20 rows per Trigger.
+- `INBOUND_TRIGGER_MAX_BODY_BYTES` — fixed at 64 KiB.
+- `A2A_MAX_BODY_BYTES` — fixed at 1 MiB.
+- `A2A_MAX_CONCURRENT_STREAMS` — fixed at 100 streams.
+
+The timeouts, concurrency limits, `TRIGGER_BREAKER_MAX_RUNS`,
+`MAX_AUTOMATIC_TURNS` and `DATABASE_POOL_MAX` still work and are documented on
+[Backend configuration](/reference/backend-configuration); the example files no
+longer list them.
+
+### `ALLOWED_ORIGINS` is optional
+
+When `ALLOWED_ORIGINS` is unset, the backend now allows the origin of
+`FRONTEND_URL`: scheme, host and port, with any path dropped. Sign-in works
+without it. New example files no longer contain the line; an existing
+`ALLOWED_ORIGINS` still applies, so update it if you change `FRONTEND_URL`, or
+delete it to follow `FRONTEND_URL` automatically.
 
 ## Coming from 4.10
 

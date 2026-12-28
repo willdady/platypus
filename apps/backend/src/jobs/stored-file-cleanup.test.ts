@@ -60,7 +60,6 @@ describe("stored file cleanup job", () => {
 
   it("logs a failed cleanup and retries on the scheduler tick", async () => {
     vi.useFakeTimers();
-    vi.stubEnv("SCHEDULE_SCHEDULER_INTERVAL_MS", "5000");
     vi.setSystemTime(new Date("2026-08-31T08:59:59.000Z"));
     holder.drain
       .mockRejectedValueOnce(new Error("storage unavailable"))

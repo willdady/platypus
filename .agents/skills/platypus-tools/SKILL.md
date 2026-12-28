@@ -9,13 +9,13 @@ Two things make a tool reachable by an Agent: the **tool** itself, and the **con
 
 ## 1. Write the tool
 
-An AI SDK `tool()`, in the backend's `tools` directory beside its siblings. Prefer enums over a tool per variant (one `convertTemperature` with `from`/`to` enums, not one tool per unit pair): widen a tool's parameters before you multiply tools, since every extra name is another choice the model can get wrong.
+An AI SDK `tool()`, in the backend's `tools` directory beside its siblings. Prefer enums over a tool per variant (one `convertUnits` with `from`/`to` enums, not one tool per unit pair): widen a tool's parameters before you multiply tools, since every extra name is another choice the model can get wrong.
 
 Return `{ error: "..." }` for a failure the model can recover from rather than throwing; the model reads the result. A tool calling a service that throws the backend's typed errors wraps the call in `asToolResult` (`tools/tool-result.ts`), which turns the domain errors into `{ error }` and rethrows the rest.
 
 ## 2. Contribute the tool set
 
-**Tool sets are plugin contributions.** Add yours to `contributes.toolSets` of a `PlatypusPlugin`; `registerToolSet` is core-internal (its one caller is the Sandbox set, a Sandbox-backend extension point). Core plugins live under the backend's `plugins` directory, split by cohesion: pure utilities in one, the domain tool sets in another. `plugins/tools-basic` is the reference.
+**Tool sets are plugin contributions.** Add yours to `contributes.toolSets` of a `PlatypusPlugin`; `registerToolSet` is core-internal (its one caller is the Sandbox set, a Sandbox-backend extension point). Core plugins live under the backend's `plugins` directory. `plugins/tools-platform` is the reference.
 
 **Data access follows origin.** A core plugin may import backend internals. A third-party plugin uses only what `@platypuschat/plugin-sdk` hands it; when it needs a value core already has, add an optional field to the SDK context rather than reaching past it (ADR-0013).
 

@@ -32,7 +32,6 @@ import {
   type TriggerRow,
 } from "../services/trigger.ts";
 import { formatIssues } from "../zod-issues.ts";
-import { createGetCurrentTime } from "./time.ts";
 import { toToolError } from "./tool-result.ts";
 import { NotFoundError } from "../errors.ts";
 import type { ScopeContext } from "../scope.ts";
@@ -389,6 +388,5 @@ export function createTriggerTools(
     createTrigger: createTriggerTool,
     updateTrigger: updateTriggerTool,
     deleteTrigger,
-    getCurrentTime: createGetCurrentTime(timezone),
   };
 }

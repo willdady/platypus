@@ -142,34 +142,24 @@ describe("scheduler outbox sweep", () => {
     clearOutboxTimers();
 
     vi.useFakeTimers();
-    vi.stubEnv("SCHEDULE_SCHEDULER_INTERVAL_MS", "5000");
     vi.setSystemTime(new Date("2026-08-31T08:59:59.000Z"));
     const stop = startScheduler();
 
     // why: the first tick starts a sweep against rows that never answer; the next tick must still fire
-    await vi.advanceTimersByTimeAsync(6_000);
+    await vi.advanceTimersByTimeAsync(1_000);
 
     expect(mockFireTrigger).toHaveBeenCalledWith(
       expect.objectContaining({ id: "cron-1" }),
       { kind: "cron" },
     );
-    for (
-      let i = 0;
-      i < 50 &&
-      !mockFireTrigger.mock.calls.some(
-        ([trigger]) => (trigger as { id: string }).id === "cron-2",
-      );
-      i++
-    ) {
-      await vi.advanceTimersByTimeAsync(100);
-    }
+
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(mockFireTrigger).toHaveBeenCalledWith(
       expect.objectContaining({ id: "cron-2" }),
       { kind: "cron" },
     );
 
     stop();
-    vi.unstubAllEnvs();
-    await vi.advanceTimersByTimeAsync(16_000);
+    await vi.advanceTimersByTimeAsync(60_000);
   });
 });
