@@ -222,15 +222,21 @@ map](/self-hosting/providers-and-auth#declaring-a-reasoning-map).
 
 Two cards on the form decide what the Agent can do beyond answering:
 
-- **Tools** — a card listing the **tool sets** available in your Workspace,
-  grouped by category. Flip a switch to grant a tool set. Both Plugin-contributed
-  tool sets and any [MCP servers](/building-with-platypus/mcp) you've registered
-  appear here — an MCP shows up under the **MCP** category. What's in the card
-  depends on which Plugins your Operator enabled, so treat the card itself as the
-  list. See [Tools, tool sets & MCP](/concepts/tools) for the model behind this.
-  If your Workspace has no Sandbox, a warning appears under the **Sandbox**
-  switch: the Agent gets no shell or file tools here until an Org Admin sets one
-  up under **Workspace settings → Sandbox**. You can still turn the switch off.
+- **Tools** — a card holding the Agent's **Web search** switch and the **tool
+  sets** available in your Workspace, grouped by category. **Web search** is off
+  by default and lets the Agent search the web in Sessions, Trigger runs, A2A
+  endpoints (where the endpoint's switch must also be on) and delegated tasks.
+  It is disabled, with a short reason, when the chosen Provider can't search —
+  choose another Provider or set up a search backend on it (see [Providers &
+  models](/concepts/providers#web-search)). Flip a tool set's switch to grant it.
+  Both Plugin-contributed tool sets and any [MCP servers](/building-with-platypus/mcp)
+  you've registered appear here — an MCP shows up under the **MCP** category.
+  What's in the card depends on which Plugins your Operator enabled, so treat the
+  card itself as the list. See [Tools, tool sets & MCP](/concepts/tools) for the
+  model behind this. If your Workspace has no Sandbox, a warning appears under
+  the **Sandbox** switch: the Agent gets no shell or file tools here until an Org
+  Admin sets one up under **Workspace settings → Sandbox**. You can still turn
+  the switch off.
 - **Skills** — a card listing the [Skills](/building-with-platypus/skills) in
   your Workspace, sorted by name. Flip a switch to attach one; the Agent loads
   its full instructions on demand at run time. Type in **Search skills...** to
@@ -238,8 +244,9 @@ Two cards on the form decide what the Agent can do beyond answering:
   hides stays attached when you save.
 
 <Callout type="info">
-  The **Tools**, **Skills** and **Sub-Agents** cards only appear when there is
-  something to grant: a tool set, a Skill, or at least one other Agent.
+  The **Tools** card always appears, because **Web search** is always available
+  to grant. The **Skills** and **Sub-Agents** cards only appear when there is
+  something to grant: a Skill or at least one other Agent.
 </Callout>
 
 <Callout type="warning">

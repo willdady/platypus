@@ -113,6 +113,29 @@ describe("TriggerForm — form submission", () => {
   });
 });
 
+describe("TriggerForm — Web search removed", () => {
+  it("has no Web search switch and sends no search field", async () => {
+    const fetchMock = stubAcceptedSave({ id: "t1" });
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("switch", { name: /Web search/ }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Nightly" },
+    });
+    fireEvent.change(screen.getByLabelText("Instruction"), {
+      target: { value: "Do it" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(savedCreateBody(fetchMock)).not.toHaveProperty("search");
+  });
+});
+
 describe("TriggerForm — schedule mode toggles", () => {
   async function renderCronTriggerForm() {
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);

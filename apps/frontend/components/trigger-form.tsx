@@ -126,7 +126,6 @@ type TriggerFormData = {
   instruction: string;
   enabled: boolean;
   maxRunsToKeep: number;
-  search: boolean;
   includeMemories: boolean;
   extractMemories: boolean;
 };
@@ -151,7 +150,6 @@ function TriggerFormSkeleton({ editing }: { editing: boolean }) {
             <FieldSkeleton className="flex-1" />
           </div>
           <FieldSkeleton />
-          <SwitchRowSkeleton />
           <FieldSkeleton className="w-1/2" description={1} />
           <SwitchRowSkeleton />
           <SwitchRowSkeleton />
@@ -235,7 +233,6 @@ function TriggerForm({
       instruction: "",
       enabled: true,
       maxRunsToKeep: 10,
-      search: false,
       includeMemories: false,
       extractMemories: false,
     },
@@ -249,7 +246,6 @@ function TriggerForm({
       instruction: trigger.instruction,
       enabled: trigger.enabled,
       maxRunsToKeep: trigger.maxRunsToKeep,
-      search: trigger.search ?? false,
       includeMemories: trigger.includeMemories ?? false,
       extractMemories: trigger.extractMemories ?? false,
     }),
@@ -264,7 +260,6 @@ function TriggerForm({
         instruction: data.instruction,
         enabled: data.enabled,
         maxRunsToKeep: data.maxRunsToKeep,
-        search: data.search,
         includeMemories: data.includeMemories,
         extractMemories: data.extractMemories,
       };
@@ -467,17 +462,6 @@ function TriggerForm({
                 disabled={isSubmitting || readOnly}
                 error={validationErrors.maxRunsToKeep}
                 description="Minimum number of recent run records to keep; older ones are pruned"
-              />
-
-              <FormSwitchField
-                name="search"
-                label="Web search"
-                description="Web search on the resolved provider — its built-in tool, or a Web-search backend selected on it"
-                checked={formData.search}
-                onCheckedChange={(checked) =>
-                  setFormData((prev) => ({ ...prev, search: checked }))
-                }
-                disabled={isSubmitting || readOnly}
               />
 
               <FormSwitchField

@@ -53,19 +53,17 @@ export function useAgentSessionInbox({
     async ({
       id,
       parts,
-      search,
       delivery,
     }: {
       id: string;
       parts: PlatypusUIMessage["parts"];
-      search: boolean;
       delivery: AgentSessionInboxDelivery;
     }) => {
       const outcome = await writeAt<AgentSessionInboxEntry>(
         `${agentSessionUrl}/inbox`,
         {
           method: "POST",
-          data: { id, parts, delivery, search },
+          data: { id, parts, delivery },
         },
       );
       if (outcome.outcome === "success") refresh();

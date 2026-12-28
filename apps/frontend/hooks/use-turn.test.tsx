@@ -36,7 +36,6 @@ function harness({
   const { result } = renderHook(() =>
     useTurn<UIMessage>({
       selection,
-      search: false,
       runHeldElsewhere,
       agentSession: agentSessionActions,
       refreshAgentSession,
@@ -57,7 +56,6 @@ function harness({
 
 const body = {
   agentId: "a1",
-  search: false,
 };
 const edit = { text: "Rewritten", files: [] };
 
@@ -197,13 +195,13 @@ describe("useTurn starting a turn", () => {
     });
   });
 
-  it("sends a chosen Agent turn as the Agent and search alone", () => {
+  it("sends a chosen Agent turn as the Agent alone", () => {
     const h = harness({ selection: { agentId: "a2" } });
 
     h.turn.regenerate("a1");
 
     expect(h.regenerate).toHaveBeenCalledWith({
-      body: { agentId: "a2", search: false },
+      body: { agentId: "a2" },
       messageId: "a1",
     });
   });

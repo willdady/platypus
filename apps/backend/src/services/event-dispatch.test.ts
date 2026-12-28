@@ -113,7 +113,6 @@ const makeEventTrigger = (
   instruction: "Handle the event",
   enabled: true,
   maxRunsToKeep: 10,
-  search: false,
   includeMemories: false,
   extractMemories: false,
   config: {

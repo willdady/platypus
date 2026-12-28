@@ -24,7 +24,6 @@ function entry(
     kind: "user",
     delivery: "queue",
     parts,
-    search: false,
     state: "waiting",
     taskAgentSessionId: null,
     taskOutcome: null,

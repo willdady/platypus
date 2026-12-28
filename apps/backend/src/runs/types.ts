@@ -17,7 +17,6 @@ export type RunId = string;
 
 export type TurnRequest = {
   agentId: string;
-  search?: boolean;
   automatic?: true;
 };
 

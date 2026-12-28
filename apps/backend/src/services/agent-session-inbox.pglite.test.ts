@@ -481,7 +481,7 @@ describe("the Session Inbox", () => {
     expect(await getStorage().get(key)).toBeNull();
   });
 
-  it("uses the entry id, active leaf and search for the Turn", async () => {
+  it("uses the entry id and active leaf for the Turn", async () => {
     await seedSession();
     await seedMessage("u0", null, "user", [{ type: "text", text: "old" }]);
     await seedMessage("a0", "u0", "assistant", [
@@ -493,14 +493,13 @@ describe("the Session Inbox", () => {
       id: "entry-1",
       parts: [{ type: "text", text: "new question" }],
       delivery: "queue",
-      search: true,
     });
 
     await vi.waitFor(async () => {
       expect((await inboxRows())[0]?.state).toBe("delivered");
     });
     expect(harness.calls).toHaveLength(1);
-    expect(harness.calls[0]?.request.search).toBe(true);
+    expect(harness.calls[0]?.request).toEqual({ agentId: "agent-1" });
     const stored = await pg.query<{ parent_id: string }>(
       `SELECT "parent_id" FROM "agent_session_message"
        WHERE "agent_session_id" = $1 AND "id" = 'entry-1'`,

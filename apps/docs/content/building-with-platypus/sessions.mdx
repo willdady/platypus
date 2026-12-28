@@ -264,16 +264,19 @@ yet in a session can take a moment to colour while its highlighting loads.
 
 ## Web search
 
-A globe button — its tooltip reads **Search** — turns on web search for the
-messages you send while it is on.
+Whether a Session can search the web is an **Agent** setting: the **Web search**
+switch in the Agent form's **Tools** section. It is off by default and applies
+everywhere that Agent runs — Sessions, Trigger runs, A2A endpoints (where the
+endpoint's **Web search** switch must also be on) and delegated tasks. Turn it
+on for an Agent whose answers should use current pages.
 
-Which search runs is the Provider's setting, not yours: either the vendor's own,
-or a **Web-search backend** an Org Admin selected on that Provider, which takes
+Which search runs is the Provider's setting: either the vendor's own, or a
+**Web-search backend** an Org Admin selected on that Provider, which takes
 precedence when set. Either way the pages used appear in a collapsible **Used N
 sources** row above the reply.
 
-Where the Provider uses a backend rather than the vendor's own search, turning
-**Search** on may also hand the model a page reader for that turn — see [what a
+Where the Provider uses a backend rather than the vendor's own search, an Agent
+with **Web search** on may also hand the model a page reader — see [what a
 backend grants](/concepts/providers#web-search).
 
 A search or a page read renders the same way whichever ran: a compact Tool row
@@ -283,16 +286,16 @@ the vendor or backend actually returned. The **Web Fetch** Tool set's page reads
 render on the same row. A count isn't always shown; some Providers don't report
 one for their own search, and the row says nothing there rather than guessing.
 
-Occasionally a turn gets no search even though you asked for it: the Provider
-names a backend your Operator has since removed, or the backend fails to start.
-The reply is still written, without searching, and a line under it reads
-**Search was unavailable — this reply was written without it.** The model is not
-told, so it won't mention the gap itself — the line is the only sign. Take the
-answer as written from what the model already knew, and tell your Operator —
-their log names what failed, and the fix is theirs, not yours.
+Occasionally a turn gets no search even though the Agent has **Web search** on:
+the Provider names a backend your Operator has since removed, or the backend
+fails to start. The reply is still written, without searching, and a line under
+it reads **Search was unavailable — this reply was written without it.** The
+model is not told, so it won't mention the gap itself — the line is the only
+sign. Take the answer as written from what the model already knew, and tell your
+Operator — their log names what failed, and the fix is theirs, not yours.
 
-The toggle is only there when the resolved Provider can search. It is **absent**
-when:
+The **Web search** switch is disabled, with a short reason, when the chosen
+Provider can't search:
 
 - the Provider's **Web search** field is set to **None**;
 - it is set to the vendor's built-in search, but the Provider has none — which
@@ -300,11 +303,12 @@ when:
   Completions**, since vendor search runs on the Responses API only (so an
   OpenAI-compatible server — vLLM, Ollama, LiteLLM — has none).
 
-Search is a Provider setting, not a tool you grant. An Agent that should be able
-to read specific pages at any time wants the **Web Fetch** Tool set — see [Tool
-sets](/building-with-platypus/tool-sets) — which stays available every turn,
-whereas a backend's page reader exists only on a turn you searched. Which search
-a Provider uses is in [Providers & models](/concepts/providers#web-search).
+Search is a Provider setting plus the Agent switch, not a Tool set you grant. An
+Agent that should be able to read specific pages at any time wants the **Web
+Fetch** Tool set — see [Tool sets](/building-with-platypus/tool-sets) — which
+stays available every turn, whereas a backend's page reader exists only on a
+turn it searches. Which search a Provider uses is in [Providers &
+models](/concepts/providers#web-search).
 
 ## Voice input
 
@@ -410,7 +414,7 @@ Trigger runs and A2A Sessions still wait for their tasks to finish.
 
 An automatic reply has no message from you above it. It starts with a small line
 saying a finished task started it, runs as the Workspace Owner with Memory,
-Context and Tools as any Turn, and leaves Web search off. The result appears in
+Context and Tools as any Turn, and follows the Agent's **Web search** setting. The result appears in
 it as the collapsed result block described below. Other waiting results join
 that reply, and a result arriving while it runs joins it between steps. It has no
 **Regenerate**, because there is no message of yours above it; you can still
@@ -1093,7 +1097,7 @@ Press **Send**, or **Enter** on a full-width screen, to send the message with th
 
 Press **Queue**, or **⌘+Enter** (**Ctrl+Enter** on Windows and Linux), to save the message for after the reply ends. While a reply runs the shortcut queues; when nothing is running it sends as usual, like **Enter**. On a phone **Enter** still adds a new line, and **Send**, **Queue** and **Stop** are icons only with their names read out to screen readers.
 
-A message sent either way keeps its text, attached files, **Upload to Sandbox** files and the current **Search** setting. The message box clears only once the message is saved. If saving fails, everything stays in the box and the error is shown. Built-in commands such as `/compact` can't be queued or sent during a reply, and Skill commands can't be sent during a reply: the text stays in the box and Platypus tells you what to do.
+A message sent either way keeps its text, attached files and **Upload to Sandbox** files. The message box clears only once the message is saved. If saving fails, everything stays in the box and the error is shown. Built-in commands such as `/compact` can't be queued or sent during a reply, and Skill commands can't be sent during a reply: the text stays in the box and Platypus tells you what to do.
 
 Saved messages appear in a waiting list directly above the message box, separate from the conversation, with steering messages first. Each row shows the start of its text, or its file names when it has no text, and says whether it is **Waiting for the next step** or **Queued**. Its ⋮ menu can switch it between the two: **Queue** changes a steering message to queued, and **Send with next step** changes a queued message back. The Workspace Owner can also **Edit** a row in place or **Remove** it. While editing, **Enter** adds a line break, **⌘+Enter** (**Ctrl+Enter** on Windows and Linux) saves, and **Escape** cancels. Someone who is not the Owner sees the list without those buttons or the menu. If a message was answered before you save or remove it, Platypus says so and refreshes the list.
 

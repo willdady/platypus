@@ -51,6 +51,7 @@ import { toastGuidanceOrError } from "@/lib/apply-write-outcome";
 import {
   defaultAgentModel,
   findModelOption,
+  getSearchCapability,
   type AgentModelSelection,
 } from "@/lib/model-config";
 import { optionalFetcher } from "@/lib/utils";
@@ -93,6 +94,7 @@ const RETRACTABLE_FIELDS = [
   "reasoningThinking",
   "reasoningEffort",
   "thinkingBudget",
+  "search",
 ] as const;
 
 type AgentFormData = {
@@ -106,6 +108,7 @@ type AgentFormData = {
   fallbackModelId: string;
   maxSteps: number;
   temperature?: number;
+  search: boolean;
   toolSetIds: string[];
   skillIds: string[];
   subAgentIds: string[];
@@ -226,6 +229,7 @@ function AgentForm({
       fallbackProviderId: "",
       fallbackModelId: "",
       maxSteps: DEFAULT_AGENT_MAX_STEPS,
+      search: false,
       toolSetIds: [],
       skillIds: [],
       subAgentIds: [],
@@ -252,6 +256,7 @@ function AgentForm({
       reasoningThinking: agent.reasoningThinking ?? undefined,
       reasoningEffort: agent.reasoningEffort ?? undefined,
       thinkingBudget: agent.thinkingBudget ?? undefined,
+      search: agent.search ?? false,
       toolSetIds: agent.toolSetIds,
       skillIds: agent.skillIds,
       subAgentIds: agent.subAgentIds,
@@ -301,6 +306,7 @@ function AgentForm({
         reasoningThinking: data.reasoningThinking ?? null,
         reasoningEffort: data.reasoningEffort ?? null,
         thinkingBudget: data.thinkingBudget ?? null,
+        search: data.search,
         toolSetIds: data.toolSetIds,
         skillIds: data.skillIds,
         subAgentIds: data.subAgentIds,
@@ -453,6 +459,15 @@ function AgentForm({
     selection: { providerId: formData.providerId, modelId: formData.modelId },
   });
   const reasoningMap = selectedModel?.reasoning;
+  const selectedProvider = providers.find((p) => p.id === formData.providerId);
+  const canSearch = selectedProvider
+    ? getSearchCapability(selectedProvider)
+    : false;
+  const searchDescription = !selectedProvider
+    ? "Choose a Provider that can search the web."
+    : !canSearch
+      ? "The chosen Provider can't search the web. Choose another Provider or set up Web search on it."
+      : "Let this Agent search the web using the Provider's Web search setting.";
 
   const form = (
     <form
@@ -679,75 +694,93 @@ function AgentForm({
           />
         )}
 
-        {!toolSetsError && toolSets.length > 0 && (
+        {!toolSetsError && (
           <Card>
             <CardHeader>
               <CardTitle>Tools</CardTitle>
             </CardHeader>
             <CardContent>
-              {(() => {
-                const toolSetsByCategory = toolSets.reduce(
-                  (acc, toolSet) => {
-                    const category = toolSet.category || "Uncategorized";
-                    if (!acc[category]) {
-                      acc[category] = [];
+              <FieldSet className="mb-4">
+                <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormSwitchField
+                    name="search"
+                    label="Web search"
+                    description={searchDescription}
+                    checked={formData.search}
+                    onCheckedChange={(checked) =>
+                      setFormData((prevData) => ({
+                        ...prevData,
+                        search: checked,
+                      }))
                     }
-                    acc[category].push(toolSet);
-                    return acc;
-                  },
-                  {} as Record<string, ToolSet[]>,
-                );
+                    disabled={isSubmitting || readOnly || !canSearch}
+                  />
+                </FieldGroup>
+              </FieldSet>
+              {toolSets.length > 0 &&
+                (() => {
+                  const toolSetsByCategory = toolSets.reduce(
+                    (acc, toolSet) => {
+                      const category = toolSet.category || "Uncategorized";
+                      if (!acc[category]) {
+                        acc[category] = [];
+                      }
+                      acc[category].push(toolSet);
+                      return acc;
+                    },
+                    {} as Record<string, ToolSet[]>,
+                  );
 
-                const sortedCategories = Object.keys(toolSetsByCategory).sort(
-                  (a, b) => {
-                    if (a === "Uncategorized") return 1;
-                    if (b === "Uncategorized") return -1;
-                    return a.localeCompare(b);
-                  },
-                );
+                  const sortedCategories = Object.keys(toolSetsByCategory).sort(
+                    (a, b) => {
+                      if (a === "Uncategorized") return 1;
+                      if (b === "Uncategorized") return -1;
+                      return a.localeCompare(b);
+                    },
+                  );
 
-                return sortedCategories.map((category) => (
-                  <FieldSet key={category} className="mb-4">
-                    <FieldLegend variant="label">{category}</FieldLegend>
-                    <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {toolSetsByCategory[category].map((toolSet) => (
-                        <FormSwitchField
-                          key={toolSet.id}
-                          name={toolSet.id}
-                          label={toolSet.name}
-                          description={
-                            toolSet.id === SANDBOX_TOOLSET_ID &&
-                            workspaceHasNoSandbox ? (
-                              <>
-                                {toolSet.description}
-                                <FieldWarning className="mt-1">
-                                  No Sandbox is configured for this workspace,
-                                  so the Sandbox tools will not be available in
-                                  turns here.
-                                </FieldWarning>
-                              </>
-                            ) : (
-                              toolSet.description
-                            )
-                          }
-                          checked={formData.toolSetIds.includes(toolSet.id)}
-                          onCheckedChange={(checked) =>
-                            setFormData((prevData) => ({
-                              ...prevData,
-                              toolSetIds: toggleInList(
-                                prevData.toolSetIds,
-                                toolSet.id,
-                                checked,
-                              ),
-                            }))
-                          }
-                          disabled={isSubmitting || readOnly}
-                        />
-                      ))}
-                    </FieldGroup>
-                  </FieldSet>
-                ));
-              })()}
+                  return sortedCategories.map((category) => (
+                    <FieldSet key={category} className="mb-4">
+                      <FieldLegend variant="label">{category}</FieldLegend>
+                      <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {toolSetsByCategory[category].map((toolSet) => (
+                          <FormSwitchField
+                            key={toolSet.id}
+                            name={toolSet.id}
+                            label={toolSet.name}
+                            description={
+                              toolSet.id === SANDBOX_TOOLSET_ID &&
+                              workspaceHasNoSandbox ? (
+                                <>
+                                  {toolSet.description}
+                                  <FieldWarning className="mt-1">
+                                    No Sandbox is configured for this workspace,
+                                    so the Sandbox tools will not be available
+                                    in turns here.
+                                  </FieldWarning>
+                                </>
+                              ) : (
+                                toolSet.description
+                              )
+                            }
+                            checked={formData.toolSetIds.includes(toolSet.id)}
+                            onCheckedChange={(checked) =>
+                              setFormData((prevData) => ({
+                                ...prevData,
+                                toolSetIds: toggleInList(
+                                  prevData.toolSetIds,
+                                  toolSet.id,
+                                  checked,
+                                ),
+                              }))
+                            }
+                            disabled={isSubmitting || readOnly}
+                          />
+                        ))}
+                      </FieldGroup>
+                    </FieldSet>
+                  ));
+                })()}
             </CardContent>
           </Card>
         )}
@@ -902,7 +935,7 @@ function AgentForm({
         <AgentFormSkeleton
           className={classNames}
           editing={!!agentId}
-          tools={!toolSetsError && toolSets.length > 0}
+          tools={!toolSetsError}
         />
       }
       backHref={doneHref}

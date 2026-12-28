@@ -19,7 +19,6 @@ function entry(id: string, parts: PlatypusUIMessage["parts"]): InboxEntryView {
     kind: "user",
     delivery: "queue",
     parts,
-    search: false,
     state: "waiting",
     taskAgentSessionId: null,
     taskOutcome: null,

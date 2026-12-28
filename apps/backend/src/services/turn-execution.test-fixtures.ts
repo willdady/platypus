@@ -44,6 +44,7 @@ export type TurnQueriesFixtures = {
     snapshot: MemorySnapshot;
   }>;
   sandboxEnvKeys?: Record<string, string[]>;
+  a2aEndpoints?: Array<{ id: string; search: boolean }>;
 };
 
 export const createInMemoryTurnQueries = (
@@ -198,6 +199,13 @@ export const createInMemoryTurnQueries = (
 
     getSandboxEnvKeys(workspaceId) {
       return Promise.resolve(fx.sandboxEnvKeys?.[workspaceId] ?? []);
+    },
+
+    getA2aEndpointSearch(endpointId) {
+      return Promise.resolve(
+        fx.a2aEndpoints?.find((endpoint) => endpoint.id === endpointId)
+          ?.search ?? false,
+      );
     },
   };
 };

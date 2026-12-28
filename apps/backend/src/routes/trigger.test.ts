@@ -47,7 +47,6 @@ const cronTrigger = {
   instruction: "Do something",
   enabled: true,
   maxRunsToKeep: 10,
-  search: false,
   includeMemories: false,
   config: { cronExpression: "0 9 * * *", timezone: "UTC", isOneOff: false },
   lastRunAt: null,
@@ -244,7 +243,6 @@ describe("Trigger Routes", () => {
       instruction: "Do something",
       enabled: true,
       maxRunsToKeep: 10,
-      search: false,
       config: { cronExpression: "0 9 * * *", timezone: "UTC", isOneOff: false },
     };
 
@@ -541,7 +539,6 @@ describe("Trigger Routes", () => {
           {
             ...cronTrigger,
             maxRunsToKeep: 10,
-            search: true,
             includeMemories: true,
           },
         ],
@@ -555,7 +552,6 @@ describe("Trigger Routes", () => {
       expect(fake.tables.trigger[0]).toMatchObject({
         enabled: false,
         maxRunsToKeep: 10,
-        search: true,
         includeMemories: true,
         name: "Daily",
       });

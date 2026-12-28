@@ -612,6 +612,24 @@ describe("Agent Schema", () => {
     expect(agentSchema.safeParse(validAgent).success).toBe(true);
   });
 
+  it("defaults Web search off on create and leaves it alone on update", () => {
+    const create = {
+      name: "Bot",
+      description: "A test agent",
+      providerId: "provider-123",
+      modelId: "gpt-4",
+    };
+    const created = agentCreateSchema.parse(create);
+    expect(created.search).toBe(false);
+    expect(agentCreateSchema.parse({ ...create, search: true }).search).toBe(
+      true,
+    );
+    expect(agentUpdateSchema.parse(create)).not.toHaveProperty("search");
+    expect(agentUpdateSchema.parse({ ...create, search: true }).search).toBe(
+      true,
+    );
+  });
+
   it("should allow optional fields", () => {
     const result = agentSchema.safeParse({
       ...validAgent,
@@ -716,6 +734,12 @@ describe("Turn Submit Schema", () => {
   it("should require parentId to be stated, null for a Session's first message", () => {
     const { parentId: _, ...withoutParent } = baseSubmit;
     expect(turnSubmitSchema.safeParse(withoutParent).success).toBe(false);
+  });
+
+  it("refuses the removed per-message search flag", () => {
+    expect(
+      turnSubmitSchema.safeParse({ ...baseSubmit, search: true }).success,
+    ).toBe(false);
   });
 
   // The incoming message is a trust boundary: an assistant message, a tool
@@ -2312,6 +2336,13 @@ describe("triggerCreateSchema", () => {
     });
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.maxRunsToKeep).toBe(3);
+  });
+
+  it("refuses the removed Trigger Web search field", () => {
+    expect(
+      triggerCreateSchema.safeParse({ ...base, search: true }).success,
+    ).toBe(false);
+    expect(triggerUpdateSchema.safeParse({ search: true }).success).toBe(false);
   });
 });
 

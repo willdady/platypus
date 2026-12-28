@@ -478,13 +478,16 @@ describe("AgentForm tool set load failure", () => {
     expect(alert).not.toHaveTextContent(/authenticat/i);
   });
 
-  it("shows no error and no Tools card when the workspace genuinely has no tool sets", () => {
+  it("shows the Tools card with Web search when the workspace has no tool sets", () => {
     render(
       <AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} agents={[]} />,
     );
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.queryByText("Tools")).not.toBeInTheDocument();
+    expect(screen.getByText("Tools")).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Web search" }),
+    ).toBeInTheDocument();
   });
 
   it("renders the Tools card as usual when the tool sets loaded", () => {
@@ -723,7 +726,7 @@ describe("AgentForm loading gate", () => {
     /* eslint-disable testing-library/no-node-access */
     expect(loading.querySelector(".size-20")).toHaveClass("rounded-full");
     const cards = loading.querySelectorAll(".bg-card.rounded-xl");
-    expect(cards).toHaveLength(2);
+    expect(cards).toHaveLength(3);
     cards.forEach((card) => expect(card).not.toHaveClass("mb-6"));
     /* eslint-enable testing-library/no-node-access */
   });
@@ -1154,6 +1157,108 @@ describe("AgentForm Fallback model", () => {
       ).toHaveAttribute("aria-invalid", "true");
     },
   );
+});
+
+describe("AgentForm Web search switch", () => {
+  const searchableProvider = {
+    ...provider,
+    searchSource: "tavily",
+  };
+  const stored = {
+    id: "a1",
+    name: "Bot",
+    description: "A helpful bot",
+    instructions: "",
+    providerId: "p1",
+    modelId: "gpt-4o",
+    maxSteps: 5,
+    toolSetIds: [],
+    skillIds: [],
+    subAgentIds: [],
+  };
+
+  const renderEdit = () =>
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+      />,
+    );
+
+  beforeEach(() => {
+    resetFormHarness();
+  });
+
+  it("is off by default on a new Agent", async () => {
+    setDataFor("/providers", { results: [searchableProvider] });
+    renderCreateForm();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    await waitFor(() => expect(search).toBeEnabled());
+    expect(search).not.toBeChecked();
+  });
+
+  it.each([
+    ["None", { ...provider, searchSource: "none" }],
+    [
+      "built-in search on a Provider without it",
+      {
+        ...provider,
+        providerType: "OpenAI",
+        apiMode: "chat",
+        searchSource: "native",
+      },
+    ],
+  ])(
+    "is disabled with a short reason when the Provider's Web search is %s",
+    async (_label, providerRow) => {
+      setDataFor("/providers", { results: [providerRow as Provider] });
+      setDataFor("/agents/a1", stored);
+      renderEdit();
+
+      const search = await screen.findByRole("switch", { name: "Web search" });
+      expect(search).toBeDisabled();
+      expect(
+        screen.getByText(/The chosen Provider can't search the web/),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("turns on and saves when the chosen Provider can search", async () => {
+    setDataFor("/providers", { results: [searchableProvider] });
+    setDataFor("/agents/a1", stored);
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeEnabled();
+    expect(search).not.toBeChecked();
+    fireEvent.click(search);
+    expect(search).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).search,
+    ).toBe(true);
+  });
+
+  it("shows an Agent's stored switch on and is disabled on a read-only Shared Agent", async () => {
+    setDataFor("/providers", { results: [searchableProvider] });
+    setDataFor("/agents/a1", {
+      ...stored,
+      search: true,
+      scope: "organization",
+    });
+    renderEdit();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeChecked();
+    expect(search).toBeDisabled();
+  });
 });
 
 describe("AgentForm sandbox toolset availability hint", () => {

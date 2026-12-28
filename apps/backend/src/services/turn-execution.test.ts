@@ -175,6 +175,7 @@ const baseAgent = {
   fallbackProviderId: null,
   fallbackModelId: null,
   maxSteps: 3,
+  search: false,
   instructions: null,
   temperature: null,
   topP: null,
@@ -1783,20 +1784,23 @@ describe("session-execution", () => {
 
       const turnFor = (
         provider: ProviderRow,
-        search: boolean | undefined = true,
+        search = true,
         runMode: "interactive" | "headless" = "interactive",
-      ) =>
-        prepareTurn(
+      ) => {
+        const agent = { ...baseAgent, search };
+        return prepareTurn(
           {
             ...baseInput,
             runMode,
-            request: { agentId: baseAgent.id, search },
+            request: { agentId: agent.id },
           },
           createInMemoryTurnQueries({
             workspaces: [baseWorkspace],
+            agents: [agent],
             providers: [provider],
           }),
         );
+      };
 
       it("serves the provider's native tool when no web backend is set", async () => {
         const turn = await turnFor(googleProvider);
@@ -1828,13 +1832,11 @@ describe("session-execution", () => {
           {
             ...baseInput,
             signal: turnAbort.signal,
-            request: {
-              agentId: baseAgent.id,
-              search: true,
-            },
+            request: { agentId: baseAgent.id },
           },
           createInMemoryTurnQueries({
             workspaces: [baseWorkspace],
+            agents: [{ ...baseAgent, search: true }],
             providers: [{ ...googleProvider, searchSource: "searx" }],
           }),
         );
@@ -1922,7 +1924,7 @@ describe("session-execution", () => {
         ).not.toHaveBeenCalled();
       });
 
-      it("serves nothing when the request did not ask for search", async () => {
+      it("serves nothing when the Agent's Web search is off", async () => {
         const backend = register({
           read_url: () => ({ content: "", url: "" }),
         });
@@ -1934,6 +1936,68 @@ describe("session-execution", () => {
 
         expect(turn.stream.tools).not.toHaveProperty("web_search");
         expect(turn.stream.tools).not.toHaveProperty("read_url");
+      });
+
+      it.each([
+        [false, false],
+        [true, true],
+      ])(
+        "serves search on an Automatic Turn only when the Agent's Web search is %s",
+        async (agentSearch, expected) => {
+          const turn = await prepareTurn(
+            {
+              ...baseInput,
+              request: { agentId: baseAgent.id, automatic: true },
+            },
+            createInMemoryTurnQueries({
+              workspaces: [baseWorkspace],
+              agents: [{ ...baseAgent, search: agentSearch }],
+              providers: [googleProvider],
+            }),
+          );
+
+          if (expected) {
+            expect(turn.stream.tools).toHaveProperty("google_search");
+          } else {
+            expect(turn.stream.tools).not.toHaveProperty("google_search");
+          }
+          await turn.dispose();
+        },
+      );
+
+      it("lets an A2A endpoint limit the Agent's Web search", async () => {
+        const principal = {
+          kind: "a2a" as const,
+          endpointId: "ep-1",
+          tokenId: "tok-1",
+          name: "Client One",
+          onBehalfOfUserId: "user-1",
+        };
+        const run = (endpointSearch: boolean) =>
+          prepareTurn(
+            {
+              ...baseInput,
+              runMode: "headless",
+              a2aClientName: "Client One",
+              principal,
+              request: { agentId: baseAgent.id },
+            },
+            createInMemoryTurnQueries({
+              workspaces: [baseWorkspace],
+              agents: [{ ...baseAgent, search: true }],
+              providers: [googleProvider],
+              a2aEndpoints: [{ id: "ep-1", search: endpointSearch }],
+            }),
+          );
+
+        const disallowed = await run(false);
+        expect(disallowed.stream.tools).not.toHaveProperty("google_search");
+        expect(disallowed.searchUnavailable).toBe(false);
+        await disallowed.dispose();
+
+        const allowed = await run(true);
+        expect(allowed.stream.tools).toHaveProperty("google_search");
+        await allowed.dispose();
       });
 
       it("closes what a backend registered, once, through the dispose the turn returns", async () => {
@@ -2118,7 +2182,7 @@ describe("session-execution", () => {
           expect(turn.searchUnavailable).toBe(false);
         });
 
-        it("says nothing when the request never asked for search, stale id or not", async () => {
+        it("says nothing when the Agent's Web search is off, stale id or not", async () => {
           const turn = await turnFor(providerFor(nextBackend()), false);
 
           expect(turn.searchUnavailable).toBe(false);
@@ -2144,6 +2208,114 @@ describe("session-execution", () => {
           expect(unavailable.stream.tools).not.toHaveProperty("read_url");
         });
       });
+    });
+
+    describe("Web search on delegated tasks", () => {
+      const googleProvider = {
+        ...baseProvider,
+        providerType: "Google" as const,
+        apiMode: "responses" as const,
+        searchSource: "native",
+      };
+      const parent = {
+        ...baseAgent,
+        id: "parent",
+        name: "Parent",
+        description: "Coordinates",
+        subAgentIds: ["sub"],
+      };
+
+      type LoadSubAgentTools = (
+        subAgentId: string,
+        toolSetIds: string[],
+        sessionId: string,
+        textBudgetChars?: number,
+        load?: { closeWithParentSession: boolean },
+      ) => Promise<{ tools: Record<string, unknown> }>;
+
+      const loadToolsFor = async ({
+        subAgentSearch = true,
+        principal,
+        a2aEndpointSearch,
+      }: {
+        subAgentSearch?: boolean;
+        principal?: Parameters<typeof prepareTurn>[0]["principal"];
+        a2aEndpointSearch?: boolean;
+      }) => {
+        delegateToolsCalls.length = 0;
+        const subAgent = {
+          ...baseAgent,
+          id: "sub",
+          name: "Research Agent",
+          description: "Researches",
+          search: subAgentSearch,
+        };
+        const turn = await prepareTurn(
+          {
+            ...baseInput,
+            runMode: "headless",
+            request: { agentId: parent.id },
+            ...(principal ? { principal } : {}),
+          },
+          createInMemoryTurnQueries({
+            workspaces: [baseWorkspace],
+            agents: [parent, subAgent],
+            providers: [googleProvider],
+            ...(a2aEndpointSearch === undefined
+              ? {}
+              : {
+                  a2aEndpoints: [{ id: "ep-1", search: a2aEndpointSearch }],
+                }),
+          }),
+        );
+        const loadToolsFn = delegateToolsCalls.at(-1)![2] as LoadSubAgentTools;
+        const loaded = await loadToolsFn(
+          subAgent.id,
+          [],
+          "sub-session",
+          undefined,
+          {
+            closeWithParentSession: true,
+          },
+        );
+        return { turn, tools: loaded.tools };
+      };
+
+      it.each([
+        [true, true],
+        [false, false],
+      ])(
+        "gives a delegated Agent search tools only when its own switch is %s",
+        async (subAgentSearch, expected) => {
+          const { turn, tools } = await loadToolsFor({ subAgentSearch });
+
+          expect("google_search" in tools).toBe(expected);
+          await turn.dispose();
+        },
+      );
+
+      it.each([
+        [false, false],
+        [true, true],
+      ])(
+        "applies the A2A endpoint's search limit to delegated tasks (endpoint search: %s)",
+        async (a2aEndpointSearch, expected) => {
+          const { turn, tools } = await loadToolsFor({
+            subAgentSearch: true,
+            principal: {
+              kind: "a2a",
+              endpointId: "ep-1",
+              tokenId: "tok-1",
+              name: "Client One",
+              onBehalfOfUserId: "user-1",
+            },
+            a2aEndpointSearch,
+          });
+
+          expect("google_search" in tools).toBe(expected);
+          await turn.dispose();
+        },
+      );
     });
 
     describe("document attachments", () => {
@@ -2612,15 +2784,18 @@ describe("session-execution", () => {
         }),
       );
       const provider = { ...baseProvider, searchSource: "searx-664" };
-      const agent = grant("acme.search-664", {
-        web_search: stub("the plugin's own search"),
-        read_url: stub("the plugin's own reader"),
-      });
+      const agent = {
+        ...grant("acme.search-664", {
+          web_search: stub("the plugin's own search"),
+          read_url: stub("the plugin's own reader"),
+        }),
+        search: true,
+      };
 
       const turn = await prepareTurn(
         {
           ...baseInput,
-          request: { agentId: agent.id, search: true },
+          request: { agentId: agent.id },
         },
         createInMemoryTurnQueries({
           workspaces: [baseWorkspace],
@@ -2987,14 +3162,12 @@ describe("session-execution", () => {
         prepareTurn(
           {
             ...baseInput,
-            request: {
-              agentId: baseAgent.id,
-              search: true,
-            },
+            request: { agentId: baseAgent.id },
           },
           {
             ...createInMemoryTurnQueries({
               workspaces: [baseWorkspace],
+              agents: [{ ...baseAgent, search: true }],
               providers: [{ ...baseProvider, searchSource: backend }],
             }),
             getSandboxEnvKeys: () => Promise.reject(boom),

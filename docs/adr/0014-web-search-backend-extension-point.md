@@ -261,3 +261,34 @@ stopped turn is the most ordinary way a slow factory ends, not a fault. A
 factory that ignores cancellation is bounded by `timeoutMs` exactly as before,
 so the guarantee that a turn is not pinned open still rests on core's race and
 never on a Contribution's cooperation.
+
+## Amendment — Web search is an Agent setting (#2685)
+
+The per-message toggle this ADR was written around is gone. **Web search is an
+Agent setting**: the `search` field on the `agent` row, exposed as the **Web
+search** switch in the Agent form's **Tools** section, off by default. Every turn
+the Agent runs — a Session's Turns, a Trigger run, an Automatic Turn and a
+delegated task — serves the ephemeral search tools only when that Agent's switch
+is on. The Provider's `searchSource` field still chooses **which** search runs;
+the capability gate still decides whether the switch is offered, and in the UI
+the switch is disabled with a short reason when the Provider can't search.
+
+The composer's toggle and the Trigger's **Web search** switch, with their stored
+fields (`agent_session_inbox.search` and `trigger.search`), are removed. A Turn
+no longer takes a per-message `search` flag. The **Agent Management** tools can
+set the Agent's switch; the **Triggers** tools no longer can. On a Shared Agent,
+only an Org Admin can change it, like its other settings.
+
+The **A2A endpoint's** `search` switch stays, narrowed to a **limit** on outside
+callers: an A2A run searches only when both its Agent's switch and its endpoint's
+switch are on, and the endpoint's limit applies to any Sub-Agent it delegates to
+as well. Because the endpoint can only tighten the Agent's setting, no existing
+endpoint gains search from the upgrade.
+
+The migration turns the switch on for an Agent only when it has at least one
+Trigger and every Trigger it had was searching; all other Agents start off.
+Trigger runs on Agents that fail that test lose search, and the upgrade guide
+lists them with a query to run before upgrading. The alternative — turning the
+switch on for every existing Agent — would have silently granted search to
+Agents that never had it, including A2A endpoints whose callers were promised no
+browsing.

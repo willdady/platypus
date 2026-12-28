@@ -67,9 +67,12 @@ Go to **Workspace settings → A2A endpoints** and click **Add A2A endpoint**.
 - **Enabled** — when off, the endpoint answers every call with **Not Found**,
   and its card is badged **Disabled**. **Enable** and **Disable** are also in
   the card's three-dot menu.
-- **Web search** — whether the endpoint's runs search the web, through the
-  Provider's own search or a Web-search backend selected on it. Off by default:
-  the caller never sees the compose bar, so this is your call, not theirs.
+- **Web search** — allows the endpoint's runs to search the web when the
+  Agent's own **Web search** switch is also on. The run uses the Provider's own
+  search or a Web-search backend selected on it. Off by default: the caller
+  never sees the compose bar, so this is your call, not theirs. An A2A run
+  searches only when both the Agent and the endpoint allow it, and this limit
+  also applies to any Sub-Agent the run delegates to.
 - **Include memories** and **Extract memories** — whether the endpoint's runs
   read your Memories and its Sessions write to them. Both are off by default; see
   [Memories](#memories).
@@ -226,10 +229,10 @@ learns one out of your Sessions.
   give the exposed Agent enough **Max steps** for the work you expect clients
   to send it.
 - **A reply written without search says so.** When the endpoint has **Web
-  search** on and the Provider can serve neither its own search nor a backend
-  selected on it, the run goes ahead without searching. The reply is still an
-  artifact and the Task still ends `completed`; its `metadata` carries
-  `searchUnavailable: true`. Check that flag before taking a reply as
+  search** on and so does the Agent, and the Provider can serve neither its own
+  search nor a backend selected on it, the run goes ahead without searching. The
+  reply is still an artifact and the Task still ends `completed`; its `metadata`
+  carries `searchUnavailable: true`. Check that flag before taking a reply as
   researched: it also appears next to a `stopReason`, since a cut-short reply
   can be unsearched too.
 - **A retry is safe.** The client's `messageId` becomes the message's id in the

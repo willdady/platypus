@@ -222,7 +222,7 @@ function A2aEndpointForm({
           <FormSwitchField
             name="search"
             label="Web search"
-            description="Web search on the agent's provider — its built-in tool, or a Web-search backend selected on it."
+            description="Allow this endpoint's runs to search the web when the Agent's Web search is also on — using the Provider's Web search setting."
             checked={formData.search}
             onCheckedChange={(checked) => setField("search", checked)}
             disabled={isSubmitting || readOnly}

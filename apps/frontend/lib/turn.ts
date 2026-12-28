@@ -8,11 +8,9 @@ export type TurnRequest =
 
 export function turnRequest({
   selection: { agentId },
-  search,
 }: {
   selection: ModelSelection;
-  search: boolean;
 }): TurnRequest {
   if (!agentId) return { ok: false, reason: TURN_SELECTION_ERROR };
-  return { ok: true, body: { agentId, search } };
+  return { ok: true, body: { agentId } };
 }

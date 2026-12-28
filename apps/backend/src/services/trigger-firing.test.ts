@@ -61,7 +61,6 @@ const makeTrigger = (over: Partial<TriggerRow> = {}): TriggerRow => ({
   instruction: "Do something",
   enabled: true,
   maxRunsToKeep: 10,
-  search: false,
   includeMemories: false,
   extractMemories: false,
   config: cronConfig,
@@ -611,7 +610,7 @@ describe("fireTrigger", () => {
         onBehalfOfUserId: "user-1",
         name: "Ada Lovelace",
       });
-      expect(input.request.agentId).toBe("agent-1");
+      expect(input.request).toEqual({ agentId: "agent-1" });
       expect(input.messages).toHaveLength(1);
       expect(instructionText()).toBe("Do something");
     });
@@ -703,16 +702,6 @@ describe("fireTrigger", () => {
         expect(generateArgs().input.includeMemories).toBe(includeMemories);
       },
     );
-
-    it("propagates a search override from the trigger to the run input", async () => {
-      const trigger = makeTrigger({ search: true });
-      world(trigger);
-      drive("succeeded");
-
-      await fireTrigger(trigger, { kind: "cron" });
-
-      expect(generateArgs().input.request.search).toBe(true);
-    });
 
     it("runs under the Trigger timeouts", async () => {
       const trigger = makeTrigger();

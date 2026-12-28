@@ -166,7 +166,6 @@ describe("Session streaming", () => {
       trigger: "submit",
       parentId: null,
       agentId: "a1",
-      search: false,
       message: {
         role: "user",
         parts: [{ type: "text", text: "Hi there" }],

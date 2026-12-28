@@ -48,7 +48,6 @@ export type AutomaticTurnRequest = {
   trigger: "automatic";
   agentId?: string;
   parentId: string | null;
-  search?: boolean;
 };
 
 type StartTurnRequest = TurnSubmitData | AutomaticTurnRequest;
@@ -148,10 +147,7 @@ const startTurnInner = async (
   };
   const runRequest = {
     agentId,
-    ...(request.search !== undefined ? { search: request.search } : {}),
-    ...(request.trigger === "automatic"
-      ? { search: false, automatic: true as const }
-      : {}),
+    ...(request.trigger === "automatic" ? { automatic: true as const } : {}),
   };
 
   const turn = await resolveTurn({

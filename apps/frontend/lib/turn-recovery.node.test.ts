@@ -191,7 +191,6 @@ describe("resultWaitingForAutomaticReply", () => {
     kind: "task_result",
     delivery: null,
     parts: [{ type: "text", text: "Result" }],
-    search: false,
     state: "waiting",
     taskAgentSessionId: sessionId,
     taskOutcome: "succeeded",

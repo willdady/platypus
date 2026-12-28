@@ -306,6 +306,45 @@ that can.
 The always-on utilities Plugin that held those three Tool sets is removed. It
 had no deployment configuration, so there is nothing to change.
 
+### Web search is an Agent setting
+
+**Web search moves from each message and Trigger to the Agent.** An Agent has a
+new **Web search** switch in its **Tools** section, off by default; Sessions,
+Trigger runs, delegated tasks and automatic replies all use it. The composer's
+**Search** toggle and its stored inbox field, and a Trigger's **Web search**
+switch and stored `search` field, are removed. A turn request no longer accepts
+`search`, and a Trigger or inbox request that sends it is refused. The **Agent
+Management** Tool set can set it; the **Triggers** tools no longer can. Only an
+Org Admin can change it on a Shared Agent.
+
+**A2A endpoints keep their Web search switch as a limit.** An A2A run searches
+only when both its Agent and its endpoint allow it, and the endpoint's limit
+also applies to delegated Sub-Agent tasks. No existing A2A endpoint gains search
+from the upgrade.
+
+**The migration turns Web search on for an Agent only when it has at least one
+Trigger and every one of its Triggers had search on.** All other Agents start
+off, so some Triggers will lose search. Before upgrading, run this query on your
+database to list the Triggers that will lose it:
+
+```sql
+SELECT t."id", t."name", t."workspace_id", t."agent_id"
+FROM "trigger" AS t
+WHERE t."search" = true
+  AND EXISTS (
+    SELECT 1 FROM "trigger" AS other
+    WHERE other."agent_id" = t."agent_id"
+      AND other."search" = false
+  );
+```
+
+Turn **Web search** on for those Agents after upgrading to keep those Triggers
+searching. Agents with no Trigger also start off, and an A2A endpoint whose
+Agent's switch is off stops searching until you turn it on.
+
+**Database:** `agent` gains `search`, default false, filled from Triggers before
+`trigger.search` and `agent_session_inbox.search` are dropped.
+
 ### Chats are stored under new names
 
 The database's tables and columns for Chats have new names. Update any script or

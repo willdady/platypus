@@ -370,6 +370,32 @@ describe("Agent Routes", () => {
       );
     });
 
+    it("defaults Web search off and stores it when sent", async () => {
+      mockSession();
+      const fake = world({ rows: { agent: [] } });
+
+      const omitted = await send("POST", baseUrl, createBody);
+      expect(omitted.status).toBe(201);
+      expect(fake.tables.agent[0]).toMatchObject({ search: false });
+
+      const enabled = await send("POST", baseUrl, {
+        ...createBody,
+        name: "Searcher",
+        search: true,
+      });
+      expect(enabled.status).toBe(201);
+      expect(await enabled.json()).toMatchObject({ search: true });
+      expect(fake.tables.agent[1]).toMatchObject({ search: true });
+    });
+
+    it("rejects the removed Trigger-style search on an Agent create when not a boolean", async () => {
+      mockSession();
+      world({ rows: { agent: [] } });
+
+      const res = await send("POST", baseUrl, { ...createBody, search: "yes" });
+      expect(res.status).toBe(400);
+    });
+
     it("accepts the primary model when it is enabled", async () => {
       mockSession();
       const fake = world({
@@ -846,6 +872,26 @@ describe("Agent Routes", () => {
         expect(res.status).toBe(status);
       },
     );
+
+    it("updates Web search and leaves it alone when the update omits it", async () => {
+      mockSession();
+      const fake = world({
+        rows: rows([workspaceAgent({ id: "agent-1", search: false })]),
+      });
+
+      const enabled = await put("agent-1", { ...updateBody, search: true });
+      expect(enabled.status).toBe(200);
+      expect(await enabled.json()).toMatchObject({ search: true });
+      expect(agentOf(fake, "agent-1")).toMatchObject({ search: true });
+
+      const omitted = await put("agent-1", updateBody);
+      expect(omitted.status).toBe(200);
+      expect(agentOf(fake, "agent-1")).toMatchObject({ search: true });
+
+      const disabled = await put("agent-1", { ...updateBody, search: false });
+      expect(disabled.status).toBe(200);
+      expect(agentOf(fake, "agent-1")).toMatchObject({ search: false });
+    });
 
     it("persists a cleared temperature as null instead of keeping the old value (#263)", async () => {
       mockSession();
