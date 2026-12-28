@@ -12,13 +12,11 @@ import { attachmentKind } from "@/lib/message-parts";
 import { useStreamdownControls } from "@/hooks/use-streamdown-controls";
 import { cn } from "@/lib/utils";
 import type { FileUIPart, UIMessage } from "ai";
+import { useTheme } from "next-themes";
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
 import { memo } from "react";
 import { Streamdown } from "streamdown";
-import { lazyCode, lazyMermaid } from "./lazy-streamdown-plugins";
-
-// why: one object per module, so the memoised response keeps its plugin identity
-const plugins = { code: lazyCode, mermaid: lazyMermaid };
+import { darkPlugins, lightPlugins } from "./lazy-streamdown-plugins";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -126,11 +124,12 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 export const MessageResponse = memo(
   ({ className, ...props }: MessageResponseProps) => {
     const controls = useStreamdownControls();
+    const { resolvedTheme } = useTheme();
     return (
       <Streamdown
         linkSafety={linkSafety}
         controls={controls}
-        plugins={plugins}
+        plugins={resolvedTheme === "dark" ? darkPlugins : lightPlugins}
         {...props}
         className={cn(
           "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",

@@ -168,6 +168,7 @@ overrides:
 
 patchedDependencies:
   drizzle-kit@0.31.11: 48abc6a42b50eaf55d2d1ae82faef64bba4897c043b29f2de098760b5279c962
+  streamdown@2.7.1: abbc5d7de9e4521b16cd0652014fa4ded250c897b34913ce386d0941f99cf2d2
 
 importers:
 
@@ -564,7 +565,7 @@ importers:
         version: 2.0.8(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       streamdown:
         specifier: ^2.7.1
-        version: 2.7.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)
+        version: 2.7.1(patch_hash=abbc5d7de9e4521b16cd0652014fa4ded250c897b34913ce386d0941f99cf2d2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)
       swr:
         specifier: ^2.5.1
         version: 2.5.1(react@19.3.1)
@@ -15795,7 +15796,7 @@ snapshots:
       inherits: 2.0.4
       readable-stream: 3.6.2
 
-  streamdown@2.7.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2):
+  streamdown@2.7.1(patch_hash=abbc5d7de9e4521b16cd0652014fa4ded250c897b34913ce386d0941f99cf2d2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2):
     dependencies:
       clsx: 2.1.1
       hast-util-to-jsx-runtime: 2.3.7(supports-color@10.2.2)
