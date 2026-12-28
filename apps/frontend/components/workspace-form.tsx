@@ -2,6 +2,7 @@
 
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { ProviderPointerSelect } from "@/components/provider-pointer-select";
@@ -199,7 +200,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
 
             <ExpandableTextarea
               id="context"
-              label="Context"
+              label="About this Workspace"
               placeholder="Optional context for this workspace"
               value={formData.context}
               onChange={handleChange}
@@ -236,7 +237,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               kind="embedding"
               label="Memory embedding Provider"
               noneLabel="Disabled"
-              description="Provider to use for generating memory embeddings. Set an embedding model ID on a provider to see it here."
+              description="Provider used to generate memory embeddings. Only Providers with a Memory embedding model configured are listed."
               value={formData.memoryEmbeddingProviderId}
               onChange={(value) => setField("memoryEmbeddingProviderId", value)}
               error={validationErrors.memoryEmbeddingProviderId}
@@ -329,7 +330,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
           </FieldGroup>
         </FieldSet>
 
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex flex-col items-start gap-4">
           <FormFooterButtons
             type="submit"
             submitText="Save"
@@ -340,11 +341,14 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
             onDelete={openDeleteDialog}
           />
           {canTransfer && (
-            <TransferWorkspaceAction
-              orgId={orgId}
-              workspaceId={workspaceId}
-              providers={providers}
-            />
+            <>
+              <Separator />
+              <TransferWorkspaceAction
+                orgId={orgId}
+                workspaceId={workspaceId}
+                providers={providers}
+              />
+            </>
           )}
         </div>
 

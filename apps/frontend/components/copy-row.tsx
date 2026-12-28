@@ -30,12 +30,19 @@ export function CopyRow({
             id={id}
             value={value}
             readOnly
+            disabled
             rows={value.split("\n").length}
             wrap="off"
             className="min-w-0 font-mono text-xs resize-none"
           />
         ) : (
-          <Input id={id} value={value} readOnly className="font-mono text-xs" />
+          <Input
+            id={id}
+            value={value}
+            readOnly
+            disabled
+            className="font-mono text-xs"
+          />
         )}
         <Button
           type="button"

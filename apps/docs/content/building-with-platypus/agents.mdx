@@ -226,8 +226,9 @@ Two cards on the form decide what the Agent can do beyond answering:
   sets** available in your Workspace, grouped by category. **Web search** is off
   by default and lets the Agent search the web in Sessions, Trigger runs, A2A
   endpoints (where the endpoint's switch must also be on) and delegated tasks.
-  It is disabled, with a short reason, when the chosen Provider can't search —
-  choose another Provider or set up a search backend on it (see [Providers &
+  When the chosen Provider can't search, the switch shows a short reason and is
+  disabled when off; if the Agent already has it on, turn it off there. Choose
+  another Provider or set up a search backend on it (see [Providers &
   models](/concepts/providers#web-search)). Flip a tool set's switch to grant it.
   Both Plugin-contributed tool sets and any [MCP servers](/building-with-platypus/mcp)
   you've registered appear here — an MCP shows up under the **MCP** category.
@@ -256,7 +257,7 @@ Two cards on the form decide what the Agent can do beyond answering:
   Agent anyway and its tool sets stay as they were; the notice only means you
   can't change them on this visit. When it names authentication, sign in again —
   and if it comes back, your Operator has `BACKEND_URL`, `BETTER_AUTH_URL`,
-  `FRONTEND_URL` and `ALLOWED_ORIGINS` disagreeing with each other.
+  `FRONTEND_URL` and `ALLOWED_ORIGINS` (when set) disagreeing with each other.
 </Callout>
 
 ## Compose Sub-Agents
@@ -367,8 +368,9 @@ the Agent doing the delegated task. It gets:
   **Max steps**, **sampling parameters**, and its Provider's **security
   guardrails** last. With no Instructions, Platypus tells it to complete the task
   it is given.
-- the **Organization** and **Workspace** context, its own **Agent identity**, and
-  the same **User Context** and User timezone the delegating run was given.
+- **About this Organization** and **About this Workspace**, its own **Agent
+  identity**, and the same **About me** text and User timezone the delegating
+  run was given.
 - a **User** line saying who the run is for: for a run with nobody watching, it
   says the run is on behalf of the Workspace Owner; when the delegating run
   belongs to an A2A client, it names that client instead.
@@ -411,10 +413,11 @@ Selecting a Sub-Agent in the form is not a guarantee it will be there at run
 time. Each one is resolved and built fresh on every turn, and these things stop
 it:
 
-- The Sub-Agent is **not available in this Workspace** — it is a Shared Agent
-  that was detached from this Workspace or never attached to it. A Shared Agent
-  is only ever visible where it is attached, so a parent attached to a second
-  Workspace loses a Sub-Agent attached only to the first.
+- The Sub-Agent is **not available in this Workspace** — a Shared Agent that
+  was detached from this Workspace after the parent was attached, or one added
+  to the parent after that. Attaching a Shared Agent attaches its Sub-Agents
+  too; **Manage attachments** marks a Workspace missing anything the Agent needs
+  and offers **Attach missing**.
 - Its **Provider** no longer resolves in this Workspace — a Shared Provider that
   was detached, say.
 - Its pinned **model** is gone from the Provider's model list.
@@ -499,10 +502,12 @@ Cloning a Shared Agent is how you get a version of it you can change.
 
 <Callout type="warning">
   **A clone keeps only the Sub-Agents, Skills and Tool sets visible in this
-  Workspace.** A Shared Agent can use Shared resources that were never attached
-  here; those don't run here anyway, so the clone leaves them out. Before you
-  confirm, the Clone dialog says how many of each it leaves out. To keep one,
-  ask an Org Admin to attach it to this Workspace, then add it to the clone.
+  Workspace.** A Shared Agent can be missing a Shared resource here — one
+  detached since the Agent was attached, or one added to the Agent later; those
+  don't run here anyway, so the clone leaves them out. Before you confirm, the
+  Clone dialog says how many of each it leaves out. **Manage attachments** marks
+  that gap and offers **Attach missing**; to keep one, attach it to this
+  Workspace, then add it to the clone.
 
 Its Provider, and its Fallback model's Provider if it has one, must be available
 in this Workspace, or the clone is refused. Ask an Org Admin to attach them

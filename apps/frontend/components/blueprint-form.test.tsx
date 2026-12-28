@@ -61,6 +61,23 @@ describe("BlueprintForm shared resource groups", () => {
   });
 });
 
+describe("BlueprintForm Workspace settings", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    setDataFor("/organizations/org1/providers", { results: [] });
+  });
+
+  it("labels the workspace context field About this Workspace", () => {
+    render(<BlueprintForm orgId="org1" />);
+
+    expect(
+      screen.getByLabelText("About this Workspace"),
+    ).toHaveAccessibleDescription(
+      "Fills in the Workspace's About this Workspace field when the Blueprint is applied.",
+    );
+  });
+});
+
 describe("BlueprintForm form submission", () => {
   beforeEach(() => {
     resetFormHarness();
@@ -340,6 +357,55 @@ describe("BlueprintForm Tier 2 provider slots", () => {
     await selectOption(extractionSelect(), "OpenAI (gpt-4o)");
 
     expect(screen.queryByText("Provider unavailable")).not.toBeInTheDocument();
+  });
+});
+
+describe("BlueprintForm Also attaches", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    setDataFor("blueprints/needs?items=agent%3Aa1", {
+      results: [
+        { resourceType: "provider", resourceId: "p1", name: "Primary" },
+        { resourceType: "skill", resourceId: "s1", name: "Research" },
+      ],
+    });
+    setDataFor("/organizations/org1/providers", { results: [] });
+    setDataFor("/organizations/org1/skills", { results: [] });
+    setDataFor("/organizations/org1/mcps", { results: [] });
+    setDataFor("/organizations/org1/agents", {
+      results: [{ id: "a1", name: "Helper" }],
+    });
+  });
+
+  it("lists the resources a selected Agent needs under Also attaches", async () => {
+    render(<BlueprintForm orgId="org1" />);
+
+    fireEvent.click(await screen.findByRole("switch", { name: "Helper" }));
+
+    expect(await screen.findByText("Also attaches")).toBeInTheDocument();
+    expect(screen.getByText("Primary")).toBeInTheDocument();
+    expect(screen.getByText("Research")).toBeInTheDocument();
+  });
+
+  it("shows a read error with a retry when working out Also attaches fails", async () => {
+    resetFormHarness();
+    setError(new Error("500"), "blueprints/needs?items=agent%3Aa1");
+    setDataFor("/organizations/org1/providers", { results: [] });
+    setDataFor("/organizations/org1/skills", { results: [] });
+    setDataFor("/organizations/org1/mcps", { results: [] });
+    setDataFor("/organizations/org1/agents", {
+      results: [{ id: "a1", name: "Helper" }],
+    });
+    render(<BlueprintForm orgId="org1" />);
+
+    fireEvent.click(await screen.findByRole("switch", { name: "Helper" }));
+
+    expect(
+      await screen.findByText(
+        /Failed to load resources the blueprint also attaches/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });
 

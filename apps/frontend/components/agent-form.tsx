@@ -911,7 +911,16 @@ function AgentForm({
           )
         )}
 
-        <FormAdvancedSection>
+        <FormAdvancedSection
+          hasError={Boolean(
+            validationErrors.temperature ||
+            validationErrors.topP ||
+            validationErrors.topK ||
+            validationErrors.seed ||
+            validationErrors.presencePenalty ||
+            validationErrors.frequencyPenalty,
+          )}
+        >
           <SamplingControls
             value={formData}
             onChange={applyControlPatch}

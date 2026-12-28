@@ -94,6 +94,7 @@ describe("TriggerForm — form submission", () => {
     fireEvent.click(trigger);
 
     expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("Max runs to keep")).toBeInTheDocument();
     expect(screen.getByLabelText(/Include memories/)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -171,6 +172,10 @@ describe("TriggerForm — Max runs to keep validation", () => {
     });
   }
 
+  function toggleAdvanced() {
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
+  }
+
   it.each([
     ["0", MIN_RUNS_TO_KEEP_MESSAGE],
     ["5000", "Number must be less than or equal to 1000"],
@@ -182,6 +187,7 @@ describe("TriggerForm — Max runs to keep validation", () => {
       expect(await screen.findByText("Agent")).toBeInTheDocument();
 
       fillNameAndInstruction();
+      toggleAdvanced();
       fireEvent.change(screen.getByLabelText("Max runs to keep"), {
         target: { value: rejected },
       });
@@ -208,6 +214,29 @@ describe("TriggerForm — Max runs to keep validation", () => {
     },
   );
 
+  it("opens Advanced settings when a field inside it has an error", async () => {
+    const message = MIN_RUNS_TO_KEEP_MESSAGE;
+    stubRejectedSave([{ path: ["maxRunsToKeep"], message }]);
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+
+    fillNameAndInstruction();
+    toggleAdvanced();
+    fireEvent.change(screen.getByLabelText("Max runs to keep"), {
+      target: { value: "0" },
+    });
+    toggleAdvanced();
+    expect(screen.queryByLabelText("Max runs to keep")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByLabelText("Max runs to keep")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  });
+
   it("saves a value inside the range once the field is edited after a rejection", async () => {
     const message = MIN_RUNS_TO_KEEP_MESSAGE;
     const fetchMock = stubSaveSequence(
@@ -218,6 +247,7 @@ describe("TriggerForm — Max runs to keep validation", () => {
     expect(await screen.findByText("Agent")).toBeInTheDocument();
 
     fillNameAndInstruction();
+    toggleAdvanced();
     fireEvent.change(screen.getByLabelText("Max runs to keep"), {
       target: { value: "0" },
     });
@@ -237,6 +267,54 @@ describe("TriggerForm — Max runs to keep validation", () => {
     expect(savedCreateBody(fetchMock)).toMatchObject({ maxRunsToKeep: 500 });
     expect(toastSuccess).toHaveBeenCalledWith("Trigger created");
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1");
+  });
+});
+
+describe("TriggerForm — Enabled", () => {
+  it("hides Enabled when creating and saves a new Trigger enabled", async () => {
+    const fetchMock = stubAcceptedSave({ id: "t1" });
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("switch", { name: /Enabled/ }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Nightly" },
+    });
+    fireEvent.change(screen.getByLabelText("Instruction"), {
+      target: { value: "Do it" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(savedCreateBody(fetchMock)).toMatchObject({ enabled: true });
+  });
+
+  it("shows Enabled when editing a saved Trigger", async () => {
+    setDataFor("/triggers/trigger-1", {
+      id: "trigger-1",
+      workspaceId: "ws1",
+      agentId: "agent-1",
+      name: "Nightly",
+      instruction: "Do it",
+      type: "cron",
+      config: {
+        cronExpression: "30 9 * * *",
+        timezone: "UTC",
+        isOneOff: false,
+      },
+      enabled: true,
+      maxRunsToKeep: 10,
+    });
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+
+    expect(
+      await screen.findByRole("switch", { name: /Enabled/ }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -840,6 +918,27 @@ describe("TriggerForm loading gate", () => {
     expect(
       screen.queryByRole("button", { name: "Save" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("draws the Enabled switch skeleton only when editing", () => {
+    const switchSkeletons = (region: HTMLElement) => {
+      /* eslint-disable testing-library/no-node-access */
+      return region.querySelectorAll('[data-slot="skeleton"].rounded-full')
+        .length;
+      /* eslint-enable testing-library/no-node-access */
+    };
+    setLoading("/boards");
+
+    const creating = render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(switchSkeletons(screen.getByLabelText("Loading trigger"))).toBe(0);
+    creating.unmount();
+
+    setLoading("/boards");
+    setLoading("/triggers/trigger-1");
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+    expect(switchSkeletons(screen.getByLabelText("Loading trigger"))).toBe(1);
   });
 });
 

@@ -29,7 +29,8 @@ at once. No drift, no copy-paste.
 
 <Callout type="info">
   A Shared resource may only reference other Shared resources. Sharing is always
-  explicit and per-resource — it never cascades implicitly.
+  explicit and per-resource — it never cascades implicitly. When attaching an
+  Agent also attaches what it needs, you see the list and confirm it first.
 </Callout>
 
 ### Nothing is shared on your behalf
@@ -68,6 +69,13 @@ summaries and memory extraction included.
 This keeps sharing deliberate: an Org Admin attaches exactly the Shared resources
 each Workspace should see. See [Making it appear in a
 Workspace](/administering/shared-resources#making-it-appear-in-a-workspace).
+
+Attaching a Shared Agent also attaches what it needs — its Provider, its Fallback
+model's Provider, its Skills, MCP servers and Sub-Agents, plus everything those
+Sub-Agents need — after you confirm the list shown. Those are ordinary
+Attachments, so detaching the Agent later leaves them in place. If an attached
+Agent is missing something in a Workspace, **Manage attachments** marks that
+Workspace and offers **Attach missing**.
 
 Detaching a Shared Agent removes it from that Workspace's lists and deletes its
 A2A endpoints and pin there, but its Sessions stay. When it has an interactive
@@ -114,12 +122,12 @@ it from scratch.
 A **Blueprint** is a named, Organization-level recipe for setting up a Workspace
 in one step. Applying a Blueprint to a Workspace does two things at once:
 
-1. **attaches a chosen set of Shared resources** to the Workspace, and
-2. **sets the Workspace's defaults** — its task **Provider**, its memory
-   **Providers** where the named Provider can serve them, and the Workspace's
-   own **Context** field (not your **Global context**; see [Three different
-   things are called
-   Context](/concepts/memory-and-context#three-different-things-are-called-context)).
+1. **attaches a chosen set of Shared resources** to the Workspace — including
+   what its Agents need at the moment it is applied — and
+2. **sets the Workspace's defaults** — its memory **Providers** where the
+   named Provider can serve them, and the Workspace's own **About this
+   Workspace** field (not your **About me**; see [Three different kinds of
+   context](/concepts/memory-and-context#three-different-kinds-of-context)).
 
 **Why you'd use one:** onboarding. Instead of hand-configuring every new
 Workspace, an Org Admin defines a Blueprint once, then applies it with **Apply to
@@ -129,8 +137,8 @@ person accepts is fitted out automatically.
 <Callout type="warning">
   A Blueprint is a **snapshot**, not a live link: editing it changes nothing
   already applied. Applying it again adds any Attachments the Workspace is
-  missing and overwrites every Workspace setting the Blueprint sets — even ones
-  the Owner has changed since.
+  missing — including what its Agents need at that moment — and overwrites every
+  Workspace setting the Blueprint sets, even ones the Owner has changed since.
 </Callout>
 
 <Callout type="warning">

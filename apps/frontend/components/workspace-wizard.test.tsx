@@ -62,6 +62,12 @@ beforeEach(() => {
 });
 
 describe("WorkspaceWizard", () => {
+  it("labels the workspace context field About this Workspace", () => {
+    render(<WorkspaceWizard orgId="org1" />);
+
+    expect(screen.getByLabelText("About this Workspace")).toBeInTheDocument();
+  });
+
   it("stays on the first step until the workspace has a valid name", () => {
     render(<WorkspaceWizard orgId="org1" />);
 
@@ -343,18 +349,103 @@ describe("WorkspaceWizard", () => {
     expect(body).toHaveProperty("provider");
   });
 
-  it("disables the Memory switch and says why when the new Provider has no Memory extraction model", async () => {
+  it("lets Memory be turned on by picking a Memory extraction model in the Memory step", async () => {
+    const fetchMock = stubAcceptedSave({ id: "ws9" });
     render(<WorkspaceWizard orgId="org1" />);
     fillWorkspaceStep();
     await fillNewProvider({ memoryModel: false });
     click("Next");
 
+    const toggle = screen.getByRole("switch", { name: "Turn on Memory" });
+    expect(toggle).toBeDisabled();
     expect(
-      screen.getByRole("switch", { name: "Turn on Memory" }),
-    ).toBeDisabled();
-    expect(
-      screen.getByText(/provider you chose has no Memory extraction model/),
+      screen.getByText(
+        /Choose a Memory extraction model below to turn on Memory/,
+      ),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Go back to the Provider step/),
+    ).not.toBeInTheDocument();
+
+    await selectOption(
+      screen.getByRole("combobox", { name: "Memory extraction model" }),
+      "gpt-4o",
+    );
+    expect(toggle).toBeEnabled();
+
+    fireEvent.click(toggle);
+    click("Next");
+    click("Save");
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/org1/workspace/ws9"),
+    );
+    const body = expectSentBodyToMatchSchema(fetchMock, workspaceCreateSchema);
+    expect(body.memory).toEqual({ source: "new" });
+    expect(body.provider).toMatchObject({
+      memoryExtractionModelId: "gpt-4o",
+      modelIds: [{ id: "gpt-4o" }],
+    });
+  });
+
+  it("keeps a Memory extraction model picked in the Memory step when going back", async () => {
+    const fetchMock = stubAcceptedSave({ id: "ws9" });
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+    await fillNewProvider({ memoryModel: false });
+    click("Next");
+
+    const toggle = screen.getByRole("switch", { name: "Turn on Memory" });
+    await selectOption(
+      screen.getByRole("combobox", { name: "Memory extraction model" }),
+      "gpt-4o",
+    );
+    fireEvent.click(toggle);
+
+    click("Back");
+    expect(
+      screen.getByRole("combobox", { name: "Memory extraction model" }),
+    ).toHaveTextContent("gpt-4o");
+    click("Next");
+
+    expect(toggle).toBeEnabled();
+    expect(toggle).toBeChecked();
+    click("Next");
+    click("Save");
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/org1/workspace/ws9"),
+    );
+    const body = expectSentBodyToMatchSchema(fetchMock, workspaceCreateSchema);
+    expect(body.memory).toEqual({ source: "new" });
+    expect(body.provider).toMatchObject({
+      memoryExtractionModelId: "gpt-4o",
+    });
+  });
+
+  it("turns Memory off when the Provider's Memory extraction model is cleared after going back", async () => {
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+    await fillNewProvider({ memoryModel: false });
+    click("Next");
+
+    const toggle = screen.getByRole("switch", { name: "Turn on Memory" });
+    await selectOption(
+      screen.getByRole("combobox", { name: "Memory extraction model" }),
+      "gpt-4o",
+    );
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+
+    click("Back");
+    await selectOption(
+      screen.getByRole("combobox", { name: "Memory extraction model" }),
+      "None",
+    );
+    click("Next");
+
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeDisabled();
   });
 
   it("turns the Memory switch off when the Provider changes so Memory is no longer possible", () => {

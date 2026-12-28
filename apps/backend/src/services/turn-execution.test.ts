@@ -3607,7 +3607,9 @@ describe("validateTurnAttachments", () => {
           providers: [],
         }),
       ),
-    ).rejects.toThrow("Provider with id 'p1' not found");
+    ).rejects.toThrow(
+      "This Agent's Provider is not attached to this Workspace. Ask an Organization admin to attach it.",
+    );
   });
 
   it("propagates an unresolved model validation error", async () => {

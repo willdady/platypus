@@ -294,8 +294,9 @@ model is not told, so it won't mention the gap itself — the line is the only
 sign. Take the answer as written from what the model already knew, and tell your
 Operator — their log names what failed, and the fix is theirs, not yours.
 
-The **Web search** switch is disabled, with a short reason, when the chosen
-Provider can't search:
+When the chosen Provider can't search, the **Web search** switch shows a short
+reason. It is disabled when off; if the Agent already has it on, turn it off
+there. The Provider can't search when:
 
 - the Provider's **Web search** field is set to **None**;
 - it is set to the vendor's built-in search, but the Provider has none — which

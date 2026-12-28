@@ -125,7 +125,7 @@ describe("@platypus/tools-platform — loaded into the core registry", () => {
     }
   });
 
-  it("resolves the read/write agent-management split tools as before", async () => {
+  it("includes Agent Discovery's read tools in Agent Management", async () => {
     const discoveryTools = await getToolSet("agent-discovery")!.buildTurnTools(
       ctx,
       undefined,
@@ -139,7 +139,20 @@ describe("@platypus/tools-platform — loaded into the core registry", () => {
       "agent-management",
     )!.buildTurnTools(ctx, undefined, () => {});
     expect(Object.keys(managementTools).sort()).toEqual(
-      ["archiveAgent", "createAgent", "updateAgent"].sort(),
+      [
+        "getAgent",
+        "listAgents",
+        "listModelProviders",
+        "listToolSets",
+        "archiveAgent",
+        "createAgent",
+        "updateAgent",
+      ].sort(),
     );
+    for (const name of Object.keys(discoveryTools)) {
+      expect(
+        isSameSharedTool(discoveryTools[name], managementTools[name]),
+      ).toBe(true);
+    }
   });
 });

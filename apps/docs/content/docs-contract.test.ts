@@ -288,13 +288,25 @@ const REMOVED_VARS = new Set<string>([]);
 
 /**
  * Real variables that no `.example.env` ships, so the reference page is their
- * only home. The first is read by the frontend's dev server (`next.config.ts`)
- * and is not something a deployment normally sets.
- * `NODE_ENV` is set by the backend image, not in `.env`.
+ * only home. `ALLOWED_DEV_ORIGINS` is read by the frontend's dev server
+ * (`next.config.ts`); `NODE_ENV` is set by the backend image. The tuning
+ * variables are kept out of the example files because they are internal values
+ * a deployment rarely has a reason to change.
  */
 const VARS_WITHOUT_ENV_EXAMPLE_ENTRY = new Set([
   "ALLOWED_DEV_ORIGINS",
+  "ALLOWED_ORIGINS",
   "NODE_ENV",
+  "DATABASE_POOL_MAX",
+  "SCHEDULE_MAX_CONCURRENT",
+  "MAX_AUTOMATIC_TURNS",
+  "CHAT_PER_STEP_TIMEOUT_MS",
+  "CHAT_PER_RUN_TIMEOUT_MS",
+  "TRIGGER_PER_STEP_TIMEOUT_MS",
+  "TRIGGER_PER_RUN_TIMEOUT_MS",
+  "TRIGGER_BREAKER_MAX_RUNS",
+  "INBOUND_TRIGGER_MAX_CONCURRENT_RUNS",
+  "A2A_MAX_CONCURRENT_RUNS",
 ]);
 
 /**
@@ -354,24 +366,14 @@ const BACKEND_DEFAULT_SOURCES: Record<string, string> = {
   PORT: "apps/backend/src/env.ts",
   DATABASE_POOL_MAX: "apps/backend/src/env.ts",
   INVITATION_EXPIRY_DAYS: "apps/backend/src/env.ts",
-  MEMORY_EXTRACTION_INTERVAL_MS: "apps/backend/src/env.ts",
-  SCHEDULE_SCHEDULER_INTERVAL_MS: "apps/backend/src/env.ts",
   SCHEDULE_MAX_CONCURRENT: "apps/backend/src/env.ts",
   MAX_AUTOMATIC_TURNS: "apps/backend/src/env.ts",
   TRIGGER_PER_STEP_TIMEOUT_MS: "apps/backend/src/env.ts",
   TRIGGER_PER_RUN_TIMEOUT_MS: "apps/backend/src/env.ts",
   TRIGGER_BREAKER_MAX_RUNS: "apps/backend/src/services/trigger-breaker.ts",
-  TRIGGER_BREAKER_WINDOW_SECONDS:
-    "apps/backend/src/services/trigger-breaker.ts",
-  TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP:
-    "apps/backend/src/services/trigger-breaker.ts",
   INBOUND_TRIGGER_MAX_CONCURRENT_RUNS:
     "apps/backend/src/services/inbound-trigger.ts",
-  INBOUND_TRIGGER_MAX_BODY_BYTES:
-    "apps/backend/src/services/inbound-trigger.ts",
   A2A_MAX_CONCURRENT_RUNS: "apps/backend/src/services/a2a-call.ts",
-  A2A_MAX_CONCURRENT_STREAMS: "apps/backend/src/services/a2a-call.ts",
-  A2A_MAX_BODY_BYTES: "apps/backend/src/services/a2a-call.ts",
   CHAT_PER_STEP_TIMEOUT_MS: "apps/backend/src/env.ts",
   CHAT_PER_RUN_TIMEOUT_MS: "apps/backend/src/env.ts",
 };
@@ -1711,7 +1713,7 @@ const LIMIT_CLAIMS: LimitClaim[] = [
   },
   {
     doc: "administering/workspaces.mdx",
-    anchor: "**Context** is text about the **Workspace**",
+    anchor: "**About this Workspace** is text about the **Workspace**",
     source: "packages/schemas/index.ts (workspaceSchema.context)",
     expected: { max: stringField(workspaceSchema, "context").max },
   },
@@ -2047,6 +2049,73 @@ const proseOf = (file: string): string => readDoc(file).replace(/\s+/g, " ");
  * and rendered into the phrase the page uses.
  */
 const BACKEND_CONSTANTS = [
+  {
+    source: "apps/backend/src/jobs/memory-scheduler.ts",
+    name: "MEMORY_EXTRACTION_INTERVAL_MS",
+    phrase: (ms: number) =>
+      ms === 300_000 ? "every five minutes" : `every ${ms / 60_000} minutes`,
+    files: ["reference/backend-configuration.mdx"],
+    cost: "An Operator expecting a different memory-extraction cadence reads a stale schedule.",
+  },
+  {
+    source: "apps/backend/src/jobs/scheduler.ts",
+    name: "SCHEDULER_INTERVAL_MS",
+    phrase: (ms: number) =>
+      ms === 60_000 ? "every minute" : `every ${ms / 60_000} minutes`,
+    files: ["reference/backend-configuration.mdx"],
+    cost: "An Operator expecting a different scheduler cadence reads a stale schedule.",
+  },
+  {
+    source: "apps/backend/src/services/trigger-breaker.ts",
+    name: "TRIGGER_BREAKER_WINDOW_SECONDS",
+    phrase: (seconds: number) =>
+      seconds === 3_600 ? "one-hour" : `${seconds / 3_600}-hour`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/triggers.mdx",
+    ],
+    cost: "An Operator plans breaker retention and suppression around the wrong window.",
+  },
+  {
+    source: "apps/backend/src/services/trigger-breaker.ts",
+    name: "TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP",
+    phrase: (count: number) => `${count} suppressed rows`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/triggers.mdx",
+    ],
+    cost: "A Workspace Owner plans run history around a suppressed-row budget the backend does not keep.",
+  },
+  {
+    source: "apps/backend/src/services/inbound-trigger.ts",
+    name: "INBOUND_TRIGGER_MAX_BODY_BYTES",
+    phrase: (bytes: number) => `${bytes / 1_024} KiB`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/triggers.mdx",
+    ],
+    cost: "An integrator sends a body the backend refuses, or trims one it would have accepted.",
+  },
+  {
+    source: "apps/backend/src/services/a2a-call.ts",
+    name: "A2A_MAX_CONCURRENT_STREAMS",
+    phrase: (count: number) => `${count} streams`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/a2a-endpoints.mdx",
+    ],
+    cost: "A client plans concurrency around a follower cap the backend does not enforce.",
+  },
+  {
+    source: "apps/backend/src/services/a2a-call.ts",
+    name: "A2A_MAX_BODY_BYTES",
+    phrase: (bytes: number) => `${bytes / 1_024 / 1_024} MiB`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/a2a-endpoints.mdx",
+    ],
+    cost: "An A2A client sends a larger body than the endpoint accepts and never learns the real limit.",
+  },
   {
     source: "apps/backend/src/services/memory-session-limit.ts",
     name: "MEMORY_RECENT_SESSION_LIMIT",
@@ -2634,11 +2703,6 @@ const pinnedPhrases = (): PagePhrase[] => {
 const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
   {
     file: "building-with-platypus/a2a-endpoints.mdx",
-    phrase: "1 MiB",
-    reason: "A2A_MAX_BODY_BYTES default, pinned on the backend reference page",
-  },
-  {
-    file: "building-with-platypus/a2a-endpoints.mdx",
     phrase: "365 days",
     reason:
       "token lifetime option from BEARER_TOKEN_EXPIRY_DAYS; accurate, not yet pinned",
@@ -2741,12 +2805,6 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
   },
   {
     file: "building-with-platypus/triggers.mdx",
-    phrase: "64 KiB",
-    reason:
-      "INBOUND_TRIGGER_MAX_BODY_BYTES default, pinned on the backend reference page",
-  },
-  {
-    file: "building-with-platypus/triggers.mdx",
     phrase: "7 days",
     reason:
       "Expiring soon and the expiry reminder, both EXPIRING_SOON_DAYS; accurate, not yet pinned here",
@@ -2818,19 +2876,19 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     file: "building-with-platypus/triggers.mdx",
     phrase: "two minutes",
     reason:
-      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
+      "RUN_HEARTBEAT_STALE_MS (60s) plus the fixed one-minute scheduler pass; approximate, not yet pinned",
   },
   {
     file: "building-with-platypus/webhooks.mdx",
     phrase: "two minutes",
     reason:
-      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
+      "RUN_HEARTBEAT_STALE_MS (60s) plus the fixed one-minute scheduler pass; approximate, not yet pinned",
   },
   {
     file: "reference/backend-configuration.mdx",
     phrase: "two minutes",
     reason:
-      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
+      "RUN_HEARTBEAT_STALE_MS (60s) plus the fixed one-minute scheduler pass; approximate, not yet pinned",
   },
   {
     file: "reference/backend-configuration.mdx",
@@ -2920,6 +2978,42 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     phrase: "7 days",
     reason:
       "SESSION_LIFETIME_DAYS, pinned on the backend reference page; restated here",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "5 minutes",
+    reason:
+      "MEMORY_EXTRACTION_INTERVAL_MS fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "1 minute",
+    reason:
+      "SCHEDULER_INTERVAL_MS fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "1 hour",
+    reason:
+      "TRIGGER_BREAKER_WINDOW_SECONDS fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "64 KiB",
+    reason:
+      "INBOUND_TRIGGER_MAX_BODY_BYTES fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "1 MiB",
+    reason:
+      "A2A_MAX_BODY_BYTES fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "100 streams",
+    reason:
+      "A2A_MAX_CONCURRENT_STREAMS fixed value, pinned on the backend reference page",
   },
   {
     file: "self-hosting/upgrading.mdx",

@@ -84,11 +84,12 @@ edited, Sessions cannot be searched or pinned; Agents are pinned instead.
 
 **Personal per-Workspace contexts are gone.** 5.0 removes the Contexts settings
 screen, and the upgrade migration deletes every User's per-Workspace context.
-Global contexts survive unchanged and move to **My settings → Profile**. Before
-upgrading, copy any per-Workspace context you want to keep into the Workspace's
-**Context** field (Org Admins can read it) or your **Global context**. To keep one
-as a User fact, save the text elsewhere first and add it after upgrading: User
-facts are new in 5.0. There is no export, and deleted notes cannot be recovered.
+Global contexts survive unchanged and move to **My settings → Profile**, as
+**About me**. Before upgrading, copy any per-Workspace context you want to keep
+into the Workspace's **About this Workspace** field (Org Admins can read it) or
+your **About me**. To keep one as a User fact, save the text elsewhere first and
+add it after upgrading: User facts are new in 5.0. There is no export, and
+deleted notes cannot be recovered.
 
 **The sidebar lists Agents, not Sessions,** and shows only beside a Session. Opening an Agent shows its most
 recently active Session, or an empty one. The Agent picker in the message box is
@@ -161,6 +162,8 @@ more than one applies the order is `"a2a_client"`, `"trigger_run"`,
 same inputs; its description says the Workspace Owner can restore the Agent.
 There is no restore Tool. Stored messages that called `deleteAgent` still show
 their icon. Update custom Instructions that tell an Agent to call `deleteAgent`.
+Agent Management also includes the four read Tools from Agent Discovery, so
+granting both sets gives each Tool once.
 
 **Database:** `agent` gains nullable `archived_at`, and
 `agent_session.agent_id` becomes `NOT NULL` with a foreign key to `agent.id` and
@@ -399,16 +402,17 @@ A Notification posted from a Chat before the upgrade still opens its Session.
 ### Delegated Sub-Agents get more context and their own Skills
 
 A delegated task now sends more to its model. A Sub-Agent's system prompt uses
-the same fragments as a Turn: the Organization and Workspace context, its own
-Agent identity, the User line saying who the run is for, the User Context, the
-User's timezone, its own Skills catalogue and `loadSkill` and `readSkillFile`
-Tools, and Sandbox orientation when it has the Sandbox Tools. When the delegating
+the same fragments as a Turn: **About this Organization** and **About this
+Workspace**, its own Agent identity, the User line saying who the run is for,
+**About me**, the User's timezone, its own Skills catalogue and `loadSkill` and
+`readSkillFile` Tools, and Sandbox orientation when it has the Sandbox Tools. When the delegating
 run was given Memory it also gets the same User facts, fitted to its own text
 budget. It still sees only the parent's task text, never the parent's
 conversation, and still gets no Sub-Agent catalogue or past-Session and fact
 Tools.
 
-If a Sub-Agent's Instructions copied Skill text or Workspace context in by hand
+If a Sub-Agent's Instructions copied Skill text or text from **About this
+Workspace** in by hand
 to make up for the gap, you can shorten them.
 
 ### Delegated tasks have their own Sessions
@@ -450,6 +454,33 @@ A background task's tokens stay on its delegated Session and are no longer
 added to the parent reply's **Token usage**. Trigger runs and A2A Sessions still
 wait for their Sub-Agents and still include their tokens. A task result is never
 saved as a message you wrote, and Memory never learns a User fact from it.
+
+### Seven tuning variables are removed
+
+The backend fixes seven limits at their former defaults. Setting any of these
+variables logs one boot warning naming it and changes nothing; delete it from
+`.env`:
+
+- `MEMORY_EXTRACTION_INTERVAL_MS` — fixed at 5 minutes.
+- `SCHEDULE_SCHEDULER_INTERVAL_MS` — fixed at 1 minute.
+- `TRIGGER_BREAKER_WINDOW_SECONDS` — fixed at 1 hour.
+- `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` — fixed at 20 rows per Trigger.
+- `INBOUND_TRIGGER_MAX_BODY_BYTES` — fixed at 64 KiB.
+- `A2A_MAX_BODY_BYTES` — fixed at 1 MiB.
+- `A2A_MAX_CONCURRENT_STREAMS` — fixed at 100 streams.
+
+The timeouts, concurrency limits, `TRIGGER_BREAKER_MAX_RUNS`,
+`MAX_AUTOMATIC_TURNS` and `DATABASE_POOL_MAX` still work and are documented on
+[Backend configuration](/reference/backend-configuration); the example files no
+longer list them.
+
+### `ALLOWED_ORIGINS` is optional
+
+When `ALLOWED_ORIGINS` is unset, the backend now allows the origin of
+`FRONTEND_URL`: scheme, host and port, with any path dropped. Sign-in works
+without it. New example files no longer contain the line; an existing
+`ALLOWED_ORIGINS` still applies, so update it if you change `FRONTEND_URL`, or
+delete it to follow `FRONTEND_URL` automatically.
 
 ## Coming from 4.10
 
@@ -674,8 +705,16 @@ custom client — must now send exactly the fields each endpoint accepts:
 Attachments are managed through the Workspace's own endpoint only:
 `POST …/workspaces/<workspace-id>/attachments` with a `resourceType` and
 `resourceId`, and `DELETE …/workspaces/<workspace-id>/attachments/<resource-type>/<resource-id>`.
-The Organization attachment list still reads
-`GET …/attachments?resourceType=…&resourceId=…`.
+Attaching a Shared Agent also attaches what it needs: without `includeNeeds: true`
+the `POST` is refused with a `409` naming the missing Provider, Skills, MCP
+servers and Sub-Agents. Send `includeNeeds: true` to attach them with the Agent
+in one transaction.
+`GET …/workspaces/<workspace-id>/attachments/missing?resourceType=…&resourceId=…`
+lists what is missing. The Organization attachment list still reads
+`GET …/attachments?resourceType=…&resourceId=…`, and adds each attached
+Workspace's `missing` needs when it also carries `includeMissing=true`.
+`GET …/blueprints/needs?items=<type:id>,…` lists the extra Shared resources a
+Blueprint's selected Agents need.
 
 ### The Docker Sandbox overlay is renamed
 

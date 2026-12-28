@@ -40,7 +40,7 @@ still create endpoints and tokens in the meantime.
 The Agent is told the conversation arrives from the client the token is named
 for, that the caller may not be you, and not to repeat your personal context to
 them. Your name is left out of its [system prompt](/concepts/system-prompt);
-your **Global context** is still in it. Write the Agent's Instructions for a caller
+your **About me** text is still in it. Write the Agent's Instructions for a caller
 who isn't you.
 
 ## Create an endpoint
@@ -253,8 +253,7 @@ learns one out of your Sessions.
   the cap can be going at once. A message that would start one past the cap gets
   `429 Too Many Requests` with a `Retry-After` header, and nothing is written:
   the client waits and sends it again.
-- **Calls have a size limit.** Your Operator sets the largest call a client
-  may send, 1 MiB unless they change it. A larger one gets
+- **Calls have a size limit.** A call may be at most 1 MiB. A larger one gets
   `413 Payload Too Large`, and nothing is written.
 - **Text and data parts.** Data parts reach the Agent as labelled JSON, with
   the same note Inbound Trigger inputs carry: the values come from the caller
@@ -320,9 +319,9 @@ server-sent events instead of polling.
   starting a second run.
 - A message the endpoint refuses (a file part, a Session with a run still going)
   is answered with a plain JSON-RPC error, not a stream.
-- **Following has a limit.** Your Operator caps how many streams can follow
-  Tasks at once on each backend instance, 100 unless they change it, and each
-  token can hold at most 10 of them per instance. The stream that started a run doesn't count, but `SubscribeToTask`,
+- **Following has a limit.** At most 100 streams can follow Tasks at once on
+  each backend instance, and each token can hold at most 10 of them per
+  instance. The stream that started a run doesn't count, but `SubscribeToTask`,
   a retried `SendStreamingMessage`, and a retried `SendMessage` that waits for
   its Task do. One past the cap gets `429 Too Many Requests` with a
   `Retry-After` header. The client closes a stream it no longer needs, or

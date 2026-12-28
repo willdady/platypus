@@ -244,8 +244,10 @@ export function organizationEntity(orgId: string): string {
 export function attachmentsEntity(
   resourceType: AttachmentResourceType,
   resourceId: string,
+  options?: { includeMissing?: boolean },
 ): string {
   const query = new URLSearchParams({ resourceType, resourceId });
+  if (options?.includeMissing) query.set("includeMissing", "true");
   return `attachments?${query.toString()}`;
 }
 
@@ -256,9 +258,14 @@ export async function attachResource(
   scope: WorkspaceScope,
   resourceType: AttachmentResourceType,
   resourceId: string,
+  options?: { includeNeeds?: boolean },
 ): Promise<WriteOutcome<unknown>> {
   return writeEntity(backendUrl, "attachments", scope, {
-    data: { resourceType, resourceId },
+    data: {
+      resourceType,
+      resourceId,
+      ...(options?.includeNeeds ? { includeNeeds: true } : {}),
+    },
   });
 }
 

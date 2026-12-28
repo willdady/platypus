@@ -150,9 +150,7 @@ function TriggerFormSkeleton({ editing }: { editing: boolean }) {
             <FieldSkeleton className="flex-1" />
           </div>
           <FieldSkeleton />
-          <FieldSkeleton className="w-1/2" description={1} />
-          <SwitchRowSkeleton />
-          <SwitchRowSkeleton />
+          {editing && <SwitchRowSkeleton />}
           <CollapsibleSkeleton />
         </FormSkeletonGroup>
       </FormSkeletonSet>
@@ -450,36 +448,43 @@ function TriggerForm({
 
           {!inboundBlocked && (
             <>
-              <FormTextField
-                className="w-1/2"
-                label="Max runs to keep"
-                name="maxRunsToKeep"
-                type="number"
-                min={TRIGGER_MAX_RUNS_TO_KEEP_MIN}
-                max={TRIGGER_MAX_RUNS_TO_KEEP_MAX}
-                value={String(formData.maxRunsToKeep)}
-                onChange={(value) => setNumberField("maxRunsToKeep", value)}
-                disabled={isSubmitting || readOnly}
-                error={validationErrors.maxRunsToKeep}
-                description="Minimum number of recent run records to keep; older ones are pruned"
-              />
+              {triggerId && (
+                <FormSwitchField
+                  name="enabled"
+                  label="Enabled"
+                  description={
+                    triggerType === "inbound"
+                      ? "Trigger accepts calls. A disabled one refuses them."
+                      : "Trigger will run automatically"
+                  }
+                  checked={formData.enabled}
+                  onCheckedChange={(checked) =>
+                    setFormData((prev) => ({ ...prev, enabled: checked }))
+                  }
+                  disabled={scheduleLocked}
+                />
+              )}
 
-              <FormSwitchField
-                name="enabled"
-                label="Enabled"
-                description={
-                  triggerType === "inbound"
-                    ? "Trigger accepts calls. A disabled one refuses them."
-                    : "Trigger will run automatically"
-                }
-                checked={formData.enabled}
-                onCheckedChange={(checked) =>
-                  setFormData((prev) => ({ ...prev, enabled: checked }))
-                }
-                disabled={scheduleLocked}
-              />
-
-              <FormAdvancedSection>
+              <FormAdvancedSection
+                hasError={Boolean(
+                  validationErrors.maxRunsToKeep ||
+                  validationErrors.includeMemories ||
+                  validationErrors.extractMemories,
+                )}
+              >
+                <FormTextField
+                  className="w-1/2"
+                  label="Max runs to keep"
+                  name="maxRunsToKeep"
+                  type="number"
+                  min={TRIGGER_MAX_RUNS_TO_KEEP_MIN}
+                  max={TRIGGER_MAX_RUNS_TO_KEEP_MAX}
+                  value={String(formData.maxRunsToKeep)}
+                  onChange={(value) => setNumberField("maxRunsToKeep", value)}
+                  disabled={isSubmitting || readOnly}
+                  error={validationErrors.maxRunsToKeep}
+                  description="Minimum number of recent run records to keep; older ones are pruned"
+                />
                 <FormSwitchField
                   className="pt-2"
                   name="includeMemories"

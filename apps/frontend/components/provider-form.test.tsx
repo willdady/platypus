@@ -2169,3 +2169,84 @@ describe("ProviderForm model dialog Reasoning map", () => {
     );
   });
 });
+
+describe("ProviderForm API mode placement", () => {
+  it("keeps API mode in Advanced settings until Base URL is filled, then moves it below Base URL with its value", async () => {
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
+
+    expect(
+      screen.queryByRole("combobox", { name: "API mode" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
+    const apiMode = screen.getByRole("combobox", { name: "API mode" });
+    expect(apiMode).toHaveTextContent("Responses");
+    await selectOption(apiMode, "Chat Completions");
+    expect(apiMode).toHaveTextContent("Chat Completions");
+
+    const baseUrl = screen.getByLabelText("Base URL");
+    fireEvent.change(baseUrl, {
+      target: { value: "http://localhost:11434/v1" },
+    });
+
+    const moved = screen.getByRole("combobox", { name: "API mode" });
+    expect(screen.getAllByRole("combobox", { name: "API mode" })).toHaveLength(
+      1,
+    );
+    expect(moved).toHaveTextContent("Chat Completions");
+    expect(
+      baseUrl.compareDocumentPosition(moved) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      moved.compareDocumentPosition(
+        screen.getByRole("group", { name: "Models" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
+    expect(
+      screen.getByRole("combobox", { name: "API mode" }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(baseUrl, { target: { value: "" } });
+    expect(
+      screen.queryByRole("combobox", { name: "API mode" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
+    expect(
+      screen.getByRole("combobox", { name: "API mode" }),
+    ).toHaveTextContent("Chat Completions");
+  });
+
+  it("shows API mode below Base URL on an edit with a saved Base URL", () => {
+    renderEditForm([{ id: "qwen", passthroughFileTypes: [] }], {
+      baseUrl: "http://localhost:11434/v1",
+      apiMode: "chat",
+    });
+
+    expect(
+      screen.getByRole("button", { name: "Advanced settings" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.getByRole("combobox", { name: "API mode" }),
+    ).toHaveTextContent("Chat Completions");
+  });
+
+  it("opens Advanced settings when a field inside it has an error", async () => {
+    stubRejectedSave([
+      { path: ["securityGuardrails"], message: "Security guardrails too long" },
+    ]);
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
+
+    const trigger = screen.getByRole("button", { name: "Advanced settings" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    save();
+
+    expect(
+      await screen.findByText("Security guardrails too long"),
+    ).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+  });
+});

@@ -110,11 +110,14 @@ describe("/hooks/triggers", () => {
   });
 
   afterEach(() => {
-    delete process.env.INBOUND_TRIGGER_MAX_BODY_BYTES;
     delete process.env.INBOUND_TRIGGER_MAX_CONCURRENT_RUNS;
   });
 
   describe("POST /:triggerId", () => {
+    const oversizedBody = JSON.stringify({
+      inputs: { issueKey: "x".repeat(70_000) },
+    });
+
     it("accepts a call with 202 and a run id that already exists as pending", async () => {
       vi.mocked(nanoid).mockReturnValueOnce("run-1");
       const fake = seed();
@@ -258,12 +261,11 @@ describe("/hooks/triggers", () => {
     );
 
     it("refuses a body over the cap with 413 before looking at the token", async () => {
-      process.env.INBOUND_TRIGGER_MAX_BODY_BYTES = "64";
       const fake = seed();
 
       const res = await fire("trig-1", {
         token: null,
-        body: JSON.stringify({ inputs: { issueKey: "x".repeat(100) } }),
+        body: oversizedBody,
       });
 
       expect(res.status).toBe(413);
@@ -278,7 +280,6 @@ describe("/hooks/triggers", () => {
     });
 
     it("never stamps last rejected on a 413, whatever token the call carries", async () => {
-      process.env.INBOUND_TRIGGER_MAX_BODY_BYTES = "64";
       const earlier = new Date(Date.now() - DAY);
 
       for (const token of [null, "pit_wrong"]) {
@@ -288,7 +289,7 @@ describe("/hooks/triggers", () => {
 
         const res = await fire("trig-413", {
           token,
-          body: JSON.stringify({ inputs: { issueKey: "x".repeat(100) } }),
+          body: oversizedBody,
         });
         await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -301,7 +302,6 @@ describe("/hooks/triggers", () => {
     });
 
     it("still writes the 413's log line when the Trigger lookup fails", async () => {
-      process.env.INBOUND_TRIGGER_MAX_BODY_BYTES = "64";
       seedDb(
         { trigger: [inbound()] },
         {
@@ -314,7 +314,7 @@ describe("/hooks/triggers", () => {
       );
 
       const res = await fire("trig-1", {
-        body: JSON.stringify({ inputs: { issueKey: "x".repeat(100) } }),
+        body: oversizedBody,
       });
 
       expect(res.status).toBe(413);

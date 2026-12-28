@@ -15,6 +15,7 @@ import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useRouter } from "next/navigation";
 import { Bot, Sparkles, Unplug, Wrench } from "lucide-react";
 import type {
+  AttachmentNeed,
   Blueprint,
   BlueprintItem,
   AttachmentResourceType,
@@ -37,6 +38,7 @@ import {
   TextareaSkeleton,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AttachmentNeedsList } from "@/components/attachment-needs-list";
 import { orgRoutes } from "@/lib/routes";
 
 const RESOURCE_GROUPS: {
@@ -233,6 +235,31 @@ function BlueprintForm({
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
+  const selectedKeys = [...selected];
+  const selectedItems: BlueprintItem[] = selectedKeys.map((key) => {
+    const [resourceType, resourceId] = key.split(":");
+    return {
+      resourceType: resourceType as AttachmentResourceType,
+      resourceId: resourceId ?? "",
+    };
+  });
+  const hasSelectedAgent = selectedItems.some(
+    (item) => item.resourceType === "agent",
+  );
+  const needsQuery = new URLSearchParams({
+    items: [...selectedKeys].sort().join(","),
+  }).toString();
+  const {
+    data: needsData,
+    results: alsoAttaches,
+    error: needsError,
+    mutate: mutateNeeds,
+  } = useScopedList<AttachmentNeed>(
+    `blueprints/needs?${needsQuery}`,
+    hasSelectedAgent ? { orgId } : null,
+  );
+  const needsFailed = Boolean(needsError && !needsData);
+
   const router = useRouter();
 
   const {
@@ -268,17 +295,10 @@ function BlueprintForm({
       ),
     retractableFields: RETRACTABLE_FIELDS,
     buildPayload: (data) => {
-      const items: BlueprintItem[] = [...selected].map((key) => {
-        const [resourceType, resourceId] = key.split(":");
-        return {
-          resourceType: resourceType as AttachmentResourceType,
-          resourceId,
-        };
-      });
       return {
         name: data.name,
         description: data.description || undefined,
-        items,
+        items: selectedItems,
         context: data.context || null,
         memoryExtractionProviderId: data.memoryExtractionProviderId,
         memoryEmbeddingProviderId: data.memoryEmbeddingProviderId,
@@ -388,6 +408,29 @@ function BlueprintForm({
         />
       ))}
 
+      {hasSelectedAgent && (alsoAttaches.length > 0 || needsFailed) && (
+        <section className="mb-6">
+          <h2 className="text-lg font-semibold mb-1">Also attaches</h2>
+          <p className="text-sm text-muted-foreground mb-3">
+            Applying this blueprint also attaches these resources because the
+            agents it includes need them.
+          </p>
+          {needsFailed ? (
+            <ListError
+              error={needsError}
+              subject="resources the blueprint also attaches"
+              onRetry={() => void mutateNeeds()}
+            />
+          ) : (
+            <Card className="mb-4">
+              <CardContent>
+                <AttachmentNeedsList needs={alsoAttaches} />
+              </CardContent>
+            </Card>
+          )}
+        </section>
+      )}
+
       <h2 className="text-lg font-semibold mb-1">Workspace settings</h2>
       <p className="text-sm text-muted-foreground mb-4">
         Optional settings applied to the workspace when this blueprint is
@@ -399,7 +442,7 @@ function BlueprintForm({
         <FieldGroup className="gap-4">
           <ExpandableTextarea
             id="context"
-            label="Default context"
+            label="About this Workspace"
             placeholder="Optional context for the workspace"
             value={formData.context}
             onChange={handleChange}
@@ -407,7 +450,7 @@ function BlueprintForm({
             className="!font-mono"
             maxLength={CONTEXT_MAX_LENGTH}
             error={validationErrors.context}
-            description="Additional context included in all sessions in the workspace."
+            description="Fills in the Workspace's About this Workspace field when the Blueprint is applied."
           />
 
           <ProviderPointerSelect

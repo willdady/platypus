@@ -84,11 +84,11 @@ function saveButton() {
 function save() {
   return fireEvent.click(saveButton());
 }
-function globalContextField() {
-  return screen.getByRole("textbox", { name: "Global context" });
+function aboutMeField() {
+  return screen.getByRole("textbox", { name: "About me" });
 }
-function changeGlobalContext(content: string) {
-  fireEvent.change(globalContextField(), { target: { value: content } });
+function changeAboutMe(content: string) {
+  fireEvent.change(aboutMeField(), { target: { value: content } });
 }
 
 describe("Profile Settings name", () => {
@@ -156,17 +156,17 @@ describe("Profile Settings timezone", () => {
   });
 });
 
-describe("Profile Settings global context", () => {
+describe("Profile Settings About me", () => {
   it("shows the saved text with its helper text and character counter", () => {
     swr.response = warmContext("saved global context");
     render(<UserSettingsPage />);
 
-    expect(globalContextField()).toHaveValue("saved global context");
+    expect(aboutMeField()).toHaveValue("saved global context");
     expect(
-      screen.getByText(/Your global context applies across all workspaces/),
+      screen.getByText(/Applies across all workspaces and sessions/),
     ).toBeInTheDocument();
-    expect(globalContextField()).toHaveAccessibleDescription(
-      /Your global context applies across all workspaces/,
+    expect(aboutMeField()).toHaveAccessibleDescription(
+      /Applies across all workspaces and sessions/,
     );
     expect(screen.getByText("20/1000")).toBeInTheDocument();
   });
@@ -176,13 +176,13 @@ describe("Profile Settings global context", () => {
     render(<UserSettingsPage />);
 
     expect(
-      screen.getByRole("status", { name: "Loading global context" }),
+      screen.getByRole("status", { name: "Loading About me" }),
     ).toBeInTheDocument();
     expect(nameField()).toHaveValue("Ada");
     expect(screen.getByText("ada@example.com")).toBeInTheDocument();
     expect(timezoneField()).toBeInTheDocument();
     expect(
-      screen.queryByRole("textbox", { name: "Global context" }),
+      screen.queryByRole("textbox", { name: "About me" }),
     ).not.toBeInTheDocument();
     expect(saveButton()).toBeEnabled();
   });
@@ -196,7 +196,7 @@ describe("Profile Settings global context", () => {
     render(<UserSettingsPage />);
 
     expect(
-      screen.getByText("Failed to load global context. Boom"),
+      screen.getByText("Failed to load About me. Boom"),
     ).toBeInTheDocument();
     expect(nameField()).toHaveValue("Ada");
     expect(screen.getByText("ada@example.com")).toBeInTheDocument();
@@ -229,18 +229,18 @@ describe("Profile Settings global context", () => {
   it("keeps what the user is typing when the context revalidates", () => {
     const { rerender } = render(<UserSettingsPage />);
 
-    changeGlobalContext("half-typed");
+    changeAboutMe("half-typed");
     swr.response = warmContext("changed on the server");
     rerender(<UserSettingsPage />);
 
-    expect(globalContextField()).toHaveValue("half-typed");
+    expect(aboutMeField()).toHaveValue("half-typed");
   });
 
   it("updates the existing global context in place", async () => {
     const fetchMock = stubAcceptedSave();
     render(<UserSettingsPage />);
 
-    changeGlobalContext("updated");
+    changeAboutMe("updated");
     save();
 
     await waitFor(() =>
@@ -261,7 +261,7 @@ describe("Profile Settings global context", () => {
     const fetchMock = stubAcceptedSave();
     render(<UserSettingsPage />);
 
-    changeGlobalContext("first");
+    changeAboutMe("first");
     save();
 
     await waitFor(() =>
@@ -279,7 +279,7 @@ describe("Profile Settings global context", () => {
     const fetchMock = stubAcceptedSave();
     render(<UserSettingsPage />);
 
-    changeGlobalContext("");
+    changeAboutMe("");
     save();
 
     await waitFor(() =>
@@ -294,7 +294,7 @@ describe("Profile Settings global context", () => {
     stubPendingSave();
     render(<UserSettingsPage />);
 
-    const editor = globalContextField();
+    const editor = aboutMeField();
     fireEvent.change(editor, { target: { value: "updated" } });
     save();
 
@@ -306,7 +306,7 @@ describe("Profile Settings global context", () => {
     stubRejectedSave([{ path: ["content"], message: "Too long" }], 400);
     render(<UserSettingsPage />);
 
-    changeGlobalContext("text");
+    changeAboutMe("text");
     save();
 
     expect(await screen.findByText("Too long")).toBeInTheDocument();
@@ -325,7 +325,7 @@ describe("Profile Settings global context", () => {
     stubRejectedSave("Nope", status);
     render(<UserSettingsPage />);
 
-    changeGlobalContext("text");
+    changeAboutMe("text");
     save();
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Nope"));
@@ -341,7 +341,7 @@ describe("Profile Settings global context", () => {
     fireEvent.click(
       screen.getByRole("button", { name: `Use detected (${detected})` }),
     );
-    changeGlobalContext("new notes");
+    changeAboutMe("new notes");
     expect(screen.getAllByRole("button", { name: /save/i })).toHaveLength(1);
     save();
 
@@ -362,13 +362,13 @@ describe("Profile Settings global context", () => {
     render(<UserSettingsPage />);
 
     fireEvent.change(nameField(), { target: { value: "Grace" } });
-    changeGlobalContext("new notes");
+    changeAboutMe("new notes");
     save();
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Nope"));
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(nameField()).toHaveValue("Grace");
-    expect(globalContextField()).toHaveValue("new notes");
+    expect(aboutMeField()).toHaveValue("new notes");
   });
 
   it("keeps unsaved name edits when the context arrives late", () => {
@@ -380,6 +380,6 @@ describe("Profile Settings global context", () => {
     rerender(<UserSettingsPage />);
 
     expect(nameField()).toHaveValue("Grace");
-    expect(globalContextField()).toHaveValue("late");
+    expect(aboutMeField()).toHaveValue("late");
   });
 });

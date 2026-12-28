@@ -73,8 +73,8 @@ Trigger** to run once, at the first time the schedule names.
 A One-off Trigger is spent once it fires. It stays switched off for good: you
 cannot re-enable it or change its schedule, so its form greys out the schedule
 and **Enabled**. Every other field stays editable, and you can delete it. To run it again, [clone it](#clone-a-trigger).
-A fired One-off Trigger drops out of the Triggers list and the Workspace home
-count; switch on **Show fired** above the list to see it. When the only matching
+A fired One-off Trigger drops out of the Triggers list; switch on **Show
+fired** above the list to see it. When the only matching
 Triggers are fired One-offs, the list says so instead of looking empty. **Show
 fired** is greyed out while the list shows only **Event** or **Inbound**
 Triggers, since only a Cron Trigger can be a One-off. It is deleted, together with its run, **7 days** after that run ends,
@@ -169,12 +169,13 @@ and a caller can't talk an Agent into removing the integration it depends on.
 
 ### Finish
 
-Set **Max runs to keep** (the fewest recent run records to keep: 1 to 1,000,
-default 10), and leave **Enabled** on. A Trigger run searches the web when its
-Agent's **Web search** switch is on and the resolved Provider can search — see
-[Providers & models](/concepts/providers#web-search). Expand **Advanced
-settings** if the run needs your User facts and recent Session recaps, or should
-feed your Memories — see [Memories in a run](#memories-in-a-run). Click **Save**
+Expand **Advanced settings** to set **Max runs to keep** (the fewest recent
+run records to keep: 1 to 1,000, default 10), or if the run needs your User
+facts and recent Session recaps, or should feed your Memories — see [Memories in
+a run](#memories-in-a-run). A Trigger run searches the web when its Agent's
+**Web search** switch is on and the resolved Provider can search — see
+[Providers & models](/concepts/providers#web-search). A new Trigger starts
+enabled; **Enabled** appears when editing one. Click **Save**
 (**Update** when editing). A new Inbound trigger then shows its token and
 endpoint once, in **Copy the token now**. Copy both, then click **I've copied
 it**, the only way to close it.
@@ -331,8 +332,8 @@ unrelated Notifications.
 The cap is deployment configuration set by your Operator, not a field on the
 Trigger: see [the run-rate
 breaker](/reference/backend-configuration#the-run-rate-breaker). **Max runs to keep** is not the ceiling — it is how much history to keep, and runs inside the
-breaker's window are kept beyond it. Suppressed runs do not count toward **Max runs to keep**; they have their own retention cap,
-`TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP`, on [the same reference
+breaker's one-hour window are kept beyond it. Suppressed runs do not count toward **Max runs to keep**; they have their own retention cap: the newest 20 suppressed rows per Trigger,
+described on [the same reference
 page](/reference/backend-configuration#the-run-rate-breaker).
 
 ### Memories in a run
@@ -452,7 +453,7 @@ The call is answered before the Agent starts:
 | `202` `{ "runId": "…", "deduplicated": true }`  | That record already has a run pending or running; this is its id, and nothing new started.                                                  |
 | `400`                                           | The body isn't `{ "inputs": { … } }` JSON, a required input is missing, one isn't declared, or a value isn't a string. The body says which. |
 | `404`                                           | Refused. See below.                                                                                                                         |
-| `413`                                           | The body is larger than your Operator allows (64 KiB unless they changed it).                                                               |
+| `413`                                           | The body is larger than the 64 KiB cap.                                                                                                     |
 | `429`                                           | The server is running as many inbound runs as it allows, and this call would start another. Retry after the seconds in `Retry-After`.       |
 
 An empty body, or one with no `inputs`, is a call with no inputs: accepted when
