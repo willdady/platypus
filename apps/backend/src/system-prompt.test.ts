@@ -447,30 +447,24 @@ describe("renderSystemPrompt — delegated task look-back line", () => {
   });
 });
 
-describe("renderSystemPrompt — headless run mode", () => {
-  it("does not surface agent identity in interactive mode", () => {
-    const ctx = baseCtx();
-    ctx.agent = agentRecord({ instructions: "You are a researcher." });
-    const out = renderSystemPrompt(ctx);
-    expect(out).not.toContain("agent-1");
-    expect(out).not.toContain("an agent named");
-    expect(out).toContain(
-      'The current user\'s name is "Alice" and their id is "user-1"',
-    );
-  });
+describe("renderSystemPrompt — agent identity and run mode", () => {
+  it.each(["interactive", "headless"] as const)(
+    "surfaces agent identity after the instructions in %s mode",
+    (runMode) => {
+      const ctx = baseCtx();
+      ctx.runMode = runMode;
+      ctx.agent = agentRecord({ instructions: "You are a researcher." });
+      const out = renderSystemPrompt(ctx);
+      expect(out).toMatch(
+        /^You are a researcher\.\n\nYou are an agent named "Helper" with id `agent-1`\./,
+      );
+      expect(out).toContain("When a tool requires an agent identifier");
+      expect(out).toContain("If your instructions give you a different name");
+    },
+  );
 
-  it("surfaces agent identity with actionable phrasing in headless mode", () => {
+  it("omits the agent-identity line when no agent is resolved", () => {
     const ctx = baseCtx();
-    ctx.runMode = "headless";
-    ctx.agent = agentRecord({ instructions: "You are a researcher." });
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain('You are an agent named "Helper" with id `agent-1`');
-    expect(out).toContain("When a tool requires an agent identifier");
-  });
-
-  it("omits the agent-identity line in headless mode when no agent is resolved", () => {
-    const ctx = baseCtx();
-    ctx.runMode = "headless";
     const out = renderSystemPrompt(ctx);
     expect(out).not.toContain("an agent named");
   });
@@ -526,6 +520,8 @@ describe("renderSystemPrompt — ordering snapshots", () => {
 
     expect(renderSystemPrompt(ctx)).toMatchInlineSnapshot(`
       "You are a researcher.
+
+      You are an agent named "Helper" with id \`agent-1\`. When a tool requires an agent identifier (for example, to assign a task or card to you), use this id. If your instructions give you a different name, use that name when referring to yourself.
 
       You are operating within the context of a workspace. The workspace id is "ws-1".
 

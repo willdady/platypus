@@ -57,8 +57,8 @@ const instructionsFragment: Fragment = (ctx) => {
 };
 
 const agentIdentityFragment: Fragment = (ctx) => {
-  if (ctx.runMode !== "headless" || !ctx.agent) return null;
-  return `You are an agent named "${ctx.agent.name}" with id \`${ctx.agent.id}\`. When a tool requires an agent identifier (for example, to assign a task or card to you), use this id.`;
+  if (!ctx.agent) return null;
+  return `You are an agent named "${ctx.agent.name}" with id \`${ctx.agent.id}\`. When a tool requires an agent identifier (for example, to assign a task or card to you), use this id. If your instructions give you a different name, use that name when referring to yourself.`;
 };
 
 const organizationFragment: Fragment = (ctx) => {

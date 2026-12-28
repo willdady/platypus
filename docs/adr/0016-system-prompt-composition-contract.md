@@ -133,3 +133,13 @@ past-Session or fact Tools, and never the parent's messages. Delegation stays on
 level deep. ADR-0059 is why this is the contract: a delegated Agent runs its own
 Skills and works with the same context as the Agent it is, not as a reduced copy.
 The text above is left as written.
+
+## Note: Agent identity on every run
+
+Fragment 2's recorded condition — "headless runs with an Agent only" — is
+widened to every run with an Agent. No reason for leaving interactive runs out
+was recorded, and the omission meant an Agent asked in a Session to assign a
+card to itself did not know its own id. The fragment also tells the Agent to
+refer to itself by the name its Instructions give it when that differs from its
+record. The Session id stays out: no Tool takes the current Session's id. The
+text above is left as written.
