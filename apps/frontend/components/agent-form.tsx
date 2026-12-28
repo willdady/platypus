@@ -51,6 +51,7 @@ import { toastGuidanceOrError } from "@/lib/apply-write-outcome";
 import {
   defaultAgentModel,
   findModelOption,
+  getSearchCapability,
   type AgentModelSelection,
 } from "@/lib/model-config";
 import { optionalFetcher } from "@/lib/utils";
@@ -106,6 +107,7 @@ type AgentFormData = {
   fallbackModelId: string;
   maxSteps: number;
   temperature?: number;
+  search: boolean;
   toolSetIds: string[];
   skillIds: string[];
   subAgentIds: string[];
@@ -226,6 +228,7 @@ function AgentForm({
       fallbackProviderId: "",
       fallbackModelId: "",
       maxSteps: DEFAULT_AGENT_MAX_STEPS,
+      search: false,
       toolSetIds: [],
       skillIds: [],
       subAgentIds: [],
@@ -252,6 +255,7 @@ function AgentForm({
       reasoningThinking: agent.reasoningThinking ?? undefined,
       reasoningEffort: agent.reasoningEffort ?? undefined,
       thinkingBudget: agent.thinkingBudget ?? undefined,
+      search: agent.search ?? false,
       toolSetIds: agent.toolSetIds,
       skillIds: agent.skillIds,
       subAgentIds: agent.subAgentIds,
@@ -301,6 +305,7 @@ function AgentForm({
         reasoningThinking: data.reasoningThinking ?? null,
         reasoningEffort: data.reasoningEffort ?? null,
         thinkingBudget: data.thinkingBudget ?? null,
+        search: data.search,
         toolSetIds: data.toolSetIds,
         skillIds: data.skillIds,
         subAgentIds: data.subAgentIds,
@@ -427,10 +432,21 @@ function AgentForm({
 
   const handleModelChange = (selection: AgentModelSelection | null) => {
     clearErrors("providerId", "modelId");
+    const nextProvider = selection
+      ? providers.find((p) => p.id === selection.providerId)
+      : undefined;
+    const nextCanSearch = nextProvider
+      ? getSearchCapability(nextProvider)
+      : false;
     setFormData((prevData) => ({
       ...prevData,
       providerId: selection?.providerId ?? "",
       modelId: selection?.modelId ?? "",
+      ...(selection &&
+      selection.providerId !== prevData.providerId &&
+      !nextCanSearch
+        ? { search: false }
+        : {}),
     }));
   };
 
@@ -453,6 +469,15 @@ function AgentForm({
     selection: { providerId: formData.providerId, modelId: formData.modelId },
   });
   const reasoningMap = selectedModel?.reasoning;
+  const selectedProvider = providers.find((p) => p.id === formData.providerId);
+  const canSearch = selectedProvider
+    ? getSearchCapability(selectedProvider)
+    : false;
+  const searchDescription = !selectedProvider
+    ? "Choose a Provider that can search the web."
+    : !canSearch
+      ? "The chosen Provider can't search the web. Choose another Provider or set up Web search on it."
+      : "Let this Agent search the web using the Provider's Web search setting.";
 
   const form = (
     <form
@@ -671,21 +696,40 @@ function AgentForm({
           )}
         </FieldGroup>
 
-        {toolSetsError && (
-          <ToolSetsUnavailableNotice
-            reason={toolSetsError}
-            scope={orgScoped ? "organization" : "workspace"}
-            hasExistingSelections={Boolean(agentId)}
-          />
-        )}
-
-        {!toolSetsError && toolSets.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Tools</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(() => {
+        <Card>
+          <CardHeader>
+            <CardTitle>Tools</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <FieldSet className="mb-4">
+              <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <FormSwitchField
+                  name="search"
+                  label="Web search"
+                  description={searchDescription}
+                  checked={formData.search}
+                  onCheckedChange={(checked) =>
+                    setFormData((prevData) => ({
+                      ...prevData,
+                      search: checked,
+                    }))
+                  }
+                  disabled={
+                    isSubmitting || readOnly || (!canSearch && !formData.search)
+                  }
+                />
+              </FieldGroup>
+            </FieldSet>
+            {toolSetsError && (
+              <ToolSetsUnavailableNotice
+                reason={toolSetsError}
+                scope={orgScoped ? "organization" : "workspace"}
+                hasExistingSelections={Boolean(agentId)}
+              />
+            )}
+            {!toolSetsError &&
+              toolSets.length > 0 &&
+              (() => {
                 const toolSetsByCategory = toolSets.reduce(
                   (acc, toolSet) => {
                     const category = toolSet.category || "Uncategorized";
@@ -748,9 +792,8 @@ function AgentForm({
                   </FieldSet>
                 ));
               })()}
-            </CardContent>
-          </Card>
-        )}
+          </CardContent>
+        </Card>
 
         {skillsFailed ? (
           <ReadErrorAlert
@@ -908,11 +951,7 @@ function AgentForm({
       subject="agent"
       loadingLabel={agentId ? "Loading agent" : "Loading form"}
       skeleton={
-        <AgentFormSkeleton
-          className={classNames}
-          editing={!!agentId}
-          tools={!toolSetsError && toolSets.length > 0}
-        />
+        <AgentFormSkeleton className={classNames} editing={!!agentId} />
       }
       backHref={doneHref}
       backLabel={orgScoped ? "Back to Agents" : "Back to Workspace"}

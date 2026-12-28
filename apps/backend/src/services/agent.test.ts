@@ -95,6 +95,7 @@ const createFields = {
   description: "desc",
   providerId: "p1",
   modelId: "m1",
+  search: false,
 };
 
 const find = (fake: ReturnType<typeof world>, id: string) =>

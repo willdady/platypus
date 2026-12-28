@@ -20,7 +20,6 @@ export type InboxEntryView = {
   kind: AgentSessionInboxKind;
   delivery: AgentSessionInboxDelivery | null;
   parts: PlatypusUIMessage["parts"];
-  search: boolean;
   state: AgentSessionInboxState;
   taskAgentSessionId: string | null;
   taskOutcome: string | null;

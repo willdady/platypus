@@ -200,10 +200,6 @@ export function createTriggerTools(
       .describe(
         "Minimum number of recent run records to keep; runs inside the run-rate breaker's window are retained beyond it",
       ),
-    search: z
-      .boolean()
-      .optional()
-      .describe("If true, enables web search for the LLM"),
     includeMemories: z
       .boolean()
       .optional()

@@ -25,7 +25,6 @@ const triggerRow = (over: Row = {}): Row => ({
   instruction: "Do something",
   enabled: true,
   maxRunsToKeep: 10,
-  search: false,
   includeMemories: false,
   extractMemories: false,
   config: { cronExpression: "0 9 * * *", timezone: "UTC", isOneOff: false },

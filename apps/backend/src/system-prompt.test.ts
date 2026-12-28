@@ -50,6 +50,7 @@ const agentRecord = (
   reasoningThinking: null,
   reasoningEffort: null,
   thinkingBudget: null,
+  search: false,
   toolSetIds: [],
   skillIds: [],
   subAgentIds: [],

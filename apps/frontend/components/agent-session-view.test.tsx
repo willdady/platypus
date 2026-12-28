@@ -1779,13 +1779,6 @@ describe("Upload to Sandbox", () => {
   });
 });
 
-function searchToggle() {
-  return screen.queryByRole("button", { name: "Search" });
-}
-function searchIsOn() {
-  return searchToggle()?.getAttribute("data-variant") === "default";
-}
-
 function renderThrough(...statuses: ChatStatus[]) {
   const view = renderAgentSession();
   for (const status of statuses) {
@@ -2021,116 +2014,13 @@ describe("turn establishment", () => {
   });
 });
 
-describe("the search toggle", () => {
-  it("starts off", () => {
+describe("the composer search toggle", () => {
+  it("is gone: Web search is an Agent setting", () => {
     renderWithAgent("as");
 
-    expect(searchToggle()).toBeInTheDocument();
-    expect(searchIsOn()).toBe(false);
-    expect(searchToggle()).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("exposes the pressed state to assistive technology when toggled", () => {
-    renderWithAgent("as");
-
-    fireEvent.click(searchToggle()!);
-    expect(searchToggle()).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("stays on switching between two selections that can both search", () => {
-    const view = renderWithAgent("as");
-
-    fireEvent.click(searchToggle()!);
-    expect(searchIsOn()).toBe(true);
-
-    view.rerender(
-      <AgentSessionView
-        orgId="org1"
-        workspaceId="ws1"
-        agentSessionId={AGENT_SESSION_ID}
-        initialAgentId="as2"
-      />,
-    );
-
-    expect(searchIsOn()).toBe(true);
-  });
-
-  it("forces off when switching to a selection that cannot search", () => {
-    const view = renderWithAgent("as");
-
-    fireEvent.click(searchToggle()!);
-    expect(searchIsOn()).toBe(true);
-
-    view.rerender(
-      <AgentSessionView
-        orgId="org1"
-        workspaceId="ws1"
-        agentSessionId={AGENT_SESSION_ID}
-        initialAgentId="ap"
-      />,
-    );
-    expect(searchToggle()).toBeNull();
-
-    view.rerender(
-      <AgentSessionView
-        orgId="org1"
-        workspaceId="ws1"
-        agentSessionId={AGENT_SESSION_ID}
-        initialAgentId="as"
-      />,
-    );
-    expect(searchIsOn()).toBe(false);
-  });
-
-  it("does not turn back on switching from a non-searching to a searching selection", () => {
-    const view = renderWithAgent("ap");
-
-    expect(searchToggle()).toBeNull();
-
-    view.rerender(
-      <AgentSessionView
-        orgId="org1"
-        workspaceId="ws1"
-        agentSessionId={AGENT_SESSION_ID}
-        initialAgentId="as"
-      />,
-    );
-
-    expect(searchIsOn()).toBe(false);
-  });
-
-  it("does nothing while the selection is unresolved, preserving the setting", () => {
-    const view = renderWithAgent("as");
-
-    fireEvent.click(searchToggle()!);
-    expect(searchIsOn()).toBe(true);
-
-    harness.data.set("/providers", { results: [] });
-    harness.responses = new Map();
-    view.rerender(
-      <AgentSessionView
-        orgId="org1"
-        workspaceId="ws1"
-        agentSessionId={AGENT_SESSION_ID}
-        initialAgentId="as"
-      />,
-    );
-    expect(searchToggle()).toBeNull();
-
-    harness.data.set("/providers", {
-      results: [searchProvider, plainProvider],
-    });
-    harness.responses = new Map();
-    view.rerender(
-      <AgentSessionView
-        orgId="org1"
-        workspaceId="ws1"
-        agentSessionId={AGENT_SESSION_ID}
-        initialAgentId="as"
-      />,
-    );
-
-    expect(searchIsOn()).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: "Search" }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -5749,7 +5639,6 @@ describe("background tasks in the Session", () => {
           kind: "task_result",
           delivery: null,
           parts: [{ type: "text", text: "Task result body" }],
-          search: false,
           state: "waiting",
           taskAgentSessionId: "s1",
           taskOutcome: "succeeded",
@@ -5793,7 +5682,6 @@ describe("background tasks in the Session", () => {
           kind: "user",
           delivery: "queue",
           parts: [{ type: "text", text: "Owner queued message" }],
-          search: false,
           state: "waiting",
           taskAgentSessionId: null,
           taskOutcome: null,
@@ -5807,7 +5695,6 @@ describe("background tasks in the Session", () => {
           kind: "task_result",
           delivery: null,
           parts: [{ type: "text", text: "Task result body" }],
-          search: false,
           state: "waiting",
           taskAgentSessionId: "s1",
           taskOutcome: "succeeded",
@@ -6056,7 +5943,6 @@ describe("queueing a message while a reply runs", () => {
     kind: "user",
     delivery: "queue",
     parts: [{ type: "text", text }],
-    search: false,
     state: "waiting",
     taskAgentSessionId: null,
     taskOutcome: null,
@@ -6114,7 +6000,6 @@ describe("queueing a message while a reply runs", () => {
     const body = sentBody(init);
     expect(body).toMatchObject({
       delivery: "steer",
-      search: false,
       parts: [{ type: "text", text: "change direction" }],
     });
     expect(typeof body.id).toBe("string");
@@ -6199,7 +6084,6 @@ describe("queueing a message while a reply runs", () => {
     const body = sentBody(init);
     expect(body).toMatchObject({
       delivery: "queue",
-      search: false,
       parts: [{ type: "text", text: "follow up" }],
     });
     expect(typeof body.id).toBe("string");

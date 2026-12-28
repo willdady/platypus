@@ -39,6 +39,9 @@ const DESCRIPTION_DESCRIPTION =
 
 const DESCRIPTION_LIMIT = `${AGENT_DESCRIPTION_MIN_LENGTH} to ${AGENT_DESCRIPTION_MAX_LENGTH} characters`;
 
+const SEARCH_DESCRIPTION =
+  "Whether the agent can search the web, using the Provider's Web search setting. Off by default.";
+
 export function createAgentManagementTools(
   workspaceId: string,
   orgId: string,
@@ -76,6 +79,7 @@ export function createAgentManagementTools(
       thinkingBudget: agentFields.thinkingBudget.describe(
         "Most reasoning tokens per reply, where the model's Reasoning map names a budget field; null to clear",
       ),
+      search: agentFields.search.describe(SEARCH_DESCRIPTION),
       toolSetIds: agentFields.toolSetIds.describe("Tool set IDs to assign"),
       skillIds: agentFields.skillIds.describe("Skill IDs to assign"),
       subAgentIds: agentFields.subAgentIds.describe("Sub-agent IDs to assign"),
@@ -132,6 +136,10 @@ export function createAgentManagementTools(
       thinkingBudget: agentFields.thinkingBudget.describe(
         "Most reasoning tokens per reply, where the model's Reasoning map names a budget field; null to clear",
       ),
+      search: agentFields.search
+        .unwrap()
+        .optional()
+        .describe(SEARCH_DESCRIPTION),
       toolSetIds: agentFields.toolSetIds.describe("Tool set IDs to assign"),
       skillIds: agentFields.skillIds.describe("Skill IDs to assign"),
       subAgentIds: agentFields.subAgentIds.describe("Sub-agent IDs to assign"),

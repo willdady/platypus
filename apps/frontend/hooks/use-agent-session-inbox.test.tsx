@@ -53,7 +53,6 @@ function entry(id: string, text = "hello"): InboxEntryView {
     kind: "user",
     delivery: "queue",
     parts: [{ type: "text", text }] as InboxEntryView["parts"],
-    search: false,
     state: "waiting",
     taskAgentSessionId: null,
     taskOutcome: null,
@@ -102,14 +101,13 @@ describe("reading the inbox", () => {
 });
 
 describe("queueing a message", () => {
-  it("posts to the inbox with delivery queue, search and parts, then refreshes", async () => {
+  it("posts to the inbox with delivery queue and parts, then refreshes", async () => {
     const fetchMock = stubAcceptedSave({ id: "queued" }, 201);
     const inbox = setup();
 
     const outcome = await inbox.saveEntry({
       id: "queued",
       parts: [{ type: "text", text: "next" }] as InboxEntryView["parts"],
-      search: true,
       delivery: "queue",
     });
 
@@ -121,7 +119,6 @@ describe("queueing a message", () => {
       id: "queued",
       parts: [{ type: "text", text: "next" }],
       delivery: "queue",
-      search: true,
     });
     await waitFor(() => expect(read.mutate).toHaveBeenCalled());
   });
@@ -133,7 +130,6 @@ describe("queueing a message", () => {
     const outcome = await inbox.saveEntry({
       id: "queued",
       parts: [{ type: "text", text: "next" }] as InboxEntryView["parts"],
-      search: false,
       delivery: "queue",
     });
 
@@ -151,7 +147,6 @@ describe("queueing a message", () => {
     const outcome = await inbox.saveEntry({
       id: "steered",
       parts: [{ type: "text", text: "change it" }] as InboxEntryView["parts"],
-      search: true,
       delivery: "steer",
     });
 
@@ -163,7 +158,6 @@ describe("queueing a message", () => {
       id: "steered",
       parts: [{ type: "text", text: "change it" }],
       delivery: "steer",
-      search: true,
     });
     await waitFor(() => expect(read.mutate).toHaveBeenCalled());
   });

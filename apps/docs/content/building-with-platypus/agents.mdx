@@ -222,15 +222,22 @@ map](/self-hosting/providers-and-auth#declaring-a-reasoning-map).
 
 Two cards on the form decide what the Agent can do beyond answering:
 
-- **Tools** — a card listing the **tool sets** available in your Workspace,
-  grouped by category. Flip a switch to grant a tool set. Both Plugin-contributed
-  tool sets and any [MCP servers](/building-with-platypus/mcp) you've registered
-  appear here — an MCP shows up under the **MCP** category. What's in the card
-  depends on which Plugins your Operator enabled, so treat the card itself as the
-  list. See [Tools, tool sets & MCP](/concepts/tools) for the model behind this.
-  If your Workspace has no Sandbox, a warning appears under the **Sandbox**
-  switch: the Agent gets no shell or file tools here until an Org Admin sets one
-  up under **Workspace settings → Sandbox**. You can still turn the switch off.
+- **Tools** — a card holding the Agent's **Web search** switch and the **tool
+  sets** available in your Workspace, grouped by category. **Web search** is off
+  by default and lets the Agent search the web in Sessions, Trigger runs, A2A
+  endpoints (where the endpoint's switch must also be on) and delegated tasks.
+  When the chosen Provider can't search, the switch shows a short reason and is
+  disabled when off; if the Agent already has it on, turn it off there. Choose
+  another Provider or set up a search backend on it (see [Providers &
+  models](/concepts/providers#web-search)). Flip a tool set's switch to grant it.
+  Both Plugin-contributed tool sets and any [MCP servers](/building-with-platypus/mcp)
+  you've registered appear here — an MCP shows up under the **MCP** category.
+  What's in the card depends on which Plugins your Operator enabled, so treat the
+  card itself as the list. See [Tools, tool sets & MCP](/concepts/tools) for the
+  model behind this. If your Workspace has no Sandbox, a warning appears under
+  the **Sandbox** switch: the Agent gets no shell or file tools here until an Org
+  Admin sets one up under **Workspace settings → Sandbox**. You can still turn
+  the switch off.
 - **Skills** — a card listing the [Skills](/building-with-platypus/skills) in
   your Workspace, sorted by name. Flip a switch to attach one; the Agent loads
   its full instructions on demand at run time. Type in **Search skills...** to
@@ -238,18 +245,19 @@ Two cards on the form decide what the Agent can do beyond answering:
   hides stays attached when you save.
 
 <Callout type="info">
-  The **Tools**, **Skills** and **Sub-Agents** cards only appear when there is
-  something to grant: a tool set, a Skill, or at least one other Agent.
+  The **Tools** card always appears, because **Web search** is always available
+  to grant. The **Skills** and **Sub-Agents** cards only appear when there is
+  something to grant: a Skill or at least one other Agent.
 </Callout>
 
 <Callout type="warning">
-  If the app couldn't read the tool sets you get **Tools couldn't be loaded** in
-  place of the **Tools** card — read that as "couldn't ask", not "there are
-  none". Save the Agent anyway and its tool sets stay as they were; the notice
-  only means you can't change them on this visit. When it names authentication,
-  sign in again — and if it comes back, your Operator has `BACKEND_URL`,
-  `BETTER_AUTH_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS` (when set) disagreeing
-  with each other.
+  If the app couldn't read the tool sets, the **Tools** card says **Tools
+  couldn't be loaded** in place of the tool set list — read that as "couldn't
+  ask", not "there are none". **Web search** is still there to change. Save the
+  Agent anyway and its tool sets stay as they were; the notice only means you
+  can't change them on this visit. When it names authentication, sign in again —
+  and if it comes back, your Operator has `BACKEND_URL`, `BETTER_AUTH_URL`,
+  `FRONTEND_URL` and `ALLOWED_ORIGINS` (when set) disagreeing with each other.
 </Callout>
 
 ## Compose Sub-Agents

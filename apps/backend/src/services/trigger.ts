@@ -48,7 +48,6 @@ type TriggerBaseFields = {
   instruction: string;
   enabled: boolean;
   maxRunsToKeep: number;
-  search: boolean;
   includeMemories: boolean;
   extractMemories: boolean;
   config: CronTriggerConfig | EventTriggerConfig | InboundTriggerConfig;
@@ -271,7 +270,6 @@ export async function createTrigger(
     instruction: fields.instruction,
     enabled: fields.enabled,
     maxRunsToKeep: fields.maxRunsToKeep,
-    search: fields.search,
     includeMemories: fields.includeMemories,
     extractMemories: fields.extractMemories,
     config,
@@ -331,7 +329,6 @@ export async function updateTrigger(
   if (fields.enabled !== undefined) updateData.enabled = fields.enabled;
   if (fields.maxRunsToKeep !== undefined)
     updateData.maxRunsToKeep = fields.maxRunsToKeep;
-  if (fields.search !== undefined) updateData.search = fields.search;
   if (fields.includeMemories !== undefined)
     updateData.includeMemories = fields.includeMemories;
   if (fields.extractMemories !== undefined)

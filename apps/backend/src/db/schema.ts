@@ -396,7 +396,6 @@ export const agentSessionInbox = pgTable(
       .default("user"),
     delivery: t.text("delivery").$type<AgentSessionInboxDelivery>(),
     parts: t.jsonb("parts").$type<PlatypusUIMessage["parts"]>().notNull(),
-    search: t.boolean("search").notNull().default(false),
     state: t
       .text("state")
       .$type<AgentSessionInboxState>()
@@ -613,6 +612,7 @@ export const agent = pgTable(
     reasoningEffort: t.text("reasoning_effort").$type<ReasoningEffort>(),
     thinkingBudget: t.integer("thinking_budget"),
     toolSetIds: t.jsonb("tool_set_ids").$type<string[]>().notNull().default([]),
+    search: t.boolean("search").notNull().default(false),
     skillIds: t.jsonb("skill_ids").$type<string[]>().notNull().default([]),
     subAgentIds: t
       .jsonb("sub_agent_ids")
@@ -1033,7 +1033,6 @@ export const trigger = pgTable(
     instruction: t.text("instruction").notNull(),
     enabled: t.boolean("enabled").notNull().default(true),
     maxRunsToKeep: t.integer("max_runs_to_keep").notNull().default(10),
-    search: t.boolean("search").notNull().default(false),
     includeMemories: t.boolean("include_memories").notNull().default(false),
     extractMemories: t.boolean("extract_memories").notNull().default(false),
     config: t

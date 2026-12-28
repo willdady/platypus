@@ -48,7 +48,6 @@ const cronFields = (): TriggerCreateFields => ({
   instruction: "Do something",
   enabled: true,
   maxRunsToKeep: 10,
-  search: false,
   includeMemories: false,
   extractMemories: false,
   config: { cronExpression: "0 9 * * *", timezone: "UTC", isOneOff: false },
@@ -207,7 +206,6 @@ describe("trigger module", () => {
           ...cronFields(),
           enabled: false,
           maxRunsToKeep: 3,
-          search: true,
           includeMemories: true,
         },
         asTool,
@@ -216,7 +214,6 @@ describe("trigger module", () => {
       expect(fake.tables.trigger[0]).toMatchObject({
         enabled: false,
         maxRunsToKeep: 3,
-        search: true,
         includeMemories: true,
       });
     });
@@ -448,7 +445,6 @@ describe("trigger module", () => {
           instruction: "Do the other thing",
           enabled: false,
           maxRunsToKeep: 3,
-          search: true,
           includeMemories: true,
         },
         asTool,
@@ -459,7 +455,6 @@ describe("trigger module", () => {
         instruction: "Do the other thing",
         enabled: false,
         maxRunsToKeep: 3,
-        search: true,
         includeMemories: true,
         updatedAt: expect.any(Date) as unknown,
       });

@@ -57,6 +57,16 @@ describe("createTriggerTools", () => {
     ]);
   });
 
+  it.each(["createTrigger", "updateTrigger"] as const)(
+    "%s no longer offers a Web search field",
+    (toolName) => {
+      const shape = (
+        tools[toolName].inputSchema as z.ZodObject<Record<string, z.ZodType>>
+      ).shape;
+      expect(shape).not.toHaveProperty("search");
+    },
+  );
+
   it("listAgents returns this workspace's agents and attached Shared ones, newest first", async () => {
     const agent = (id: string, scope: object, createdAt: string) => ({
       id,
@@ -197,7 +207,6 @@ describe("createTriggerTools", () => {
           instruction: "Run daily",
           enabled: true,
           maxRunsToKeep: 10,
-          search: false,
           includeMemories: true,
           extractMemories: true,
           config: {

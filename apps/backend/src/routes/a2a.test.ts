@@ -613,6 +613,7 @@ const seedConversation = (
           modelId: "gpt-test",
           name: "Helper",
           description: "Internal",
+          search: false,
           toolSetIds: [],
           skillIds: [],
           subAgentIds: [],
@@ -624,6 +625,7 @@ const seedConversation = (
           modelId: "gpt-test",
           name: "Other",
           description: "Other",
+          search: false,
           toolSetIds: [],
           skillIds: [],
           subAgentIds: [],
@@ -1294,12 +1296,13 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
   );
 
   describe("search setting", () => {
-    const seedSearch = (search: boolean) => {
+    const seedSearch = (search: boolean, agentSearch = true) => {
       seedConversation();
       rows("a2a_endpoint")[0].search = search;
+      rows("agent")[0].search = agentSearch;
     };
 
-    it("serves the provider's own search once the endpoint turns it on", async () => {
+    it("serves the provider's own search once the endpoint and Agent turn it on", async () => {
       seedSearch(true);
 
       await send({ messageId: "msg-a" });
@@ -1313,6 +1316,15 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
       await send({ messageId: "msg-a" });
 
       expect(model.toolNames[0]).not.toContain("web_search");
+    });
+
+    it("does not search when the Agent's Web search is off, even with the endpoint on", async () => {
+      seedSearch(true, false);
+
+      const { task } = (await send({ messageId: "msg-a" })).body.result;
+      const read = (await rpc("GetTask", { id: task.id })).body.result;
+      expect(model.toolNames[0]).not.toContain("web_search");
+      expect(read.metadata).toBeUndefined();
     });
 
     it("tells the caller when it turned search on and got none", async () => {
@@ -2447,10 +2459,16 @@ describe("POST /a2a/:endpointId (JSON-RPC)", () => {
     const complete = async ({
       withSearchTools = true,
       search = false,
+      agentSearch,
+    }: {
+      withSearchTools?: boolean;
+      search?: boolean;
+      agentSearch?: boolean;
     } = {}) => {
       model.withSearchTools = withSearchTools;
       seedConversation();
       rows("a2a_endpoint")[0].search = search;
+      rows("agent")[0].search = agentSearch ?? search;
       const task = (await send({ messageId: "msg-a" })).body.result.task;
       const reply = rows("agent_session_message").find(
         (m) => m.role === "assistant",

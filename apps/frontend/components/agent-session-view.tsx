@@ -19,7 +19,6 @@ import {
 import {
   BotMessageSquare,
   ChartGantt,
-  GlobeIcon,
   Info,
   PaperclipIcon,
   SquareIcon,
@@ -579,7 +578,6 @@ export function AgentSessionView({
       : canConfigureProviders
         ? workspaceRoutes(orgId, workspaceId).settings.providers
         : undefined;
-  const [search, setSearch] = useState(false);
   const { run: compactAgentSession, pending: compacting } = useMutation(
     async (argument?: string) => {
       const outcome = await compact(argument);
@@ -588,13 +586,6 @@ export function AgentSessionView({
         throw silentSubmitError();
       }
       refreshAgentSession();
-    },
-  );
-
-  useResetOnChange(
-    resolvedModel === null ? null : resolvedModel.canSearch,
-    () => {
-      if (resolvedModel && !resolvedModel.canSearch) setSearch(false);
     },
   );
 
@@ -616,7 +607,6 @@ export function AgentSessionView({
 
   const turn = useTurn({
     selection,
-    search,
     runHeldElsewhere,
     agentSession: stream,
     refreshAgentSession,
@@ -1158,7 +1148,6 @@ export function AgentSessionView({
     const outcome = await inbox.saveEntry({
       id: nanoid(),
       parts: inboxPartsFromMessage(message, uploads),
-      search,
       delivery,
     });
     if (outcome.outcome !== "success") {
@@ -1459,21 +1448,6 @@ export function AgentSessionView({
                   maxExtractedTextChars={resolvedModel?.maxExtractedTextChars}
                   tools={
                     <>
-                      {resolvedModel?.canSearch && (
-                        <Tooltip delayDuration={1000}>
-                          <TooltipTrigger asChild>
-                            <PromptInputButton
-                              aria-label="Search"
-                              aria-pressed={search}
-                              onClick={() => setSearch(!search)}
-                              variant={search ? "default" : "ghost"}
-                            >
-                              <GlobeIcon size={16} />
-                            </PromptInputButton>
-                          </TooltipTrigger>
-                          <TooltipContent>Search</TooltipContent>
-                        </Tooltip>
-                      )}
                       {agentId && selectedAgent && (
                         <Dialog
                           open={isAgentInfoDialogOpen}

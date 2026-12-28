@@ -43,7 +43,6 @@ function outgoing({ text, files, sandboxUploads }: TurnMessage): Outgoing {
 
 export type UseTurnInput<T extends UIMessage> = {
   selection: ModelSelection;
-  search: boolean;
   runHeldElsewhere: boolean;
   agentSession: {
     sendMessage: (message: Outgoing, options: TurnOptions) => unknown;
@@ -65,7 +64,6 @@ export type UseTurnInput<T extends UIMessage> = {
 
 export function useTurn<T extends UIMessage>({
   selection,
-  search,
   runHeldElsewhere,
   agentSession: {
     sendMessage,
@@ -81,8 +79,8 @@ export function useTurn<T extends UIMessage>({
   onInboxReturned,
 }: UseTurnInput<T>) {
   const request = useMemo<TurnRequest>(
-    () => turnRequest({ selection, search }),
-    [selection, search],
+    () => turnRequest({ selection }),
+    [selection],
   );
 
   const start = useCallback(

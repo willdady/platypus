@@ -81,6 +81,37 @@ describe("createAgentManagementTools", () => {
     expect(fields.description.description).toMatch(/Required/);
   });
 
+  it("lets the model set Web search on create and update, off unless asked", () => {
+    const createSchema = tools.createAgent.inputSchema as z.ZodObject<
+      Record<string, z.ZodType>
+    >;
+    const updateSchema = tools.updateAgent.inputSchema as z.ZodObject<
+      Record<string, z.ZodType>
+    >;
+    const createWithDescription = {
+      ...createInput,
+      description: "A test agent",
+    };
+    const created = createSchema.parse(createWithDescription);
+    expect(created).toMatchObject({ search: false });
+    expect(
+      createSchema.parse({
+        ...createWithDescription,
+        search: true,
+      }),
+    ).toMatchObject({ search: true });
+    expect(
+      updateSchema.parse({
+        agentId: "a1",
+        label: "Agent",
+        search: true,
+      }),
+    ).toEqual({ agentId: "a1", label: "Agent", search: true });
+    expect(
+      updateSchema.parse({ agentId: "a1", label: "Agent" }),
+    ).not.toHaveProperty("search");
+  });
+
   describe("createAgent", () => {
     it("creates in this workspace and returns the row without its avatar key, with a link", async () => {
       vi.mocked(createAgentRow).mockResolvedValueOnce(row());
@@ -146,6 +177,20 @@ describe("createAgentManagementTools", () => {
         });
         expect(updateAgentRow).toHaveBeenLastCalledWith(scope, "a1", fields);
       }
+    });
+
+    it("sets Web search through the Agent Management tool", async () => {
+      vi.mocked(updateAgentRow).mockResolvedValueOnce(row({ search: true }));
+
+      await callTool(tools.updateAgent, {
+        agentId: "a1",
+        label: "Agent",
+        search: true,
+      });
+
+      expect(updateAgentRow).toHaveBeenCalledWith(scope, "a1", {
+        search: true,
+      });
     });
 
     it("returns a rejected write as-is", async () => {

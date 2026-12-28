@@ -422,7 +422,6 @@ export type AgentSession = z.infer<typeof agentSessionSchema>;
 export const AGENT_REQUIRED_MESSAGE = "An Agent is required to send a turn.";
 const turnInputSchema = z.object({
   agentId: z.string().min(1, AGENT_REQUIRED_MESSAGE).optional(),
-  search: z.boolean().optional(),
 });
 
 /**
@@ -587,7 +586,6 @@ export const agentSessionInboxEntrySchema = z.object({
   delivery: agentSessionInboxDeliverySchema.nullable(),
   // Typed like a stored message, not restated: the AI SDK validates part shapes.
   parts: z.custom<PlatypusUIMessage["parts"]>(),
-  search: z.boolean(),
   state: agentSessionInboxStateSchema,
   taskAgentSessionId: z.string().nullable(),
   taskOutcome: z.string().nullable(),
@@ -608,7 +606,6 @@ export const agentSessionInboxCreateSchema = strictRequest(
     id: z.string().min(1),
     parts: turnMessagePartsSchema,
     delivery: agentSessionInboxDeliverySchema,
-    search: z.boolean().optional(),
   }),
 );
 
@@ -705,6 +702,9 @@ export const agentBaseSchema = z.object({
   presencePenalty: samplingFields.presencePenalty.nullable().optional(),
   frequencyPenalty: samplingFields.frequencyPenalty.nullable().optional(),
   ...reasoningFields,
+  // Whether the Agent can search the web, when its Provider can. Off by
+  // default; an A2A endpoint narrows it further, never widens it.
+  search: z.boolean().default(false),
   toolSetIds: z.array(z.string()).optional(),
   skillIds: z.array(z.string()).optional(),
   subAgentIds: z.array(z.string()).optional(),
@@ -831,33 +831,42 @@ export const archivedAgentSchema = z.object({
 
 export type ArchivedAgent = z.infer<typeof archivedAgentSchema>;
 
+const agentWriteFields = {
+  providerId: true,
+  name: true,
+  description: true,
+  instructions: true,
+  modelId: true,
+  fallbackProviderId: true,
+  fallbackModelId: true,
+  maxSteps: true,
+  temperature: true,
+  topP: true,
+  topK: true,
+  seed: true,
+  presencePenalty: true,
+  frequencyPenalty: true,
+  reasoningThinking: true,
+  reasoningEffort: true,
+  thinkingBudget: true,
+  search: true,
+  toolSetIds: true,
+  skillIds: true,
+  subAgentIds: true,
+  inputPlaceholder: true,
+} as const;
+
 export const agentCreateSchema = strictRequest(
-  agentBaseSchema.pick({
-    providerId: true,
-    name: true,
-    description: true,
-    instructions: true,
-    modelId: true,
-    fallbackProviderId: true,
-    fallbackModelId: true,
-    maxSteps: true,
-    temperature: true,
-    topP: true,
-    topK: true,
-    seed: true,
-    presencePenalty: true,
-    frequencyPenalty: true,
-    reasoningThinking: true,
-    reasoningEffort: true,
-    thinkingBudget: true,
-    toolSetIds: true,
-    skillIds: true,
-    subAgentIds: true,
-    inputPlaceholder: true,
-  }),
+  agentBaseSchema.pick(agentWriteFields),
 ).superRefine(checkFallbackPair);
 
-export const agentUpdateSchema = agentCreateSchema;
+// why: the create schema defaults search off; an update must leave it alone
+// when the caller omits it
+export const agentUpdateSchema = strictRequest(
+  agentBaseSchema.pick(agentWriteFields).extend({
+    search: z.optional(agentBaseSchema.shape.search.unwrap()),
+  }),
+).superRefine(checkFallbackPair);
 
 // Skill
 
@@ -3951,7 +3960,6 @@ export const triggerBaseSchema = z.object({
     .min(TRIGGER_MAX_RUNS_TO_KEEP_MIN)
     .max(TRIGGER_MAX_RUNS_TO_KEEP_MAX)
     .default(10),
-  search: z.boolean().default(false),
   // Whether a firing composes the `<memories>` block. Off by default: a
   // headless run should not have a system prompt that drifts with the
   // Workspace User's unrelated interactive-turn activity.
@@ -4009,7 +4017,6 @@ const triggerCreateBaseSchema = triggerBaseSchema.pick({
   instruction: true,
   enabled: true,
   maxRunsToKeep: true,
-  search: true,
   includeMemories: true,
   extractMemories: true,
 });
@@ -4053,7 +4060,6 @@ export const triggerUpdateSchema = strictRequest(
         agentId: true,
         enabled: true,
         maxRunsToKeep: true,
-        search: true,
         includeMemories: true,
         extractMemories: true,
       })

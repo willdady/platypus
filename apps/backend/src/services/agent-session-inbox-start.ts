@@ -90,7 +90,6 @@ const userTurn = (session: InboxSession, entry: InboxRow): NextTurn => {
         parts: entry.parts as unknown as SubmitParts,
       },
       parentId: session.activeLeafId ?? null,
-      search: entry.search,
     },
     claim: (tx) => deliverUnchangedInboxEntry(tx, entry),
   };
@@ -107,7 +106,6 @@ const automaticTurn = (
       trigger: "automatic",
       agentId: session.agentId,
       parentId: session.activeLeafId ?? null,
-      search: false,
     },
     // why: a User message saved meanwhile wins this Turn and takes the results with it
     claim: async (tx) => {

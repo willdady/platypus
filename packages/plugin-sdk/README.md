@@ -164,7 +164,7 @@ teardown happens while the reader is still waiting on the reply.
 
 ## Web-search backends
 
-A Web-search backend fills the **web-search toggle** for Providers without
+A Web-search backend serves an Agent's **Web search** for Providers without
 working native search (self-hosted OpenAI-compatible servers: vLLM, LiteLLM,
 SGLang…). An Operator selects one **per Provider**; its tools are injected only
 while the toggle is on, and gone when it is off.

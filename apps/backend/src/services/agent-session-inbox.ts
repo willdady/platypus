@@ -325,7 +325,6 @@ export const createInboxEntry = async (
     id: string;
     parts: unknown;
     delivery: AgentSessionInboxDelivery;
-    search?: boolean;
   },
 ): Promise<{ entry: InboxEntry; created: boolean }> => {
   const [existingBefore] = await db
@@ -398,7 +397,6 @@ export const createInboxEntry = async (
         kind: "user",
         delivery: input.delivery,
         parts: storedParts,
-        search: input.search ?? false,
       });
       return { row, created: true };
     });

@@ -149,8 +149,8 @@ const seedEntry = async (
   await pg.query(
     `INSERT INTO "agent_session_inbox"
        ("agent_session_id", "id", "position", "kind", "delivery", "parts",
-        "search", "state", "taken_by", "updated_at")
-     VALUES ($1, $2, $3, 'user', $4, $5::jsonb, false, $6, $7, $8)`,
+        "state", "taken_by", "updated_at")
+     VALUES ($1, $2, $3, 'user', $4, $5::jsonb, $6, $7, $8)`,
     [
       sessionId,
       id,
@@ -362,7 +362,6 @@ describe("Session Inbox routes", () => {
       kind: "user",
       delivery: "queue",
       state: "waiting",
-      search: false,
       parts: [{ type: "text", text: "first" }],
     });
 
@@ -381,7 +380,6 @@ describe("Session Inbox routes", () => {
     const second = await postEntry("own-1", {
       ...textEntry("steer-1", "second"),
       delivery: "steer",
-      search: true,
     });
     expect(second.status).toBe(201);
 
@@ -538,9 +536,9 @@ describe("Session Inbox routes", () => {
     await pg.query(
       `INSERT INTO "agent_session_inbox"
          ("agent_session_id", "id", "position", "kind", "delivery", "parts",
-          "search", "state", "task_agent_session_id", "task_outcome")
+          "state", "task_agent_session_id", "task_outcome")
        VALUES ('own-1', 'task-1', 2, 'task_result', NULL,
-               '[{"type":"text","text":"task result"}]'::jsonb, false,
+               '[{"type":"text","text":"task result"}]'::jsonb,
                'waiting', 'child-1', 'succeeded')`,
     );
 
@@ -570,9 +568,9 @@ describe("Session Inbox routes", () => {
     await pg.query(
       `INSERT INTO "agent_session_inbox"
          ("agent_session_id", "id", "position", "kind", "delivery", "parts",
-          "search", "state", "task_agent_session_id", "task_outcome")
+          "state", "task_agent_session_id", "task_outcome")
        VALUES ('own-1', 'task-1', 1, 'task_result', NULL,
-               '[{"type":"text","text":"task result"}]'::jsonb, false,
+               '[{"type":"text","text":"task result"}]'::jsonb,
                'waiting', 'child-1', 'succeeded')`,
     );
 

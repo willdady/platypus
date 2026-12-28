@@ -161,6 +161,17 @@ describe("Organization Agent Routes", () => {
       });
     });
 
+    it("lets an Org Admin set Web search on a Shared Agent", async () => {
+      mockSession();
+      fake = world();
+
+      const res = await put("agent-1", { search: true });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ search: true });
+      expect(find("agent-1")).toMatchObject({ search: true });
+    });
+
     it("blocks an update that references a workspace-private resource", async () => {
       mockSession();
       fake = world();

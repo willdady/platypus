@@ -267,7 +267,7 @@ const runTrigger = async (
 
   const input: RunInput = {
     runId,
-    request: { agentId, search: trigger.search },
+    request: { agentId },
     messages,
     includeMemories: trigger.includeMemories,
   };
