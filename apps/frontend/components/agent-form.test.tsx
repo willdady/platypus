@@ -33,6 +33,7 @@ vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
 
 import { AgentForm } from "./agent-form";
+import { UnsavedChangesProvider } from "./unsaved-changes-guard";
 import { FIX_FORM_ERRORS_MESSAGE } from "@/lib/apply-write-outcome";
 
 const provider: Provider = {
@@ -1246,7 +1247,48 @@ describe("AgentForm Web search switch", () => {
     ).toBe(true);
   });
 
-  it("shows the switch off when a stored Agent's Provider can't search", async () => {
+  it("leaves a stored on switch clean when its Provider can't search, and keeps it when saving another field", async () => {
+    const plainProvider = {
+      ...provider,
+      searchSource: "none",
+    };
+    setDataFor("/providers", { results: [plainProvider] });
+    setDataFor("/agents/a1", { ...stored, search: true });
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    render(
+      <UnsavedChangesProvider>
+        <AgentForm
+          orgId="org1"
+          workspaceId="ws1"
+          toolSets={[]}
+          agents={[]}
+          agentId="a1"
+        />
+      </UnsavedChangesProvider>,
+    );
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeChecked();
+    expect(search).toBeEnabled();
+    expect(
+      screen.getByText(/The chosen Provider can't search the web/),
+    ).toBeInTheDocument();
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Renamed" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema),
+    ).toMatchObject({ name: "Renamed", search: true });
+  });
+
+  it("lets the user turn off a stored on switch when its Provider can't search", async () => {
     const plainProvider = {
       ...provider,
       searchSource: "none",
@@ -1256,7 +1298,8 @@ describe("AgentForm Web search switch", () => {
     renderEdit();
 
     const search = await screen.findByRole("switch", { name: "Web search" });
-    await waitFor(() => expect(search).not.toBeChecked());
+    fireEvent.click(search);
+    expect(search).not.toBeChecked();
     expect(search).toBeDisabled();
   });
 
@@ -1303,6 +1346,29 @@ describe("AgentForm Web search switch", () => {
 
     await waitFor(() => expect(search).not.toBeChecked());
     expect(search).toBeDisabled();
+  });
+
+  it("keeps Web search when picking another model on the same Provider", async () => {
+    const twoModelProvider = {
+      ...provider,
+      searchSource: "tavily",
+      modelIds: [
+        { id: "gpt-4o", passthroughFileTypes: [] },
+        { id: "gpt-4o-mini", passthroughFileTypes: [] },
+      ],
+    } as Provider;
+    setDataFor("/providers", { results: [twoModelProvider] });
+    setDataFor("/agents/a1", { ...stored, search: true });
+    renderEdit();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeChecked();
+    await selectOption(
+      screen.getByRole("combobox", { name: "Model" }),
+      "gpt-4o-mini",
+    );
+
+    expect(search).toBeChecked();
   });
 
   it("shows an Agent's stored switch on and is disabled on a read-only Shared Agent", async () => {

@@ -442,7 +442,11 @@ function AgentForm({
       ...prevData,
       providerId: selection?.providerId ?? "",
       modelId: selection?.modelId ?? "",
-      ...(!nextCanSearch ? { search: false } : {}),
+      ...(selection &&
+      selection.providerId !== prevData.providerId &&
+      !nextCanSearch
+        ? { search: false }
+        : {}),
     }));
   };
 
@@ -466,7 +470,6 @@ function AgentForm({
   });
   const reasoningMap = selectedModel?.reasoning;
   const selectedProvider = providers.find((p) => p.id === formData.providerId);
-  const selectedProviderId = selectedProvider?.id;
   const canSearch = selectedProvider
     ? getSearchCapability(selectedProvider)
     : false;
@@ -475,13 +478,6 @@ function AgentForm({
     : !canSearch
       ? "The chosen Provider can't search the web. Choose another Provider or set up Web search on it."
       : "Let this Agent search the web using the Provider's Web search setting.";
-
-  useEffect(() => {
-    if (!selectedProviderId || canSearch) return;
-    setFormData((prevData) =>
-      prevData.search ? { ...prevData, search: false } : prevData,
-    );
-  }, [selectedProviderId, canSearch, setFormData]);
 
   const form = (
     <form
@@ -718,7 +714,9 @@ function AgentForm({
                       search: checked,
                     }))
                   }
-                  disabled={isSubmitting || readOnly || !canSearch}
+                  disabled={
+                    isSubmitting || readOnly || (!canSearch && !formData.search)
+                  }
                 />
               </FieldGroup>
             </FieldSet>
