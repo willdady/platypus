@@ -7,7 +7,10 @@ import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { SessionsTrayLink } from "@/components/sessions-tray-link";
 import { a2aClientOf } from "@/lib/agent-session-a2a";
-import { agentSessionLabel } from "@/lib/agent-session-label";
+import {
+  agentSessionLabel,
+  agentSessionLabelText,
+} from "@/lib/agent-session-label";
 import type { Serialized } from "@/lib/api-write";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +36,6 @@ export function AgentSessionRow({
   onDelete?: (session: SessionListRow) => void;
 }) {
   const triggerRun = session.triggerName !== undefined;
-  const name = agentSessionLabel(session);
   const client = a2aClientOf(session);
   const trailing = counterpart ?? client;
   const stateLabel = !showStateLabel
@@ -62,7 +64,9 @@ export function AgentSessionRow({
         />
       )}
       {client && <A2aClientIcon client={client} />}
-      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {agentSessionLabelText(session)}
+      </span>
       {stateLabel && (
         <span className="shrink-0 text-xs text-muted-foreground">
           {stateLabel}
@@ -117,7 +121,7 @@ export function AgentSessionRow({
           )}
         >
           <RowActionsMenu
-            name={name}
+            name={agentSessionLabel(session)}
             size="icon-xs"
             remove={{
               onSelect: () => onDelete(session),

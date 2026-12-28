@@ -14,18 +14,45 @@ export function agentSessionLabel(
   locale?: string,
   options?: DateFormatOptions,
 ): string {
-  if (agentSession.triggerName !== undefined) {
-    const activeAt = new Date(
-      agentSession.lastActiveAt ?? agentSession.createdAt,
-    );
-    if (Number.isNaN(activeAt.getTime())) return agentSession.triggerName;
-    return `${formatDate(activeAt, locale, options)} · ${agentSession.triggerName}`;
-  }
-  if (agentSession.labelText === undefined)
-    return agentSession.label ?? "New session";
+  const text = agentSessionLabelText(agentSession);
+  if (
+    agentSession.triggerName === undefined &&
+    agentSession.labelText === undefined
+  )
+    return text;
   const activeAt = new Date(
     agentSession.lastActiveAt ?? agentSession.createdAt,
   );
-  if (Number.isNaN(activeAt.getTime())) return agentSession.labelText;
-  return `${formatDate(activeAt, locale, options)} · ${agentSession.labelText}`;
+  if (Number.isNaN(activeAt.getTime())) return text;
+  return `${formatDate(activeAt, locale, options)} · ${text}`;
+}
+
+export function agentSessionLabelText(
+  agentSession: AgentSessionLabelLike,
+): string {
+  return (
+    agentSession.triggerName ??
+    agentSession.labelText ??
+    agentSession.label ??
+    "New session"
+  );
+}
+
+export function groupAgentSessionsByDate<T extends AgentSessionLabelLike>(
+  agentSessions: readonly T[],
+  locale?: string,
+  options?: DateFormatOptions,
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const agentSession of agentSessions) {
+    const date = formatDate(
+      agentSession.lastActiveAt ?? agentSession.createdAt,
+      locale,
+      options,
+    );
+    const group = groups.get(date);
+    if (group) group.push(agentSession);
+    else groups.set(date, [agentSession]);
+  }
+  return groups;
 }

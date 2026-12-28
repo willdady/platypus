@@ -35,7 +35,10 @@ import {
 } from "@/hooks/use-agent-session-pages";
 import { useAgentSessionDeleteFlow } from "@/hooks/use-agent-session-delete-flow";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { agentSessionLabel } from "@/lib/agent-session-label";
+import {
+  agentSessionLabel,
+  groupAgentSessionsByDate,
+} from "@/lib/agent-session-label";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
 import { agentSessionListEntity, type Scope } from "@/lib/api-write";
 import { canChangeAgentSession } from "@/lib/authorization";
@@ -371,7 +374,7 @@ export function AgentSessionsPanel({
   }, [loadMoreElement, activeIsLoadingMore, activeSetSize]);
 
   const list = (label: string, sessions: SessionListRow[]) => (
-    <div>
+    <div key={label}>
       <h3 className="mb-2 px-2 text-muted-foreground text-xs font-medium uppercase">
         {label}
       </h3>
@@ -383,6 +386,12 @@ export function AgentSessionsPanel({
             href={routes.sessions.detail(session.id)}
             current={session.id === agentSessionId}
             trayAgentId={agentId}
+            counterpart={
+              session.delegatedBy
+                ? `from ${session.delegatedBy.agentName}`
+                : undefined
+            }
+            showStateLabel={activeTab === "automated"}
             canDelete={canDelete}
             onDelete={deleteFlow.request}
           />
@@ -390,6 +399,11 @@ export function AgentSessionsPanel({
       </ul>
     </div>
   );
+
+  const listsByDate = (sessions: SessionListRow[]) =>
+    Array.from(groupAgentSessionsByDate(sessions), ([date, group]) =>
+      list(date, group),
+    );
 
   const loadMoreButton = (paging: typeof sessionsPaging) =>
     paging.hasMore ? (
@@ -439,7 +453,7 @@ export function AgentSessionsPanel({
         </p>
       )}
       {replying.length > 0 && list("Replying now", replying)}
-      {recent.length > 0 && list("Recent", recent)}
+      {listsByDate(recent)}
       {!isNewSession && !replying.length && !recent.length && (
         <ListState variant="empty">No sessions yet.</ListState>
       )}
@@ -448,7 +462,7 @@ export function AgentSessionsPanel({
   );
 
   const automatedContent = (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       <div
         role="group"
         aria-label="Filter automated sessions"
@@ -478,29 +492,11 @@ export function AgentSessionsPanel({
           subject: "automated sessions",
           loadingLabel: "Loading automated sessions",
         },
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
           {automatedPaging.results.length === 0 && (
             <ListState variant="empty">{filterConfig.empty}</ListState>
           )}
-          <ul aria-label="Automated" className="flex flex-col gap-0.5">
-            {automatedPaging.results.map((session) => (
-              <AgentSessionRow
-                key={session.id}
-                session={session}
-                href={routes.sessions.detail(session.id)}
-                current={session.id === agentSessionId}
-                trayAgentId={agentId}
-                counterpart={
-                  session.delegatedBy
-                    ? `from ${session.delegatedBy.agentName}`
-                    : undefined
-                }
-                showStateLabel
-                canDelete={canDelete}
-                onDelete={deleteFlow.request}
-              />
-            ))}
-          </ul>
+          {listsByDate(automatedPaging.results)}
           {loadMoreButton(automatedPaging)}
         </div>,
       )}

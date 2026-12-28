@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { formatDate } from "./format-date";
-import { agentSessionLabel } from "./agent-session-label";
+import {
+  agentSessionLabel,
+  groupAgentSessionsByDate,
+} from "./agent-session-label";
 
 const CREATED_AT = new Date("2026-03-03T21:00:00.000Z");
 
@@ -75,5 +78,19 @@ describe("agentSessionLabel", () => {
     expect(
       agentSessionLabel({ labelText: "First line", createdAt: "not a date" }),
     ).toBe("First line");
+  });
+});
+
+describe("groupAgentSessionsByDate", () => {
+  it("groups by last-active day in the viewer's time zone, keeping order", () => {
+    const a = { createdAt: CREATED_AT, lastActiveAt: "2026-03-04T01:00:00Z" };
+    const b = { createdAt: CREATED_AT };
+    const c = { createdAt: "2026-03-03T01:00:00Z", lastActiveAt: null };
+    const grouped = (timeZone: string) => [
+      ...groupAgentSessionsByDate([a, b, c], "en-AU", { timeZone }).values(),
+    ];
+
+    expect(grouped("UTC")).toEqual([[a], [b, c]]);
+    expect(grouped("Australia/Sydney")).toEqual([[a, b], [c]]);
   });
 });

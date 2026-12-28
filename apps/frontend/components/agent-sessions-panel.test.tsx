@@ -26,7 +26,10 @@ vi.mock("@/components/auth-provider", () => ({
 }));
 
 vi.mock("@/lib/format-date", () => ({
-  formatDate: () => "4 Mar 2026",
+  formatDate: (value: Date | string) =>
+    new Date(value).toISOString().startsWith("2026-03-05")
+      ? "5 Mar 2026"
+      : "4 Mar 2026",
   formatDateTime: () => "4 Mar 2026, 8:00 am",
 }));
 
@@ -42,6 +45,7 @@ const BASE = "/org1/workspace/ws1";
 type Row = {
   id: string;
   status: string;
+  lastActiveAt?: string;
   triggerName?: string;
   a2aClientName?: string | null;
   delegatedBy?: {
@@ -222,7 +226,7 @@ describe("AgentSessionsPanel", () => {
     renderFresh(tray());
 
     const replying = await screen.findByRole("list", { name: "Replying now" });
-    const recent = await screen.findByRole("list", { name: "Recent" });
+    const recent = await screen.findByRole("list", { name: "4 Mar 2026" });
     expect(within(recent).getAllByRole("listitem")).toHaveLength(1);
     expect(within(replying).getByRole("link")).toHaveTextContent("Label c2");
     expect(
@@ -232,6 +236,33 @@ describe("AgentSessionsPanel", () => {
       screen.queryByRole("link", { name: /Label c3/ }),
     ).not.toBeInTheDocument();
   });
+
+  it.each([
+    { tab: "Sessions", openSessionIsAutomated: false, make: row },
+    { tab: "Automated", openSessionIsAutomated: true, make: delegatedRow },
+  ])(
+    "groups $tab by date without repeating the date on each row",
+    async ({ openSessionIsAutomated, make }) => {
+      sessions = [
+        make("s1", { lastActiveAt: "2026-03-05T00:00:00.000Z" }),
+        make("s2"),
+        make("s3"),
+      ];
+      renderFresh(tray({ agentId: "by-date", openSessionIsAutomated }));
+
+      const newer = await screen.findByRole("list", { name: "5 Mar 2026" });
+      const older = screen.getByRole("list", { name: "4 Mar 2026" });
+      expect(within(newer).getAllByRole("link")).toHaveLength(1);
+      expect(within(older).getAllByRole("link")).toHaveLength(2);
+      expect(
+        screen
+          .getAllByRole("heading", { level: 3 })
+          .map((heading) => heading.textContent),
+      ).toEqual(["5 Mar 2026", "4 Mar 2026"]);
+      for (const link of screen.getAllByRole("link"))
+        expect(link).not.toHaveTextContent("Mar 2026");
+    },
+  );
 
   it("names the close control with a tooltip", () => {
     const onClose = vi.fn();
@@ -489,7 +520,7 @@ describe("AgentSessionsPanel automated", () => {
     );
 
     await selectTab(/^Automated/);
-    const list = await screen.findByRole("list", { name: "Automated" });
+    const list = await screen.findByRole("list", { name: "4 Mar 2026" });
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(4);
 
@@ -511,7 +542,7 @@ describe("AgentSessionsPanel automated", () => {
     const triggerItem = items[1];
     expect(
       within(triggerItem).getByRole("link", {
-        name: /4 Mar 2026.*Long nightly digest trigger/,
+        name: /Long nightly digest trigger/,
       }),
     ).toBeInTheDocument();
     expect(
@@ -564,13 +595,13 @@ describe("AgentSessionsPanel automated", () => {
 
     const all = await screen.findByRole("button", { name: "All" });
     expect(all).toHaveAttribute("aria-pressed", "true");
-    const list = await screen.findByRole("list", { name: "Automated" });
+    const list = await screen.findByRole("list", { name: "4 Mar 2026" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(3);
 
     fireEvent.click(screen.getByRole("button", { name: "Trigger runs" }));
     await waitFor(() =>
       expect(
-        within(screen.getByRole("list", { name: "Automated" })).getAllByRole(
+        within(screen.getByRole("list", { name: "4 Mar 2026" })).getAllByRole(
           "listitem",
         ),
       ).toHaveLength(1),
@@ -583,7 +614,7 @@ describe("AgentSessionsPanel automated", () => {
     ).toBeInTheDocument();
     expect(listCalls("filter-automated", "trigger_run")).toBe(1);
     expect(
-      within(screen.getByRole("list", { name: "Automated" })).getByText(
+      within(screen.getByRole("list", { name: "4 Mar 2026" })).getByText(
         /Digest/,
       ),
     ).toBeInTheDocument();
@@ -591,7 +622,7 @@ describe("AgentSessionsPanel automated", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delegated tasks" }));
     await waitFor(() =>
       expect(
-        within(screen.getByRole("list", { name: "Automated" })).getByText(
+        within(screen.getByRole("list", { name: "4 Mar 2026" })).getByText(
           "from Parent Agent",
         ),
       ).toBeInTheDocument(),
@@ -604,7 +635,7 @@ describe("AgentSessionsPanel automated", () => {
     fireEvent.click(screen.getByRole("button", { name: "A2A" }));
     await waitFor(() =>
       expect(
-        within(screen.getByRole("list", { name: "Automated" })).getByRole(
+        within(screen.getByRole("list", { name: "4 Mar 2026" })).getByRole(
           "img",
           { name: "Over A2A from Hermes" },
         ),
@@ -618,7 +649,7 @@ describe("AgentSessionsPanel automated", () => {
     fireEvent.click(screen.getByRole("button", { name: "All" }));
     await waitFor(() =>
       expect(
-        within(screen.getByRole("list", { name: "Automated" })).getAllByRole(
+        within(screen.getByRole("list", { name: "4 Mar 2026" })).getAllByRole(
           "listitem",
         ),
       ).toHaveLength(3),
@@ -629,7 +660,7 @@ describe("AgentSessionsPanel automated", () => {
     sessions = [triggerRow("t1", {}, "Digest")];
     const first = renderFresh(tray({ agentId: "empty-filters" }));
     await selectTab(/^Automated/);
-    await screen.findByRole("list", { name: "Automated" });
+    await screen.findByRole("list", { name: "4 Mar 2026" });
 
     fireEvent.click(screen.getByRole("button", { name: "Delegated tasks" }));
     expect(
@@ -672,7 +703,7 @@ describe("AgentSessionsPanel automated", () => {
     expect(
       await screen.findByRole("tab", { name: /^Automated/ }),
     ).toHaveAttribute("aria-selected", "true");
-    await screen.findByRole("list", { name: "Automated" });
+    await screen.findByRole("list", { name: "4 Mar 2026" });
 
     await selectTab(/^Sessions/);
     expect(screen.getByRole("tab", { name: /^Sessions/ })).toHaveAttribute(
@@ -864,7 +895,7 @@ describe("AgentSessionsPanel automated", () => {
         screen.getByRole("tab", { name: "Automated 2" }),
       ).toBeInTheDocument();
       expect(
-        within(screen.getByRole("list", { name: "Automated" })).getAllByRole(
+        within(screen.getByRole("list", { name: "4 Mar 2026" })).getAllByRole(
           "listitem",
         ),
       ).toHaveLength(2);
@@ -883,7 +914,7 @@ describe("AgentSessionsPanel automated", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    const list = screen.getByRole("list", { name: "Automated" });
+    const list = screen.getByRole("list", { name: "4 Mar 2026" });
     expect(
       within(list).getByRole("img", { name: "Replying" }),
     ).toBeInTheDocument();
@@ -902,23 +933,23 @@ describe("AgentSessionsPanel automated", () => {
   it("keeps a separate scroll position for each tab", async () => {
     sessions = [row("c1"), delegatedRow("d1")];
     renderFresh(tray({ agentId: "scroll-agent" }));
-    await screen.findByRole("list", { name: "Recent" });
+    await screen.findByRole("list", { name: "4 Mar 2026" });
     const scroller = screen.getByTestId("agent-sessions-scroll");
     scroller.scrollTop = 100;
     fireEvent.scroll(scroller);
 
     await selectTab(/^Automated/);
-    await screen.findByRole("list", { name: "Automated" });
+    await screen.findByRole("list", { name: "4 Mar 2026" });
     await waitFor(() => expect(scroller.scrollTop).toBe(0));
     scroller.scrollTop = 250;
     fireEvent.scroll(scroller);
 
     await selectTab(/^Sessions/);
-    await screen.findByRole("list", { name: "Recent" });
+    await screen.findByRole("list", { name: "4 Mar 2026" });
     await waitFor(() => expect(scroller.scrollTop).toBe(100));
 
     await selectTab(/^Automated/);
-    await screen.findByRole("list", { name: "Automated" });
+    await screen.findByRole("list", { name: "4 Mar 2026" });
     await waitFor(() => expect(scroller.scrollTop).toBe(250));
   });
 
@@ -935,7 +966,7 @@ describe("AgentSessionsPanel automated", () => {
       }),
     );
     const automatedList = await screen.findByRole("list", {
-      name: "Automated",
+      name: "4 Mar 2026",
     });
     const trigger = within(automatedList).getByRole("button", {
       name: /^Actions for .*Label d1$/,
@@ -953,7 +984,7 @@ describe("AgentSessionsPanel automated", () => {
     expect(
       await screen.findByRole("tab", { name: "Automated 0" }),
     ).toBeInTheDocument();
-    await screen.findByRole("list", { name: "Recent" });
+    await screen.findByRole("list", { name: "4 Mar 2026" });
     await screen.findByRole("button", { name: "Load more" });
     expect(screen.getAllByRole("listitem")).toHaveLength(30);
     act(() => intersect.reveal());
@@ -980,7 +1011,7 @@ describe("AgentSessionsPanel automated", () => {
     renderFresh(tray({ openSessionIsAutomated: true }));
     await screen.findByRole("button", { name: "Load more" });
     expect(
-      within(screen.getByRole("list", { name: "Automated" })).getAllByRole(
+      within(screen.getByRole("list", { name: "4 Mar 2026" })).getAllByRole(
         "listitem",
       ),
     ).toHaveLength(30);
@@ -988,7 +1019,7 @@ describe("AgentSessionsPanel automated", () => {
     act(() => intersect.reveal());
     await waitFor(() =>
       expect(
-        within(screen.getByRole("list", { name: "Automated" })).getAllByRole(
+        within(screen.getByRole("list", { name: "4 Mar 2026" })).getAllByRole(
           "listitem",
         ),
       ).toHaveLength(60),
@@ -1050,7 +1081,7 @@ describe("AgentSessionsPanel automated", () => {
       row("a1", { a2aClientName: "Hermes" }),
     ];
     renderFresh(tray({ openSessionIsAutomated: true }));
-    await screen.findByRole("list", { name: "Automated" });
+    await screen.findByRole("list", { name: "4 Mar 2026" });
     expect(
       screen.queryByRole("button", { name: /^Actions for/ }),
     ).not.toBeInTheDocument();
