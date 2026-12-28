@@ -14,7 +14,8 @@ import type {
   LanguageModelV3CallOptions,
   LanguageModelV3StreamPart,
 } from "@ai-sdk/provider";
-import { APICallError } from "ai";
+import { APICallError, type FileUIPart } from "ai";
+import sharp from "sharp";
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { z } from "zod";
 import type { ConcreteModelId } from "@platypus/schemas";
@@ -28,6 +29,11 @@ import {
 import { mockLogger } from "../test-setup.ts";
 import { composeToolSet, registerToolSet } from "../tools/index.ts";
 import { CORE_BUILTIN_OWNER } from "../plugins/registry.ts";
+import {
+  decodeImageBytes,
+  MAX_MODEL_IMAGE_LONG_EDGE,
+} from "./image-reduction.ts";
+import { oversizedJpeg } from "./image.test-fixtures.ts";
 
 const HOLD_TOOL_SET = "test.steering-hold-2595";
 const approvalGate = { ask: false };
@@ -340,7 +346,12 @@ const activeMessages = async () => {
 };
 
 const startLiveTurn = async (
-  options: { id?: string; text?: string; parentId?: string | null } = {},
+  options: {
+    id?: string;
+    text?: string;
+    parentId?: string | null;
+    files?: FileUIPart[];
+  } = {},
 ) => {
   const response = await startTurn({
     scope: ownerScope(),
@@ -351,7 +362,10 @@ const startLiveTurn = async (
       message: {
         id: options.id ?? "u-live",
         role: "user",
-        parts: [{ type: "text", text: options.text ?? "hello" }],
+        parts: [
+          { type: "text", text: options.text ?? "hello" },
+          ...(options.files ?? []),
+        ],
       },
       parentId: options.parentId ?? null,
     },
@@ -804,6 +818,40 @@ describe("steering a running reply with the real AgentRunner", () => {
       messages[1]?.parts.some((part) => part.type === "steering-message"),
     ).toBe(false);
     expect(await inboxStates()).toHaveLength(1);
+  });
+
+  it("downscales an oversized image on the turn it is attached and stores the original", async () => {
+    await seedSession();
+    providerState.doStream = () => textReply("Nice photo.", "t1");
+    const photo = await oversizedJpeg();
+
+    const response = await startLiveTurn({
+      files: [
+        {
+          type: "file",
+          mediaType: "image/jpeg",
+          filename: "photo.jpg",
+          url: `data:image/jpeg;base64,${photo.toString("base64")}`,
+        },
+      ],
+    });
+    await response.text();
+    await vi.waitFor(async () =>
+      expect(await sessionStatus()).toBe("succeeded"),
+    );
+
+    const sent = promptOf(0)
+      .flatMap((message) => (message.role === "user" ? message.content : []))
+      .find((part) => part.type === "file");
+    const { width } = await sharp(
+      decodeImageBytes(sent?.data) ?? undefined,
+    ).metadata();
+    expect(width).toBe(MAX_MODEL_IMAGE_LONG_EDGE);
+
+    const [message] = await activeMessages();
+    const file = message.parts.find((part) => part.type === "file");
+    const key = String(file?.url).slice("storage://".length);
+    expect((await getStorage().get(key))?.data.equals(photo)).toBe(true);
   });
 
   it("sends a steering message with an image and a text file and stores only storage references", async () => {

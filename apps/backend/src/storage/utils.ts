@@ -235,6 +235,21 @@ const mapMessageParts = async (
   return mapped;
 };
 
+const reduceDataUrlPart = async <T extends { url: string }>(
+  part: T,
+): Promise<T> => {
+  if (!part.url.startsWith("data:image/")) return part;
+  const decoded = decodeDataUrl(part.url);
+  if (!decoded) return part;
+  const reduction = await reduceImageForModel(
+    Buffer.from(decoded.bytes),
+    decoded.mediaType,
+  );
+  return reduction.status === "reduced"
+    ? { ...part, url: dataUrlFor(reduction.bytes, reduction.mediaType) }
+    : part;
+};
+
 // why: a model fetching a /files/ URL has no session cookie, so the bytes are inlined instead
 export async function inlineFileUrls(
   messages: PlatypusUIMessage[],
@@ -263,6 +278,9 @@ export async function inlineFileUrls(
           }
 
           const url = part.url;
+
+          // why: on the turn it is attached a file is still a data URL, not yet stored
+          if (url.startsWith("data:")) return reduceDataUrlPart(part);
 
           const candidate = resolvableStorageKeyFromUrl(url, backendOrigin);
           if (!candidate) {

@@ -643,6 +643,33 @@ describe("Storage Utils", () => {
       ).toContain(key);
     });
 
+    it("downscales an oversized image that is still a data URL, storing nothing", async () => {
+      const url = `data:image/jpeg;base64,${(await oversizedJpeg()).toString("base64")}`;
+
+      const inlined = await inlineFileUrls(
+        [createMessageWithFile("msg-1", url)],
+        backendOrigin,
+        agentSession,
+      );
+
+      const sent = decodeDataUrl((inlined[0].parts[1] as FileUIPart).url);
+      const meta = await sharp(sent?.bytes).metadata();
+      expect(meta.width).toBe(MAX_MODEL_IMAGE_LONG_EDGE);
+      expect(await storedFiles()).toHaveLength(0);
+    });
+
+    it("sends an oversized animated GIF that is still a data URL unchanged", async () => {
+      const url = `data:image/gif;base64,${(await oversizedAnimatedGif()).toString("base64")}`;
+
+      const inlined = await inlineFileUrls(
+        [createMessageWithFile("msg-1", url)],
+        backendOrigin,
+        agentSession,
+      );
+
+      expect((inlined[0].parts[1] as FileUIPart).url).toBe(url);
+    });
+
     it("brings a within-dimension image under the byte cap", async () => {
       const bytes = await bigPng();
       const { message } = await storeImage(bytes, "image/png");
