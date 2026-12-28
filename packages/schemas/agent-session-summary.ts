@@ -86,8 +86,6 @@ export const transcriptSummarySchema = z.object({
   createdAt: z.date(),
 });
 
-export type TranscriptSummaryRow = z.infer<typeof transcriptSummarySchema>;
-
 type TranscriptSummaryCoverage = Pick<
   TranscriptSummary,
   "anchorId" | "coveredIds"

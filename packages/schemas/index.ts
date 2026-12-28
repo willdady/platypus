@@ -612,10 +612,6 @@ export const agentSessionInboxCreateSchema = strictRequest(
   }),
 );
 
-export type AgentSessionInboxCreate = z.infer<
-  typeof agentSessionInboxCreateSchema
->;
-
 export const agentSessionInboxUpdateSchema = strictRequest(
   z.object({
     parts: turnMessagePartsSchema.optional(),
@@ -624,10 +620,6 @@ export const agentSessionInboxUpdateSchema = strictRequest(
 ).refine((data) => data.parts !== undefined || data.delivery !== undefined, {
   message: "Provide the parts or the delivery to change.",
 });
-
-export type AgentSessionInboxUpdate = z.infer<
-  typeof agentSessionInboxUpdateSchema
->;
 
 export const agentSessionListItemSchema = agentSessionSchema
   .pick({
@@ -1211,8 +1203,6 @@ export const toolSchema = z.object({
   category: z.string().optional(),
 });
 
-export type Tool = z.infer<typeof toolSchema>;
-
 // Tool Set
 
 export const toolSetSchema = z.object({
@@ -1433,8 +1423,6 @@ export const mcpRecordSchema = mcpBaseSchema.extend({
   oauthIssuer: z.string().nullish(),
 });
 
-export type McpRecord = z.infer<typeof mcpRecordSchema>;
-
 /**
  * An MCP as a route returns one — one shape for every reader, writes included.
  * Minted OAuth tokens never appear; `oauthAuthorized` reports whether the server
@@ -1557,7 +1545,6 @@ const attachmentBaseSchema = z.object({
 });
 
 export const attachmentSchema = attachmentBaseSchema;
-export type Attachment = z.infer<typeof attachmentSchema>;
 
 export const attachmentCreateSchema = strictRequest(
   attachmentBaseSchema.pick({
@@ -3703,7 +3690,6 @@ export type UserFact = z.infer<typeof userFactSchema>;
 export const userFactListSchema = z.object({
   results: z.array(userFactSchema),
 });
-export type UserFactList = z.infer<typeof userFactListSchema>;
 
 export const userFactCreateSchema = strictRequest(
   z.object({
@@ -4391,8 +4377,6 @@ export const notificationSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
 });
-
-export type Notification = z.infer<typeof notificationSchema>;
 
 export const notificationListItemSchema = notificationSchema.extend({
   agentName: z.string().nullable(),

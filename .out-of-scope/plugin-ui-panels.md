@@ -67,9 +67,8 @@ append-only API change. Reconsidering means first deciding that human-facing,
 core-framed _plugin_ surfaces belong in Platypus at all, then amending ADR-0013
 to open a UI extension point (and settling the iframe sandboxing /
 signed-identity security model). Until that directional decision changes, this
-stays out of scope. Note that the dashboards iframe-widget alternative does **not**
-require reopening this — it is a separate, in-scope piece of work. Delete this
-file only if the _plugin extension-point_ decision itself is revisited.
+stays out of scope. Delete this file only if the _plugin extension-point_
+decision itself is revisited.
 
 ## Prior requests
 

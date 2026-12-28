@@ -142,8 +142,8 @@ indefinitely.
 
 One accidental bound existed and is gone: #463 reported that Direct (no-Agent)
 chats resolved `maxSteps` to `1`, which capped blast radius on the one surface
-where search is the only tool. That was a bug, not a control; Direct chats now
-get `DEFAULT_DIRECT_MAX_STEPS` (`packages/schemas/index.ts`).
+where search is the only tool. That was a bug, not a control, and Direct chats
+were removed in 5.0 (#2520).
 
 ## What would change our mind
 

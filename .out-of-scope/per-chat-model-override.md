@@ -11,6 +11,11 @@ This rejects the **override**, not the observation underneath it. Wanting the
 same capabilities on a cheaper or stronger model is a reasonable thing to want;
 the answer in Platypus is a second Agent, and that is the intended shape.
 
+> **Update (5.0):** Direct chats were removed (#2520), so every Turn runs against
+> an Agent, and a Chat is now called a Session. The per-Chat model and sampling
+> settings, and the `agent-plan.ts` fork quoted below, are gone. The decision is
+> unchanged: a Session cannot override its Agent's model.
+
 ## Why it is out of scope
 
 ### The rule it breaks is load-bearing, not descriptive
