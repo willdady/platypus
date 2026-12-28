@@ -271,16 +271,10 @@ result the Agent produced, written as the run goes. A run that fails or is
 cancelled keeps what it wrote up to that point. A _Suppressed_ run never started,
 so it has none.
 
-Opening a run takes you to its Session, where the whole Transcript lives: the
-response and tool calls in the conversation, and a linked row for each delegated
-task. That Session is read-only in the app and is deleted with its run. It is
-the record [Extract memories](#memories-in-a-run) reads.
-
-A run with no Session has only its run page: a **Pending** run's page refreshes
-until the run starts, then opens its Session; a run that failed before starting,
-and a **Suppressed** run, show their row with its status and error. Old links to
-a run still work: they open its Session when it has one, and its run page when
-it does not.
+The run's Session holds the whole Transcript: the response and tool calls in the
+conversation, and a linked row for each delegated task. It is read-only in the
+app and is deleted with its run. It is the record
+[Extract memories](#memories-in-a-run) reads.
 
 - **It is listed under the Agent's Automated tab.** The sidebar lists Agents,
   not Sessions. Open an Agent's tray and choose **Automated**, or its **Trigger
@@ -636,8 +630,8 @@ it can still be dropped after its 24-hour maximum age.
 **Trigger runs** is one page per Workspace. Open it from **Trigger runs** in the Triggers section of **Home**, or from the
 command menu. Recent runs from every Trigger in the
 Workspace are there, newest first, each row naming the Trigger it came from.
-Click a row to open that run's Session, or its run page when it has no Session.
-To edit its Trigger, choose **Edit trigger** from the row's three-dot menu. Older runs are pruned per Trigger — see
+Click a row to open that run. To edit its Trigger, choose **Edit trigger** from
+the row's three-dot menu. Older runs are pruned per Trigger — see
 [What a run does](#what-a-run-does).
 
 To see whether a Trigger is failing, you don't need this page: every Trigger in
@@ -707,23 +701,20 @@ happened behind the scenes.
 
 ### Inspect a run
 
-Clicking a run opens its Session: the run's strip sits above the conversation,
-and the conversation holds the final response the Agent produced, every tool
-call and result, and a linked row for each delegated task it started. Pick a
-delegated row to open that task's Session. The response is the first thing to
-read when you want to know what a headless run concluded; the timeline explains
-why. The strip's ⋮ menu adds **View trigger's runs**, which goes back to Trigger
-runs filtered to that Trigger.
+Clicking a run opens its Session, or its run page when it has no Session. In the
+Session, the run's strip sits above the conversation, and the conversation holds
+the final response the Agent produced, every tool call and result, and a linked
+row for each delegated task it started. Pick a delegated row to open that task's
+Session. The response is the first thing to read when you want to know what a
+headless run concluded; the timeline explains why. The strip's ⋮ menu adds
+**View trigger's runs**, which goes back to Trigger runs filtered to that
+Trigger. Old links to a run work the same way.
 
-A run with no Session opens a reduced page showing only its row, with its status
-and error. A **Pending** run's page keeps refreshing and opens the Session once
-the run starts. A run that failed before starting, and a **Suppressed** run,
-stay on that reduced page; a Suppressed row is not a link in **Trigger runs**,
+A run with no Session has a reduced run page showing only its row, with its
+status and error. A _Pending_ run's page keeps refreshing and opens the Session
+once the run starts. A run that failed before starting, and a _Suppressed_ run,
+stay on that reduced page; a _Suppressed_ row is not a link in **Trigger runs**,
 though its three-dot menu still works.
-
-A **Timeline** button on the run's Session opens the run's timeline in the side
-panel beside the conversation, replacing an open Files or Artifact panel. The
-same button, or the panel's close button, closes it.
 
 The timeline answers "where did this run's time go?". It is a waterfall: one
 line per thing the Agent did, laid out against the run's whole span, so a long

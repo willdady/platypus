@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { TriggerRunDetail } from "@platypus/schemas";
 import { formatDateTime } from "@/lib/format-date";
 import {
-  triggerRunDetail as runFixture,
+  serializedTriggerRunDetail,
   TRIGGER_RUN_FIXTURE_STARTED_AT,
 } from "@/test/trigger-run-fixtures";
 import { formatTokens } from "@/lib/context-window";
@@ -26,8 +26,7 @@ vi.mock("@/lib/clipboard", () => ({
 const T0 = TRIGGER_RUN_FIXTURE_STARTED_AT;
 
 function serialized(over: Partial<TriggerRunDetail> = {}) {
-  const detail = runFixture(over);
-  return JSON.parse(JSON.stringify(detail)) as Serialized<TriggerRunDetail>;
+  return serializedTriggerRunDetail(over);
 }
 
 function strip(
@@ -41,9 +40,11 @@ function strip(
     <TriggerRunStrip
       orgId="org-1"
       workspaceId="ws-1"
-      run={props.run}
-      error={props.error}
-      onRetry={props.onRetry ?? vi.fn()}
+      detail={{
+        run: props.run,
+        error: props.error,
+        onRetry: props.onRetry ?? vi.fn(),
+      }}
     />
   );
 }

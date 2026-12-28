@@ -11,6 +11,7 @@ import {
 } from "../db/schema.ts";
 import {
   paginationQuerySchema,
+  triggerRunDetailResponseSchema,
   triggerRunStatusSchema,
 } from "@platypus/schemas";
 import { requireAuth } from "../middleware/authentication.ts";
@@ -20,6 +21,7 @@ import {
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
 import { NotFoundError } from "../errors.ts";
+import { respond } from "../respond.ts";
 import type { Variables } from "../server.ts";
 
 const triggerRun = new Hono<{ Variables: Variables }>();
@@ -122,7 +124,10 @@ triggerRun.get(
       )
       .orderBy(asc(triggerRunEventTable.seq));
 
-    return c.json({ run: { ...run, hasSession: sessionId !== null }, events });
+    return respond(c, triggerRunDetailResponseSchema, {
+      run: { ...run, hasSession: sessionId !== null },
+      events,
+    });
   },
 );
 

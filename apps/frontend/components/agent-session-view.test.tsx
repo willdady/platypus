@@ -3701,6 +3701,18 @@ describe("a Trigger run's Session", () => {
     expect(screen.getByRole("button", { name: "Copy u1" })).toBeInTheDocument();
   });
 
+  it("holds a disabled Timeline control in the header while the Session loads", () => {
+    harness.responses.set(AGENT_SESSION_KEY, {
+      data: undefined,
+      isLoading: true,
+      mutate: vi.fn(),
+    });
+
+    renderAgentSession();
+
+    expect(screen.getByRole("button", { name: "Timeline" })).toBeDisabled();
+  });
+
   it("shows the run strip above the conversation and keeps the Session read-only", () => {
     const messages = [message("u1", "q"), message("a1", "a")];
     triggerSession(messages);

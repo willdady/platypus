@@ -6,7 +6,7 @@ import {
   RUN_TIMELINE_TRUNCATED_NOTICE,
 } from "@/components/run-timeline";
 import type { Serialized } from "@/lib/api-write";
-import { triggerRunDetail } from "@/test/trigger-run-fixtures";
+import { serializedTriggerRunDetail } from "@/test/trigger-run-fixtures";
 import { TriggerRunTimelinePanel } from "./trigger-run-timeline-panel";
 
 const T0 = 1_767_258_000_000;
@@ -14,14 +14,13 @@ const T0 = 1_767_258_000_000;
 function serializedRun(
   over: Partial<TriggerRunDetail> = {},
 ): Serialized<TriggerRunDetail> {
-  const detail = triggerRunDetail({
+  return serializedTriggerRunDetail({
     id: "run-1",
     startedAt: new Date(T0),
     completedAt: new Date(T0 + 5_000),
     createdAt: new Date(T0),
     ...over,
   });
-  return JSON.parse(JSON.stringify(detail)) as Serialized<TriggerRunDetail>;
 }
 
 function event(over: Partial<RunEvent> & { id: string }): RunEvent {
@@ -50,10 +49,12 @@ function panel(
 ) {
   return (
     <TriggerRunTimelinePanel
-      run={props.run}
+      detail={{
+        run: props.run,
+        error: props.error,
+        onRetry: vi.fn(),
+      }}
       events={props.events}
-      error={props.error}
-      onRetry={vi.fn()}
       onClose={vi.fn()}
     />
   );
@@ -64,7 +65,11 @@ describe("TriggerRunTimelinePanel", () => {
     const onClose = vi.fn();
     render(
       <TriggerRunTimelinePanel
-        run={serializedRun()}
+        detail={{
+          run: serializedRun(),
+          error: undefined,
+          onRetry: vi.fn(),
+        }}
         events={[
           event({ id: "a", toolName: "search" }),
           event({
@@ -76,8 +81,6 @@ describe("TriggerRunTimelinePanel", () => {
             durationMs: 50,
           }),
         ]}
-        error={undefined}
-        onRetry={vi.fn()}
         onClose={onClose}
       />,
     );
@@ -121,10 +124,12 @@ describe("TriggerRunTimelinePanel", () => {
     const onRetry = vi.fn();
     render(
       <TriggerRunTimelinePanel
-        run={undefined}
+        detail={{
+          run: undefined,
+          error: Object.assign(new Error("boom"), { status: 500 }),
+          onRetry,
+        }}
         events={undefined}
-        error={Object.assign(new Error("boom"), { status: 500 })}
-        onRetry={onRetry}
         onClose={vi.fn()}
       />,
     );

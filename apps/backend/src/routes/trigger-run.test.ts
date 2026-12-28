@@ -53,6 +53,10 @@ const runRow = (over: Record<string, unknown> = {}) => ({
   completedAt: new Date("2026-01-01T09:00:10Z"),
   errorMessage: null,
   stats: null,
+  finalText: null,
+  eventsTruncated: false,
+  unloadedToolSets: [],
+  failedToolCalls: 0,
   createdAt: new Date("2026-01-01T09:00:00Z"),
   ...over,
 });
@@ -276,6 +280,7 @@ describe("GET /:runId", () => {
     durationMs: 250,
     status: "completed",
     error: null,
+    modelSwitch: null,
     childrenTruncated: false,
     ...over,
   });

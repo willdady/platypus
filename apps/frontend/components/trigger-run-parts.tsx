@@ -19,13 +19,16 @@ import {
 import { copyWithToast } from "@/lib/clipboard";
 import {
   TRIGGER_RUN_STATUS_LABELS,
+  type TriggerRunDetail,
   type TriggerRunStats as TriggerRunStatsData,
   type TriggerRunStatus,
   type TriggerRunWithTrigger,
   type UnloadedToolSet,
   type UnloadedToolSetReason,
 } from "@platypus/schemas";
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
+import { ListError } from "@/components/list-state";
 import type { RowAction } from "@/components/row-actions-menu";
 import {
   Tooltip,
@@ -48,6 +51,35 @@ export const RUN_SUPPRESSED_NOTICE =
   "Suppressed: this trigger ran too often for this record, so no Agent was started.";
 
 export const RUN_WARNINGS_LABEL = "Run warnings";
+
+export type TriggerRunDetailState = {
+  run: Serialized<TriggerRunDetail> | undefined;
+  error: unknown;
+  onRetry: () => void;
+};
+
+// why: the strip and timeline panel share one request, so both show its failure and loading the same way
+export function TriggerRunDetailGate({
+  detail,
+  loading,
+  children,
+}: {
+  detail: TriggerRunDetailState;
+  loading: ReactNode;
+  children?: ReactNode;
+}) {
+  if (detail.error && !detail.run) {
+    return (
+      <ListError
+        error={detail.error}
+        subject="run details"
+        onRetry={detail.onRetry}
+      />
+    );
+  }
+  if (!detail.run) return <>{loading}</>;
+  return <>{children}</>;
+}
 
 export function fallbackNotice(from: string, to: string): string {
   return `Fell back from ${from} to ${to} after the primary Provider failed.`;
