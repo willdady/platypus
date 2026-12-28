@@ -25,7 +25,7 @@ import { PageHeader } from "@/components/page-header";
 import { TimezoneCombobox } from "@/components/timezone-combobox";
 
 const GLOBAL_CONTEXT_HELP =
-  "Your global context applies across all workspaces and sessions. Use it to provide personal information, preferences, or instructions that should always be available to the AI.";
+  "Applies across all workspaces and sessions. Use it to provide personal information, preferences, or instructions that should always be available to the AI.";
 
 type ProfileForm = { name: string; timezone: string | null; content: string };
 
@@ -160,11 +160,11 @@ function UserSettingsPage() {
           </div>
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="global-context">Global context</Label>
+          <Label htmlFor="global-context">About me</Label>
           {isContextLoaded ? (
             <ExpandableTextarea
               id="global-context"
-              aria-label="Global context"
+              aria-label="About me"
               placeholder="Enter context about yourself, your preferences, or general instructions..."
               value={formData.content}
               onChange={(e) => setField("content", e.target.value)}
@@ -175,7 +175,7 @@ function UserSettingsPage() {
               maxLength={CONTEXT_MAX_LENGTH}
             />
           ) : isContextLoading || !contextError ? (
-            <LoadingRegion label="Loading global context">
+            <LoadingRegion label="Loading About me">
               <Skeleton className="h-16 w-full" />
               <div className="flex justify-end mt-1">
                 <Skeleton className="h-4 w-14" />
@@ -184,7 +184,7 @@ function UserSettingsPage() {
           ) : (
             <ListError
               error={contextError}
-              subject="global context"
+              subject="About me"
               onRetry={() => void mutateContext()}
             />
           )}

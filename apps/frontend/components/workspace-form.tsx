@@ -199,7 +199,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
 
             <ExpandableTextarea
               id="context"
-              label="Context"
+              label="About this Workspace"
               placeholder="Optional context for this workspace"
               value={formData.context}
               onChange={handleChange}

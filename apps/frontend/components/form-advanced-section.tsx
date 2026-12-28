@@ -13,12 +13,21 @@ export function FormAdvancedSection({
   children,
   className,
   contentClassName,
+  defaultOpen = false,
+  hasError = false,
 }: {
   children: ReactNode;
   className?: string;
   contentClassName?: string;
+  defaultOpen?: boolean;
+  hasError?: boolean;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(defaultOpen || hasError);
+  const [hadError, setHadError] = useState(hasError);
+  if (hasError !== hadError) {
+    setHadError(hasError);
+    if (hasError) setIsOpen(true);
+  }
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen} className={className}>

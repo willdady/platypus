@@ -1047,3 +1047,59 @@ describe("McpForm duplicate header names", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("McpForm advanced settings", () => {
+  afterEach(() => resetFormHarness());
+
+  it("keeps Custom headers collapsed for a new MCP without saved headers", () => {
+    render(<McpForm orgId="org1" workspaceId="ws1" />);
+
+    const trigger = screen.getByRole("button", { name: "Advanced settings" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Custom headers")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Custom headers")).toBeInTheDocument();
+  });
+
+  it("opens Advanced settings automatically when headers are saved", () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "None",
+      headers: { "X-Api": "1" },
+    });
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    expect(
+      screen.getByRole("button", { name: "Advanced settings" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("textbox", { name: "Header 1 name" })).toHaveValue(
+      "X-Api",
+    );
+  });
+
+  it("opens Advanced settings when a header error appears while it is collapsed", async () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "None",
+      headers: { "X-Api": "1" },
+    });
+    stubRejectedSave([{ path: ["headers"], message: "Headers are invalid" }]);
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    const trigger = screen.getByRole("button", { name: "Advanced settings" });
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    expect(await screen.findByText("Headers are invalid")).toBeVisible();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+  });
+});

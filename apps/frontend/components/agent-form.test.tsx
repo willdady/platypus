@@ -118,13 +118,15 @@ describe("AgentForm validation error surfacing", () => {
 
     renderCreateForm();
 
-    fireEvent.click(screen.getByText("Advanced settings"));
+    const trigger = screen.getByRole("button", { name: "Advanced settings" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
     const saveButton = screen.getByRole("button", { name: "Save" });
     fireEvent.click(saveButton);
 
     expect(
       await screen.findByText("Temperature is required"),
     ).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(saveButton).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText("Temperature"), {

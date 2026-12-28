@@ -85,7 +85,7 @@ function save() {
   return fireEvent.click(saveButton());
 }
 function globalContextField() {
-  return screen.getByRole("textbox", { name: "Global context" });
+  return screen.getByRole("textbox", { name: "About me" });
 }
 function changeGlobalContext(content: string) {
   fireEvent.change(globalContextField(), { target: { value: content } });
@@ -156,17 +156,17 @@ describe("Profile Settings timezone", () => {
   });
 });
 
-describe("Profile Settings global context", () => {
+describe("Profile Settings About me", () => {
   it("shows the saved text with its helper text and character counter", () => {
     swr.response = warmContext("saved global context");
     render(<UserSettingsPage />);
 
     expect(globalContextField()).toHaveValue("saved global context");
     expect(
-      screen.getByText(/Your global context applies across all workspaces/),
+      screen.getByText(/Applies across all workspaces and sessions/),
     ).toBeInTheDocument();
     expect(globalContextField()).toHaveAccessibleDescription(
-      /Your global context applies across all workspaces/,
+      /Applies across all workspaces and sessions/,
     );
     expect(screen.getByText("20/1000")).toBeInTheDocument();
   });
@@ -176,13 +176,13 @@ describe("Profile Settings global context", () => {
     render(<UserSettingsPage />);
 
     expect(
-      screen.getByRole("status", { name: "Loading global context" }),
+      screen.getByRole("status", { name: "Loading About me" }),
     ).toBeInTheDocument();
     expect(nameField()).toHaveValue("Ada");
     expect(screen.getByText("ada@example.com")).toBeInTheDocument();
     expect(timezoneField()).toBeInTheDocument();
     expect(
-      screen.queryByRole("textbox", { name: "Global context" }),
+      screen.queryByRole("textbox", { name: "About me" }),
     ).not.toBeInTheDocument();
     expect(saveButton()).toBeEnabled();
   });
@@ -196,7 +196,7 @@ describe("Profile Settings global context", () => {
     render(<UserSettingsPage />);
 
     expect(
-      screen.getByText("Failed to load global context. Boom"),
+      screen.getByText("Failed to load About me. Boom"),
     ).toBeInTheDocument();
     expect(nameField()).toHaveValue("Ada");
     expect(screen.getByText("ada@example.com")).toBeInTheDocument();

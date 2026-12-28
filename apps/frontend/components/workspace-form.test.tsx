@@ -74,7 +74,9 @@ describe("WorkspaceForm record read", () => {
     renderForm();
 
     expect(screen.getByLabelText("Name")).toHaveValue("Research");
-    expect(screen.getByDisplayValue("Be brief")).toBeInTheDocument();
+    expect(screen.getByLabelText("About this Workspace")).toHaveValue(
+      "Be brief",
+    );
   });
 });
 

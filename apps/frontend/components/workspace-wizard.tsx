@@ -104,6 +104,8 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
   const [memoryOn, setMemoryOn] = useState(false);
   const [pickedMemorySharedProviderId, setPickedMemorySharedProviderId] =
     useState<string | null>(null);
+  const [newProviderMissingMemoryModel, setNewProviderMissingMemoryModel] =
+    useState(false);
 
   const [withSandbox, setWithSandbox] = useState(false);
 
@@ -198,10 +200,33 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
   ): Promise<WriteOutcome<undefined>> => {
     const parsed = providerStepSchema.safeParse(payload);
     if (!parsed.success) return Promise.resolve(invalid(parsed.error.issues));
-    setProvider(parsed.data);
-    turnOffMemoryIfUnavailable(Boolean(parsed.data.memoryExtractionModelId));
+    const previousModelId = provider?.memoryExtractionModelId;
+    const nextProvider =
+      !parsed.data.memoryExtractionModelId &&
+      previousModelId &&
+      parsed.data.modelIds.some((model) => model.id === previousModelId)
+        ? {
+            ...parsed.data,
+            memoryExtractionModelId: previousModelId,
+          }
+        : parsed.data;
+    setProvider(nextProvider);
+    setNewProviderMissingMemoryModel(!parsed.data.memoryExtractionModelId);
+    turnOffMemoryIfUnavailable(Boolean(nextProvider.memoryExtractionModelId));
     setStep(2);
     return Promise.resolve(accepted);
+  };
+
+  const pickNewProviderMemoryModel = (modelId: string) => {
+    setProvider((prev) =>
+      prev
+        ? {
+            ...prev,
+            memoryExtractionModelId: modelId,
+            memoryExtractionModelSettings: null,
+          }
+        : prev,
+    );
   };
 
   const create = async (
@@ -332,7 +357,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
 
             <ExpandableTextarea
               id="workspace-context"
-              label="Context"
+              label="About this Workspace"
               placeholder="Optional context for this workspace"
               value={context}
               onChange={(e) => {
@@ -472,7 +497,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                   <>
                     {" "}
                     {providerSource === "new"
-                      ? "The provider you chose has no Memory extraction model. Go back to the Provider step and choose one with a Memory extraction model."
+                      ? "Choose a Memory extraction model below to turn on Memory."
                       : sharedProviderIds.length === 0
                         ? "Choose at least one Shared Provider in the Provider step to turn on Memory."
                         : "None of the chosen shared providers has a Memory extraction model. Go back to the Provider step and choose one that has."}
@@ -484,10 +509,33 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
             onCheckedChange={(on) => setMemoryOn(on && memoryAvailable)}
             disabled={!memoryAvailable}
           />
+          {providerSource === "new" &&
+            provider &&
+            newProviderMissingMemoryModel &&
+            provider.modelIds.length > 0 && (
+              <FormSelectField
+                className="pt-2"
+                label="Memory extraction model"
+                name="newProviderMemoryExtractionModel"
+                value={provider.memoryExtractionModelId}
+                onValueChange={pickNewProviderMemoryModel}
+                placeholder="Select a model"
+                description="Choose a model from this Provider to extract memories in the background."
+              >
+                {Array.from(
+                  new Set(provider.modelIds.map((model) => model.id)),
+                ).map((modelId) => (
+                  <SelectItem key={modelId} value={modelId}>
+                    {modelId}
+                  </SelectItem>
+                ))}
+              </FormSelectField>
+            )}
           {providerSource === "shared" &&
             memoryOn &&
             memorySharedProviderId && (
               <FormSelectField
+                className="pt-2"
                 label="Memory extraction Provider"
                 name="memorySharedProviderId"
                 value={memorySharedProviderId}

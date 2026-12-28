@@ -17,6 +17,7 @@ import {
 } from "@/components/key-value-rows-editor";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSelectField } from "@/components/form-select-field";
+import { FormAdvancedSection } from "@/components/form-advanced-section";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -668,37 +669,43 @@ function McpForm({
             </FieldGroup>
           )}
 
-          <div
-            role="group"
-            aria-labelledby="mcp-headers-label"
-            data-invalid={!!validationErrors.headers}
-            className="flex flex-col gap-3"
+          <FormAdvancedSection
+            defaultOpen={formData.headerRows.length > 0}
+            hasError={!!validationErrors.headers}
           >
-            <div className="flex flex-col gap-1">
-              <FieldTitle id="mcp-headers-label">Custom headers</FieldTitle>
-              <FieldDescription>
-                Optional HTTP headers sent with every request to the MCP server.
-              </FieldDescription>
+            <div
+              role="group"
+              aria-labelledby="mcp-headers-label"
+              data-invalid={!!validationErrors.headers}
+              className="flex flex-col gap-3"
+            >
+              <div className="flex flex-col gap-1">
+                <FieldTitle id="mcp-headers-label">Custom headers</FieldTitle>
+                <FieldDescription>
+                  Optional HTTP headers sent with every request to the MCP
+                  server.
+                </FieldDescription>
+              </div>
+              <KeyValueRowsEditor
+                rows={formData.headerRows}
+                onChange={(rows, changed) => {
+                  clearErrors("headers");
+                  setFormData((prev) => ({ ...prev, headerRows: rows }));
+                  // why: a new empty header row changes nothing, so it keeps the test result
+                  if (changed) setTestResult(null);
+                }}
+                disabled={isSubmitting}
+                readOnly={readOnly}
+                keyPlaceholder="Header name"
+                valuePlaceholder="Header value"
+                labels={HEADER_ROW_LABELS}
+                addLabel="Add header"
+              />
+              {validationErrors.headers && (
+                <FieldError>{validationErrors.headers}</FieldError>
+              )}
             </div>
-            <KeyValueRowsEditor
-              rows={formData.headerRows}
-              onChange={(rows, changed) => {
-                clearErrors("headers");
-                setFormData((prev) => ({ ...prev, headerRows: rows }));
-                // why: a new empty header row changes nothing, so it keeps the test result
-                if (changed) setTestResult(null);
-              }}
-              disabled={isSubmitting}
-              readOnly={readOnly}
-              keyPlaceholder="Header name"
-              valuePlaceholder="Header value"
-              labels={HEADER_ROW_LABELS}
-              addLabel="Add header"
-            />
-            {validationErrors.headers && (
-              <FieldError>{validationErrors.headers}</FieldError>
-            )}
-          </div>
+          </FormAdvancedSection>
 
           {formData.authType === "OAuth" && (
             <div className="flex flex-col gap-3">

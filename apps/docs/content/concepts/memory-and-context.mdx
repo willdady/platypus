@@ -313,7 +313,7 @@ change in their next Session or after an hour of quiet.
 ## Context
 
 **Context** is a free-text note _you_ write for the assistant to read. You'll
-find it under **My settings → Profile**, as **Global context**. It is yours and
+find it under **My settings → Profile**, as **About me**. It is yours and
 applies across all Workspaces and Sessions.
 
 Whatever you put there is rendered into the [system
@@ -322,20 +322,20 @@ standing facts: who you are, how you like answers formatted, what a project is
 about. It reaches every Agent you use, so there's no need to repeat it in any
 Agent's Instructions.
 
-### Three different things are called Context
+### Three different kinds of context
 
 <Callout type="warning">
-  Your **Global context** and the Workspace's **Context** field are not the same
-  thing, and mixing them up is easy because both end up in the prompt.
+  Your **About me** and the Workspace's **About this Workspace** field are not
+  the same thing, and mixing them up is easy because both end up in the prompt.
 
-Your **Global context** is **yours**, written under **My settings → Profile**,
-and nobody else's Sessions see it. The **Context** field on the Workspace
-settings form belongs to the **Workspace**, is written by whoever administers
-it, and reaches every Session anyone runs there.
+Your **About me** text is **yours**, written under **My settings → Profile**,
+and nobody else's Sessions see it. The **About this Workspace** field on the
+Workspace settings form belongs to the **Workspace**, is written by whoever
+administers it, and reaches every Session anyone runs there.
 
-So: put "I prefer terse answers with no preamble" in your **Global context**. Put
+So: put "I prefer terse answers with no preamble" in **About me**. Put
 "this Workspace supports the payments team; the service is called Ledger" in the
-Workspace's **Context** field. Writing the first one into the second inflicts
+Workspace's **About this Workspace** field. Writing the first one into the second inflicts
 your preferences on everyone.
 
 </Callout>
@@ -352,16 +352,16 @@ holds](/self-hosting/providers-and-auth#what-each-model-entry-holds).
 Context is written deliberately by you. They work together — Memory remembers,
 Context instructs.
 
-## Organization identity
+## About this Organization
 
-An **Organization** carries an optional free-text **Organization identity /
-context** field, set by an Org Admin. Whatever you write there is folded into
-the system prompt **early** — as framing, alongside the Workspace's **Context** —
-for every Session across the Organization.
+An **Organization** carries an optional free-text **About this Organization**
+field, set by an Org Admin. Whatever you write there is folded into the system
+prompt **early** — as framing, alongside the Workspace's **About this
+Workspace** — for every Session across the Organization.
 
 Use it for standing facts about the organization itself: who you are, what you
 do, house tone, standard terminology. It's the org-wide counterpart to the
-Workspace's **Context** field.
+Workspace's **About this Workspace** field.
 
 **This is framing, not a security control.** It shapes _who the assistant is_,
 not _what it must refuse_. Because it's rendered early (where the model reads it
