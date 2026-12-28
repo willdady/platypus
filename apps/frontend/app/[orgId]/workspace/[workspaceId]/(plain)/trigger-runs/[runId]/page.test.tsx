@@ -137,10 +137,8 @@ vi.mock("@/components/back-button", () => ({
   BackButton: () => null,
 }));
 
-import TriggerRunDetailPage, {
-  RUN_DETAIL_ERROR_NOTICE,
-  RUN_DETAIL_POLL_MS,
-} from "./trigger-run";
+import TriggerRunDetailPage, { RUN_DETAIL_ERROR_NOTICE } from "./trigger-run";
+import { RUN_DETAIL_POLL_MS } from "@/hooks/use-trigger-run-detail";
 import { RUN_TIMELINE_EMPTY_NOTICE } from "@/components/run-timeline";
 import { firePageShow, openDropdownMenu } from "@/test/test-utils";
 

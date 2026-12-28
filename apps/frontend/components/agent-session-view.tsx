@@ -133,6 +133,7 @@ import { HeaderActionsPortal } from "./header-actions";
 import { AgentAvatar } from "./agent-avatar";
 import { MessageEditor } from "./message-editor";
 import { AgentSessionReconnectingNotice } from "./agent-session-reconnecting-notice";
+import { TriggerRunStrip } from "./trigger-run-strip";
 import {
   AgentSessionsButton,
   AgentSessionsPanel,
@@ -517,6 +518,15 @@ export function AgentSessionView({
               ? "This session has no Agent, so it can't be continued."
               : null);
   const canInteract = canSendMessages && !agentSessionReadOnlyReason;
+  const triggerRunStrip = triggerRunReadOnly ? (
+    <TriggerRunStrip
+      key={agentSessionId}
+      orgId={orgId}
+      workspaceId={workspaceId}
+      runId={agentSessionId}
+      className={agentSessionColumnClass(sidePanelOpen)}
+    />
+  ) : null;
 
   const agentSkills = useMemo(
     () => skillsForAgent(skills, selectedAgent ? selectedAgent.skillIds : []),
@@ -1180,7 +1190,7 @@ export function AgentSessionView({
       <div
         className={cn(
           "relative flex h-full min-w-0 flex-1 flex-col overflow-hidden",
-          messages.length === 0 && "justify-center",
+          messages.length === 0 && !triggerRunStrip && "justify-center",
         )}
       >
         {headerActions}
@@ -1191,6 +1201,7 @@ export function AgentSessionView({
               ? agentSessionLabel(agentSessionData)
               : "New session"}
         </h1>
+        {triggerRunStrip}
         <Conversation
           className={cn(
             "overflow-y-hidden",

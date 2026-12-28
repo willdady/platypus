@@ -286,6 +286,18 @@ It is the record [Extract memories](#memories-in-a-run) reads.
   pruned runs' Sessions, the files stored in their messages and any delegated
   tasks those runs started, and deleting the Trigger deletes them all.
 
+A strip above the Session's conversation shows how the run went: the Trigger's
+name, linked to the Trigger, the run's status, start time, duration, event type,
+stats, warnings, notices and error — the same details as its row on **Trigger
+runs**. A run that succeeded without one of its Tool sets shows that warning
+there without opening anything. The strip updates while the run is running and
+shows the final status when it ends. On a phone, the stats fold behind **Show
+stats**; the status, warnings and error stay visible. The strip's ⋮ menu offers
+**Edit trigger**, **View trigger's runs** and **Copy run id**. If the run's
+details can't be read, the conversation still shows and **Retry** in the strip
+tries again. An Org Admin who does not own the Workspace sees the same strip,
+and the Session still can't be changed from the app.
+
 ### Run limits
 
 An Event Trigger has a ceiling on how often it may run for the same record — the

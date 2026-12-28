@@ -99,7 +99,7 @@ import {
   RUN_CUT_SHORT_NOTICE,
   RUN_STEP_LIMIT_NOTICE,
 } from "@/components/turn-notice";
-import { RUN_SUPPRESSED_NOTICE } from "@/components/trigger-run-row";
+import { RUN_SUPPRESSED_NOTICE } from "@/components/trigger-run-parts";
 import {
   firePageShow,
   openDropdownMenu,
