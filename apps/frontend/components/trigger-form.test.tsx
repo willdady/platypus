@@ -896,6 +896,27 @@ describe("TriggerForm loading gate", () => {
       screen.queryByRole("button", { name: "Save" }),
     ).not.toBeInTheDocument();
   });
+
+  it("draws the Enabled switch skeleton only when editing", () => {
+    const switchSkeletons = (region: HTMLElement) => {
+      /* eslint-disable testing-library/no-node-access */
+      return region.querySelectorAll('[data-slot="skeleton"].rounded-full')
+        .length;
+      /* eslint-enable testing-library/no-node-access */
+    };
+    setLoading("/boards");
+
+    const creating = render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(switchSkeletons(screen.getByLabelText("Loading trigger"))).toBe(1);
+    creating.unmount();
+
+    setLoading("/boards");
+    setLoading("/triggers/trigger-1");
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+    expect(switchSkeletons(screen.getByLabelText("Loading trigger"))).toBe(2);
+  });
 });
 
 describe("TriggerForm — Inbound Triggers", () => {

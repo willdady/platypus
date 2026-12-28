@@ -61,6 +61,23 @@ describe("BlueprintForm shared resource groups", () => {
   });
 });
 
+describe("BlueprintForm Workspace settings", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    setDataFor("/organizations/org1/providers", { results: [] });
+  });
+
+  it("labels the workspace context field About this Workspace", () => {
+    render(<BlueprintForm orgId="org1" />);
+
+    expect(
+      screen.getByLabelText("About this Workspace"),
+    ).toHaveAccessibleDescription(
+      "Fills in the Workspace's About this Workspace field when the Blueprint is applied.",
+    );
+  });
+});
+
 describe("BlueprintForm form submission", () => {
   beforeEach(() => {
     resetFormHarness();

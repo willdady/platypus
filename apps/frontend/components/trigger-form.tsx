@@ -152,7 +152,7 @@ function TriggerFormSkeleton({ editing }: { editing: boolean }) {
           </div>
           <FieldSkeleton />
           <SwitchRowSkeleton />
-          <SwitchRowSkeleton />
+          {editing && <SwitchRowSkeleton />}
           <CollapsibleSkeleton />
         </FormSkeletonGroup>
       </FormSkeletonSet>
