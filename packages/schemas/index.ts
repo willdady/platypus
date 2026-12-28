@@ -328,8 +328,8 @@ export type SamplingField = keyof typeof samplingFields;
  */
 export const AGENT_SESSION_LABEL_MAX_LENGTH = 128;
 
-/** The most characters of a normal Session's first-line preview. */
-export const AGENT_SESSION_LABEL_TEXT_MAX_LENGTH = 40;
+/** The most characters of a normal Session's first-line preview: longer than any list row, which cuts it to fit. */
+export const AGENT_SESSION_LABEL_TEXT_MAX_LENGTH = 120;
 
 const agentSessionLabelTextSchema = z
   .string()

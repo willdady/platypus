@@ -720,7 +720,7 @@ describe("createAgentSessionTools", () => {
       );
       expect(result.nextCursor).not.toBeNull();
 
-      const budget = 460;
+      const budget = 620;
       const bounded = createAgentSessionTools(
         orgId,
         workspaceId,
