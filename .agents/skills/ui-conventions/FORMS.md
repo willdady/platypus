@@ -14,8 +14,8 @@ the two applies falls out of the entity's shape in the route tree:
 | ----------------- | -------------------------------------------------- | ---------- | --------------------------------------------------------------------------------- |
 | Collection member | the entity's page, reached from a list             | go to list | Agents, Blueprints, Skills, Triggers, MCP, Providers, Webhooks |
 | Entity sub-page   | a `settings/` child of a page the entity owns      | stay       | Boards                                                                            |
-| Singleton         | one per Workspace/Org/account, so there is no list | stay       | Sandbox, Organization, Workspace                                                  |
-| Dialog or inline  | not a page at all                                  | stay       | Members, Invitations, Global Context, everything in a Session                          |
+| Singleton         | one per Workspace/Org/account, so there is no list | stay       | Sandbox, Organization, Workspace, Profile                                                  |
+| Dialog or inline  | not a page at all                                  | stay       | Members, Invitations, everything in a Session                          |
 
 Read the shape off `apps/frontend/app`. `settings/webhooks/[webhookId]`
 renders the webhook edit form — a webhook has no detail page, so leaving the

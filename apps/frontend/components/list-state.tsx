@@ -60,7 +60,12 @@ export function ListError({
       variant="error"
       action={
         onRetry && (
-          <Button variant="outline" size="sm" onClick={() => onRetry()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onRetry()}
+          >
             Retry
           </Button>
         )

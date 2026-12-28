@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { contextCreateSchema, contextUpdateSchema } from "@platypus/schemas";
 import {
   expectSentBodyToMatchSchema,
-  revalidatedKeys,
   setupUser,
   stubAcceptedSave,
   stubPendingSave,
@@ -76,16 +75,17 @@ beforeEach(() => {
 function timezoneField() {
   return screen.getByRole("combobox", { name: "Timezone" });
 }
+function nameField() {
+  return screen.getByRole("textbox", { name: "Name" });
+}
+function saveButton() {
+  return screen.getByRole("button", { name: "Save" });
+}
 function save() {
-  return fireEvent.click(screen.getByRole("button", { name: "Save timezone" }));
+  return fireEvent.click(saveButton());
 }
 function globalContextField() {
   return screen.getByRole("textbox", { name: "Global context" });
-}
-function saveGlobalContext() {
-  return fireEvent.click(
-    screen.getByRole("button", { name: "Save global context" }),
-  );
 }
 function changeGlobalContext(content: string) {
   fireEvent.change(globalContextField(), { target: { value: content } });
@@ -95,10 +95,9 @@ describe("Profile Settings name", () => {
   it("shows an inline error for an empty name and saves a changed name on Enter", async () => {
     render(<UserSettingsPage />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit name" }));
-    const input = screen.getByRole("textbox", { name: "Name" });
+    const input = nameField();
     fireEvent.change(input, { target: { value: "  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    save();
 
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription("Name cannot be empty");
@@ -179,15 +178,13 @@ describe("Profile Settings global context", () => {
     expect(
       screen.getByRole("status", { name: "Loading global context" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Ada")).toBeInTheDocument();
+    expect(nameField()).toHaveValue("Ada");
     expect(screen.getByText("ada@example.com")).toBeInTheDocument();
     expect(timezoneField()).toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: "Global context" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Save global context" }),
-    ).toBeDisabled();
+    expect(saveButton()).toBeEnabled();
   });
 
   it("shows a failed load with retry without hiding the rest of the profile", () => {
@@ -201,15 +198,32 @@ describe("Profile Settings global context", () => {
     expect(
       screen.getByText("Failed to load global context. Boom"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Ada")).toBeInTheDocument();
+    expect(nameField()).toHaveValue("Ada");
     expect(screen.getByText("ada@example.com")).toBeInTheDocument();
     expect(timezoneField()).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Save global context" }),
-    ).toBeDisabled();
+    expect(saveButton()).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(swr.mutate).toHaveBeenCalledTimes(1);
+    expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("saves the name and timezone without writing a context that failed to load", async () => {
+    const fetchMock = stubAcceptedSave();
+    swr.response = {
+      data: undefined,
+      isLoading: false,
+      error: { message: "Boom" },
+    };
+    render(<UserSettingsPage />);
+
+    fireEvent.change(nameField(), { target: { value: "Grace" } });
+    save();
+
+    await waitFor(() =>
+      expect(updateUser).toHaveBeenCalledWith({ name: "Grace" }),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("keeps what the user is typing when the context revalidates", () => {
@@ -227,10 +241,10 @@ describe("Profile Settings global context", () => {
     render(<UserSettingsPage />);
 
     changeGlobalContext("updated");
-    saveGlobalContext();
+    save();
 
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("Global context saved"),
+      expect(toastSuccess).toHaveBeenCalledWith("Profile updated"),
     );
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://test/users/me/contexts/ctx1");
@@ -238,9 +252,8 @@ describe("Profile Settings global context", () => {
     expect(expectSentBodyToMatchSchema(fetchMock, contextUpdateSchema)).toEqual(
       { content: "updated" },
     );
-    expect(
-      revalidatedKeys(swr.configuredMutate, ["http://test/users/me/contexts"]),
-    ).toHaveLength(1);
+    expect(swr.mutate).toHaveBeenCalledTimes(1);
+    expect(updateUser).not.toHaveBeenCalled();
   });
 
   it("creates the global context when there is none yet", async () => {
@@ -249,10 +262,10 @@ describe("Profile Settings global context", () => {
     render(<UserSettingsPage />);
 
     changeGlobalContext("first");
-    saveGlobalContext();
+    save();
 
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("Global context saved"),
+      expect(toastSuccess).toHaveBeenCalledWith("Profile updated"),
     );
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://test/users/me/contexts");
@@ -267,10 +280,10 @@ describe("Profile Settings global context", () => {
     render(<UserSettingsPage />);
 
     changeGlobalContext("");
-    saveGlobalContext();
+    save();
 
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("Global context saved"),
+      expect(toastSuccess).toHaveBeenCalledWith("Profile updated"),
     );
     expect(expectSentBodyToMatchSchema(fetchMock, contextUpdateSchema)).toEqual(
       { content: "" },
@@ -283,12 +296,10 @@ describe("Profile Settings global context", () => {
 
     const editor = globalContextField();
     fireEvent.change(editor, { target: { value: "updated" } });
-    saveGlobalContext();
+    save();
 
     await waitFor(() => expect(editor).toBeDisabled());
-    const button = screen.getByRole("button", { name: "Save global context" });
-    expect(button).toBeDisabled();
-    expect(button).toHaveTextContent("Saving...");
+    expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
   });
 
   it("shows a server validation error inline under the field", async () => {
@@ -296,13 +307,11 @@ describe("Profile Settings global context", () => {
     render(<UserSettingsPage />);
 
     changeGlobalContext("text");
-    saveGlobalContext();
+    save();
 
     expect(await screen.findByText("Too long")).toBeInTheDocument();
-    expect(toastError).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("button", { name: "Save global context" }),
-    ).toBeEnabled();
+    expect(updateUser).not.toHaveBeenCalled();
+    expect(saveButton()).toBeEnabled();
   });
 
   it.each([
@@ -317,57 +326,60 @@ describe("Profile Settings global context", () => {
     render(<UserSettingsPage />);
 
     changeGlobalContext("text");
-    saveGlobalContext();
+    save();
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith("Nope"));
-    expect(swr.configuredMutate).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole("button", { name: "Save global context" }),
-    ).toBeEnabled();
+    expect(swr.mutate).not.toHaveBeenCalled();
+    expect(saveButton()).toBeEnabled();
   });
 
-  it("saves the global context without touching unsaved name and timezone edits", async () => {
-    stubAcceptedSave();
+  it("saves every changed field with the one Save button", async () => {
+    const fetchMock = stubAcceptedSave();
     render(<UserSettingsPage />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit name" }));
-    const nameInput = screen.getByRole("textbox", { name: "Name" });
-    fireEvent.change(nameInput, { target: { value: "Grace" } });
+    fireEvent.change(nameField(), { target: { value: "Grace" } });
     fireEvent.click(
       screen.getByRole("button", { name: `Use detected (${detected})` }),
     );
-
     changeGlobalContext("new notes");
-    saveGlobalContext();
+    expect(screen.getAllByRole("button", { name: /save/i })).toHaveLength(1);
+    save();
 
     await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("Global context saved"),
+      expect(toastSuccess).toHaveBeenCalledWith("Profile updated"),
     );
-    expect(nameInput).toHaveValue("Grace");
-    expect(timezoneField()).toHaveTextContent(detected);
-    expect(updateUser).not.toHaveBeenCalled();
+    expect(toastSuccess).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(updateUser).toHaveBeenCalledExactlyOnceWith({
+      name: "Grace",
+      timezone: detected,
+    });
   });
 
-  it("saving the name and timezone keeps unsaved global context edits", async () => {
+  it("keeps every edit when saving the name and timezone fails", async () => {
+    stubAcceptedSave();
+    updateUser.mockResolvedValue({ error: { message: "Nope" } });
     render(<UserSettingsPage />);
-    changeGlobalContext("draft notes");
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit name" }));
-    const nameInput = screen.getByRole("textbox", { name: "Name" });
-    fireEvent.change(nameInput, { target: { value: "Grace" } });
-    await setupUser().type(nameInput, "{Enter}");
-    await waitFor(() =>
-      expect(updateUser).toHaveBeenCalledWith({ name: "Grace" }),
-    );
-    expect(globalContextField()).toHaveValue("draft notes");
-
-    fireEvent.click(
-      screen.getByRole("button", { name: `Use detected (${detected})` }),
-    );
+    fireEvent.change(nameField(), { target: { value: "Grace" } });
+    changeGlobalContext("new notes");
     save();
-    await waitFor(() =>
-      expect(updateUser).toHaveBeenCalledWith({ timezone: detected }),
-    );
-    expect(globalContextField()).toHaveValue("draft notes");
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith("Nope"));
+    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(nameField()).toHaveValue("Grace");
+    expect(globalContextField()).toHaveValue("new notes");
+  });
+
+  it("keeps unsaved name edits when the context arrives late", () => {
+    swr.response = { data: undefined, isLoading: true };
+    const { rerender } = render(<UserSettingsPage />);
+    fireEvent.change(nameField(), { target: { value: "Grace" } });
+
+    swr.response = warmContext("late");
+    rerender(<UserSettingsPage />);
+
+    expect(nameField()).toHaveValue("Grace");
+    expect(globalContextField()).toHaveValue("late");
   });
 });
