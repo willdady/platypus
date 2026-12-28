@@ -10,10 +10,18 @@ import {
 // why: @streamdown/code's own default; each highlight call carries the real themes
 const codeThemes: [ThemeInput, ThemeInput] = ["github-light", "github-dark"];
 
+// why: Streamdown calls both from effects, so the server build can leave them out
+function browserOnly() {
+  return Promise.reject(new Error("Browser only"));
+}
+
 let code: CodeHighlighterPlugin | undefined;
 let codeLoad: Promise<CodeHighlighterPlugin> | undefined;
 function loadCode() {
-  return (codeLoad ??= import("@streamdown/code").then((m) => (code = m.code)));
+  return (codeLoad ??=
+    typeof window === "undefined"
+      ? browserOnly()
+      : import("@streamdown/code").then((m) => (code = m.code)));
 }
 
 // why: proxies keep shiki and mermaid off every page that renders a message
@@ -39,7 +47,10 @@ export const lazyCode: CodeHighlighterPlugin = {
 
 let mermaidLoad: Promise<DiagramPlugin> | undefined;
 function loadMermaid() {
-  return (mermaidLoad ??= import("@streamdown/mermaid").then((m) => m.mermaid));
+  return (mermaidLoad ??=
+    typeof window === "undefined"
+      ? browserOnly()
+      : import("@streamdown/mermaid").then((m) => m.mermaid));
 }
 
 function lazyMermaid(
