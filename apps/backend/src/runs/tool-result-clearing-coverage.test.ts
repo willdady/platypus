@@ -16,6 +16,7 @@ import {
   DELEGATED_TASK_TOOL_NAMES,
   PAST_SESSION_TOOL_NAMES,
   SKILL_TOOL_NAMES,
+  TIME_TOOL_NAMES,
   WEB_BACKEND_TOOL_NAMES,
 } from "../tools/turn-tool-names.ts";
 
@@ -99,6 +100,7 @@ beforeAll(async () => {
   if (webBackends.length > 0) {
     for (const name of WEB_BACKEND_TOOL_NAMES) names.add(name);
   }
+  for (const name of TIME_TOOL_NAMES) names.add(name);
   for (const name of SKILL_TOOL_NAMES) names.add(name);
   for (const name of PAST_SESSION_TOOL_NAMES) names.add(name);
   for (const name of DELEGATED_TASK_TOOL_NAMES) names.add(name);
@@ -128,14 +130,8 @@ const EXPECTED_CLEARABLE: Record<string, boolean> = {
   fsEdit: false,
   shellExec: false,
 
-  convertTemperature: false,
-  convertDistance: false,
-  convertWeight: false,
-  convertVolume: false,
   getCurrentTime: false,
   convertTimezone: false,
-  generateUuid: false,
-  generateNanoId: false,
 
   listBoards: false,
   getBoardState: false,

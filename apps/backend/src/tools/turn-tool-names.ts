@@ -2,6 +2,15 @@ export const WEB_SEARCH_TOOL_NAME = "web_search";
 
 export const READ_URL_TOOL_NAME = "read_url";
 
+export const GET_CURRENT_TIME_TOOL_NAME = "getCurrentTime";
+
+export const CONVERT_TIMEZONE_TOOL_NAME = "convertTimezone";
+
+export const TIME_TOOL_NAMES: readonly string[] = [
+  GET_CURRENT_TIME_TOOL_NAME,
+  CONVERT_TIMEZONE_TOOL_NAME,
+];
+
 export const DELEGATE_TOOL_NAME = "delegate";
 
 export const LOAD_SKILL_TOOL_NAME = "loadSkill";
@@ -46,6 +55,7 @@ export const SKILL_TOOL_NAMES: readonly string[] = [
 ];
 
 export const RESERVED_TURN_TOOL_NAMES: readonly string[] = [
+  ...TIME_TOOL_NAMES,
   ...WEB_BACKEND_TOOL_NAMES,
   DELEGATE_TOOL_NAME,
   ...SKILL_TOOL_NAMES,

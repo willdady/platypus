@@ -39,7 +39,7 @@ export const plugin: PlatypusPlugin = {
         name: "Triggers",
         category: "Automation",
         description:
-          "Manage triggers (cron schedules, one-off runs and event-based) including listing agents, creating, editing, and viewing triggers, and getting the current time",
+          "Manage triggers (cron schedules, one-off runs and event-based) including listing agents, creating, editing, and viewing triggers",
         tools: ({ workspaceId, orgId, frontendUrl, timezone }) =>
           createTriggerTools(workspaceId, orgId, frontendUrl, timezone),
       },
