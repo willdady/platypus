@@ -46,15 +46,17 @@ when either is unset or malformed, naming the variable, rather than falling back
 to localhost and serving a deployment whose links and auth redirects are wrong.
 
 <Callout type="warning">
-  **Treat `ALLOWED_ORIGINS`, `FRONTEND_URL` and `BACKEND_URL` as one set that
-  changes together** (plus `BETTER_AUTH_URL`, which compose derives from
-  `BACKEND_URL`). Moving a deployment off `localhost` and updating only some of
-  them gives you a sign-in that appears to succeed and then immediately signs
-  you out — the cookie was issued against an origin the browser isn't on, so
-  the next request arrives unauthenticated. There is no error message for this;
-  change all of them in one edit.
+  **Treat `FRONTEND_URL` and `BACKEND_URL` as one set that changes together**
+  (plus `BETTER_AUTH_URL`, which compose derives from `BACKEND_URL`).
+  `ALLOWED_ORIGINS` follows the origin of `FRONTEND_URL` automatically unless
+  you set it; if you do set it, keep it in step with `FRONTEND_URL` too.
+  Moving a deployment off `localhost` and updating only some of them gives you
+  a sign-in that appears to succeed and then immediately signs you out — the
+  cookie was issued against an origin the browser isn't on, so the next request
+  arrives unauthenticated. There is no error message for this; change them in
+  one edit.
 
-Getting all four right is **necessary but not sufficient**. If the two origins
+Getting the URLs right is **necessary but not sufficient**. If the two origins
 end up on different hosts they must also share a parent domain named by
 `AUTH_COOKIE_DOMAIN`, or server-rendered pages stay signed out. See
 [Supported topologies](#supported-topologies) below.
@@ -74,12 +76,11 @@ Two hosts with **different parent domains** — e.g. `app.example.com` and `api.
 
 `ALLOWED_ORIGINS` is a comma-separated list of origins permitted to call the
 backend. It feeds both the API's CORS policy and better-auth's trusted-origins
-list. Include every origin the browser loads the frontend from; a missing entry
-shows up as blocked cross-origin requests or failed sign-in.
-
-It is **not optional**. The backend reads and splits it at module load, so an
-unset value throws before the HTTP server starts — the container exits rather
-than serving with permissive CORS. Set it even on a single-origin deployment.
+list. Leave it unset when the browser loads the frontend from the origin of
+`FRONTEND_URL`: the backend defaults it to that origin, dropping any path in
+`FRONTEND_URL`. Set it when the frontend is reached from other origins too, and
+include every origin; a missing entry shows up as blocked cross-origin requests
+or failed sign-in.
 
 ## Database
 

@@ -373,6 +373,33 @@ added to the parent reply's **Token usage**. Trigger runs and A2A Sessions still
 wait for their Sub-Agents and still include their tokens. A task result is never
 saved as a message you wrote, and Memory never learns a User fact from it.
 
+### Seven tuning variables are removed
+
+The backend fixes seven limits at their former defaults. Setting any of these
+variables logs one boot warning naming it and changes nothing; delete it from
+`.env`:
+
+- `MEMORY_EXTRACTION_INTERVAL_MS` — fixed at `300000`.
+- `SCHEDULE_SCHEDULER_INTERVAL_MS` — fixed at `60000`.
+- `TRIGGER_BREAKER_WINDOW_SECONDS` — fixed at `3600`.
+- `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` — fixed at `20`.
+- `INBOUND_TRIGGER_MAX_BODY_BYTES` — fixed at `65536`.
+- `A2A_MAX_BODY_BYTES` — fixed at `1048576`.
+- `A2A_MAX_CONCURRENT_STREAMS` — fixed at `100`.
+
+The timeouts, concurrency limits, `TRIGGER_BREAKER_MAX_RUNS`,
+`MAX_AUTOMATIC_TURNS` and `DATABASE_POOL_MAX` still work and are documented on
+[Backend configuration](/reference/backend-configuration); the example files no
+longer list them.
+
+### `ALLOWED_ORIGINS` is optional
+
+When `ALLOWED_ORIGINS` is unset, the backend now allows the origin of
+`FRONTEND_URL`: scheme, host and port, with any path dropped. Sign-in works
+without it. New example files no longer contain the line; an existing
+`ALLOWED_ORIGINS` still applies, so update it if you change `FRONTEND_URL`, or
+delete it to follow `FRONTEND_URL` automatically.
+
 ## Coming from 4.10
 
 ### Provider settings the Provider type cannot use are refused

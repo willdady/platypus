@@ -1,9 +1,8 @@
 import { db } from "../index.ts";
 import { ADVISORY_LOCK_IDS, withAdvisoryLock } from "../db/advisory-lock.ts";
-import { env } from "../env.ts";
 import { logger } from "../logger.ts";
 import { drainStoredFileCleanup } from "../services/stored-file-cleanup.ts";
-import { scheduleAligned } from "./scheduler.ts";
+import { SCHEDULER_INTERVAL_MS, scheduleAligned } from "./scheduler.ts";
 
 const runCleanup = async (): Promise<void> => {
   try {
@@ -23,7 +22,7 @@ export function startStoredFileCleanup(): () => void {
   void runCleanup();
   return scheduleAligned(
     "stored-file-cleanup",
-    env().SCHEDULE_SCHEDULER_INTERVAL_MS,
+    SCHEDULER_INTERVAL_MS,
     runCleanup,
   );
 }

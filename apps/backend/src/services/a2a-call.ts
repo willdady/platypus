@@ -10,25 +10,19 @@ export type A2aSettings = {
 };
 
 const DEFAULT_A2A_MAX_CONCURRENT_RUNS = 10;
-const DEFAULT_A2A_MAX_CONCURRENT_STREAMS = 100;
-const DEFAULT_A2A_MAX_BODY_BYTES = 1048576;
+export const A2A_MAX_CONCURRENT_STREAMS = 100;
+export const A2A_MAX_BODY_BYTES = 1048576;
 
-export const a2aSettings = (): A2aSettings => ({
+export const a2aSettings = (
+  env: NodeJS.ProcessEnv = process.env,
+): A2aSettings => ({
   maxConcurrentRuns: readPositiveInt(
     "A2A_MAX_CONCURRENT_RUNS",
     DEFAULT_A2A_MAX_CONCURRENT_RUNS,
-    process.env,
+    env,
   ),
-  maxConcurrentStreams: readPositiveInt(
-    "A2A_MAX_CONCURRENT_STREAMS",
-    DEFAULT_A2A_MAX_CONCURRENT_STREAMS,
-    process.env,
-  ),
-  maxBodyBytes: readPositiveInt(
-    "A2A_MAX_BODY_BYTES",
-    DEFAULT_A2A_MAX_BODY_BYTES,
-    process.env,
-  ),
+  maxConcurrentStreams: A2A_MAX_CONCURRENT_STREAMS,
+  maxBodyBytes: A2A_MAX_BODY_BYTES,
 });
 
 export const validateA2aSettings = (): A2aSettings => {

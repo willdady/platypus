@@ -69,3 +69,13 @@ The breaker part of the 2026-12-17 update still holds. Event Trigger firings
 are counted without a lock, so concurrent firings can slightly exceed the
 ceiling — at most one extra run per process firing together remains the safe
 bound — while Inbound Triggers stay exact under their advisory lock.
+
+## Update (2026-12-29): fixed window and suppressed-row retention
+
+The rolling window and the suppressed-row budget are no longer Operator
+settings: they are fixed at 3600 seconds and 20 rows per Trigger.
+`TRIGGER_BREAKER_WINDOW_SECONDS` and
+`TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` are ignored when set, each logging one
+boot warning. Only `TRIGGER_BREAKER_MAX_RUNS` remains an environment variable.
+The rest of the decision still holds: the ceiling is still the Operator's,
+counted per entity, and the fixed window still sets the retention floor.

@@ -149,7 +149,10 @@ vi.mock("../services/notification.ts", () => ({
 import app from "../server.ts";
 import { createNotification } from "../services/notification.ts";
 import { hashBearerToken } from "../services/bearer-token.ts";
-import { A2A_MAX_STREAMS_PER_TOKEN } from "../services/a2a-call.ts";
+import {
+  A2A_MAX_STREAMS_PER_TOKEN,
+  acquireA2aFollowerSlot,
+} from "../services/a2a-call.ts";
 import { mockLogger } from "../test-setup.ts";
 import { cancelRun } from "../runs/run-cancel.ts";
 import {
@@ -4508,7 +4511,7 @@ describe("POST /a2a/:endpointId — the body cap", () => {
       message: {
         messageId: "msg-big",
         role: "ROLE_USER",
-        parts: [text("x".repeat(200))],
+        parts: [text("x".repeat(1_048_576))],
       },
     },
   });
@@ -4536,11 +4539,6 @@ describe("POST /a2a/:endpointId — the body cap", () => {
     model.hold = null;
     model.prompts = [];
     model.toolNames = [];
-    process.env.A2A_MAX_BODY_BYTES = "64";
-  });
-
-  afterEach(() => {
-    delete process.env.A2A_MAX_BODY_BYTES;
   });
 
   it.each([
@@ -4603,7 +4601,6 @@ describe("POST /a2a/:endpointId — the body cap", () => {
   });
 
   it("answers a body within the cap as usual", async () => {
-    process.env.A2A_MAX_BODY_BYTES = "65536";
     seedConversation();
 
     const sent = await send({ messageId: "msg-a" });
@@ -6423,6 +6420,20 @@ describe("POST /a2a/:endpointId — the follower cap", () => {
     expect(res.headers.get("Retry-After")).toBe("30");
   };
 
+  const holdTokenShare = async (count = A2A_MAX_STREAMS_PER_TOKEN) => {
+    const held: Response[] = [];
+    for (let i = 0; i < count; i++) {
+      const res = await subscribe();
+      expect(res.headers.get("content-type")).toContain("text/event-stream");
+      held.push(res);
+    }
+    return held;
+  };
+
+  const cancelAll = async (responses: Response[]) => {
+    for (const res of responses) await res.body?.cancel();
+  };
+
   const eventuallyCovers = (
     id = "task-2",
     token = SECOND_TOKEN,
@@ -6444,149 +6455,155 @@ describe("POST /a2a/:endpointId — the follower cap", () => {
     model.holdMidReply = null;
     model.prompts = [];
     model.toolNames = [];
-    process.env.A2A_MAX_CONCURRENT_STREAMS = "1";
   });
 
   afterEach(() => {
-    delete process.env.A2A_MAX_CONCURRENT_STREAMS;
     delete process.env.A2A_MAX_CONCURRENT_RUNS;
   });
 
-  it("answers a SubscribeToTask past the cap with 429 and Retry-After", async () => {
+  const expectTokenSlotFree = () => {
+    const release = acquireA2aFollowerSlot("tok-1");
+    expect(release).not.toBeNull();
+    release?.();
+  };
+
+  it("answers a SubscribeToTask past a token's share with 429 and Retry-After", async () => {
     seedFollowable();
-    const held = await subscribe();
-    expect(held.headers.get("content-type")).toContain("text/event-stream");
+    const held = await holdTokenShare();
 
     const res = await subscribe();
 
     expectTooMany(res);
     expect(await res.json()).toEqual({ error: "Too Many Requests" });
-    await held.body!.cancel();
+    await cancelAll(held);
   });
 
   it("frees the slot when the client hangs up", async () => {
     seedFollowable();
-    const held = await subscribe();
+    const held = await holdTokenShare();
+    expectTooMany(await subscribe());
 
-    await held.body!.cancel();
+    await held[0].body!.cancel();
 
     const next = await eventuallyCovers("task-1", TOKEN, "ep-1");
     expect(next.headers.get("content-type")).toContain("text/event-stream");
     await next.body!.cancel();
+    await cancelAll(held.slice(1));
   });
 
   it("frees the slot when the Task ends", async () => {
     seedFollowable();
-    const body = await withFakeTimers(async () => {
-      const held = await subscribe();
+    const bodies = await withFakeTimers(async () => {
+      const held = await holdTokenShare();
+      expectTooMany(await subscribe());
+      const reads = held.map((res) => res.text());
       endTask1();
-      return advanceUntil(held.text());
+      await vi.advanceTimersByTimeAsync(a2aFallbackPollMs());
+      return Promise.all(reads);
     });
 
-    expect(body).toContain("TASK_STATE_COMPLETED");
-    const next = await eventuallyCovers();
-    expect(next.headers.get("content-type")).toContain("text/event-stream");
-    await next.body!.cancel();
+    expect(bodies[0]).toContain("TASK_STATE_COMPLETED");
+    expectTokenSlotFree();
   });
 
   it("frees the slot when the stream ends in an error", async () => {
     seedFollowable();
-    const body = await withFakeTimers(async () => {
-      const held = await subscribe();
+    const bodies = await withFakeTimers(async () => {
+      const held = await holdTokenShare();
+      const reads = held.map((res) => res.text());
       tables.a2a_token = rows("a2a_token").filter((t) => t.id !== "tok-1");
-      return advanceUntil(held.text());
+      await vi.advanceTimersByTimeAsync(a2aFallbackPollMs());
+      return Promise.all(reads);
     });
 
-    expect(body).toContain("event: error");
-    const next = await eventuallyCovers();
-    expect(next.headers.get("content-type")).toContain("text/event-stream");
-    await next.body!.cancel();
+    expect(bodies[0]).toContain("event: error");
+    expectTokenSlotFree();
   });
 
   it("holds each token to its share of the pool", async () => {
-    process.env.A2A_MAX_CONCURRENT_STREAMS = "100";
     seedFollowable();
-    const held: Response[] = [];
-    for (let i = 0; i < A2A_MAX_STREAMS_PER_TOKEN; i++) {
-      const res = await subscribe();
-      expect(res.headers.get("content-type")).toContain("text/event-stream");
-      held.push(res);
-    }
+    const held = await holdTokenShare();
 
     const over = await subscribe();
     const other = await subscribe("task-2", SECOND_TOKEN, "ep-2");
 
     expectTooMany(over);
     expect(other.headers.get("content-type")).toContain("text/event-stream");
-    for (const res of [...held, other]) await res.body!.cancel();
+    await cancelAll([...held, other]);
   });
 
   it("answers a retried SendStreamingMessage past the cap with 429", async () => {
     seedFollowable();
-    const held = await subscribe();
+    const held = await holdTokenShare();
 
     const res = await post("SendStreamingMessage", message("msg-a"));
 
     expectTooMany(res);
     expect(model.prompts).toHaveLength(0);
-    await held.body!.cancel();
+    await cancelAll(held);
   });
 
   it("answers a retried blocking SendMessage past the cap with 429", async () => {
     seedFollowable();
-    const held = await subscribe();
+    const held = await holdTokenShare();
 
     const res = await post("SendMessage", message("msg-a"));
 
     expectTooMany(res);
-    await held.body!.cancel();
+    await cancelAll(held);
   });
 
   it("frees a blocking SendMessage's slot when its Task ends", async () => {
     seedFollowable();
     const res = await withFakeTimers(async () => {
+      const held = await holdTokenShare(A2A_MAX_STREAMS_PER_TOKEN - 1);
       const waiting = Promise.resolve(post("SendMessage", message("msg-a")));
+      const reads = held.map((res) => res.text());
       await vi.advanceTimersByTimeAsync(0);
-      const probe = await subscribe("task-2", SECOND_TOKEN, "ep-2");
+      const probe = await subscribe();
       expectTooMany(probe);
       endTask1();
-      return advanceUntil(waiting);
+      await vi.advanceTimersByTimeAsync(a2aFallbackPollMs());
+      const [result] = await Promise.all([waiting, Promise.all(reads)]);
+      return result;
     });
 
     expect(((await res.json()) as RpcBody).result.task.status.state).toBe(
       "TASK_STATE_COMPLETED",
     );
-    const next = await eventuallyCovers();
-    await next.body!.cancel();
+    expectTokenSlotFree();
   });
 
   it("frees a blocking SendMessage's slot when the client hangs up", async () => {
     seedFollowable();
+    const held = await holdTokenShare(A2A_MAX_STREAMS_PER_TOKEN - 1);
     await withFakeTimers(async () => {
       const hangUp = new AbortController();
       const waiting = Promise.resolve(
         post("SendMessage", message("msg-a"), { signal: hangUp.signal }),
       ).catch(() => undefined);
       await vi.advanceTimersByTimeAsync(0);
-      const probe = await subscribe("task-2", SECOND_TOKEN, "ep-2");
+      const probe = await subscribe();
       expectTooMany(probe);
 
       hangUp.abort();
       await waiting;
     });
 
-    const next = await eventuallyCovers();
-    await next.body!.cancel();
+    expectTokenSlotFree();
+    await cancelAll(held);
   });
 
   it("still answers a retry of a Task that has ended at the cap", async () => {
     seedFollowable();
-    const again = await withFakeTimers(async () => {
-      const held = await subscribe();
+    const bodies = await withFakeTimers(async () => {
+      const held = await holdTokenShare();
+      const reads = held.map((res) => res.text());
       endTask1();
-      await advanceUntil(held.text());
-      return subscribe("task-2", SECOND_TOKEN, "ep-2");
+      await vi.advanceTimersByTimeAsync(a2aFallbackPollMs());
+      return Promise.all(reads);
     });
+    expect(bodies[0]).toContain("TASK_STATE_COMPLETED");
 
     const res = await post("SendMessage", message("msg-a"));
 
@@ -6594,7 +6611,6 @@ describe("POST /a2a/:endpointId — the follower cap", () => {
     expect(((await res.json()) as RpcBody).result.task.status.state).toBe(
       "TASK_STATE_COMPLETED",
     );
-    await again.body!.cancel();
   });
 
   it("counts runs and followers apart", async () => {

@@ -50,6 +50,7 @@ let NotFoundError: ErrorsModule["NotFoundError"];
 let acceptInboundCall: InboundTriggerModule["acceptInboundCall"];
 let authenticateInboundCall: InboundTriggerModule["authenticateInboundCall"];
 let getInboundTriggerAccess: InboundTriggerModule["getInboundTriggerAccess"];
+let inboundTriggerSettings: InboundTriggerModule["inboundTriggerSettings"];
 let listOrgInboundTriggers: InboundTriggerModule["listOrgInboundTriggers"];
 let logInboundCall: InboundTriggerModule["logInboundCall"];
 let revokeInboundTriggerToken: InboundTriggerModule["revokeInboundTriggerToken"];
@@ -150,6 +151,7 @@ describe("inbound triggers", () => {
       acceptInboundCall,
       authenticateInboundCall,
       getInboundTriggerAccess,
+      inboundTriggerSettings,
       listOrgInboundTriggers,
       logInboundCall,
       revokeInboundTriggerToken,
@@ -166,6 +168,17 @@ describe("inbound triggers", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  describe("inbound settings", () => {
+    it("reads the concurrency cap and fixes the body cap", () => {
+      expect(
+        inboundTriggerSettings({
+          INBOUND_TRIGGER_MAX_CONCURRENT_RUNS: "3",
+          INBOUND_TRIGGER_MAX_BODY_BYTES: "64",
+        }),
+      ).toEqual({ maxConcurrentRuns: 3, maxBodyBytes: 65536 });
+    });
   });
 
   describe("bearerToken", () => {

@@ -128,9 +128,10 @@ message anywhere. It reads exactly like a wrong password.
 </Callout>
 
 Whichever layout you pick, the URL variables have to agree with it —
-`BACKEND_URL`, `FRONTEND_URL`, `ALLOWED_ORIGINS` and the `BETTER_AUTH_URL` derived
-from `BACKEND_URL` are one set that changes together. See
-[Service URLs](/self-hosting/configuration#service-urls).
+`BACKEND_URL`, `FRONTEND_URL` and the `BETTER_AUTH_URL` derived from
+`BACKEND_URL` are one set that changes together. `ALLOWED_ORIGINS` follows the
+origin of `FRONTEND_URL` unless you set it, in which case it is part of that
+set too. See [Service URLs](/self-hosting/configuration#service-urls).
 
 ## Back the database up, on a schedule and before every upgrade
 
@@ -207,7 +208,7 @@ behind in the bucket.
 - TLS terminated at a proxy, with an HTTP → HTTPS redirect.
 - Frontend and backend on one origin, or two subdomains of one parent domain
   with `AUTH_COOKIE_DOMAIN` set to that parent.
-- `ALLOWED_ORIGINS`, `BACKEND_URL` and `FRONTEND_URL` matching those hostnames.
+- `BACKEND_URL` and `FRONTEND_URL` matching those hostnames, plus `ALLOWED_ORIGINS` if you set it.
 - `BETTER_AUTH_SECRET` a real random value, not the placeholder.
 - `ADMIN_PASSWORD` changed from whatever seeded the first admin.
 - Sign-up left at its default, invitation-only, unless you mean for anyone

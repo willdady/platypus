@@ -1,4 +1,4 @@
-import { parseEnv } from "./env.ts";
+import { parseEnv, removedEnvVars } from "./env.ts";
 import { logger } from "./logger.ts";
 import { errorMessage } from "./utils/error-message.ts";
 
@@ -13,6 +13,12 @@ export function failStartup(error: unknown): never {
 // why: at import, so a bad value stops boot before later modules read the environment
 try {
   parseEnv();
+  for (const name of removedEnvVars()) {
+    logger.warn(
+      { envVar: name },
+      `${name} is no longer a configuration variable and has no effect; remove it from the environment.`,
+    );
+  }
 } catch (error) {
   failStartup(error);
 }

@@ -308,6 +308,46 @@ describe("User timezone", () => {
   });
 });
 
+describe("when ALLOWED_ORIGINS is unset", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    process.env.BETTER_AUTH_URL = "https://chat.example.com/api";
+    process.env.FRONTEND_URL = "https://chat.example.com/platypus";
+    delete process.env.ALLOWED_ORIGINS;
+    process.env.BETTER_AUTH_SECRET = "a-test-secret-that-is-at-least-32-chars";
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  it("signs in from the origin of FRONTEND_URL, ignoring its path", async () => {
+    const auth = await runnableAuth();
+    await auth.api.createUser({ body: INVITEE });
+
+    const signIn = await auth.handler(
+      new Request("https://chat.example.com/api/auth/sign-in/email", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://chat.example.com",
+        },
+        body: JSON.stringify(INVITEE),
+      }),
+    );
+    expect(signIn.status).toBe(200);
+
+    const session = await auth.handler(
+      new Request("https://chat.example.com/api/auth/get-session", {
+        headers: { cookie: sessionCookie(signIn) },
+      }),
+    );
+    expect(await session.json()).toMatchObject({
+      user: { email: INVITEE.email },
+    });
+  });
+});
+
 describe("a path-prefixed BACKEND_URL", () => {
   beforeEach(() => {
     vi.resetModules();
