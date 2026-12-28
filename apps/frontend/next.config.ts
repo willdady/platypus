@@ -46,6 +46,11 @@ const nextConfig: NextConfig = {
     ]);
   },
   output: "standalone",
+  // why: no page uses next/image, so its optimizer (sharp) is not shipped
+  images: { unoptimized: true },
+  outputFileTracingExcludes: {
+    "**/*": ["../../node_modules/.pnpm/{sharp@*,@img+*}/**"],
+  },
   outputFileTracingIncludes: {
     "**/*": [
       "../../node_modules/.pnpm/@swc+helpers@*/node_modules/@swc/helpers/esm/**",
