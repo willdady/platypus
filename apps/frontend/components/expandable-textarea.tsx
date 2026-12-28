@@ -97,7 +97,11 @@ function ExpandableTextarea({
           )}
           <div className="w-full relative">
             <Textarea
-              className={cn("resize-none min-h-16 max-h-[15em]", className)}
+              className={cn(
+                "resize-none min-h-16 max-h-[15em]",
+                !label && expandable && "pr-10",
+                className,
+              )}
               maxLength={maxLength}
               value={value}
               onChange={onChange}
