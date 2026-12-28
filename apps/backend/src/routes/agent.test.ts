@@ -396,6 +396,29 @@ describe("Agent Routes", () => {
       expect(res.status).toBe(400);
     });
 
+    it("refuses an Input placeholder on Agent create", async () => {
+      mockSession();
+      const fake = world({ rows: { agent: [] } });
+
+      const res = await send("POST", baseUrl, {
+        ...createBody,
+        inputPlaceholder: "Ask me anything",
+      });
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as {
+        error: Array<{ code: string; keys?: string[] }>;
+      };
+      expect(Object.keys(body)).toEqual(["error"]);
+      expect(body.error).toContainEqual(
+        expect.objectContaining({
+          code: "unrecognized_keys",
+          keys: ["inputPlaceholder"],
+        }),
+      );
+      expect(fake.tables.agent).toEqual([]);
+    });
+
     it("accepts the primary model when it is enabled", async () => {
       mockSession();
       const fake = world({
@@ -765,6 +788,29 @@ describe("Agent Routes", () => {
 
     const put = (id: string, payload: unknown = updateBody) =>
       send("PUT", `${baseUrl}/${id}`, payload);
+
+    it("refuses an Input placeholder on Agent update", async () => {
+      mockSession();
+      const fake = world({ rows: { agent: [workspaceAgent()] } });
+
+      const res = await put("agent-1", {
+        ...updateBody,
+        inputPlaceholder: "Ask me anything",
+      });
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as {
+        error: Array<{ code: string; keys?: string[] }>;
+      };
+      expect(Object.keys(body)).toEqual(["error"]);
+      expect(body.error).toContainEqual(
+        expect.objectContaining({
+          code: "unrecognized_keys",
+          keys: ["inputPlaceholder"],
+        }),
+      );
+      expect(agentOf(fake, "agent-1")).toMatchObject({ name: "Agent 1" });
+    });
 
     const rows = (agents: Store[string] = []) => ({
       agent: [

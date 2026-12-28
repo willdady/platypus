@@ -83,9 +83,6 @@ export function createAgentManagementTools(
       toolSetIds: agentFields.toolSetIds.describe("Tool set IDs to assign"),
       skillIds: agentFields.skillIds.describe("Skill IDs to assign"),
       subAgentIds: agentFields.subAgentIds.describe("Sub-agent IDs to assign"),
-      inputPlaceholder: agentFields.inputPlaceholder.describe(
-        "Placeholder text for session input",
-      ),
     }),
     execute: async (data) => {
       const result = await createAgentRow(ctx, data);
@@ -143,9 +140,6 @@ export function createAgentManagementTools(
       toolSetIds: agentFields.toolSetIds.describe("Tool set IDs to assign"),
       skillIds: agentFields.skillIds.describe("Skill IDs to assign"),
       subAgentIds: agentFields.subAgentIds.describe("Sub-agent IDs to assign"),
-      inputPlaceholder: agentFields.inputPlaceholder.describe(
-        "Placeholder text for session input",
-      ),
     }),
     execute: async ({ agentId, label: _label, ...data }) =>
       asToolResult(async () => {

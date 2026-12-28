@@ -619,7 +619,6 @@ export const agent = pgTable(
       .$type<string[]>()
       .notNull()
       .default([]),
-    inputPlaceholder: t.text("input_placeholder"),
     avatarKey: t.text("avatar_key"),
     archivedAt: t.timestamp("archived_at"),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),

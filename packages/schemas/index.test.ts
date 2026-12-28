@@ -640,6 +640,26 @@ describe("Agent Schema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("no longer has an Input placeholder on reads or writes", () => {
+    expect(agentSchema.shape).not.toHaveProperty("inputPlaceholder");
+    expect(agentCreateSchema.shape).not.toHaveProperty("inputPlaceholder");
+    expect(agentUpdateSchema.shape).not.toHaveProperty("inputPlaceholder");
+    const write = {
+      name: "Bot",
+      description: "A test agent",
+      providerId: "provider-123",
+      modelId: "gpt-4",
+    };
+    expect(
+      agentCreateSchema.safeParse({ ...write, inputPlaceholder: "Ask" })
+        .success,
+    ).toBe(false);
+    expect(
+      agentUpdateSchema.safeParse({ ...write, inputPlaceholder: "Ask" })
+        .success,
+    ).toBe(false);
+  });
+
   it("accepts an org-scoped agent", () => {
     expect(
       agentSchema.safeParse({ ...unscoped, organizationId: "org-1" }).success,

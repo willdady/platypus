@@ -348,6 +348,23 @@ Agent's switch is off stops searching until you turn it on.
 **Database:** `agent` gains `search`, default false, filled from Triggers before
 `trigger.search` and `agent_session_inbox.search` are dropped.
 
+### The Agent form is shorter, and Input placeholder is gone
+
+**The Agent form now lists only chosen Tools, Skills and Sub-Agents.** Each
+card has an **Add** button that opens a searchable dialog where you can pick
+several at once, and each chosen item has a remove button. **Fallback model**,
+**Max steps** and **Reasoning** moved under **Advanced settings**, which opens
+automatically when one of them has an error. Saving an existing Agent without
+edits changes nothing else.
+
+**The Input placeholder field is removed.** The Session input always uses its
+default placeholder text. Agents no longer have one: the field is gone from the
+Agent form, Agent responses and requests, the Agent Management tools and the
+database. A create or update request that sends `inputPlaceholder` is refused
+with a `400` because requests are strict. The upgrade drops the
+`agent.input_placeholder` column, so any custom placeholder text an Agent stored
+is lost.
+
 ### Chats are stored under new names
 
 The database's tables and columns for Chats have new names. Update any script or

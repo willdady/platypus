@@ -93,13 +93,6 @@ describe("AgentInfoDialog", () => {
     expect(screen.getByText("Unknown")).toBeInTheDocument();
     expect(screen.getByText("No instructions set")).toBeInTheDocument();
     expect(screen.getByText("Not set")).toBeInTheDocument();
-    expect(screen.queryByText("Input placeholder")).not.toBeInTheDocument();
-  });
-
-  it("shows the input placeholder when the agent sets one", () => {
-    renderDialog({ agent: agent({ inputPlaceholder: "Ask me anything" }) });
-
-    expect(screen.getByText("Ask me anything")).toBeInTheDocument();
   });
 
   it("lists the agent's tools, skills and sub-agents by name", () => {

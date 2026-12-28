@@ -657,7 +657,6 @@ export const AGENT_NAME_MIN_LENGTH = 3;
 export const AGENT_NAME_MAX_LENGTH = 30;
 export const AGENT_DESCRIPTION_MIN_LENGTH = 1;
 export const AGENT_DESCRIPTION_MAX_LENGTH = 1024;
-export const AGENT_INPUT_PLACEHOLDER_MAX_LENGTH = 100;
 export const AGENT_MAX_STEPS_MIN = 1;
 
 // An Agent is scoped to either a Workspace or an Organization (mutually
@@ -708,10 +707,6 @@ export const agentBaseSchema = z.object({
   toolSetIds: z.array(z.string()).optional(),
   skillIds: z.array(z.string()).optional(),
   subAgentIds: z.array(z.string()).optional(),
-  inputPlaceholder: z
-    .string()
-    .max(AGENT_INPUT_PLACEHOLDER_MAX_LENGTH)
-    .optional(),
   avatarUrl: z.string().optional(),
   // Whether the Workspace Owner pinned this Agent in the Workspace being
   // listed. Per-Workspace, so present only on a Workspace's agents list.
@@ -853,7 +848,6 @@ const agentWriteFields = {
   toolSetIds: true,
   skillIds: true,
   subAgentIds: true,
-  inputPlaceholder: true,
 } as const;
 
 export const agentCreateSchema = strictRequest(

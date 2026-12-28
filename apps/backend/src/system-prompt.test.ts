@@ -54,7 +54,6 @@ const agentRecord = (
   toolSetIds: [],
   skillIds: [],
   subAgentIds: [],
-  inputPlaceholder: null,
   avatarKey: null,
   archivedAt: null,
   createdAt: new Date(),

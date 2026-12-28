@@ -2531,7 +2531,7 @@ describe("the Agent behind the info dialog", () => {
 describe("restoring the selection on a new Session", () => {
   it("paints the Agent in ?agentId= while a cached absent row reads as loading", () => {
     harness.data.set("/agents", {
-      results: [{ ...agentOn("a1", "p1", "m1"), inputPlaceholder: "Ask a1" }],
+      results: [agentOn("a1", "p1", "m1")],
     });
     harness.responses.set(AGENT_SESSION_KEY, {
       data: null,
@@ -2548,7 +2548,12 @@ describe("restoring the selection on a new Session", () => {
       />,
     );
 
-    expect(screen.getByPlaceholderText("Ask a1")).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText("What would you like to know?"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Agent info" }),
+    ).toBeInTheDocument();
   });
 });
 
