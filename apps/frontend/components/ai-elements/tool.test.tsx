@@ -1,7 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
-import { GlobeIcon, BotIcon, BrainIcon } from "lucide-react";
+import {
+  ArrowRightLeftIcon,
+  ClockIcon,
+  FingerprintIcon,
+  GlobeIcon,
+  BotIcon,
+  BrainIcon,
+} from "lucide-react";
 import {
   getToolIcon,
   humanizeToolType,
@@ -54,6 +61,22 @@ describe("humanizeToolType", () => {
   it("gives Google's native web search the same Globe icon as web search", () => {
     expect(getToolIcon("tool-google_search")).toBe(GlobeIcon);
   });
+
+  it.each([
+    ["tool-getCurrentTime", ClockIcon],
+    ["tool-convertTimezone", ClockIcon],
+    ["tool-generateUuid", FingerprintIcon],
+    ["tool-generateNanoId", FingerprintIcon],
+    ["tool-convertTemperature", ArrowRightLeftIcon],
+    ["tool-convertDistance", ArrowRightLeftIcon],
+    ["tool-convertWeight", ArrowRightLeftIcon],
+    ["tool-convertVolume", ArrowRightLeftIcon],
+  ])(
+    "keeps rendering a removed Tool set's stored %s call with its icon",
+    (type, icon) => {
+      expect(getToolIcon(type)).toBe(icon);
+    },
+  );
 });
 
 describe("Tool disclosure", () => {

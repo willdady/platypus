@@ -134,13 +134,12 @@ The deeper model — Providers, the role ladder, and the default admin — lives
 Platypus loads its extensions — starting with Tool sets — as **Plugins**.
 Plugins come in two tiers:
 
-- **Always-on core** — `@platypus/tools-basic` (math, time, identifiers) and
-  `@platypus/tools-platform` (kanban, triggers, sessions, notifications,
-  agent discovery/management, skill management, artifacts). These load
-  **unconditionally**; you neither list them nor can you disable them. They carry
-  Platypus's essential tools — none is something an Operator would plausibly deny
-  in isolation — so gating them behind a list would only risk silently
-  tool-stripping every Agent.
+- **Always-on core** — `@platypus/tools-platform` (kanban, triggers, sessions,
+  notifications, agent discovery/management, skill management, artifacts). It
+  loads **unconditionally**; you neither list it nor can you disable it. It
+  carries Platypus's essential tools — no tool is something an Operator would
+  plausibly deny in isolation — so gating it behind a list would only risk
+  silently tool-stripping every Agent.
 - **Gate-able** — everything the Operator turns on and off via `PLATYPUS_PLUGINS`:
   the deny-worthy core Plugins plus any third-party packages. `PLATYPUS_PLUGINS`
   is the single, auditable statement of what _optional_ Plugins run — a
@@ -151,7 +150,6 @@ repeat it.
 
 | Plugin                     | Tier      | Contributes                                                                                                                                                                                                           |
 | -------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@platypus/tools-basic`    | Always-on | Pure-utility Tool sets — math conversions, time, identifiers.                                                                                                                                                         |
 | `@platypus/tools-platform` | Always-on | The Platypus-domain Tool sets — kanban, triggers, sessions, notifications, agent discovery/management, skill management, artifacts.                                                                                   |
 | `@platypus/web-fetch`      | Gate-able | The web-fetch Tool set. Its own Plugin so **network egress** can be denied in isolation.                                                                                                                              |
 | `@platypus/docker`         | Gate-able | The Docker Sandbox backend. Opt-in infra; also needs the `compose.docker-sandbox.yaml` overlay.                                                                                                                       |
@@ -160,8 +158,8 @@ repeat it.
 | `@platypus/exa`            | Gate-able | The Exa Web-search backend — search and page reading through Exa's hosted API. Needs an Exa API key.                                                                                                                  |
 | `@platypus/decision-gate`  | Gate-able | The decision-model Tool gate — asks a decision model whether each tool call is destructive, and, when configured, whether a tool's result carries instructions aimed at the assistant. See [Tool gates](#tool-gates). |
 
-The two always-on Plugins load unconditionally and must not be listed. The six
-gate-able ones load only when named in `PLATYPUS_PLUGINS`. All eight are internal
+The one always-on Plugin loads unconditionally and must not be listed. The six
+gate-able ones load only when named in `PLATYPUS_PLUGINS`. All seven are internal
 backend modules — their `@platypus/*` names are logical ids, not npm packages, so
 there is nothing to install. A third-party Plugin is an npm package that does
 need installing — see [Installing Plugins](/extending/installing-plugins).
@@ -186,9 +184,8 @@ empty list unless it says otherwise, and silently runs without web-fetch.
   it off. Both take effect on the next backend restart (this is a deploy-time
   trust boundary — there is no in-app install button).
 - **Listing an always-on Plugin is a fail-loud misconfiguration.** It is not an
-  enable switch; put `@platypus/tools-basic` or `@platypus/tools-platform` in
-  `PLATYPUS_PLUGINS` and boot aborts with a Plugin-named error telling you to
-  remove it.
+  enable switch; put `@platypus/tools-platform` in `PLATYPUS_PLUGINS` and boot
+  aborts with a Plugin-named error telling you to remove it.
 - **An empty list yields the always-on core tool sets only** — never zero tools.
   The gate-able Plugins (web-fetch, docker, third-party) are simply absent.
 - **Boot is fail-loud.** A listed Plugin that can't be resolved, exports an
@@ -300,11 +297,11 @@ A third-party Plugin's manifest name is the name its line in the boot log and
   layer **above** per-Workspace _resource_ config; the two layer, they do not
   merge.
 - **Only Plugins that declare schemas consume it.** A Plugin with no
-  Plugin-level `configSchema` / `credentialsSchema` (e.g. `@platypus/tools-basic`)
-  ignores its block. `@platypus/docker` **does** take one — its Operator network
-  allowlist lives here as `config.allowedNetworks` (see the Docker bullet under
-  [Sandbox](#sandbox) below); its genuinely per-Workspace settings still live on
-  the Sandbox row.
+  Plugin-level `configSchema` / `credentialsSchema` (e.g.
+  `@platypus/tools-platform`) ignores its block. `@platypus/docker` **does** take
+  one — its Operator network allowlist lives here as `config.allowedNetworks`
+  (see the Docker bullet under [Sandbox](#sandbox) below); its genuinely
+  per-Workspace settings still live on the Sandbox row.
 
 Treat every `PLATYPUS_PLUGIN_CONFIG_<NAME>` like any secret-bearing env var:
 inject it from your secret manager, never commit it.
