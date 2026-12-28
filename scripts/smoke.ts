@@ -31,7 +31,7 @@ const REPLY = "Hello from the smoke test";
 const MODEL = "smoke-model";
 
 // Answers every completion with REPLY: streamed as SSE chunks when asked to
-// stream (the turn), as one JSON body otherwise (e.g. title generation).
+// stream (the turn), as one JSON body otherwise (e.g. a Session recap).
 const stub = createServer((req, res) => {
   let raw = "";
   req.on("data", (chunk: Buffer) => (raw += chunk.toString()));
@@ -114,7 +114,8 @@ try {
       apiKey: "smoke",
       baseUrl: stubUrl,
       apiMode: "chat",
-      modelIds: [MODEL],
+      searchSource: "none",
+      modelIds: [{ id: MODEL }],
       memoryExtractionModelId: MODEL,
     },
   });
@@ -122,8 +123,7 @@ try {
   await page.goto(FRONTEND_URL);
   await page.getByRole("link", { name: orgName }).click();
   await page.getByRole("link", { name: workspaceName }).click();
-  await page.getByRole("link", { name: "New session" }).click();
-  await page.waitForURL(/\/sessions\/[^/]+$/);
+  await page.getByRole("button", { name: "Create agent" }).click();
 
   const composer = page.getByPlaceholder("What would you like to know?");
   await composer.fill("Say hello");
