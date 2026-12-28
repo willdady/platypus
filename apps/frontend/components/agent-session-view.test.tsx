@@ -3702,12 +3702,6 @@ describe("a Trigger run's Session", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "New session" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "New session" }),
-    ).not.toBeInTheDocument();
-    expect(
       screen.queryByRole("button", { name: "Edit u1" }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy u1" })).toBeInTheDocument();
@@ -3753,9 +3747,6 @@ describe("a Trigger run's Session", () => {
         "This session belongs to a Trigger run, so it can't be changed here.",
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "New session" }),
-    ).not.toBeInTheDocument();
   });
 
   it("shows a successful run's unloaded Tool set warning without opening anything", () => {
@@ -4590,6 +4581,35 @@ describe("the New session header action", () => {
     );
   });
 
+  it.each(["trigger_run", "delegated_task", "a2a_client"])(
+    "links to an empty screen from a %s Session, without a recap of it",
+    (readOnlyReason) => {
+      harness.data.set("/workspaces/ws1", {
+        id: "ws1",
+        ownerId: "u1",
+        memoryExtractionProviderId: "p-extract",
+      });
+      harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+        status: "succeeded",
+        messages: [],
+        agentId: "as",
+        readOnlyReason,
+      });
+      harness.turn.messages = [message("u1", "Hello")];
+      const fetchMock = stubAcceptedSave({ message: "Recap started" }, 202);
+      renderWithHeader();
+
+      const link = screen.getByRole("link", { name: "New session" });
+      expect(link).toHaveAttribute(
+        "href",
+        "/org1/workspace/ws1/sessions?agentId=as",
+      );
+      fireEvent.click(link);
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("does not start a recap when Memory is off", () => {
     harness.data.set("/workspaces/ws1", {
       id: "ws1",
@@ -4693,21 +4713,6 @@ describe("the New session header action", () => {
       messages: [],
       agentId: "detached",
       readOnlyReason: "agent_detached",
-    });
-    harness.turn.messages = [message("u1", "Hello")];
-
-    renderWithHeader();
-
-    expect(newSession()).not.toBeInTheDocument();
-  });
-
-  it("is hidden on an A2A Session, even to its Owner", () => {
-    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
-      status: "succeeded",
-      messages: [],
-      agentId: "as",
-      readOnlyReason: "a2a_client",
-      a2aClientName: "Hermes",
     });
     harness.turn.messages = [message("u1", "Hello")];
 
@@ -5861,12 +5866,6 @@ describe("a delegated task's Session", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "New session" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "New session" }),
-    ).not.toBeInTheDocument();
   });
 
   it("adds that it failed", () => {

@@ -855,13 +855,14 @@ export function AgentSessionView({
 
   const startRecapBeforeLeaving = useCallback(() => {
     if (!workspace?.memoryExtractionProviderId) return;
-    if (messages.length === 0) return;
+    if (!canInteract || messages.length === 0) return;
     startSessionRecap(backendUrl, scope, agentSessionId);
   }, [
     backendUrl,
     scope,
     agentSessionId,
     workspace?.memoryExtractionProviderId,
+    canInteract,
     messages.length,
   ]);
   const newSessionLoading =
@@ -883,14 +884,11 @@ export function AgentSessionView({
   );
   const newSessionButton =
     !canSendMessages ||
-    a2aClientReadOnly ||
-    triggerRunReadOnly ||
-    delegatedTaskReadOnly ||
     agentIsArchived ||
     agentIsDetached ? null : newSessionLoading ? (
       newSessionDisabled
     ) : agentId && selectedAgent ? (
-      messages.length === 0 ? (
+      messages.length === 0 && canInteract ? (
         newSessionDisabled
       ) : (
         <Button asChild size="sm" className="size-7 p-0! lg:w-auto lg:p-2.5!">

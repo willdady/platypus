@@ -470,8 +470,8 @@ name}**, linking back to the Session that asked for the task, or to the Trigger
 run's Session when a Trigger run asked. The message box is replaced by a line
 reading **This task was delegated by {Agent name}, so you can't reply to it.**
 A failed task adds **It did not finish.** and a stopped one adds **It was
-stopped.** There is no **New session**, editing, regenerating, message delete,
-`/compact` or Tool approval buttons. **Files**, **Artifacts** and images open as
+stopped.** There are no editing, regenerating, message delete, `/compact` or Tool
+approval buttons. **Files**, **Artifacts** and images open as
 in any other Session, and while the task runs the page refreshes with its new
 work. An Org Admin who does not own the Workspace can open it too.
 
@@ -956,7 +956,9 @@ starts a recap of the Session you are leaving, and the new Session opens at
 once; the old Session's messages are left as they are. Only the Workspace Owner
 sees it. It is disabled while the current screen has no messages, stays
 available while a reply is running, and is hidden when the Session's Agent is
-detached or archived, or on an A2A, Trigger run or delegated task's Session. A
+detached or archived. On an A2A, Trigger run or delegated task's Session it
+starts a Session of your own with that Agent, with no recap of the one you
+leave. A
 Workspace with a
 [Provider](/concepts/providers) and no Agents shows **No agents yet.** in the
 sidebar, with **Create your first agent** for the Owner; with no Provider, the
