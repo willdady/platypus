@@ -14,6 +14,7 @@ import { Alert, AlertTitle, AlertDescription } from "./ui/alert";
 import { Copy, Check, TriangleAlert } from "lucide-react";
 import { useTimeout } from "@/hooks/use-timeout";
 import { copyWithToast } from "@/lib/clipboard";
+import { displayErrorMessage } from "@/lib/error-message";
 import { fileRefusalOf } from "@/lib/file-refusal";
 import { SandboxHint } from "./sandbox-hint";
 import { IconAction } from "./icon-action";
@@ -33,7 +34,7 @@ export function AgentSessionErrorDialog({
 }: AgentSessionErrorDialogProps) {
   const [copied, setCopied] = useState(false);
   const scheduleCopiedReset = useTimeout();
-  const message = error?.message || "An unknown error occurred.";
+  const message = displayErrorMessage(error);
   const isFileRefusal = fileRefusalOf(error) !== undefined;
 
   const handleCopy = async () => {

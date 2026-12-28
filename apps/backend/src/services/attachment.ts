@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { ATTACHMENT_RESOURCE_TITLES } from "@platypus/schemas";
 import { db, type Tx } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
@@ -18,9 +19,9 @@ import {
 } from "../errors.ts";
 import { isScopedResourceType, resolveOrgScoped } from "./scoped-resource.ts";
 import { agentPinWhere, agentHiddenWhere } from "./agent-marks.ts";
-import { oneRow } from "../db/one-row.ts";
 import { liveAgentSessionRun } from "../runs/agent-session-run-heartbeat.ts";
 import { anyDelegatedTaskRunIsLive } from "./delegated-agent-sessions.ts";
+import { describeNeeds, missingNeedsFor } from "./attachment-needs.ts";
 
 const AGENT_DETACH_REPLYING_MESSAGE =
   "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it";
@@ -61,6 +62,7 @@ export async function attachResource(
   scope: AttachmentScope,
   orgId: string,
   target: AttachmentTarget,
+  includeNeeds = false,
 ): Promise<AttachmentRow> {
   const { resourceType, resourceId, workspaceId } = target;
 
@@ -75,21 +77,83 @@ export async function attachResource(
     await requireWorkspaceInOrg(orgId, workspaceId);
   }
 
-  const resource = await resolveOrgScoped(db, resourceType, resourceId, orgId);
-  if (!resource) {
-    throw new NotFoundError(
-      "Org-scoped resource not found in this organization",
-    );
-  }
-
   try {
-    const row = oneRow(
-      await db
-        .insert(attachmentTable)
-        .values({ id: nanoid(), workspaceId, resourceType, resourceId })
-        .returning(),
-    );
-    return row;
+    return await db.transaction(async (tx) => {
+      const resource = await resolveOrgScoped(
+        tx,
+        resourceType,
+        resourceId,
+        orgId,
+      );
+      if (!resource) {
+        throw new NotFoundError(
+          "Org-scoped resource not found in this organization",
+        );
+      }
+
+      const [existingRoot] = await tx
+        .select()
+        .from(attachmentTable)
+        .where(
+          and(
+            eq(attachmentTable.workspaceId, workspaceId),
+            eq(attachmentTable.resourceType, resourceType),
+            eq(attachmentTable.resourceId, resourceId),
+          ),
+        )
+        .limit(1);
+      if (existingRoot && !includeNeeds) {
+        throw new ConflictError(
+          "This resource is already attached to this workspace",
+        );
+      }
+
+      const missing =
+        resourceType === "agent"
+          ? await missingNeedsFor(
+              tx,
+              { orgId, workspaceId },
+              { resourceType, resourceId },
+            )
+          : [];
+      if (missing.length > 0 && !includeNeeds) {
+        throw new ConflictError(
+          `This ${ATTACHMENT_RESOURCE_TITLES[resourceType]} needs resources that are not attached to this Workspace: ${describeNeeds(missing)}. Ask to include them to attach it.`,
+        );
+      }
+
+      const values: Array<typeof attachmentTable.$inferInsert> = [];
+      if (!existingRoot) {
+        values.push({ id: nanoid(), workspaceId, resourceType, resourceId });
+      }
+      if (includeNeeds) {
+        for (const need of missing) {
+          values.push({
+            id: nanoid(),
+            workspaceId,
+            resourceType: need.resourceType,
+            resourceId: need.resourceId,
+          });
+        }
+      }
+
+      const inserted =
+        values.length === 0
+          ? []
+          : await tx.insert(attachmentTable).values(values).returning();
+      if (existingRoot) return existingRoot;
+
+      const rootRow = inserted.find(
+        (row) =>
+          row.resourceType === resourceType &&
+          row.resourceId === resourceId &&
+          row.workspaceId === workspaceId,
+      );
+      if (!rootRow) {
+        throw new Error("Attached root row was not returned");
+      }
+      return rootRow;
+    });
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new ConflictError(

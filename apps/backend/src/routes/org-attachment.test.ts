@@ -45,6 +45,62 @@ describe("Organization Attachment (central sharing) Routes", () => {
     });
 
   describe("GET /", () => {
+    it("omits missing needs unless the caller asks for them", async () => {
+      mockSession();
+      seed({
+        organization_member: membership("admin"),
+        workspace: workspaces,
+        agent: [{ ...sharedAgent, providerId: "p-needs" }],
+        provider: [
+          {
+            id: "p-needs",
+            name: "Primary",
+            organizationId: orgId,
+            workspaceId: null,
+          },
+        ],
+        attachment: [
+          {
+            id: "att-1",
+            workspaceId: "ws-1",
+            resourceType: "agent",
+            resourceId: "agent-1",
+            createdAt,
+          },
+        ],
+      });
+
+      const plain = await app.request(
+        `${baseUrl}?resourceType=agent&resourceId=agent-1`,
+      );
+      expect(plain.status).toBe(200);
+      expect(
+        ((await plain.json()) as { results: Record<string, unknown>[] })
+          .results[0],
+      ).not.toHaveProperty("missing");
+
+      const withMissing = await app.request(
+        `${baseUrl}?resourceType=agent&resourceId=agent-1&includeMissing=true`,
+      );
+      expect(withMissing.status).toBe(200);
+      expect(
+        (await withMissing.json()) as Record<string, unknown>,
+      ).toMatchObject({
+        results: [
+          {
+            workspaceId: "ws-1",
+            missing: [
+              {
+                resourceType: "provider",
+                resourceId: "p-needs",
+                name: "Primary",
+              },
+            ],
+          },
+        ],
+      });
+    });
+
     it("lists the workspaces a shared resource is attached to", async () => {
       mockSession();
       seed({

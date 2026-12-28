@@ -1,12 +1,22 @@
 import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import {
+  attachmentNeedsResponseSchema,
   blueprintCreateSchema,
   blueprintUpdateSchema,
   blueprintApplySchema,
+  blueprintNeedsQuerySchema,
 } from "@platypus/schemas";
 import { requireAuth } from "../middleware/authentication.ts";
 import { orgScopeOf, requireOrgAccess } from "../middleware/authorization.ts";
+import { db } from "../index.ts";
+import { ValidationError } from "../errors.ts";
+import { respond } from "../respond.ts";
+import {
+  attachmentKey,
+  attachmentNeeds,
+} from "../services/attachment-needs.ts";
+import { isScopedResourceType } from "../services/scoped-resource.ts";
 import type { Variables } from "../server.ts";
 import {
   applyBlueprint,
@@ -34,6 +44,41 @@ orgBlueprint.get("/", requireAuth, requireOrgAccess(["admin"]), async (c) => {
   const { orgId } = orgScopeOf(c);
   return c.json({ results: await listBlueprints(orgId) });
 });
+
+orgBlueprint.get(
+  "/needs",
+  requireAuth,
+  requireOrgAccess(["admin"]),
+  validate("query", blueprintNeedsQuerySchema),
+  async (c) => {
+    const { orgId } = orgScopeOf(c);
+    const { items } = c.req.valid("query");
+    const roots = items
+      .split(",")
+      .filter(Boolean)
+      .map((token) => {
+        const parts = token.split(":");
+        if (parts.length !== 2) {
+          throw new ValidationError("Invalid items query parameter");
+        }
+        const [resourceType, resourceId] = parts;
+        if (!isScopedResourceType(resourceType) || !resourceId) {
+          throw new ValidationError("Invalid items query parameter");
+        }
+        return { resourceType, resourceId };
+      });
+    const rootKeys = new Set(
+      roots.map((root) => attachmentKey(root.resourceType, root.resourceId)),
+    );
+    const needs = await attachmentNeeds(db, orgId, roots);
+    return respond(c, attachmentNeedsResponseSchema, {
+      results: needs.filter(
+        (need) =>
+          !rootKeys.has(attachmentKey(need.resourceType, need.resourceId)),
+      ),
+    });
+  },
+);
 
 orgBlueprint.get(
   "/:blueprintId",
