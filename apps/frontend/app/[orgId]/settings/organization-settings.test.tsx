@@ -11,7 +11,9 @@ describe("Organization settings", () => {
   it("shows the Organization ID with a copy button", () => {
     render(<OrgSettingsPage orgId="org_123" />);
 
-    expect(screen.getByLabelText("Organization ID")).toHaveValue("org_123");
+    const orgIdInput = screen.getByLabelText("Organization ID");
+    expect(orgIdInput).toHaveValue("org_123");
+    expect(orgIdInput).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "Copy organization id" }),
     ).toBeInTheDocument();
