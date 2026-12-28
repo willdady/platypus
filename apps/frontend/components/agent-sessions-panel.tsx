@@ -266,6 +266,9 @@ export function AgentSessionsPanel({
     scope,
     params: { agentId, kind: filterConfig.kind },
     pageSize: PAGE_SIZE,
+    onSuccess: () => {
+      void mutateAutomatedCount();
+    },
     refreshInterval: (latest) => {
       const automatedSessions = latest?.flatMap((page) => page.results) ?? [];
       const activeTab = trayTabFor({
@@ -301,24 +304,19 @@ export function AgentSessionsPanel({
     lastSelectedTab.current = tab;
     setChosenTab(tab);
     chosenTabByAgent.set(agentId, tab);
-    if (tab === "automated") {
-      void automatedPaging.mutate();
-      void mutateAutomatedCount();
-    }
+    if (tab === "automated") void automatedPaging.mutate();
   };
   const selectFilter = (filter: AutomatedFilter) => {
     if (filter === automatedFilter) return;
     setAutomatedFilter(filter);
     chosenFilterByAgent.set(agentId, filter);
+    setChosenTab("automated");
+    chosenTabByAgent.set(agentId, "automated");
   };
 
   const deleteFlow = useAgentSessionDeleteFlow({
     scope,
-    refreshLists: () => [
-      sessionsPaging.mutate(),
-      automatedPaging.mutate(),
-      mutateAutomatedCount(),
-    ],
+    refreshLists: () => [sessionsPaging.mutate(), automatedPaging.mutate()],
     onDeleted: (session) => {
       if (session.id !== agentSessionId) return;
       router.push(withSessionsTray(routes.agents.sessions(agentId), agentId));
@@ -484,7 +482,7 @@ export function AgentSessionsPanel({
                     : undefined
                 }
                 showStateLabel
-                canDelete={canDelete && session.triggerName === undefined}
+                canDelete={canDelete}
                 onDelete={deleteFlow.request}
               />
             ))}

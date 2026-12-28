@@ -690,6 +690,34 @@ describe("AgentSessionsPanel automated", () => {
     );
   });
 
+  it("records Automated as the chosen tab when a filter is picked while opened on Automated", async () => {
+    sessions = [row("c1"), delegatedRow("d1"), triggerRow("t1", {}, "Digest")];
+    const agent = "filter-chooses-tab";
+    const first = renderFresh(
+      tray({
+        agentId: agent,
+        agentSessionId: "d1",
+        openSessionIsAutomated: true,
+      }),
+    );
+    expect(
+      await screen.findByRole("tab", { name: /^Automated/ }),
+    ).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Trigger runs" }),
+    );
+    await screen.findByText(/Digest/);
+    first.unmount();
+
+    renderFresh(tray({ agentId: agent, agentSessionId: "c1" }));
+    expect(
+      await screen.findByRole("tab", { name: /^Automated/ }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(
+      await screen.findByRole("button", { name: "Trigger runs" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("remembers the chosen tab and filter across a tray remount until the tray closes", async () => {
     sessions = [row("c1"), delegatedRow("d1"), triggerRow("t1", {}, "Digest")];
     const agent = "remember-choice";
@@ -777,6 +805,68 @@ describe("AgentSessionsPanel automated", () => {
     });
     expect(listCalls(agent)).toBe(finished);
   });
+
+  it.each([
+    ["All", "Delegated tasks", () => delegatedRow("d2")],
+    [
+      "Trigger runs",
+      "Trigger runs",
+      () => triggerRow("t2", {}, "Morning digest"),
+    ],
+    ["Delegated tasks", "Delegated tasks", () => delegatedRow("d2")],
+    ["A2A", "A2A", () => row("a2", { a2aClientName: "Hermes" })],
+  ])(
+    "keeps the tab's count in step when the list polls under the %s filter",
+    async (filterName, buttonName, newRow) => {
+      sessions =
+        filterName === "Trigger runs"
+          ? [row("c1"), triggerRow("t1", { status: "running" })]
+          : filterName === "A2A"
+            ? [
+                row("c1"),
+                row("a1", { status: "running", a2aClientName: "Hermes" }),
+              ]
+            : [row("c1"), delegatedRow("d1", { status: "running" })];
+      const agent = `count-sync-${filterName.replaceAll(" ", "-")}`;
+      renderFresh(tray({ agentId: agent }));
+      const automatedTab = await screen.findByRole("tab", {
+        name: "Automated 1",
+      });
+      await waitFor(() => expect(listCalls(agent)).toBe(1));
+
+      vi.useFakeTimers();
+      fireEvent.mouseDown(automatedTab, { button: 0 });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      if (filterName !== "All") {
+        fireEvent.click(screen.getByRole("button", { name: buttonName }));
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(0);
+        });
+      }
+      expect(
+        screen.getByRole("tab", { name: "Automated 1" }),
+      ).toBeInTheDocument();
+
+      sessions = [...sessions, newRow()];
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_000);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(
+        screen.getByRole("tab", { name: "Automated 2" }),
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByRole("list", { name: "Automated" })).getAllByRole(
+          "listitem",
+        ),
+      ).toHaveLength(2);
+    },
+  );
 
   it("updates a running automated Session's row when it ends without a reload", async () => {
     sessions = [row("c1"), triggerRow("t1", { status: "running" })];

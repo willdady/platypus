@@ -634,7 +634,7 @@ export const agentSessionListItemSchema = agentSessionSchema
   })
   .extend({
     lastActiveAt: z.date(),
-    // A Trigger run Session's Trigger name, present only on one.
+    // The Trigger's name; set only for a Trigger run's Session.
     triggerName: z.string().optional(),
   });
 

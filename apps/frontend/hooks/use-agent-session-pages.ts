@@ -33,6 +33,7 @@ export function useAgentSessionPages({
   pageSize = AGENT_SESSION_PAGE_SIZE,
   fetchAll = false,
   refreshInterval,
+  onSuccess,
 }: {
   scope: Scope | null;
   params: AgentSessionPageParams;
@@ -42,6 +43,7 @@ export function useAgentSessionPages({
     AgentSessionPage,
     unknown
   >["refreshInterval"];
+  onSuccess?: SWRInfiniteConfiguration<AgentSessionPage, unknown>["onSuccess"];
 }) {
   const { user } = useAuth();
   const backendUrl = useBackendUrl();
@@ -81,6 +83,7 @@ export function useAgentSessionPages({
     revalidateAll: true,
     refreshWhenHidden: false,
     ...(refreshInterval === undefined ? {} : { refreshInterval }),
+    ...(onSuccess === undefined ? {} : { onSuccess }),
   });
 
   const pages = data ?? [];
