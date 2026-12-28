@@ -1,6 +1,6 @@
 ---
 title: Workspace settings
-description: The per-Workspace form — its Context, the memory Providers, the two switches that hand work to the owner, whether it takes Inbound Trigger calls, and transferring it to another member.
+description: The per-Workspace form — its About this Workspace text, the memory Providers, the two switches that hand work to the owner, whether it takes Inbound Trigger calls, and transferring it to another member.
 ---
 
 import { Callout } from "nextra/components";
@@ -10,8 +10,8 @@ import { Callout } from "nextra/components";
 Most of what makes a Workspace behave the way it does is one form:
 **Workspace Settings**, opened from **Workspace settings** at the foot of the
 rail down the left edge of any Workspace screen (on a phone, in the sheet the
-top bar's menu button opens): a **Name**, the **Context**, two Provider
-dropdowns, plus three switches only an Org Admin sees. Above it, **Organization ID** and **Workspace ID** each have a copy
+top bar's menu button opens): a **Name**, **About this Workspace**, two
+Provider dropdowns, plus three switches only an Org Admin sees. Above it, **Organization ID** and **Workspace ID** each have a copy
 button.
 
 ## Creating a Workspace
@@ -25,7 +25,7 @@ the last one.
 1. **Workspace**
    - **Name** — what to call it (3–30 characters).
    - **Owner** — the member who will own it. Defaults to you.
-   - **Context** — optional text about the Workspace.
+   - **About this Workspace** — optional text about the Workspace.
 2. **Provider** — required, because a Workspace cannot run a Session without one.
    Either turn on one or more of the Organization's Shared Providers under
    **Shared provider**, or switch to **New provider** and fill in one scoped to
@@ -33,10 +33,13 @@ the last one.
    has any, and on **New provider** when it has none.
 3. **Memory** — **Turn on Memory** is off by default, and **Next** works either
    way. Turning it on extracts memories from conversations in the background
-   using the Provider you chose. With **New provider**, the switch is only
-   available when that Provider has a **Memory extraction model**; if it does
-   not, go back and add one. With **Shared provider**, turning the switch on
-   shows a select of the chosen Shared Providers that have a **Memory extraction model**, with the first selected; if none has one, the switch is unavailable
+   using the Provider you chose. With **New provider**, the switch is available
+   when that Provider has a **Memory extraction model**; if it does not, this
+   step offers a **Memory extraction model** dropdown of the models you added to
+   it. Picking one fills in that Provider's **Memory extraction model** and lets
+   you turn Memory on. With **Shared provider**, turning the switch on shows a
+   select of the chosen Shared Providers that have a **Memory extraction
+   model**, with the first selected; if none has one, the switch is unavailable
    and says why. Going back and changing the Provider so it can no longer serve
    Memory turns the switch off.
 4. **Sandbox** — optional. Turn on **Configure a sandbox** to set one up now,
@@ -51,10 +54,11 @@ the last one.
   as the old owner.
 </Callout>
 
-## The Context field
+## About this Workspace
 
-**Context** is text about the **Workspace**, included in every Session, Trigger
-run and A2A conversation in the Workspace — up to 1,000 characters.
+**About this Workspace** is text about the **Workspace**, included in every
+Session, Trigger run and A2A conversation in the Workspace — up to 1,000
+characters.
 
 Use it for standing facts about the work: what this Workspace is for, what the
 service is called, which team owns it, house terminology.

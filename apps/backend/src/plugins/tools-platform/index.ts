@@ -65,7 +65,8 @@ export const plugin: PlatypusPlugin = {
         id: "agent-management",
         name: "Agent Management",
         category: "Productivity",
-        description: "Create, update, and archive agents in this workspace",
+        description:
+          "Discover agents, providers and tool sets, and create, update and archive agents in this workspace",
         tools: ({ workspaceId, orgId, frontendUrl }) =>
           createAgentManagementTools(workspaceId, orgId, frontendUrl),
       },

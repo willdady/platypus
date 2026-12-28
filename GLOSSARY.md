@@ -323,7 +323,7 @@ One short statement about the User or their ongoing work, belonging to one Works
 _Avoid_: memory item, user memory, fact (unqualified).
 
 **Context** (User Context):
-Free-text notes a User attaches on their profile as the Global context, rendered into the system prompt. Nothing to do with the model's **Context window** — the word carries both meanings and they are never interchangeable.
+Free-text notes a User attaches on their profile as **About me**, rendered into the system prompt. The Workspace's own text is its **About this Workspace** field and the Organization's is its **About this Organization** field. Nothing to do with the model's **Context window** — the word carries both meanings and they are never interchangeable.
 
 **User timezone**:
 The IANA zone a User sets on their profile, which Agents and Triggers read on that User's behalf — the Owner's on a headless or A2A run. Set, it is stated in the **System prompt** and is the zone the time Tools report in and an Agent-created Trigger is scheduled in. Unset, the model is not told a zone and those Tools fall back to the deployment default (`TIMEZONE`, else `UTC`).

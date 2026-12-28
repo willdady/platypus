@@ -123,7 +123,7 @@ function OrganizationForm({ classNames, orgId }: OrganizationFormProps) {
             {orgId && (
               <ExpandableTextarea
                 id="identityContext"
-                label="Organization identity / context"
+                label="About this Organization"
                 placeholder="Optional identity or context for this organization, shared across all workspaces"
                 value={formData.identityContext}
                 onChange={handleChange}

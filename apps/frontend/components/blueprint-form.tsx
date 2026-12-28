@@ -442,7 +442,7 @@ function BlueprintForm({
         <FieldGroup className="gap-4">
           <ExpandableTextarea
             id="context"
-            label="Default context"
+            label="About this Workspace"
             placeholder="Optional context for the workspace"
             value={formData.context}
             onChange={handleChange}
@@ -450,7 +450,7 @@ function BlueprintForm({
             className="!font-mono"
             maxLength={CONTEXT_MAX_LENGTH}
             error={validationErrors.context}
-            description="Additional context included in all sessions in the workspace."
+            description="Fills in the Workspace's About this Workspace field when the Blueprint is applied."
           />
 
           <ProviderPointerSelect

@@ -84,11 +84,12 @@ edited, Sessions cannot be searched or pinned; Agents are pinned instead.
 
 **Personal per-Workspace contexts are gone.** 5.0 removes the Contexts settings
 screen, and the upgrade migration deletes every User's per-Workspace context.
-Global contexts survive unchanged and move to **My settings → Profile**. Before
-upgrading, copy any per-Workspace context you want to keep into the Workspace's
-**Context** field (Org Admins can read it) or your **Global context**. To keep one
-as a User fact, save the text elsewhere first and add it after upgrading: User
-facts are new in 5.0. There is no export, and deleted notes cannot be recovered.
+Global contexts survive unchanged and move to **My settings → Profile**, as
+**About me**. Before upgrading, copy any per-Workspace context you want to keep
+into the Workspace's **About this Workspace** field (Org Admins can read it) or
+your **About me**. To keep one as a User fact, save the text elsewhere first and
+add it after upgrading: User facts are new in 5.0. There is no export, and
+deleted notes cannot be recovered.
 
 **The sidebar lists Agents, not Sessions,** and shows only beside a Session. Opening an Agent shows its most
 recently active Session, or an empty one. The Agent picker in the message box is
@@ -161,6 +162,8 @@ more than one applies the order is `"a2a_client"`, `"trigger_run"`,
 same inputs; its description says the Workspace Owner can restore the Agent.
 There is no restore Tool. Stored messages that called `deleteAgent` still show
 their icon. Update custom Instructions that tell an Agent to call `deleteAgent`.
+Agent Management also includes the four read Tools from Agent Discovery, so
+granting both sets gives each Tool once.
 
 **Database:** `agent` gains nullable `archived_at`, and
 `agent_session.agent_id` becomes `NOT NULL` with a foreign key to `agent.id` and
@@ -360,16 +363,17 @@ A Notification posted from a Chat before the upgrade still opens its Session.
 ### Delegated Sub-Agents get more context and their own Skills
 
 A delegated task now sends more to its model. A Sub-Agent's system prompt uses
-the same fragments as a Turn: the Organization and Workspace context, its own
-Agent identity, the User line saying who the run is for, the User Context, the
-User's timezone, its own Skills catalogue and `loadSkill` and `readSkillFile`
-Tools, and Sandbox orientation when it has the Sandbox Tools. When the delegating
+the same fragments as a Turn: **About this Organization** and **About this
+Workspace**, its own Agent identity, the User line saying who the run is for,
+**About me**, the User's timezone, its own Skills catalogue and `loadSkill` and
+`readSkillFile` Tools, and Sandbox orientation when it has the Sandbox Tools. When the delegating
 run was given Memory it also gets the same User facts, fitted to its own text
 budget. It still sees only the parent's task text, never the parent's
 conversation, and still gets no Sub-Agent catalogue or past-Session and fact
 Tools.
 
-If a Sub-Agent's Instructions copied Skill text or Workspace context in by hand
+If a Sub-Agent's Instructions copied Skill text or text from **About this
+Workspace** in by hand
 to make up for the gap, you can shorten them.
 
 ### Delegated tasks have their own Sessions

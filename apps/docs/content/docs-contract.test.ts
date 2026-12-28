@@ -1713,7 +1713,7 @@ const LIMIT_CLAIMS: LimitClaim[] = [
   },
   {
     doc: "administering/workspaces.mdx",
-    anchor: "**Context** is text about the **Workspace**",
+    anchor: "**About this Workspace** is text about the **Workspace**",
     source: "packages/schemas/index.ts (workspaceSchema.context)",
     expected: { max: stringField(workspaceSchema, "context").max },
   },

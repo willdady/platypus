@@ -41,8 +41,12 @@ describe("createAgentManagementTools", () => {
     tools = createAgentManagementTools(workspaceId, orgId, frontendUrl);
   });
 
-  it("returns the expected tool names", () => {
+  it("returns the expected tool names, including Agent Discovery's read tools", () => {
     expect(Object.keys(tools)).toEqual([
+      "listToolSets",
+      "listModelProviders",
+      "listAgents",
+      "getAgent",
       "createAgent",
       "updateAgent",
       "archiveAgent",

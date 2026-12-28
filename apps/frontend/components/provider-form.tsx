@@ -456,12 +456,14 @@ function ProviderForm({
   workspaceId,
   providerId,
   draft,
+  draftMemoryExtractionModelId,
 }: {
   classNames?: string;
   orgId: string;
   workspaceId?: string;
   providerId?: string;
   draft?: FormDraft;
+  draftMemoryExtractionModelId?: string;
 }) {
   type SerializedProvider = Serialized<ProviderResponse>;
 
@@ -589,6 +591,20 @@ function ProviderForm({
     submit,
     runCheck,
   } = useEntityForm(formOptions);
+  const [syncedDraftMemoryModelId, setSyncedDraftMemoryModelId] = useState(
+    draftMemoryExtractionModelId,
+  );
+  if (
+    draftMemoryExtractionModelId !== undefined &&
+    draftMemoryExtractionModelId !== syncedDraftMemoryModelId
+  ) {
+    setSyncedDraftMemoryModelId(draftMemoryExtractionModelId);
+    setFormData((prev) =>
+      prev.memoryExtractionModelId === draftMemoryExtractionModelId
+        ? prev
+        : { ...prev, memoryExtractionModelId: draftMemoryExtractionModelId },
+    );
+  }
 
   const acceptsEmbeddings = providerHasEmbeddings(formData.providerType);
   const acceptsExtraBody = providerUsesExtraBody(formData.providerType);
@@ -894,6 +910,48 @@ function ProviderForm({
   const showBaseUrl =
     providerAllowsBaseUrl(formData.providerType, formData.apiKey) ||
     (isReadOnly && provider?.apiKeySet?.configured === true);
+  const showOpenAISettings = providerUsesOpenAISettings(formData.providerType);
+  const showApiModeUnderBaseUrl =
+    showOpenAISettings && showBaseUrl && Boolean(formData.baseUrl?.trim());
+  const hasFieldError = (field: string) =>
+    Object.keys(validationErrors).some(
+      (key) => key === field || key.startsWith(`${field}.`),
+    );
+  const hasAdvancedError =
+    (showOpenAISettings &&
+      ((!showApiModeUnderBaseUrl && hasFieldError("apiMode")) ||
+        hasFieldError("organization") ||
+        hasFieldError("project"))) ||
+    hasFieldError("headers") ||
+    (acceptsExtraBody && (hasExtraBodyError || hasFieldError("extraBody"))) ||
+    hasFieldError("searchSource") ||
+    hasFieldError("securityGuardrails");
+
+  const apiModeField = showOpenAISettings ? (
+    <FormSelectField
+      label="API mode"
+      name="apiMode"
+      value={formData.apiMode}
+      onValueChange={(value) => handleSelectChange("apiMode", value)}
+      disabled={isSubmitting || isReadOnly}
+      placeholder="Select API mode"
+      error={validationErrors.apiMode}
+      description={
+        <>
+          Responses is OpenAI&apos;s default and supports hosted web_search,
+          reasoning summaries, and previous_response_id. Switch to Chat
+          Completions when pointing at an OpenAI-compatible server that does not
+          implement /v1/responses (e.g. vLLM, Ollama, LiteLLM).
+        </>
+      }
+    >
+      <SelectGroup>
+        <SelectLabel>API mode</SelectLabel>
+        <SelectItem value="chat">Chat Completions</SelectItem>
+        <SelectItem value="responses">Responses</SelectItem>
+      </SelectGroup>
+    </FormSelectField>
+  ) : null;
 
   const showEmbeddingTest = canTest && !isReadOnly;
   const embeddingVerdict = testResults.embedding;
@@ -1002,17 +1060,20 @@ function ProviderForm({
           )}
 
           {showBaseUrl && (
-            <FormTextField
-              label="Base URL"
-              name="baseUrl"
-              type="url"
-              placeholder="https://api.example.com/"
-              value={formData.baseUrl ?? ""}
-              onChange={toFieldChange("baseUrl")}
-              disabled={isSubmitting || isReadOnly}
-              error={validationErrors.baseUrl}
-              description="Optional base URL for the provider."
-            />
+            <>
+              <FormTextField
+                label="Base URL"
+                name="baseUrl"
+                type="url"
+                placeholder="https://api.example.com/"
+                value={formData.baseUrl ?? ""}
+                onChange={toFieldChange("baseUrl")}
+                disabled={isSubmitting || isReadOnly}
+                error={validationErrors.baseUrl}
+                description="Optional base URL for the provider."
+              />
+              {showApiModeUnderBaseUrl && apiModeField}
+            </>
           )}
 
           <Field
@@ -1162,36 +1223,11 @@ function ProviderForm({
           )}
         </FieldGroup>
 
-        <FormAdvancedSection>
+        <FormAdvancedSection hasError={hasAdvancedError}>
           <FieldGroup>
-            {providerUsesOpenAISettings(formData.providerType) && (
+            {showOpenAISettings && (
               <>
-                <FormSelectField
-                  label="API mode"
-                  name="apiMode"
-                  value={formData.apiMode}
-                  onValueChange={(value) =>
-                    handleSelectChange("apiMode", value)
-                  }
-                  disabled={isSubmitting || isReadOnly}
-                  placeholder="Select API mode"
-                  error={validationErrors.apiMode}
-                  description={
-                    <>
-                      Responses is OpenAI&apos;s default and supports hosted
-                      web_search, reasoning summaries, and previous_response_id.
-                      Switch to Chat Completions when pointing at an
-                      OpenAI-compatible server that does not implement
-                      /v1/responses (e.g. vLLM, Ollama, LiteLLM).
-                    </>
-                  }
-                >
-                  <SelectGroup>
-                    <SelectLabel>API mode</SelectLabel>
-                    <SelectItem value="chat">Chat Completions</SelectItem>
-                    <SelectItem value="responses">Responses</SelectItem>
-                  </SelectGroup>
-                </FormSelectField>
+                {!showApiModeUnderBaseUrl && apiModeField}
 
                 <FormTextField
                   label="Organization"

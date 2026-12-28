@@ -171,75 +171,50 @@ describe("Workspace home", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("leaves fired One-offs out of the count, whether or not the list shows them", async () => {
-    const activeTrigger = {
-      id: "t1",
-      name: "Nightly job",
-      type: "cron",
-      enabled: true,
-      agentId: "a1",
-      config: { cronExpression: "0 0 * * *", timezone: "UTC" },
-    };
-    const firedOneOff = {
-      ...activeTrigger,
-      id: "t2",
-      name: "Launch reminder",
-      enabled: false,
-      config: { ...activeTrigger.config, isOneOff: true },
-      firedAt: "2026-02-01T08:00:00.000Z",
-    };
+  it("renders no count tiles above the Agents section", async () => {
     mockScopedSWR({
       "/providers": [{ id: "p1", name: "OpenAI" }],
-      "/triggers": [activeTrigger, firedOneOff],
-      ...workspaceRead,
-    });
-    await renderList(<Workspace />);
-
-    const triggersCard = screen.getByRole("group", { name: "Triggers" });
-    expect(within(triggersCard).getByText("1")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Triggers/ }));
-    expect(screen.queryByText("Launch reminder")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("switch", { name: "Show fired" }));
-    expect(screen.getByText("Launch reminder")).toBeInTheDocument();
-    expect(within(triggersCard).getByText("1")).toBeInTheDocument();
-  });
-
-  it("keeps the Boards count on its stat card but no Boards section", async () => {
-    mockScopedSWR({
-      "/boards": [
-        { id: "b1", name: "Sprint planning" },
-        { id: "b2", name: "Backlog" },
+      "/agents": [
+        {
+          id: "a1",
+          name: "Triage",
+          description: "desc",
+          toolSetIds: [],
+          skillIds: [],
+          subAgentIds: [],
+        },
       ],
-      "/providers": [{ id: "p1", name: "OpenAI" }],
+      "/skills": [{ id: "s1", name: "Sort" }],
+      "/boards": [{ id: "b1", name: "Sprint planning" }],
+      "/triggers": [
+        {
+          id: "t1",
+          name: "Nightly job",
+          type: "cron",
+          enabled: true,
+          agentId: "a1",
+          config: { cronExpression: "0 0 * * *", timezone: "UTC" },
+        },
+      ],
       ...workspaceRead,
     });
     await renderList(<Workspace />);
 
-    const boardsCard = screen.getByRole("group", { name: "Boards" });
-    expect(within(boardsCard).getByText("2")).toBeInTheDocument();
-
-    expect(
-      screen.queryByRole("heading", { name: "Boards" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("link", { name: "Create board" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("searchbox", { name: "Search boards" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("counts every Artifact from the list envelope, not the one row it fetches", async () => {
-    mockScopedSWR({
-      "/artifacts": { data: { results: [{ id: "a1" }], totalCount: 7 } },
-      "/providers": [{ id: "p1", name: "OpenAI" }],
-      ...workspaceRead,
-    });
-    await renderList(<Workspace />);
-
-    const artifactsCard = screen.getByRole("group", { name: "Artifacts" });
-    expect(within(artifactsCard).getByText("7")).toBeInTheDocument();
+    expect(screen.getByText("Triage")).toBeInTheDocument();
+    for (const label of [
+      "Agents",
+      "Skills",
+      "Triggers",
+      "Boards",
+      "Artifacts",
+    ]) {
+      expect(
+        screen.queryByRole("group", { name: label }),
+      ).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText("Active AI assistants")).not.toBeInTheDocument();
+    expect(screen.queryByText("Kanban boards")).not.toBeInTheDocument();
+    expect(screen.queryByText("Versioned content")).not.toBeInTheDocument();
   });
 
   it("leaves the Boards section out of the loading skeleton", async () => {
@@ -252,33 +227,6 @@ describe("Workspace home", () => {
 
     const region = screen.getByRole("status", { name: "Loading workspace" });
     expect(within(region).getAllByRole("separator")).toHaveLength(2);
-  });
-
-  it("shows a failed count as an error, not as 0", async () => {
-    mockScopedSWR({
-      "/skills": { error: { status: 500, message: "Server error" } },
-      "/providers": [{ id: "p1", name: "OpenAI" }],
-      ...workspaceRead,
-    });
-    await renderList(<Workspace />);
-
-    expect(screen.getAllByLabelText("Couldn't load skills")).not.toHaveLength(
-      0,
-    );
-  });
-
-  it("renders the page while a count is still loading", async () => {
-    mockScopedSWR({
-      "/boards": { isLoading: true },
-      "/providers": [{ id: "p1", name: "OpenAI" }],
-      ...workspaceRead,
-    });
-    await renderList(<Workspace />);
-
-    expect(
-      screen.getByRole("heading", { name: "Research" }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByLabelText("Loading Boards")).not.toHaveLength(0);
   });
 
   it("says the workspace is gone, with the way back, when the read returns none", async () => {

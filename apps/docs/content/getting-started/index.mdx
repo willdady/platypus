@@ -135,6 +135,10 @@ for a Provider. Stay on **New provider** and fill in the form:
   [Reaching a model server on the host
   machine](/self-hosting/providers-and-auth#reaching-a-model-server-on-the-host-machine)
   for what **Base URL** takes.
+- **API mode** — appears below **Base URL** once you fill it in. Leave
+  **Responses** for OpenAI; choose **Chat Completions** for Ollama, vLLM or
+  another OpenAI-compatible server that does not implement `/v1/responses`. The
+  default is **Responses**.
 - **Name** — a label for this connection.
 - **API key** — your credential from that vendor. For Bedrock, enter your key
   unless the Operator has enabled `BEDROCK_ALLOW_AMBIENT_CREDENTIALS`; with it
@@ -150,9 +154,23 @@ for a Provider. Stay on **New provider** and fill in the form:
 
 Leave the remaining fields empty for now.
 
-Click **Next**. The last step offers a Sandbox; leave **Configure a sandbox**
-off for now and click **Save**. Nothing is created until you do — the Workspace
-and its Provider are saved together, and you land on the Workspace home.
+Click **Next**.
+
+### Choose Memory (optional)
+
+**Turn on Memory** is off by default, and **Next** works either way.
+
+If the Provider you just added has no **Memory extraction model**, the Memory
+step offers a dropdown of the models you added to it. Pick one to fill in that
+Provider's **Memory extraction model** and enable **Turn on Memory**. With a
+Shared Provider, the switch is available when one of the chosen Providers has a
+**Memory extraction model**. You can also leave Memory off for now and turn it
+on later in **Workspace settings**.
+
+Click **Next** again. The last step offers a Sandbox; leave **Configure a
+sandbox** off for now and click **Save**. Nothing is created until you do — the
+Workspace and its Provider are saved together, and you land on the Workspace
+home.
 
 <Callout type="info">
   Don't have a key yet? [OpenRouter](https://openrouter.ai) gives you a single

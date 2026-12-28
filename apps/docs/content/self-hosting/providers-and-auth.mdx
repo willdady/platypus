@@ -92,19 +92,21 @@ the two: the same **Base URL** works on every machine that runs the stack.
 
 A working Ollama Provider, field by field:
 
-| Field                                      | What to enter                                                                            |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| **Provider type**                          | **OpenAI**                                                                               |
-| **Name**                                   | A label for the connection, e.g. `Local Ollama`                                          |
-| **API key**                                | Any non-empty placeholder — the field is required, and Ollama ignores the value          |
-| **Base URL**                               | `http://host.docker.internal:11434/v1`, or `http://ollama:11434/v1` as a Compose service |
-| **Models**                                 | One entry per model you have pulled, id exactly as `ollama list` reports it              |
-| **API mode** (under **Advanced settings**) | **Chat Completions**                                                                     |
+| Field                                            | What to enter                                                                            |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| **Provider type**                                | **OpenAI**                                                                               |
+| **Name**                                         | A label for the connection, e.g. `Local Ollama`                                          |
+| **API key**                                      | Any non-empty placeholder — the field is required, and Ollama ignores the value          |
+| **Base URL**                                     | `http://host.docker.internal:11434/v1`, or `http://ollama:11434/v1` as a Compose service |
+| **Models**                                       | One entry per model you have pulled, id exactly as `ollama list` reports it              |
+| **API mode** (below **Base URL** once filled in) | **Chat Completions**                                                                     |
 
 The **Base URL** ends in `/v1`: that is where Ollama serves its OpenAI-compatible
-API, and Platypus appends the route to what you give it. **API mode** defaults to
-**Responses**, which Ollama does not implement — leave the default in place and
-every turn fails no matter how correct the URL is.
+API, and Platypus appends the route to what you give it. **API mode** sits under
+**Advanced settings** until you fill in **Base URL**, then appears directly
+below it. **API mode** defaults to **Responses**, which Ollama does not
+implement — leave the default in place and every turn fails no matter how
+correct the URL is.
 
 <Callout type="info">
   This is the **backend** reaching a Provider, which the per-Sandbox
