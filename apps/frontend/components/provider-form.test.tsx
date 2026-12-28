@@ -80,7 +80,9 @@ function openAddDialog() {
 }
 
 function openEditDialog(id: string) {
-  fireEvent.click(screen.getByRole("button", { name: `Edit model ${id}` }));
+  fireEvent.click(
+    within(modelCard(id)).getByRole("button", { name: "Edit model" }),
+  );
   return screen.getByRole("dialog", { name: "Edit model" });
 }
 
@@ -575,7 +577,7 @@ describe("ProviderForm model cards", () => {
     ]);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove model gpt-4o" }),
+      within(modelCard("gpt-4o")).getByRole("button", { name: "Remove model" }),
     );
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -615,13 +617,13 @@ describe("ProviderForm model cards", () => {
 
     expect(modelCard("gpt-4o")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Edit model gpt-4o" }),
+      screen.queryByRole("button", { name: "Edit model" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Remove model gpt-4o" }),
+      screen.queryByRole("button", { name: "Remove model" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Test model gpt-4o" }),
+      screen.queryByRole("button", { name: "Test model" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Add model" }),
@@ -787,7 +789,7 @@ describe("ProviderForm model dialog", () => {
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove model gpt-4o" }),
+      within(modelCard("gpt-4o")).getByRole("button", { name: "Remove model" }),
     );
 
     expect(unload()).toBe(true);
@@ -1209,7 +1211,9 @@ describe("ProviderForm validation errors on model cards", () => {
     [
       "remove",
       () =>
-        fireEvent.click(screen.getByRole("button", { name: "Remove model a" })),
+        fireEvent.click(
+          within(modelCard("a")).getByRole("button", { name: "Remove model" }),
+        ),
     ],
     [
       "add",
@@ -1550,9 +1554,7 @@ describe("ProviderForm Web search selector", () => {
     );
     const updateButton = screen.getByRole("button", { name: "Update" });
     expect(updateButton).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Test model qwen" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Test model" })).toBeDisabled();
     fireEvent.submit(updateButton);
 
     expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
@@ -1639,7 +1641,7 @@ describe("ProviderForm Test action", () => {
   };
 
   const testButton = (id: string) =>
-    screen.getByRole("button", { name: `Test model ${id}` });
+    within(modelCard(id)).getByRole("button", { name: "Test model" });
 
   it("shows the result inline on the card that was tested", async () => {
     stubAcceptedSave(SUCCESS);
@@ -1809,7 +1811,7 @@ describe("ProviderForm Test action", () => {
     await within(modelCard("gpt-4o")).findByText("Connection successful");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Dismiss test result for gpt-4o" }),
+      screen.getByRole("button", { name: "Dismiss test result" }),
     );
 
     expect(screen.queryByText("Connection successful")).not.toBeInTheDocument();
@@ -1864,10 +1866,10 @@ describe("ProviderForm Test action", () => {
     expect(screen.getByLabelText("Name")).toBeDisabled();
     expect(screen.getByLabelText("API key")).toBeDisabled();
     expect(
-      screen.queryByRole("button", { name: "Test model gpt-4o" }),
+      screen.queryByRole("button", { name: "Test model" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Edit model gpt-4o" }),
+      screen.queryByRole("button", { name: "Edit model" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Add model" }),
@@ -1913,7 +1915,7 @@ describe("ProviderForm Test action", () => {
     render(<ProviderForm orgId="org1" providerId="p1" />);
 
     expect(
-      screen.queryByRole("button", { name: "Test model gpt-4o" }),
+      screen.queryByRole("button", { name: "Test model" }),
     ).not.toBeInTheDocument();
   });
 
@@ -1936,7 +1938,7 @@ describe("ProviderForm Test action", () => {
     render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
 
     expect(
-      screen.getByRole("button", { name: "Test model gpt-4o" }),
+      screen.getByRole("button", { name: "Test model" }),
     ).toBeInTheDocument();
   });
 });

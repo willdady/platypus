@@ -343,7 +343,7 @@ function ModelCard({
           <div className="flex shrink-0 gap-2">
             {test.canRun && (
               <IconAction
-                label={`Test model ${model.id}`}
+                label="Test model"
                 variant="outline"
                 aria-busy={test.pending}
                 onClick={test.onRun}
@@ -353,7 +353,7 @@ function ModelCard({
               </IconAction>
             )}
             <IconAction
-              label={`Edit model ${model.id}`}
+              label="Edit model"
               variant="outline"
               onClick={onEdit}
               disabled={disabled}
@@ -361,7 +361,7 @@ function ModelCard({
               <Pencil />
             </IconAction>
             <IconAction
-              label={`Remove model ${model.id}`}
+              label="Remove model"
               variant="outline"
               onClick={onRemove}
               disabled={disabled}
@@ -375,7 +375,7 @@ function ModelCard({
         <TestVerdictAlert
           verdict={test.result}
           copy={copy}
-          dismissLabel={`Dismiss test result for ${model.id}`}
+          dismissLabel="Dismiss test result"
           onDismiss={test.onDismiss}
         />
       )}
