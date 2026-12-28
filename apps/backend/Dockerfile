@@ -34,6 +34,16 @@ RUN pnpm install --prod --config.auto-install-peers=false && \
     pnpm store prune && \
     rm -rf /tmp/* /root/.cache
 
+# Keep only the files the server can load. The packages it depends on ship type
+# declarations, source maps and unused entry points many times their size.
+FROM prod-deps AS trace
+COPY --from=builder /app/out/full/ .
+# The tracer sits outside /app, linked where the script's import still finds it.
+RUN mkdir /tracer && cd /tracer && npm install --no-audit --no-fund \
+      @vercel/nft@$(node -p "require('/app/apps/backend/package.json').devDependencies['@vercel/nft']") && \
+    ln -s /tracer/node_modules /node_modules && cd /app && \
+    node apps/backend/scripts/trace-runtime.ts /app /runtime
+
 FROM base AS runner
 WORKDIR /app
 
@@ -64,11 +74,21 @@ RUN addgroup --system --gid 1001 platypus && \
 # runs from here as `platypus`, so hand it over.
 RUN chown platypus:platypus /app
 
-# Copy prod dependencies (includes root node_modules and workspace node_modules)
-COPY --from=prod-deps --chown=platypus:platypus /app .
+# The server, its migrations and the traced dependencies
+COPY --from=trace --chown=platypus:platypus /runtime .
+COPY --from=builder --chown=platypus:platypus /app/out/full/apps/backend/drizzle ./apps/backend/drizzle
 
-# Copy source code
-COPY --from=builder --chown=platypus:platypus /app/out/full/ .
+# Fail the build, not the deployment, if the trace missed something that is only
+# loaded on demand: every optional plugin and the document parsers. The values
+# are placeholders for the settings the backend insists on at import.
+RUN cd apps/backend && \
+    ALLOWED_ORIGINS=http://localhost BETTER_AUTH_URL=http://localhost \
+    FRONTEND_URL=http://localhost DATABASE_URL=postgres://localhost/build \
+    BETTER_AUTH_SECRET=build-only-placeholder-not-a-secret \
+    node --input-type=module -e " \
+      const { BUILTIN_PLUGINS } = await import('./src/plugins/builtin.ts'); \
+      for (const load of Object.values(BUILTIN_PLUGINS)) await load(); \
+      for (const name of ['unpdf', 'mammoth', 'sharp']) await import(name);"
 
 COPY --chown=platypus:platypus apps/backend/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
