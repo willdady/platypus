@@ -59,15 +59,6 @@ run and A2A conversation in the Workspace — up to 1,000 characters.
 Use it for standing facts about the work: what this Workspace is for, what the
 service is called, which team owns it, house terminology.
 
-<Callout type="warning">
-  This is not the same thing as a user's own **Workspace context** under **My
-  settings → Contexts**, even though both land in the prompt. This field is the
-  Workspace's and reaches everyone in it; theirs is private to them. Personal
-  preferences ("answer terse, no preamble") belong in theirs — putting them here
-  imposes them on every Session in the Workspace. See [Memory &
-  context](/concepts/memory-and-context#three-different-things-are-called-context).
-</Callout>
-
 ## The two Provider dropdowns
 
 These only appear once the Workspace exists, and each lists Providers available to
@@ -165,17 +156,15 @@ authorizes the MCP servers again. Nothing starts running as them until they do.
   replace any key that was the old owner's personal one.
 </Callout>
 
-Some things keep naming the old owner: their own Workspace context for this
-Workspace stays theirs, and the new owner never sees it. Card authors,
-assignees and card history are left as they were.
+Some things keep naming the old owner: card authors, assignees and card
+history are left as they were.
 
 ## Deleting a Workspace
 
 **Delete**, available to the owner as well as an Org Admin, asks you to type
-`Delete workspace` to confirm, and takes everything scoped to the Workspace —
-including each member's own **Workspace context** for it. Any Session reply,
-Trigger run or A2A task still running in it is stopped first, and files it
-writes while stopping are removed too. Shared resources are
+`Delete workspace` to confirm, and takes everything scoped to the Workspace.
+Any Session reply, Trigger run or A2A task still running in it is stopped first,
+and files it writes while stopping are removed too. Shared resources are
 only detached, not deleted. Its Sandbox is torn down too. With the Docker or
 Daytona backend that deletes the Sandbox and its storage, so any files an Agent
 left in the Sandbox are gone. With SSH the host is left alone.

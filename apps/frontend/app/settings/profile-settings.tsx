@@ -14,6 +14,15 @@ import { useIsHydrating } from "@/hooks/use-is-hydrating";
 import { getBrowserTimezone } from "@/lib/timezones";
 import { Pencil } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { CONTEXT_MAX_LENGTH, type Context } from "@platypus/schemas";
+import { ExpandableTextarea } from "@/components/expandable-textarea";
+import { useScopedList } from "@/hooks/use-scoped-list";
+import { ListError } from "@/components/list-state";
+import { LoadingRegion } from "@/components/list-skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const GLOBAL_CONTEXT_HELP =
+  "Your global context applies across all workspaces and sessions. Use it to provide personal information, preferences, or instructions that should always be available to the AI.";
 
 function UserSettingsPage() {
   const { user } = useAuth();
@@ -60,6 +69,39 @@ function UserSettingsPage() {
 
   useResetOnChange(savedTimezone, () =>
     timezoneForm.seedFormData({ timezone: savedTimezone }),
+  );
+
+  const {
+    data: contextData,
+    results: contexts,
+    error: contextError,
+    isLoading: isContextLoading,
+    mutate: mutateContext,
+  } = useScopedList<Context>("users/me/contexts", {});
+  const isContextLoaded = contextData !== undefined;
+  const globalContext = contexts[0];
+
+  const {
+    formData: contextFormData,
+    setField: setContextField,
+    seedFormData: seedContextFormData,
+    validationErrors: contextValidationErrors,
+    isSubmitting: isSavingContext,
+    submit: submitContext,
+  } = useEntityForm<{ content: string }>({
+    initialData: { content: "" },
+    entity: "users/me/contexts",
+    scope: {},
+    id: globalContext?.id,
+    buildPayload: (data) => data,
+    conflictField: null,
+    invalidMessage: null,
+    successMessage: "Global context saved",
+  });
+
+  useResetOnChange(
+    isContextLoaded ? (globalContext?.id ?? null) : undefined,
+    () => seedContextFormData({ content: globalContext?.content || "" }),
   );
 
   if (!user) return null;
@@ -165,6 +207,56 @@ function UserSettingsPage() {
               disabled={isSavingTimezone || timezone === savedTimezone}
             >
               {isSavingTimezone ? "Saving..." : "Save"}
+            </Button>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label
+            htmlFor="global-context"
+            className="text-sm text-muted-foreground"
+          >
+            Global context
+          </Label>
+          {isContextLoaded ? (
+            <ExpandableTextarea
+              id="global-context"
+              label=""
+              aria-label="Global context"
+              placeholder="Enter context about yourself, your preferences, or general instructions..."
+              value={contextFormData.content}
+              onChange={(e) => setContextField("content", e.target.value)}
+              disabled={isSavingContext}
+              error={contextValidationErrors.content}
+              description={GLOBAL_CONTEXT_HELP}
+              className="!font-mono"
+              maxLength={CONTEXT_MAX_LENGTH}
+            />
+          ) : isContextLoading || !contextError ? (
+            <LoadingRegion label="Loading global context">
+              <Skeleton className="h-16 w-full" />
+              <div className="flex justify-end mt-1">
+                <Skeleton className="h-4 w-14" />
+              </div>
+            </LoadingRegion>
+          ) : (
+            <ListError
+              error={contextError}
+              subject="global context"
+              onRetry={() => void mutateContext()}
+            />
+          )}
+          {!isContextLoaded && (
+            <p className="text-sm text-muted-foreground">
+              {GLOBAL_CONTEXT_HELP}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              aria-label="Save global context"
+              onClick={() => void submitContext()}
+              disabled={!isContextLoaded || isSavingContext}
+            >
+              {isSavingContext ? "Saving..." : "Save"}
             </Button>
           </div>
         </div>

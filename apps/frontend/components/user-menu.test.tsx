@@ -80,10 +80,13 @@ describe("UserMenu", () => {
     render(<UserMenu />);
     openMenu();
 
-    expect(screen.getByRole("menuitem", { name: "Contexts" })).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: "Profile" })).toHaveAttribute(
       "href",
-      "/settings/contexts",
+      "/settings",
     );
+    expect(
+      screen.queryByRole("menuitem", { name: "Contexts" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "My invitations" }),
     ).toHaveAttribute("href", "/settings/invitations");
@@ -107,7 +110,7 @@ describe("UserMenu", () => {
       within(settings)
         .getAllByRole("menuitem")
         .map((item) => item.textContent?.trim()),
-    ).toEqual(["Profile", "Contexts", "Security", "My invitations"]);
+    ).toEqual(["Profile", "Security", "My invitations"]);
     const administration = screen.getByRole("menuitem", {
       name: "Instance administration",
     });

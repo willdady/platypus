@@ -237,35 +237,16 @@ describe("renderSystemPrompt — User timezone", () => {
 });
 
 describe("renderSystemPrompt — user context", () => {
-  it("emits no userContext block when neither global nor workspace context is set", () => {
+  it("emits no userContext block when global context is not set", () => {
     expect(renderSystemPrompt(baseCtx())).not.toContain("<userContext>");
   });
 
-  it("emits only the global block when workspace context is missing", () => {
+  it("emits the global userContext block when global context is set", () => {
     const ctx = baseCtx();
     ctx.user.globalContext = "Likes haiku.";
     const out = renderSystemPrompt(ctx);
     expect(out).toContain("<userContext>\nLikes haiku.\n</userContext>");
     expect(out).not.toContain("<userWorkspaceContext>");
-  });
-
-  it("emits only the workspace block when global context is missing", () => {
-    const ctx = baseCtx();
-    ctx.user.workspaceContext = "PM on the books project.";
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain(
-      "<userWorkspaceContext>\nPM on the books project.\n</userWorkspaceContext>",
-    );
-    expect(out).not.toContain("<userContext>\n");
-  });
-
-  it("emits both blocks when both contexts are set", () => {
-    const ctx = baseCtx();
-    ctx.user.globalContext = "Likes haiku.";
-    ctx.user.workspaceContext = "PM on the books project.";
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain("<userContext>");
-    expect(out).toContain("<userWorkspaceContext>");
   });
 });
 
@@ -513,7 +494,6 @@ describe("renderSystemPrompt — ordering snapshots", () => {
     });
     ctx.workspace.context = "Books domain.";
     ctx.user.globalContext = "Likes haiku.";
-    ctx.user.workspaceContext = "PM on books.";
     ctx.memoriesBlock = memoryBlock();
     ctx.skills = [{ name: "research", description: "Look things up" }];
     ctx.subAgents = [{ name: "Helper", description: "Helps." }];
@@ -536,10 +516,6 @@ describe("renderSystemPrompt — ordering snapshots", () => {
       <userContext>
       Likes haiku.
       </userContext>
-
-      <userWorkspaceContext>
-      PM on books.
-      </userWorkspaceContext>
 
       <memories>
       ${MEMORY_BLOCK_PREAMBLE}

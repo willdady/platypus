@@ -12,7 +12,7 @@ the two applies falls out of the entity's shape in the route tree:
 
 | Shape             | The form is…                                       | On save    | Examples                                                                          |
 | ----------------- | -------------------------------------------------- | ---------- | --------------------------------------------------------------------------------- |
-| Collection member | the entity's page, reached from a list             | go to list | Agents, Blueprints, Skills, Triggers, MCP, Providers, Webhooks, Workspace Context |
+| Collection member | the entity's page, reached from a list             | go to list | Agents, Blueprints, Skills, Triggers, MCP, Providers, Webhooks |
 | Entity sub-page   | a `settings/` child of a page the entity owns      | stay       | Boards                                                                            |
 | Singleton         | one per Workspace/Org/account, so there is no list | stay       | Sandbox, Organization, Workspace                                                  |
 | Dialog or inline  | not a page at all                                  | stay       | Members, Invitations, Global Context, everything in a Session                          |

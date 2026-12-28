@@ -3931,14 +3931,7 @@ describe("shared context and Skills for delegated Agents", () => {
       ],
       agents: [parent, subOne, subTwo],
       providers: [baseProvider],
-      userContexts: [
-        { userId: "user-1", workspaceId: null, content: "Global context." },
-        {
-          userId: "user-1",
-          workspaceId: "ws-1",
-          content: "Workspace user context.",
-        },
-      ],
+      userContexts: [{ userId: "user-1", content: "Global context." }],
       userTimezones: { "user-1": "Australia/Melbourne" },
       sandboxEnvKeys: { "ws-1": ["OPENAI_API_KEY"] },
       skills: [
@@ -3968,6 +3961,7 @@ describe("shared context and Skills for delegated Agents", () => {
       if (name === "getSkillsByIds") continue;
       expect(spy, name).toHaveBeenCalledTimes(1);
     }
+    expect(spies.getUserContexts).toHaveBeenCalledExactlyOnceWith("user-1");
     expect(spies.getSkillsByIds).not.toHaveBeenCalled();
 
     const call = delegateToolsCalls.at(-1)!;
@@ -3978,7 +3972,6 @@ describe("shared context and Skills for delegated Agents", () => {
         id: "user-1",
         name: "Test User",
         globalContext: "Global context.",
-        workspaceContext: "Workspace user context.",
         timezone: "Australia/Melbourne",
       },
       organizationIdentityContext: "Organization identity.",

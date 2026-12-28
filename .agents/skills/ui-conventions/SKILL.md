@@ -191,7 +191,7 @@ you connect to and `Create` for things you author:
 
 | Verb     | For                                                                   |
 | -------- | --------------------------------------------------------------------- |
-| `Add`    | provider, MCP server, webhook, endpoint, workspace, workspace context |
+| `Add`    | provider, MCP server, webhook, endpoint, workspace |
 | `Create` | agent, skill, blueprint, board, trigger, organization                 |
 
 Name the noun in full (`Add MCP server`). The form's own submit button

@@ -140,7 +140,7 @@ describe("useEntityForm record read", () => {
         scope: {},
         id: "s1",
         fromRecord: () => ({ content: row.description }),
-        buildPayload: (data) => ({ content: data.content, workspaceId: null }),
+        buildPayload: (data) => ({ content: data.content }),
       }),
     );
     expect(result.current.record).toBe(row);

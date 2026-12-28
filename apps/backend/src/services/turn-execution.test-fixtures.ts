@@ -35,7 +35,6 @@ export type TurnQueriesFixtures = {
   }>;
   userContexts?: Array<{
     userId: string;
-    workspaceId: string | null;
     content: string;
   }>;
   userTimezones?: Record<string, string>;
@@ -175,15 +174,11 @@ export const createInMemoryTurnQueries = (
       return Promise.resolve(fx.userTimezones?.[userId] ?? null);
     },
 
-    getUserContexts(userId, workspaceId) {
-      let global: string | undefined;
-      let workspace: string | undefined;
-      for (const ctx of fx.userContexts ?? []) {
-        if (ctx.userId !== userId) continue;
-        if (ctx.workspaceId === null) global = ctx.content;
-        else if (ctx.workspaceId === workspaceId) workspace = ctx.content;
-      }
-      return Promise.resolve({ global, workspace });
+    getUserContexts(userId) {
+      const context = (fx.userContexts ?? []).find(
+        (ctx) => ctx.userId === userId,
+      );
+      return Promise.resolve({ global: context?.content });
     },
 
     getMemorySnapshot({ agentId, workspaceId, excludeAgentSessionId }) {

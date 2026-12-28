@@ -143,3 +143,10 @@ card to itself did not know its own id. The fragment also tells the Agent to
 refer to itself by the name its Instructions give it when that differs from its
 record. The Session id stays out: no Tool takes the current Session's id. The
 text above is left as written.
+
+## Note: one User Context after issue #2672
+
+Fragment 6's recorded condition — "a global Context, a per-Workspace Context, or
+both" — is narrowed to the global Context. Per-Workspace Contexts no longer
+exist: only the Workspace Owner runs Sessions there, so they duplicated the
+Workspace's own Context. The text above is left as written.

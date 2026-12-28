@@ -113,10 +113,8 @@ const world = (agents: Row[] = []) =>
     ],
     attachment: [attach("skill", "s-shared-dup"), attach("skill", "s-shared")],
     context: [
-      { id: "c1", userId: "user-1", workspaceId: null, content: "GLOBAL-CTX" },
-      { id: "c2", userId: "user-1", workspaceId: "ws-1", content: "WS1-CTX" },
-      { id: "c3", userId: "user-1", workspaceId: "ws-2", content: "WS2-CTX" },
-      { id: "c4", userId: "user-2", workspaceId: null, content: "OTHER-USER" },
+      { id: "c1", userId: "user-1", content: "GLOBAL-CTX" },
+      { id: "c4", userId: "user-2", content: "OTHER-USER" },
     ],
     sandbox: [
       {
@@ -182,7 +180,7 @@ describe("prepareTurn on the Drizzle-backed queries", () => {
     await turn.dispose();
   });
 
-  it("assembles the prompt from this Workspace's visible Skills, Contexts and Sandbox keys only", async () => {
+  it("assembles the prompt from this Workspace's visible Skills, User Context and Sandbox keys only", async () => {
     world([
       agent("caller", ws1, {
         toolSetIds: [SANDBOX_TOOLSET_ID],
@@ -209,8 +207,6 @@ describe("prepareTurn on the Drizzle-backed queries", () => {
     expect(turn.stream.tools).toHaveProperty("loadSkill");
 
     expect(system).toContain("GLOBAL-CTX");
-    expect(system).toContain("WS1-CTX");
-    expect(system).not.toContain("WS2-CTX");
     expect(system).not.toContain("OTHER-USER");
 
     expect(system).toContain("ADMIN_KEY");

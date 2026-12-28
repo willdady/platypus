@@ -167,7 +167,6 @@ const PROMPT_CONTEXT = {
     id: "user-1",
     name: "Ada",
     globalContext: "Likes haiku.",
-    workspaceContext: "PM on books.",
     timezone: "Australia/Melbourne",
   },
   organizationIdentityContext: "We are Acme, a rare-book dealer.",
@@ -292,7 +291,7 @@ describe("createSubAgentDelegate", () => {
       );
     });
 
-    it("names its own identity and includes Organization, Workspace, User and User Contexts and timezone", async () => {
+    it("names its own identity and includes Organization, Workspace, User Context and timezone", async () => {
       await delegate({ instructions: "Research." });
       const system = systemOf(streamArgs());
 
@@ -311,9 +310,7 @@ describe("createSubAgentDelegate", () => {
       );
       expect(system).toContain('Their timezone is "Australia/Melbourne".');
       expect(system).toContain("<userContext>\nLikes haiku.\n</userContext>");
-      expect(system).toContain(
-        "<userWorkspaceContext>\nPM on books.\n</userWorkspaceContext>",
-      );
+      expect(system).not.toContain("<userWorkspaceContext>");
       expect(system).not.toContain("The current user's name");
     });
 
