@@ -3054,20 +3054,28 @@ describe("agentSessionListQuerySchema", () => {
   });
 
   it("reads the Agent, kind and running status filters from query strings", () => {
-    expect(
-      agentSessionListQuerySchema.parse({
+    for (const kind of [
+      "interactive",
+      "a2a",
+      "delegated",
+      "trigger_run",
+      "automated",
+    ]) {
+      expect(
+        agentSessionListQuerySchema.parse({
+          agentId: "a1",
+          kind,
+          status: "running",
+          limit: "20",
+        }),
+      ).toEqual({
         agentId: "a1",
-        kind: "interactive",
+        kind,
         status: "running",
-        limit: "20",
-      }),
-    ).toEqual({
-      agentId: "a1",
-      kind: "interactive",
-      status: "running",
-      limit: 20,
-      offset: 0,
-    });
+        limit: 20,
+        offset: 0,
+      });
+    }
   });
 
   it("refuses an unknown kind, a status other than running and an unknown key", () => {

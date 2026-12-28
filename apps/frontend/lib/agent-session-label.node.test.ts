@@ -38,6 +38,22 @@ describe("agentSessionLabel", () => {
     ).toBe("Nightly digest · 2026-03-03 21:00 UTC");
   });
 
+  it("formats a Trigger run row from its Trigger name and last-active date", () => {
+    expect(
+      agentSessionLabel(
+        {
+          triggerName: "Nightly digest",
+          createdAt: CREATED_AT,
+          lastActiveAt: "2026-04-05T12:00:00.000Z",
+        },
+        "en-AU",
+        { timeZone: "UTC" },
+      ),
+    ).toBe(
+      `${formatDate(new Date("2026-04-05T12:00:00.000Z"), "en-AU", { timeZone: "UTC" })} · Nightly digest`,
+    );
+  });
+
   it("prefers the last-active date to the creation date", () => {
     const lastActiveAt = new Date("2026-04-05T12:00:00.000Z");
     expect(

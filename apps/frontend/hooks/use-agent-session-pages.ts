@@ -19,7 +19,8 @@ export type AgentSessionList = {
 export type AgentSessionPage = Serialized<AgentSessionList>;
 export type AgentSessionPageParams = {
   readonly agentId?: string;
-  readonly kind?: "interactive" | "a2a" | "delegated";
+  readonly kind?:
+    "interactive" | "a2a" | "delegated" | "trigger_run" | "automated";
   readonly parentAgentSessionId?: string;
   readonly status?: "running";
 };
@@ -32,6 +33,7 @@ export function useAgentSessionPages({
   pageSize = AGENT_SESSION_PAGE_SIZE,
   fetchAll = false,
   refreshInterval,
+  onSuccess,
 }: {
   scope: Scope | null;
   params: AgentSessionPageParams;
@@ -41,6 +43,7 @@ export function useAgentSessionPages({
     AgentSessionPage,
     unknown
   >["refreshInterval"];
+  onSuccess?: SWRInfiniteConfiguration<AgentSessionPage, unknown>["onSuccess"];
 }) {
   const { user } = useAuth();
   const backendUrl = useBackendUrl();
@@ -80,6 +83,7 @@ export function useAgentSessionPages({
     revalidateAll: true,
     refreshWhenHidden: false,
     ...(refreshInterval === undefined ? {} : { refreshInterval }),
+    ...(onSuccess === undefined ? {} : { onSuccess }),
   });
 
   const pages = data ?? [];

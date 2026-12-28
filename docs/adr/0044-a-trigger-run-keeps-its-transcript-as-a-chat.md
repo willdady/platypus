@@ -50,3 +50,10 @@ the partial Chat it wrote, which is often the one worth reading.
 ADR-0046 makes this ADR's record enforced: a Chat bound to a Trigger run is
 read-only, and every mutation but cancelling its run refuses it. Nothing above
 is narrowed or withdrawn.
+
+## Update (2026-12-28): runs are listed under Automated
+
+The rejection above was about burying the Owner's own Sessions. Trigger runs
+are now listed under the Agent's **Automated** tab, apart from the Owner's own
+**Sessions** tab and filterable to **Trigger runs**, so they are reachable
+without burying anything. The Session stays read-only and deleted with its run.

@@ -443,6 +443,21 @@ describe("Session Routes", () => {
             lastTurnAt: new Date("2026-01-02T00:00:00.000Z"),
           },
         ],
+        trigger: [
+          {
+            id: "trig-1",
+            workspaceId,
+            agentId: "agent-1",
+            name: "Nightly digest",
+          },
+        ],
+        trigger_run: [
+          {
+            id: "tr-1",
+            triggerId: "trig-1",
+            startedAt: new Date("2026-01-02T00:00:00.000Z"),
+          },
+        ],
       });
 
       const list = async (query: string) => {
@@ -512,6 +527,41 @@ describe("Session Routes", () => {
         "a2a-run-a1",
       ]);
       expect(agentRunning.totalCount).toBe(2);
+
+      const triggerRun = await list("kind=trigger_run");
+      expect(triggerRun.results.map((row) => row.id)).toEqual(["trigger-a1"]);
+      expect(triggerRun.totalCount).toBe(1);
+      expect(triggerRun.results[0]).toMatchObject({
+        id: "trigger-a1",
+        triggerName: "Nightly digest",
+        status: "running",
+      });
+      expect(triggerRun.results[0]).not.toHaveProperty("labelText");
+
+      const automated = await list("kind=automated");
+      expect(automated.results.map((row) => row.id)).toEqual([
+        "a2a-run-a1",
+        "a2a-ok-a1",
+        "trigger-a1",
+      ]);
+      expect(automated.totalCount).toBe(3);
+      expect(
+        automated.results.find((row) => row.id === "a2a-run-a1"),
+      ).toHaveProperty("a2aClientName", "Hermes");
+      expect(
+        automated.results.find((row) => row.id === "trigger-a1"),
+      ).toMatchObject({ triggerName: "Nightly digest" });
+      expect(
+        automated.results.find((row) => row.id === "a2a-ok-a1"),
+      ).toHaveProperty("a2aClientName", null);
+
+      const agentAutomated = await list("agentId=agent-1&kind=automated");
+      expect(agentAutomated.results.map((row) => row.id)).toEqual([
+        "a2a-run-a1",
+        "a2a-ok-a1",
+        "trigger-a1",
+      ]);
+      expect(agentAutomated.totalCount).toBe(3);
     });
 
     it("answers an unknown Agent with an empty list, not a 404", async () => {
@@ -1003,19 +1053,34 @@ describe("Session Routes", () => {
         ],
       });
 
-    it("are left out of the Session list", async () => {
+    it("are left out of the list when no kind is named, and listed under kind=trigger_run and kind=automated", async () => {
       mockSession();
       seedRunAgentSession();
 
-      const list = (await (await app.request(baseUrl)).json()) as {
-        results: Row[];
-        totalCount: number;
-      };
+      const list = async (query = "") =>
+        (await (await app.request(`${baseUrl}${query}`)).json()) as {
+          results: Row[];
+          totalCount: number;
+        };
 
-      expect(list.results.map((agentSession) => agentSession.id)).toEqual([
+      const all = await list();
+      expect(all.results.map((agentSession) => agentSession.id)).toEqual([
         "chat-ui",
       ]);
-      expect(list.totalCount).toBe(1);
+      expect(all.totalCount).toBe(1);
+
+      const runs = await list("?kind=trigger_run");
+      expect(runs.results.map((agentSession) => agentSession.id)).toEqual([
+        "run-1",
+      ]);
+      expect(runs.totalCount).toBe(1);
+      expect(runs.results[0]).not.toHaveProperty("labelText");
+
+      const automated = await list("?kind=automated");
+      expect(automated.results.map((agentSession) => agentSession.id)).toEqual([
+        "run-1",
+      ]);
+      expect(automated.totalCount).toBe(1);
     });
 
     it("are read by id", async () => {
