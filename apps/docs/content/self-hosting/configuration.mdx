@@ -136,8 +136,8 @@ Plugins come in two tiers:
 - **Always-on core** — `@platypus/tools-platform` (kanban, triggers, sessions,
   notifications, agent discovery/management, skill management, artifacts). It
   loads **unconditionally**; you neither list it nor can you disable it. It
-  carries Platypus's essential tools — none is something an Operator would
-  plausibly deny in isolation — so gating them behind a list would only risk
+  carries Platypus's essential tools — no tool is something an Operator would
+  plausibly deny in isolation — so gating it behind a list would only risk
   silently tool-stripping every Agent.
 - **Gate-able** — everything the Operator turns on and off via `PLATYPUS_PLUGINS`:
   the deny-worthy core Plugins plus any third-party packages. `PLATYPUS_PLUGINS`

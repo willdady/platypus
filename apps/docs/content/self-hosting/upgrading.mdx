@@ -286,6 +286,23 @@ The **Math Conversions** tools (`convertTemperature`, `convertDistance`,
 instructions that tell an Agent to call them. Stored messages from before the
 upgrade still show their old Tool calls and icons.
 
+**Agents that used to send no tools now need a model that accepts tools.**
+Before this release, an Agent with no Tool sets in a Workspace with Memory off
+sent no tools at all. Every request now carries `getCurrentTime` and
+`convertTimezone`, so the model or server must accept tools or the turn fails.
+Two self-hosted cases need a server or model change:
+
+- **vLLM** enables tool calling only when it is started with
+  `--enable-auto-tool-choice` and a matching `--tool-call-parser` for the model.
+  A server started without automatic tool choice rejects a request that carries
+  tools; add both flags and restart it.
+- **Ollama** needs a model with tool support. It rejects a request that carries
+  tools for a model without it. Use `ollama show` to check the model's
+  capabilities, or choose a tool-capable model.
+
+If a model or server cannot accept tools, move the Agent to a Provider and model
+that can.
+
 The always-on utilities Plugin that held those three Tool sets is removed. It
 had no deployment configuration, so there is nothing to change.
 
