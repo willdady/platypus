@@ -20,8 +20,8 @@ Trigger run ending.
 
 You'll find Webhooks under **Workspace settings → Webhooks**. The Workspace
 Owner, an Org Admin or a Super Admin can create, edit and delete Webhooks and
-read or regenerate their signing secret. Boards and A2A endpoints are
-Owner-only.
+read or regenerate their signing secret. Only the Workspace Owner
+can change Boards or A2A endpoints.
 
 ## Subscribable events
 
@@ -30,7 +30,7 @@ A Webhook subscribes to one or more events. The available events are:
 | Event                    | Fires when                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `card.created`           | A card is added to a [Board](/building-with-platypus/boards).                                                |
-| `card.updated`           | A card's fields, column, or position change.                                                                 |
+| `card.updated`           | A card is saved or reordered, even if nothing changed. Not sent when a label is removed from the Board.      |
 | `card.moved`             | A card's column changes — fires alongside `card.updated`.                                                    |
 | `card.deleted`           | A card is deleted; not sent when its column or board is.                                                     |
 | `notification.created`   | An Agent posts a notification.                                                                               |
@@ -231,8 +231,8 @@ actually changed, e.g. `["body"]` for a body edit or `["columnId"]` for a
 cross-column move. It's a value comparison, not a report of which fields the
 update submitted: resending a field with the same value (an Agent that echoes
 the whole card back) doesn't add it to `changedFields`, and re-ordering
-`labelIds` or `assignees` without changing the set doesn't either. A pure
-reorder within a column emits `card.updated` with `changedFields: []`.
+`labelIds` or `assignees` without changing the set doesn't either. A reorder
+within a column, or a save that changed nothing, sends `changedFields: []`.
 
 ```json
 {
@@ -494,9 +494,9 @@ running sends nothing.
   transaction, so a server restart doesn't lose it or the failed-run
   Notification: the recovery sweep delivers anything still owed once the server
   is back. Delivery is retried with backoff for up to 24 hours; after that it is
-  recorded as dropped and never sent. An Inbound caller can still [poll the
-  run](/building-with-platypus/triggers#check-on-a-run) with its token until it
-  is pruned from run history.
+  dropped, with a line in the server log, and never sent. An Inbound caller can
+  still [poll the run](/building-with-platypus/triggers#check-on-a-run) with its
+  token until it is pruned from run history.
 </Callout>
 
 ## Headers
@@ -557,7 +557,7 @@ const ok = verify(rawBody, req.headers["x-webhook-signature"], signingSecret);
   after **10 seconds**.
 - On failure (non-2xx, timeout, or connection error) Platypus retries with
   exponential backoff. A delivery has a **maximum age of 24 hours**; once it
-  passes that age it is marked dropped and logged, and never sent.
+  passes that age it is dropped, with a line in the server log, and never sent.
 - Every attempt sends the same **body, `timestamp` and signature**, so receivers
   can deduplicate retries.
 - Delivery always uses the Webhook's **current** URL, signing secret and custom

@@ -388,25 +388,18 @@ export function TriggerList({
         hasFired(trigger) &&
         (typeFilter === ALL || trigger.type === typeFilter),
     );
-  const noTypeTriggers = (
+
+  const empty = !allTriggers.length ? (
+    <ListState variant="empty">No triggers yet.</ListState>
+  ) : hasHiddenFiredTrigger ? (
+    <ListState variant="empty">
+      Only fired triggers here. Turn on Show fired to see them.
+    </ListState>
+  ) : (
     <ListState variant="empty">
       No {typeFilter === ALL ? "matching" : TRIGGER_TYPE_LABELS[typeFilter]}{" "}
       triggers to show.
     </ListState>
-  );
-
-  const empty = !allTriggers.length ? (
-    <ListState variant="empty">No triggers yet.</ListState>
-  ) : !triggers.length ? (
-    hasHiddenFiredTrigger ? (
-      <ListState variant="empty">
-        Only fired triggers here. Turn on Show fired to see them.
-      </ListState>
-    ) : (
-      noTypeTriggers
-    )
-  ) : (
-    noTypeTriggers
   );
 
   const renderBadges = (trigger: Serialized<Trigger>) => (

@@ -4769,7 +4769,8 @@ export const webhookUpdateSchema = strictRequest(webhookWriteSchema.partial());
 // are what outside callers see on the Agent Card; they default to the Agent's.
 
 export const A2A_ENDPOINT_NAME_MAX_LENGTH = 100;
-export const A2A_ENDPOINT_DESCRIPTION_MAX_LENGTH = 1000;
+// why: a blank description copies the Agent's, so it must fit
+export const A2A_ENDPOINT_DESCRIPTION_MAX_LENGTH = AGENT_DESCRIPTION_MAX_LENGTH;
 export const A2A_TOKEN_NAME_MAX_LENGTH = 100;
 
 export const a2aEndpointSchema = z.object({

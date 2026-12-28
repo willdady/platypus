@@ -1,8 +1,8 @@
 // Building with Platypus section order. Audience: Workspace Owner.
-// Sessions comes first — it is the screen everyone uses before they build anything.
+// Sessions comes first — it is the screen everyone spends the most time in.
 // Then the build sequence: the Agent, the capabilities you give it (Skills, tool
 // sets, MCP), the surfaces it works against (Triggers, Boards,
-// Notifications), and integrating outward (Webhooks, A2A endpoints). The worked example sits
+// Artifacts, Notifications), and integrating outward (Webhooks, A2A endpoints). The worked example sits
 // last because it uses every form above it.
 const meta = {
   index: "Overview",

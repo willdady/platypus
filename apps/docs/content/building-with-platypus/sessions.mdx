@@ -83,7 +83,8 @@ the model, not from you. `/compact` joins the list once the Session has a reply,
 so before then an Agent with no Skills opens no list at all.
 
 Send it and the Skill's instructions are loaded before the Agent starts writing.
-The reply carries a **Loading skill** row above it — the same row you see when
+The reply starts with a collapsed **Load skill** row; click it to see **Loading
+skill** with the Skill's name — the same row you see when
 the Agent reaches for a Skill on its own. Your message reads exactly as you
 typed it, `/write-release-note` and all; the instructions never appear in the
 conversation as something you said.
@@ -350,8 +351,8 @@ read the Tool's parameters and result; it stays collapsed until you do, even
 while the Tool is still running. A long name is cut short on a narrow screen —
 hover over it for the whole name.
 
-A very large result is cut short before the model sees it, and ends with a
-note marking it truncated and saying how long it was. The Session keeps the
+A very large result is cut short before the model sees it, and carries a
+note marking it truncated. The Session keeps the
 shortened result, so you read the same note the model did.
 
 Tool calls and the model's thinking that follow one another are grouped into a
@@ -381,15 +382,16 @@ Read it against the reply as a whole: most Tools land in single milliseconds, so
 a turn that felt slow and shows nothing above `1.2s` spent its time in the
 model, not the Tools.
 
-A Sub-Agent row carries a time too, covering the whole delegated run — every
-step that Sub-Agent took, not just the handover. It is usually the largest
-number on the page and the first one to look at on a slow turn.
+In a Trigger run or A2A Session, a Sub-Agent row carries a time too, covering
+the whole delegated run — every step that Sub-Agent took, not just the handover.
+In your own Session the task runs in the background, so its row has no time;
+choose **Open session** and look at **Response metrics** on its reply instead.
 
 <Callout type="warning">
   **A row with no time is not a Tool that took no time.** A Tool that really
   was instant reads `<1ms`; a blank means there is no measurement at all. Some
-  rows are blank by nature: a search the Provider ran inside its own service,
-  and the **Loading skill** and **Reading skill file** rows, which have nothing
+  rows are blank by nature: a search the Provider ran inside its own service, a
+  task delegated from your own Session, and the **Loading skill** and **Reading skill file** rows, which have nothing
   to open. A blank never means
   "still running" — the status
   is what tells you that.
@@ -484,7 +486,8 @@ it names. Only the Workspace Owner can use any of them.
   task's row in the parent Session while it runs, and in each row of the running
   tasks line above the message box. Both stop only the task they belong to; the
   buttons are named **Stop {Agent name}** so several running tasks can be told
-  apart. After you press one, it stays disabled until that task ends.
+  apart. You can also open the task's Session and press **Stop** or **Escape**
+  there. After you press one, it stays disabled until that task ends.
 - **Stop all tasks.** When at least two tasks are running, **Stop all tasks** on
   the running tasks line stops every task the Session has running and leaves
   the reply alone. It needs no confirmation. It stays disabled and shows
@@ -599,8 +602,8 @@ output limit."
 Everything above the marker is a real answer; there is no more of it. The marker
 is stored with the message, so it is still there when you reload the Session.
 
-The ceiling itself is **Max output tokens** on the Provider's model, which an
-Org Admin sets — see
+The ceiling itself is **Max output tokens** on the Provider's model, which
+whoever manages that Provider sets — see
 [Capping a single reply](/self-hosting/providers-and-auth#capping-a-single-reply)
 if replies keep stopping short of what the model can write. A model's **Max
 output tokens** is shown on its card in the Provider's settings, so you can see
@@ -661,7 +664,8 @@ in an unsent message is something only the vendor can do, and it has not seen it
 yet. Read it as "this is where the next message starts from", and expect a long
 message to add to it.
 
-When the meter is filling up, you still have the three hands-on options: prune
+When the meter is filling up, you still have four hands-on options: condense
+it with [`/compact`](#condensing-a-conversation-yourself), prune
 the Session by hand (see [editing and deleting
 messages](#fixing-a-conversation-instead-of-restarting-it)), start a new Session, or
 use an Agent whose model has a bigger window. A Session that keeps going also gets help
@@ -694,7 +698,8 @@ or files gets one piece of automatic help: once the meter above reaches
 the model, from earlier turns as well as this one. That set covers a handful of built-in reads — web search,
 reading a URL, reading a file, listing a directory or viewing a file in a
 Sandbox, loaded Skill bodies, bundled Skill files, listing Sessions, reading a
-Session's transcript, searching past Session recaps, reading a past Session,
+Session's transcript, searching past Session recaps, reading a past Session, listing
+delegated tasks, reading a delegated task,
 reading an Artifact, and Sub-Agent results — plus any
 MCP tool whose server declares it read-only (see
 [MCP](/building-with-platypus/mcp)). An MCP server that declares nothing gets
@@ -807,8 +812,8 @@ summary must keep:
 /compact keep the API decisions and the open questions
 ```
 
-Nothing is added to the conversation. While the summary is written the input
-shows **Summarising the conversation...**; then the dashed line appears under the
+Nothing is added to the conversation. While the summary is written, a line
+above the input reads **Summarising the conversation...**; then the dashed line appears under the
 last reply, and your next message is the first one the assistant reads in full
 after the summary. Unlike the automatic summary, no recent turns are kept
 verbatim.
@@ -852,8 +857,9 @@ model has a bigger window.
   tool just returned is what pushes the conversation past the window, Platypus
   replaces that result with an error telling the model to ask the tool for less,
   and lets the model carry on. The tool call shows that error as its result, now
-  and after a reload, because it is exactly what the model saw. If the model's
-  narrower request still does not fit, the turn stops with the error above.
+  and after a reload, because it is exactly what the model saw. If the
+  conversation still does not fit without that result, the turn stops with the
+  error above.
 </Callout>
 
 Triggers and Sub-Agents stop with the same error when their run outgrows the
@@ -889,8 +895,8 @@ messages in this Session — see [Sharing a Session](#sharing-a-session). **Copy
 
 ### Rewriting a message
 
-**Edit** reopens the message in a prompt input holding everything it carried:
-the text, selected so typing replaces it, and the files attached to it. It works
+**Edit** reopens the message in a prompt input holding its text,
+selected so typing replaces it, and its attached files. It works
 like the one at the bottom of the screen — attach more files, remove the ones
 that are there, dictate into it.
 
@@ -904,7 +910,8 @@ An edit re-runs on that same Agent, because the Session never changes Agent.
   **A file you remove while editing is gone from the resubmitted message.** The
   attachments in the box are what the new turn is sent with, so removing one and
   saving asks the model the same question without it. If you only wanted to
-  reword the question, leave the files alone.
+  reword the question, leave the files alone. Files uploaded to the Sandbox are
+  not shown here and stay with the message.
 </Callout>
 
 <Callout type="warning">
@@ -988,7 +995,7 @@ another quiet hour.
 On a phone, the rail and the sidebar give way to a menu button in the top bar,
 with a Home button beside it that returns to the Workspace home from anywhere in
 the Workspace. The menu's sheet holds the Organization and Workspace switcher,
-then **Boards**, **Artifacts** and **Workspace settings**, then **Filter agents**
+then **Boards**, **Artifacts**, **Memory** and **Workspace settings**, then **Filter agents**
 and the Agent list. Picking anything closes the sheet.
 
 A Session is labelled by the date it was last active, or the date it was created
@@ -1082,7 +1089,7 @@ closes only that, and leaves the reply running.
 
 While a reply is running, the message box stays usable. While it is empty the only button is **Stop**; once it has text or files, **Send** and **Queue** appear beside **Stop**. **Stop** stays in the same place throughout the reply. A new Session that has not been sent yet has no **Send** or **Queue** button.
 
-Press **Send**, or **Enter** on a full-width screen, to send the message with the reply. It waits in the waiting list marked **Waiting for the next step**. After the current step and the Tool calls it started finish, the Agent reads it and the reply carries it exactly where it was read, styled as your own message and with its files. If the reply ends before the Agent reads it, the message is answered as an ordinary next message in its own **Turn**.
+Press **Send**, or **Enter** on a full-width screen, to send the message with the reply. This is a steering message: it waits in the waiting list marked **Waiting for the next step**. After the current step and the Tool calls it started finish, the Agent reads it and the reply carries it exactly where it was read, styled as your own message and with its files. If the reply ends before the Agent reads it, the message is answered as an ordinary next message in its own **Turn**.
 
 Press **Queue**, or **⌘+Enter** (**Ctrl+Enter** on Windows and Linux), to save the message for after the reply ends. While a reply runs the shortcut queues; when nothing is running it sends as usual, like **Enter**. On a phone **Enter** still adds a new line, and **Send**, **Queue** and **Stop** are icons only with their names read out to screen readers.
 
@@ -1092,7 +1099,7 @@ Saved messages appear in a waiting list directly above the message box, separate
 
 A message the Agent has read moves into the reply and leaves the waiting list. It shows where it was read and appears in one place only, without **Edit**, **Delete** or **Regenerate** of its own. The reply's text and Tool groups do not continue across it, and **Copy** on the reply leaves your words out. **Regenerate** leaves the steering message out too. Its files are listed in the [Files panel](#finding-every-file-in-a-session) with the Session's other attachments. A running Tool finishes before the Agent reads the message.
 
-Queued messages are answered in order after the reply ends, each as its own **Turn**. A reply started by a queued message, a finished task or another tab was not started by this one, so it appears in chunks about once a second rather than word by word. While a Task runs, or a newer result waits after a failed automatic reply, the Session keeps re-reading, so the automatic reply appears without a reload. If you reload while a reply is running, the waiting list is still there, any message the Agent has read is still in its reply, and the message box still works.
+Queued messages are answered in order after the reply ends, each as its own **Turn**. A reply started by a queued message, a finished task or another tab was not started by this one, so it appears in chunks every few seconds rather than word by word. While a Task runs, or a newer result waits after a failed automatic reply, the Session keeps re-reading, so the automatic reply appears without a reload. If you reload while a reply is running, the waiting list is still there, any message the Agent has read is still in its reply, and the message box still works.
 
 Pressing **Stop**, or **Escape**, ends the reply and puts any unread waiting messages back in the message box, in order and separated by a blank line, before whatever you had already typed. Attached files and Sandbox uploads come back with them as attachments. They are not sent. A steering message the Agent has already read stays in the reply.
 
@@ -1144,8 +1151,9 @@ message box. Sending it from there adds it as a new message.
   running; in a Trigger run or A2A Session, they stop too. To stop one delegated
   task alone, use its **Stop** button. Closing the tab does none of that — the
   run carries on and finishes. A tool call that was mid-way can take up to five
-  seconds to wind down. Wait until the Session shows as stopped before you send
-  your next message; one sent sooner is refused.
+  seconds to wind down. You can send your next message straight away. If the run
+  has not finished stopping, the message waits for it, or comes back to the
+  message box to send again.
 </Callout>
 
 ## Trying another model

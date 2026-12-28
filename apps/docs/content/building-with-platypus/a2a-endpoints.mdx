@@ -59,8 +59,7 @@ Go to **Workspace settings → A2A endpoints** and click **Add A2A endpoint**.
   Picking the Agent fills in its name, unless you've already typed one. Left
   blank, the Agent's name is copied in when you save. Either way it's copied
   once: renaming the Agent later doesn't change it.
-- **Description** — what callers see in place of the Agent's description, up to
-  1000 characters. Picking the Agent fills in its description, unless you've
+- **Description** — what callers see in place of the Agent's description, up to 1024 characters. Picking the Agent fills in its description, unless you've
   already typed one. Left blank, the Agent's description is copied in when you
   save, and like **Name** it doesn't follow later edits to the Agent. Rewrite it
   for outsiders: the Agent's description is written for you and for other
@@ -206,8 +205,12 @@ learns one out of your Sessions.
   [push notification](#push-notifications) when it ends. The Agent's final
   reply is the Task's artifact. A Task that has ended keeps its state, even
   after the client continues the Session. It also keeps the reply it ended
-  with: later changes to the Session never rewrite the artifact, and a deleted
-  reply leaves the Task with its state and no artifact.
+  with: later changes to the Session never rewrite the artifact.
+- **Task states are spelled in full on the wire.** The JSON says
+  `TASK_STATE_SUBMITTED`, `TASK_STATE_WORKING`, `TASK_STATE_COMPLETED`,
+  `TASK_STATE_FAILED` or `TASK_STATE_CANCELED`; this page uses the short names.
+  An SDK client handles this for you. A client that reads the JSON itself must
+  compare against the full names: one that waits for `completed` never sees it.
 - **A reply cut short says so.** A run that stops at the Agent's
   **Max steps**, or at the model's output limit, still ends `completed`, with
   what the Agent wrote by then as its artifact. On its last permitted step the
@@ -272,7 +275,7 @@ added to a client's Session before 5.0 aren't Tasks, so they aren't listed.
 - **Newest first** means the Task's status timestamp: when it ended, or when it
   started if it is still running.
 - **Filters.** `contextId` lists one Session's Tasks, whether Platypus or the
-  client chose it, `status` the Tasks in one state, and `statusTimestampAfter`
+  client chose it, `status` the Tasks in one state, given in full (`TASK_STATE_COMPLETED`), and `statusTimestampAfter`
   the Tasks whose status changed at or after that time, so a client polling from
   the last timestamp it saw misses none. An end recovered after a crash reaches
   `status` on the next scheduler pass, a little later than the rest.
@@ -422,11 +425,10 @@ Both are **off** by default, because whoever holds a token may not be you.
 
 - **Include memories** gives this endpoint's Sessions your Workspace's **User
   facts** and the Agent's recent **Session recaps** from your own Sessions, and
-  lets the Agent search its past recaps. On these runs it also adds
-  `searchPastSessions`, which can find recaps of your own Sessions, Trigger runs,
-  and A2A Sessions started with the same token — never another client's or one
-  with no token. It does not add `readPastSession`. Off, the runs carry none of
-  it and neither search tool. With Memory off in the Workspace, the endpoint gets
+  adds `searchPastSessions`, which lets the Agent search past recaps: those of
+  your own Sessions, Trigger runs, and A2A Sessions started with the same
+  token — never another client's or one with no token. It does not add
+  `readPastSession`. Off, the runs get none of this. With Memory off in the Workspace, the endpoint gets
   nothing either way. A Sub-Agent delegated to during a run gets your User facts
   when **Include memories** is on, and never gets recaps or either past-Session
   tool.
@@ -446,8 +448,7 @@ Both are **off** by default, because whoever holds a token may not be you.
 
 **Include memories** applies from the endpoint's next run, in its existing
 Sessions as well as new ones, and turning Memory off in the Workspace removes
-the block from the next Turn too. Recaps of A2A Sessions and Trigger runs are
-never among the five. Turning **Extract memories** on applies to the
+the block from the next Turn too. The recaps a run starts with never come from A2A Sessions or Trigger runs. Turning **Extract memories** on applies to the
 endpoint's existing Sessions too, not only new ones. A Session started on an endpoint
 you later delete stays out of Session recaps.
 
@@ -468,9 +469,11 @@ you later delete stays out of Session recaps.
   read-only and each client needs a new endpoint and token.
 - Transferring the Workspace to a new Owner deletes every token on its
   endpoints and stops their clients' work at once.
-- Running Tasks on an endpoint deleted with a detached Shared Agent, whose Agent
-  is archived, or whose Workspace Owner has left or is banned, are canceled
-  within a few seconds rather than at once.
+- When the Workspace Owner leaves the Organization or is banned, running Tasks
+  are canceled within a few seconds rather than at once.
+- Archiving an Agent, or detaching a Shared Agent, is refused while it is
+  replying to a client. To cut a client off mid-Task, disable the endpoint or
+  delete its token first.
 - A Session stays when its endpoint or token is deleted, still labelled with the
   token's name and still read-only to the Owner. No client can reach it or its
   Tasks over A2A again, not even with another token on the same endpoint.
@@ -483,8 +486,7 @@ An endpoint belongs to its Agent even while the Agent is
 list row shows **Agent archived**, its endpoint page names the Agent as
 archived, and calling its URL or fetching its Agent
 Card answers with the same 404 as a disabled endpoint whatever its **Enabled**
-switch says. Its tokens stay stored, and no new push notifications are sent for
-its running Tasks. Restoring the Agent makes the endpoints answer again without
+switch says. Its tokens stay stored, and a push notification still waiting to be sent is dropped. Restoring the Agent makes the endpoints answer again without
 reissuing a URL or token. Creating an endpoint for an archived Agent is refused
 like one for an unknown Agent.
 
