@@ -56,6 +56,42 @@ describe("RunRegistry", () => {
     expect(() => registry.register("dup-2")).not.toThrow();
   });
 
+  describe("a handle whose run has ended", () => {
+    const reuseId = () => {
+      const old = registry.register("reused", { perStepTimeoutMs: 1000 });
+      registry.unregister("reused");
+      const current = registry.register("reused", { perStepTimeoutMs: 1000 });
+      return { old, current };
+    };
+
+    it("cannot abort the next run under the same id", () => {
+      const { old, current } = reuseId();
+      old.abort(new Error("late"));
+      expect(current.signal.aborted).toBe(false);
+    });
+
+    it.each(["bumpStep", "noteActivity", "holdStep"] as const)(
+      "cannot put off the next run's step timeout with %s",
+      (method) => {
+        const { old, current } = reuseId();
+        vi.advanceTimersByTime(500);
+        old[method]();
+        vi.advanceTimersByTime(500);
+        expect(current.signal.aborted).toBe(true);
+      },
+    );
+
+    it("cannot release the next run's hold", () => {
+      const { old, current } = reuseId();
+      current.holdStep();
+      current.holdStep();
+      old.releaseStep();
+      current.releaseStep();
+      vi.advanceTimersByTime(5000);
+      expect(current.signal.aborted).toBe(false);
+    });
+  });
+
   it("leaves the holding run untouched when a duplicate is rejected", () => {
     const handle = registry.register("dup-3", {
       perStepTimeoutMs: 1000,

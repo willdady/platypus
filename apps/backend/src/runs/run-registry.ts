@@ -153,44 +153,43 @@ export class RunRegistry {
 
     this.entries.set(runId, entry);
 
-    const armStep = (e: Entry) => {
-      if (e.stepTimer) clearTimeout(e.stepTimer);
-      e.stepTimer = undefined;
-      e.lastActivityAt = Date.now();
-      if (e.holds > 0) return;
-      e.stepTimer = setTimeout(() => fireTimeout("step"), e.perStepTimeoutMs);
+    const armStep = () => {
+      if (entry.stepTimer) clearTimeout(entry.stepTimer);
+      entry.stepTimer = undefined;
+      entry.lastActivityAt = Date.now();
+      if (entry.holds > 0) return;
+      entry.stepTimer = setTimeout(
+        () => fireTimeout("step"),
+        entry.perStepTimeoutMs,
+      );
     };
 
+    // why: a later run can hold the same id, so a handle uses its own entry and never looks it up by id
     return {
       runId,
       signal: controller.signal,
       abort: (reason) => {
-        const e = this.entries.get(runId);
-        if (!e || e.finished) return;
-        this.stop(e, reason);
+        if (entry.finished) return;
+        this.stop(entry, reason);
       },
       bumpStep: () => {
-        const e = this.entries.get(runId);
-        if (!e || e.finished) return;
-        armStep(e);
+        if (entry.finished) return;
+        armStep();
       },
       noteActivity: () => {
-        const e = this.entries.get(runId);
-        if (!e || e.finished) return;
+        if (entry.finished) return;
         // why: runs once per streamed chunk; stamp only, the step timer re-arms from the stamp
-        e.lastActivityAt = Date.now();
+        entry.lastActivityAt = Date.now();
       },
       holdStep: () => {
-        const e = this.entries.get(runId);
-        if (!e || e.finished) return;
-        e.holds += 1;
-        armStep(e);
+        if (entry.finished) return;
+        entry.holds += 1;
+        armStep();
       },
       releaseStep: () => {
-        const e = this.entries.get(runId);
-        if (!e || e.finished || e.holds === 0) return;
-        e.holds -= 1;
-        armStep(e);
+        if (entry.finished || entry.holds === 0) return;
+        entry.holds -= 1;
+        armStep();
       },
     };
   }
