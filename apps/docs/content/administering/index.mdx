@@ -150,15 +150,14 @@ switch.
 Organization: its Workspace and that Workspace's Owner, whom the run acts as,
 when it was created, when its token expires, when it was **Last used** and
 **Last rejected**, and a **Disabled** badge if its Owner turned it off. A token
-that needs a look is flagged **Expiring soon** (within 7 days), **Expired** or **No token**; an active one shows only its
-expiry. It never shows a token.
+that needs a look is flagged **Expiring soon** (within 7 days), **Expired** or
+**No token**; an active one shows only its expiry. It never shows a token.
 
 **Last rejected** is the column to watch. A Trigger rejecting calls it used to
 accept has lost its way in: an expired or revoked token, a **Disabled** badge,
 this Organization setting no longer admitting its Workspace, or its Workspace
-Owner having left the Organization or been banned. A Trigger
-rejecting calls it never accepted may be someone guessing. It also moves when a
-caller sends inputs that don't match the Trigger's, but not when the server
+Owner having been banned. A Trigger rejecting calls it never accepted may be
+someone guessing. It also moves when a caller sends inputs that don't match the Trigger's, but not when the server
 turns calls away because it is already running as many inbound runs as it
 allows, or because a call's body is over the size limit. The
 [inbound call log](/reference/backend-configuration#the-inbound-call-log) names
@@ -185,8 +184,8 @@ reachable from outside Platypus over the A2A protocol, by any client holding a
 token its Workspace Owner issues. Its runs act as that Owner with the Agent's
 Tools. No one is there to approve a Tool call that needs approval, so those
 calls are refused, and the Owner's User facts and recent Session recaps are
-withheld unless the endpoint's **Include memories** is on. Whether a Workspace may have endpoints is your
-decision.
+withheld unless the endpoint's **Include memories** is on. Whether a Workspace
+may have endpoints is your decision.
 
 **Organization settings → A2A endpoints → Allow A2A endpoints in** decides it,
 separately from Inbound Triggers:
@@ -204,26 +203,26 @@ them. Under **Selected workspaces**, the screen lists every
 Workspace with its Owner, how many A2A endpoints it holds and a switch, and
 names the Workspaces with endpoints that a save would cut off.
 
-An endpoint also stops answering once its Workspace Owner leaves the
-Organization or is banned. Its running Tasks are canceled within a few seconds,
-not at once.
+An endpoint also stops answering once its Workspace Owner is banned. Its running
+Tasks are canceled within a few seconds, not at once. It stops while its Agent
+is archived too, until the Agent is restored.
 
 ### See and revoke endpoints
 
 **Organization settings → A2A endpoints** also lists every A2A endpoint in the
 Organization: its Agent, its Workspace and that Workspace's Owner, whom the runs
-act as, when it was created, and a **Disabled** badge if its Owner turned it
-off. Each endpoint's tokens are listed beneath it by name, with when each
-was created and expires, and when it was **Last used** and **Last rejected**. A
-token that needs a look is flagged **Expiring soon** (within 7 days) or **Expired**; an active
-one shows only its expiry. It never shows a token. Both times update at most
+act as, when it was created, a **Disabled** badge if its Owner turned it off,
+and an **Agent archived** badge if its Agent is archived. Each endpoint's tokens
+are listed beneath it by name, with when each was created and expires, and when
+it was **Last used** and **Last rejected**. A token that needs a look is flagged
+**Expiring soon** (within 7 days) or **Expired**; an active one shows only its expiry. It never shows a token. Both times update at most
 once a minute.
 
 **Last rejected** here is narrower than on Inbound Triggers: it moves only when
 a client presents a token after it expired. A wrong or revoked token can't be
 traced to a token, and a call refused because the Workspace isn't allowed, the
-endpoint is **Disabled** or its Owner has left never reaches the token check,
-so none of those move it.
+endpoint is **Disabled**, its Agent is archived or its Owner is banned never
+reaches the token check, so none of those move it.
 
 **Revoke endpoint** in an endpoint's **⋮** menu deletes it with all of its tokens,
 so its URL stops answering at once. Its Sessions are kept. **Revoke token** in a

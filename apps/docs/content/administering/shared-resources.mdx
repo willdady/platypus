@@ -44,9 +44,8 @@ attach them to the Workspaces that should use them.
   **Promote to organization** is refused if the resource points at something
   that is still Workspace-scoped: an Agent's Skills, Sub-Agents or MCP servers.
   Promote the Skills and Sub-Agents first. An MCP can't be promoted, so recreate
-  it at Organization scope, attach it, and point the Agent at that. A Provider
-  is already Organization-scoped and never blocks Promote. Platypus won't pull
-  any of them up for you.
+  it at Organization scope, attach it, and point the Agent at that. Platypus
+  won't pull any of them up for you.
 </Callout>
 
 ## Making it appear in a Workspace
@@ -117,10 +116,10 @@ Provider only while that Provider is attached.
 ## What a Workspace Owner sees
 
 An attached Shared resource appears in the Workspace list, badged
-**Organization** unless it is a Provider. Owners can use it — grant a Shared Skill to their Agent, select
-a Provider's model — but not change it. A Shared card offers them no
-edit: **Edit in org settings** and **Detach** are yours alone. On a Shared
-Agent their three-dot menu offers **Pin** and **Clone**. **Clone** makes a
+**Organization** unless it is a Provider. Owners can use it — grant a Shared
+Skill to their Agent, select a Provider's model — but not change it. A Shared
+card offers them no edit: **Edit in org settings** and **Detach** are yours
+alone. On a Shared Agent their three-dot menu offers **Pin** and **Clone**. **Clone** makes a
 Workspace Agent of their own, leaving out any Skill, Sub-Agent or Tool set not
 attached to their Workspace. The clone is refused if the Agent's Provider, or
 its Fallback model's Provider, isn't attached there.
@@ -129,14 +128,15 @@ its Fallback model's Provider, isn't attached there.
   A Shared resource **cannot be deleted while it is attached** anywhere, or
   while a Blueprint lists it. Detach it from every Workspace and remove it from
   every Blueprint, then delete — and expect the Workspace Owners who were using
-  it to notice.
+  it to notice. A Provider also can't be deleted while any Agent uses it, even
+  as a fallback or while archived.
 </Callout>
 
 A Shared Agent is not deleted from this screen either: **Archive** hides it in
 the **Archived** section at the bottom of **Organization settings → Agents**,
 and an Org Admin can **Restore** it from that section's row menu. It has to be
-detached from every Workspace and removed from every Blueprint first, and while
-archived its Sessions can't be continued. See
+detached from every Workspace and removed from every Blueprint first, and no
+Trigger can still use it. While archived, its Sessions can't be continued. See
 [Archive and restore an Agent](/building-with-platypus/agents#archive-and-restore-an-agent).
 
 ## Blueprints: fitting out a Workspace in one step

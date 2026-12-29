@@ -45,7 +45,8 @@ the last one.
    select of the chosen Providers that have a **Memory extraction
    model**, with the first selected; if none has one, the switch is unavailable
    and says why. Going back and changing the Provider so it can no longer serve
-   Memory turns the switch off.
+   Memory turns the switch off. Turning Memory on also makes the Provider the
+   Workspace's **Memory embedding Provider** if it has an embedding model.
 4. **Sandbox** — optional. Turn on **Configure a sandbox (Recommended)** to set one up now,
    or leave it off and add one later from the Workspace's settings. The switch
    is unavailable when the deployment has no Sandbox backend installed.
@@ -69,8 +70,7 @@ service is called, which team owns it, house terminology.
 
 ## The two Provider dropdowns
 
-These only appear once the Workspace exists, and each lists Providers available to
-that Workspace.
+Each lists Providers attached to the Workspace.
 
 - **Memory extraction Provider** — **this is the switch that turns Memory on.**
   Leave it **Disabled** and the next Turn gets no User facts or Session recaps,
@@ -82,9 +82,9 @@ that Workspace.
 
 <Callout type="warning">
   The two memory dropdowns only list Providers that have the relevant model
-  configured — a memory-extraction model, or an embedding model id. An empty
-  dropdown is not a Workspace problem: go and set that model on the Provider
-  first, then come back.
+  configured — a memory-extraction model, or an embedding model id. If a
+  Provider is missing, check that it is attached to this Workspace and has that
+  model set.
 </Callout>
 
 ## The delegation switch
@@ -125,10 +125,10 @@ Set that to **Selected workspaces** to see the same switch for every Workspace.
 
 ## Transferring a Workspace
 
-**Transfer**, beside **Delete**, makes another member of the Organization the
-Workspace's owner. Only an Org Admin or Super Admin sees it. The new owner must
-be a member and not banned. When nobody qualifies, **Transfer** is disabled and
-points you to inviting someone.
+**Transfer**, below **Save** and **Delete**, makes another member of the
+Organization the Workspace's owner. Only an Org Admin or Super Admin sees it.
+The new owner must be a member and not banned. When nobody qualifies,
+**Transfer** is disabled and points you to inviting someone.
 
 Pick the **New owner**, and whether to **Keep history** (on by default):
 
@@ -136,13 +136,13 @@ Pick the **New owner**, and whether to **Keep history** (on by default):
 - **Keep history** off — the Workspace's Sessions, with their files, recaps and
   A2A tasks, its Trigger runs and its Notifications are deleted.
 
-Either way, Boards, cards and Sandbox files are kept, and every **User fact** in
-the Workspace is deleted because they describe the previous owner. **Next**
-shows what the transfer does before you confirm it.
+Either way, Boards, cards, Artifacts and Sandbox files are kept. **Next** shows
+what the transfer does before you confirm it.
 
 Every transfer, whichever you pick:
 
-- deletes every **User fact** in the Workspace, whether or not you keep history;
+- deletes every **User fact** in the Workspace, because they describe the
+  previous owner;
 - switches off every Trigger, and revokes every Inbound Trigger token and A2A
   token;
 - clears MCP sign-ins and bearer tokens on this Workspace's own MCP servers,
@@ -150,15 +150,18 @@ Every transfer, whichever you pick:
 - switches off **Owner-managed MCP servers**;
 - leaves the Workspace's Provider attachments in place — Providers belong to the
   Organization and only Org Admins manage them;
-- shows the Memory-off note again in new Sessions by clearing its dismissal;
 - stops any Session, Trigger run or A2A task running in it, and cancels Inbound
   Trigger calls still waiting to run;
+- removes messages still waiting to be sent in its Sessions;
+- leaves the Workspace's webhooks as they are, still sending to the same
+  URLs;
 - takes the Workspace away from the old owner at once — an old owner who is an
   Org Admin keeps read-only access, as to any Workspace;
 - posts a Notification in the Workspace telling the new owner what happened.
 
 The new owner turns on the Triggers and issues the tokens they want, and
 authorizes the MCP servers again. Nothing starts running as them until they do.
+They should also check where the Workspace's webhooks send.
 
 Some things keep naming the old owner: card authors, assignees and card
 history are left as they were.
@@ -169,9 +172,10 @@ history are left as they were.
 `Delete workspace` to confirm, and takes everything scoped to the Workspace.
 Any Session reply, Trigger run or A2A task still running in it is stopped first,
 and files it writes while stopping are removed too. Attached Shared resources
-and Providers are only detached, not deleted; the Organization's Providers stay. Its Sandbox is torn down too. With the Docker or
-Daytona backend that deletes the Sandbox and its storage, so any files an Agent
-left in the Sandbox are gone. With SSH the host is left alone.
+and Providers are only detached, not deleted; the Organization's Providers stay.
+Its Sandbox is torn down too. With the Docker or Daytona backend that deletes
+the Sandbox and its storage, so any files an Agent left in the Sandbox are gone.
+With SSH the host is left alone.
 It is not recoverable from inside the product. Restoring it takes a backup of
 both the database and file storage, and a Docker or Daytona Sandbox's files are
 gone either way.
@@ -182,5 +186,5 @@ gone either way.
   Workspace you set up.
 - **[Memory & context](/concepts/memory-and-context)** — what the memory
   Providers above actually do.
-- **[Sandbox infrastructure](/self-hosting/sandbox)** — the one reach-bearing
-  resource that never delegates.
+- **[Sandbox infrastructure](/self-hosting/sandbox)** — who can configure a
+  Sandbox, and how.
