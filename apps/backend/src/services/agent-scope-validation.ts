@@ -16,8 +16,6 @@ export type ReferenceBlocker = {
 };
 
 type AgentReferences = {
-  providerId?: string;
-  fallbackProviderId?: string | null;
   skillIds?: string[] | null;
   subAgentIds?: string[] | null;
   toolSetIds?: string[] | null;
@@ -34,7 +32,6 @@ export const findNonSharedReferences = async (
     row?: { workspaceId: string | null },
   ) => pending.push({ blocker, workspaceId: row?.workspaceId });
 
-  // why: Providers are Organization-only, so they never block promotion
   const skillIds = refs.skillIds ?? [];
   if (skillIds.length > 0) {
     const rows = await db

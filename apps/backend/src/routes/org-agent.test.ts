@@ -184,6 +184,29 @@ describe("Organization Agent Routes", () => {
       },
     );
 
+    it.each(["foreign-p", "no-such-provider"])(
+      "rejects a Shared Agent update that names unavailable Fallback Provider %s",
+      async (providerId) => {
+        mockSession();
+        fake = world();
+
+        const res = await put("agent-1", {
+          fallbackProviderId: providerId,
+          fallbackModelId: "m1",
+        });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error:
+            "The Fallback model's Provider is not available in this Agent's scope.",
+        });
+        expect(find("agent-1")).toMatchObject({
+          name: "Shared Agent",
+          providerId: "p1",
+        });
+      },
+    );
+
     it.each(["missing", "foreign", "ws-agent"])(
       "returns 404 and writes nothing for %s, which is not visible here",
       async (id) => {

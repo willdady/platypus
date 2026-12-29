@@ -113,11 +113,7 @@ workspace.post(
         Awaited<ReturnType<typeof createProvider>> | undefined;
       if (provider) {
         try {
-          createdProvider = await createProvider(
-            { kind: "organization", orgId },
-            provider,
-            tx,
-          );
+          createdProvider = await createProvider(orgId, provider, tx);
         } catch (error) {
           if (error instanceof ValidationError && error.issues?.length) {
             throw new ValidationError(

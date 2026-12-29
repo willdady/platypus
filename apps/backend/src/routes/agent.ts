@@ -257,8 +257,6 @@ agent.post(
       workspaceId,
       guard: async (existing) => {
         const blockers = await findNonSharedReferences(orgId, {
-          providerId: existing.providerId,
-          fallbackProviderId: existing.fallbackProviderId,
           skillIds: existing.skillIds,
           subAgentIds: existing.subAgentIds,
           toolSetIds: existing.toolSetIds,

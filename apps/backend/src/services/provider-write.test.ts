@@ -22,8 +22,6 @@ import {
 import { orgScopedWhere } from "./scoped-resource.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 
-const orgScope = { kind: "organization" as const, orgId: "org-1" };
-
 const baseFields = (): ProviderCreateFields => ({
   name: "OpenAI",
   providerType: "OpenAI",
@@ -63,10 +61,9 @@ describe("provider-write module", () => {
   describe("createProvider", () => {
     it("inserts an organization-scoped provider with a generated id", async () => {
       const inserted = { id: "p1", organizationId: "org-1" };
-      mockDb.limit.mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([inserted]);
 
-      const row = await createProvider(orgScope, baseFields(), exec);
+      const row = await createProvider("org-1", baseFields(), exec);
 
       expect(row).toEqual(inserted);
       const values = mockDb.values.mock.calls[0][0] as Record<string, unknown>;
@@ -75,25 +72,13 @@ describe("provider-write module", () => {
       expect(typeof values.id).toBe("string");
     });
 
-    it("rejects a name already used in the Organization before inserting", async () => {
-      mockDb.limit.mockResolvedValueOnce([{ id: "other" }]);
-
-      await expect(
-        createProvider(orgScope, baseFields(), exec),
-      ).rejects.toThrow(
-        'A Provider named "OpenAI" already exists in this Organization',
-      );
-      expect(mockDb.values).not.toHaveBeenCalled();
-    });
-
-    it("turns a raced unique-name violation into the name field error", async () => {
-      mockDb.limit.mockResolvedValueOnce([]);
+    it("turns a unique-name violation into the name field error", async () => {
       mockDb.returning.mockRejectedValueOnce(
         Object.assign(new Error("duplicate key"), { code: "23505" }),
       );
 
       await expect(
-        createProvider(orgScope, baseFields(), exec),
+        createProvider("org-1", baseFields(), exec),
       ).rejects.toMatchObject({
         name: "ValidationError",
         issues: [
@@ -107,11 +92,10 @@ describe("provider-write module", () => {
     });
 
     it("dedupes modelIds before insert", async () => {
-      mockDb.limit.mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
       await createProvider(
-        orgScope,
+        "org-1",
         {
           ...baseFields(),
           modelIds: [
@@ -132,7 +116,7 @@ describe("provider-write module", () => {
       "rejects a %s that is not among the provider modelIds with the Test wording",
       async (field, modelId) => {
         await expect(
-          createProvider(orgScope, { ...baseFields(), [field]: modelId }, exec),
+          createProvider("org-1", { ...baseFields(), [field]: modelId }, exec),
         ).rejects.toThrow(
           new ValidationError(
             `Model "${modelId}" is not one of this Provider's models.`,
@@ -143,20 +127,18 @@ describe("provider-write module", () => {
     );
 
     it("accepts the chat pointers when each is listed in modelIds", async () => {
-      mockDb.limit.mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
       await expect(
-        createProvider(orgScope, baseFields(), exec),
+        createProvider("org-1", baseFields(), exec),
       ).resolves.toBeDefined();
     });
 
     it("keeps embeddingModelId free text that need not be in modelIds", async () => {
       // why: embeddingModelId is typed free text and the embedding Test probe never resolves it against modelIds
-      mockDb.limit.mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
       await expect(
         createProvider(
-          orgScope,
+          "org-1",
           {
             ...baseFields(),
             modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
@@ -170,13 +152,11 @@ describe("provider-write module", () => {
 
   describe("updateProvider", () => {
     it("updates an organization provider, checking it exists before touching embeddings", async () => {
-      mockDb.limit
-        .mockResolvedValueOnce([existingProvider()])
-        .mockResolvedValueOnce([]);
+      mockDb.limit.mockResolvedValueOnce([existingProvider()]);
       const updated = { id: "p1", organizationId: "org-1", name: "Renamed" };
       mockDb.returning.mockResolvedValueOnce([updated]);
 
-      const result = await updateProvider(orgScope, "p1", {
+      const result = await updateProvider("org-1", "p1", {
         ...updateFields(),
         name: "Renamed",
       });
@@ -188,13 +168,14 @@ describe("provider-write module", () => {
       );
     });
 
-    it("rejects renaming onto another Provider's name in the Organization", async () => {
-      mockDb.limit
-        .mockResolvedValueOnce([existingProvider()])
-        .mockResolvedValueOnce([{ id: "other" }]);
+    it("turns a unique-name violation when renaming into the name field error", async () => {
+      mockDb.limit.mockResolvedValueOnce([existingProvider()]);
+      mockDb.returning.mockRejectedValueOnce(
+        Object.assign(new Error("duplicate key"), { code: "23505" }),
+      );
 
       await expect(
-        updateProvider(orgScope, "p1", {
+        updateProvider("org-1", "p1", {
           ...updateFields(),
           name: "Taken",
         }),
@@ -208,13 +189,12 @@ describe("provider-write module", () => {
           },
         ],
       });
-      expect(mockDb.update).not.toHaveBeenCalled();
     });
 
     it("rejects a changed pointer that is not listed in the submitted modelIds", async () => {
       mockDb.limit.mockResolvedValueOnce([existingProvider()]);
 
-      const update = updateProvider(orgScope, "p1", {
+      const update = updateProvider("org-1", "p1", {
         ...updateFields(),
         memoryExtractionModelId: "gpt-3.5",
       });
@@ -235,7 +215,7 @@ describe("provider-write module", () => {
         }),
       ]);
 
-      const update = updateProvider(orgScope, "p1", {
+      const update = updateProvider("org-1", "p1", {
         ...updateFields(),
         modelIds: [{ id: "gpt-3.5", passthroughFileTypes: [] }],
       });
@@ -255,7 +235,7 @@ describe("provider-write module", () => {
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
       await expect(
-        updateProvider(orgScope, "p1", {
+        updateProvider("org-1", "p1", {
           ...updateFields(),
           name: "OpenAI",
           modelIds: [],
@@ -268,7 +248,7 @@ describe("provider-write module", () => {
       mockDb.limit.mockResolvedValueOnce([existingProvider()]);
       mockDb.returning.mockResolvedValueOnce([]);
       await expect(
-        updateProvider(orgScope, "p1", updateFields()),
+        updateProvider("org-1", "p1", updateFields()),
       ).rejects.toThrow(NotFoundError);
     });
 
@@ -279,7 +259,7 @@ describe("provider-write module", () => {
         .mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
-      await updateProvider(orgScope, "p1", {
+      await updateProvider("org-1", "p1", {
         ...updateFields(),
         providerType: "Anthropic",
       });
@@ -300,7 +280,7 @@ describe("provider-write module", () => {
       mockDb.limit.mockResolvedValueOnce([]);
 
       await expect(
-        updateProvider(orgScope, "missing", updateFields()),
+        updateProvider("org-1", "missing", updateFields()),
       ).rejects.toThrow(NotFoundError);
       expect(mockDb.update).not.toHaveBeenCalled();
     });
@@ -318,7 +298,7 @@ describe("provider-write module", () => {
       const updated = { id: "p1" };
       mockDb.returning.mockResolvedValueOnce([updated]);
 
-      const result = await updateProvider(orgScope, "p1", {
+      const result = await updateProvider("org-1", "p1", {
         ...updateFields(),
         modelIds: nextModels,
       });
@@ -363,7 +343,7 @@ describe("provider-write module", () => {
         ],
       });
 
-      const updating = updateProvider(orgScope, "p1", {
+      const updating = updateProvider("org-1", "p1", {
         ...updateFields(),
         providerType: "Anthropic",
       });
@@ -397,7 +377,7 @@ describe("provider-write module", () => {
         ],
       });
 
-      const result = await updateProvider(orgScope, "p1", {
+      const result = await updateProvider("org-1", "p1", {
         ...updateFields(),
         providerType: "Anthropic",
         name: "Renamed",
@@ -428,7 +408,7 @@ describe("provider-write module", () => {
         ],
       });
 
-      const result = await updateProvider(orgScope, "p1", {
+      const result = await updateProvider("org-1", "p1", {
         ...updateFields(),
         providerType: "Google",
         embeddingModelId: "gemini-embedding-001",
@@ -443,7 +423,7 @@ describe("provider-write module", () => {
       mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
-      await deleteProvider(orgScope, "p1");
+      await deleteProvider("org-1", "p1");
 
       expect(mockDb.transaction).toHaveBeenCalledOnce();
       expect(deMigrateOrphanedAliases).not.toHaveBeenCalled();
@@ -461,7 +441,7 @@ describe("provider-write module", () => {
         ],
       });
 
-      const deleting = deleteProvider(orgScope, "p1");
+      const deleting = deleteProvider("org-1", "p1");
 
       await expect(deleting).rejects.toThrow(ConflictError);
       await expect(deleting).rejects.toThrow(
@@ -484,7 +464,7 @@ describe("provider-write module", () => {
         ],
       });
 
-      const deleting = deleteProvider(orgScope, "p1");
+      const deleting = deleteProvider("org-1", "p1");
 
       await expect(deleting).rejects.toThrow(
         'Cannot delete: this provider is used by 1 agent ("Helper (archived)"). Delete it or switch it to another provider first.',
@@ -506,7 +486,7 @@ describe("provider-write module", () => {
         ],
       });
 
-      await expect(deleteProvider(orgScope, "p1")).rejects.toThrow(
+      await expect(deleteProvider("org-1", "p1")).rejects.toThrow(
         'Cannot delete: this provider is used by 1 agent ("Fallback user"). Delete it or switch it to another provider first.',
       );
       expect(fake.tables.provider).toHaveLength(1);
@@ -525,7 +505,7 @@ describe("provider-write module", () => {
         ],
       });
 
-      const deleting = deleteProvider(orgScope, "p1");
+      const deleting = deleteProvider("org-1", "p1");
 
       await expect(deleting).rejects.toThrow(ConflictError);
       await expect(deleting).rejects.toThrow(
@@ -538,7 +518,7 @@ describe("provider-write module", () => {
       mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([]);
 
-      await expect(deleteProvider(orgScope, "missing")).rejects.toThrow(
+      await expect(deleteProvider("org-1", "missing")).rejects.toThrow(
         NotFoundError,
       );
     });

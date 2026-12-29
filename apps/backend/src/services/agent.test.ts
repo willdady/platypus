@@ -285,7 +285,6 @@ describe("agent module", () => {
         skillIds: ["s1"],
       });
       expect(findNonSharedReferences).toHaveBeenCalledWith("org-1", {
-        providerId: "p-org",
         skillIds: ["s1"],
         subAgentIds: undefined,
         toolSetIds: undefined,

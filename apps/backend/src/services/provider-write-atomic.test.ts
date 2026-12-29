@@ -29,8 +29,6 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => pg.close());
 
-const orgScope = { kind: "organization" as const, orgId: "org-1" };
-
 beforeEach(async () => {
   await pg.exec(`
     DELETE FROM "agent";
@@ -76,7 +74,7 @@ const provider = async (id: string) =>
 describe("updateProvider", () => {
   it("keeps the Provider row when a rename clashes with another name in the Organization", async () => {
     await expect(
-      updateProvider(orgScope, "p1", {
+      updateProvider("org-1", "p1", {
         name: "Secondary",
         providerType: "OpenAI",
         apiKey: "k",
@@ -96,7 +94,7 @@ describe("updateProvider", () => {
   });
 
   it("leaves stored embeddings untouched when the embedding model changes", async () => {
-    await updateProvider(orgScope, "p1", {
+    await updateProvider("org-1", "p1", {
       name: "Primary",
       providerType: "OpenAI",
       apiKey: "k",
@@ -115,7 +113,7 @@ describe("updateProvider", () => {
 
   it("refuses switching to Anthropic and keeps embeddings when a Workspace uses the Provider for memory embeddings", async () => {
     await expect(
-      updateProvider(orgScope, "p1", {
+      updateProvider("org-1", "p1", {
         name: "Primary",
         providerType: "Anthropic",
         apiKey: "k",
@@ -138,7 +136,7 @@ describe("updateProvider", () => {
 describe("deleteProvider", () => {
   it("deletes the Provider row after it is detached and no Agent uses it", async () => {
     await pg.exec(`DELETE FROM "attachment" WHERE "resource_id" = 'p2'`);
-    await deleteProvider(orgScope, "p2");
+    await deleteProvider("org-1", "p2");
 
     expect(await provider("p2")).toEqual([]);
   });

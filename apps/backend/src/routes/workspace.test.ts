@@ -99,7 +99,19 @@ describe("Workspace Routes", () => {
         ],
         ...rows,
       },
-      options.db,
+      {
+        ...options.db,
+        unique: {
+          ...options.db?.unique,
+          provider: [
+            ...(options.db?.unique?.provider ?? []),
+            {
+              name: "unique_provider_name_org",
+              columns: ["organizationId", "name"],
+            },
+          ],
+        },
+      },
     );
   };
 

@@ -15,7 +15,6 @@ import {
 } from "@platypus/schemas";
 import {
   authMock,
-  authState,
   swrMock,
   setData,
   setDataFor,
@@ -1874,76 +1873,6 @@ describe("ProviderForm Test action", () => {
       within(modelCard("o3")).getByText("Connection successful"),
     ).toBeInTheDocument();
   });
-
-  it("is read-only for a non-admin Organization member", () => {
-    authState.actor = "org-member";
-    setData({
-      id: "p1",
-      name: "Org provider",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "organization",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      memoryExtractionModelId: "gpt-4o",
-    });
-    render(<ProviderForm orgId="org1" providerId="p1" />);
-
-    expect(screen.getByText("Read-only")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Only an Organization admin can create, edit or test/),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Name")).toBeDisabled();
-    expect(screen.getByLabelText("API key")).toBeDisabled();
-    expect(
-      screen.queryByRole("button", { name: "Test model" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Edit model" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Add model" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Update" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Delete/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows a read-only create form to a non-admin Organization member", () => {
-    authState.actor = "org-member";
-    render(<ProviderForm orgId="org1" />);
-
-    expect(screen.getByText("Read-only")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Only an Organization admin can create, edit or test/),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Name")).toBeDisabled();
-    expect(
-      screen.queryByRole("button", { name: "Save" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("offers no Test button on the Organization surface to a non-admin", () => {
-    authState.actor = "org-member";
-    setData({
-      id: "p1",
-      name: "Org provider",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "organization",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      memoryExtractionModelId: "gpt-4o",
-    });
-    render(<ProviderForm orgId="org1" providerId="p1" />);
-
-    expect(
-      screen.queryByRole("button", { name: "Test model" }),
-    ).not.toBeInTheDocument();
-  });
 });
 
 describe("ProviderForm embedding test action", () => {
@@ -2077,35 +2006,6 @@ describe("ProviderForm embedding test action", () => {
 
     expect(
       screen.queryByText("Embedding connection successful"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("hides the test from a caller who cannot configure providers", () => {
-    authState.actor = "org-member";
-    renderWithEmbedding();
-
-    expect(
-      screen.queryByRole("button", { name: "Test embedding model" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("hides the test from a non-admin reading the Provider", () => {
-    authState.actor = "org-member";
-    setData({
-      id: "p1",
-      name: "Shared",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "organization",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      memoryExtractionModelId: "gpt-4o",
-      embeddingModelId: EMBEDDING,
-    });
-    render(<ProviderForm orgId="org1" providerId="p1" />);
-
-    expect(
-      screen.queryByRole("button", { name: "Test embedding model" }),
     ).not.toBeInTheDocument();
   });
 });

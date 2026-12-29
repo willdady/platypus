@@ -321,19 +321,15 @@ describe(MIGRATION, () => {
       `SELECT * FROM "provider" WHERE "id" = 'p-long'`,
     );
     const row = rows[0];
-    const result = await updateProvider(
-      { kind: "organization", orgId: "org-1" },
-      row.id,
-      {
-        name: row.name,
-        providerType: "OpenAI",
-        apiKey: row.api_key,
-        apiMode: "responses",
-        searchSource: "native",
-        modelIds: [{ id: "m1", passthroughFileTypes: [] }],
-        memoryExtractionModelId: "m1",
-      },
-    );
+    const result = await updateProvider("org-1", row.id, {
+      name: row.name,
+      providerType: "OpenAI",
+      apiKey: row.api_key,
+      apiMode: "responses",
+      searchSource: "native",
+      modelIds: [{ id: "m1", passthroughFileTypes: [] }],
+      memoryExtractionModelId: "m1",
+    });
     expect(result.row.name).toBe(EXPECTED_LONG_SUFFIXED_NAME);
   });
 

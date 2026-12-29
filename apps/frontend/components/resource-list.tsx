@@ -69,8 +69,6 @@ export type ResourceListConfig = {
   readonly labels: ResourceListLabels;
   readonly secondLine: "providerType" | "url";
   readonly emptyState: ComponentType<EmptyStateProps>;
-  // why: Providers are managed only on the Organization surface; a Workspace lists attached ones
-  readonly orgOnly?: boolean;
 };
 
 export function ResourceList({
@@ -84,7 +82,6 @@ export function ResourceList({
 }) {
   const { actor, workspaceDelegation } = useAuth();
   const canConfigureInWorkspace =
-    !config.orgOnly &&
     config.resourceType === "mcp" &&
     canConfigureWorkspaceResource(
       actor,
@@ -155,7 +152,7 @@ export function ResourceList({
           variant={resources.length ? "outline" : "default"}
         />
       )}
-      {config.orgOnly && canAttach && workspaceId && (
+      {config.resourceType === "provider" && canAttach && workspaceId && (
         <Button variant="outline" asChild>
           <Link href={orgSettingsRoot}>Organization Providers</Link>
         </Button>

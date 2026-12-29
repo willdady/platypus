@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { and, eq, ne, or, type SQL } from "drizzle-orm";
+import { eq, or, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db, type Executor } from "../index.ts";
 import {
@@ -48,8 +48,6 @@ export type ProviderUpdateResult = {
   aliasRepoints: AliasRepoint[];
 };
 
-export type ProviderScope = { kind: "organization"; orgId: string };
-
 export const providerNameTakenMessage = (name: string) =>
   `A Provider named "${name}" already exists in this Organization`;
 
@@ -66,7 +64,7 @@ const dedupeModels = <T extends { modelIds: ProviderRow["modelIds"] }>(
 });
 
 export async function createProvider(
-  scope: ProviderScope,
+  orgId: string,
   fields: ProviderCreateFields,
   exec: Executor,
 ): Promise<ProviderRow> {
@@ -81,18 +79,6 @@ export async function createProvider(
     throw new ValidationError(providerModelNotListedMessage(unlisted));
   }
 
-  const [clash] = await exec
-    .select({ id: providerTable.id })
-    .from(providerTable)
-    .where(
-      and(
-        eq(providerTable.organizationId, scope.orgId),
-        eq(providerTable.name, data.name),
-      ),
-    )
-    .limit(1);
-  if (clash) throw providerNameTakenError(data.name);
-
   try {
     const row = oneRow(
       await exec
@@ -101,7 +87,7 @@ export async function createProvider(
           id: nanoid(),
           ...data,
           apiKey: data.apiKey ?? "",
-          organizationId: scope.orgId,
+          organizationId: orgId,
         })
         .returning(),
     );
@@ -140,7 +126,7 @@ async function requireNoEmbeddingDowngrade(
 }
 
 export async function updateProvider(
-  scope: ProviderScope,
+  orgId: string,
   providerId: string,
   fields: ProviderUpdateFields,
 ): Promise<ProviderUpdateResult> {
@@ -150,28 +136,8 @@ export async function updateProvider(
   const stripped = stripUnsupportedProviderFields(data, null);
 
   return db.transaction(async (tx) => {
-    const existing = await requireOrgScoped(
-      tx,
-      "provider",
-      providerId,
-      scope.orgId,
-    );
-    const where: SQL = orgScopedWhere("provider", providerId, scope.orgId);
-
-    if (data.name !== existing.name) {
-      const [clash] = await tx
-        .select({ id: providerTable.id })
-        .from(providerTable)
-        .where(
-          and(
-            eq(providerTable.organizationId, scope.orgId),
-            eq(providerTable.name, data.name),
-            ne(providerTable.id, providerId),
-          ),
-        )
-        .limit(1);
-      if (clash) throw providerNameTakenError(data.name);
-    }
+    const existing = await requireOrgScoped(tx, "provider", providerId, orgId);
+    const where: SQL = orgScopedWhere("provider", providerId, orgId);
 
     // why: an unchanged pointer is exempt only while modelIds is unchanged; shrinking the list must re-validate the pointer (#2346)
     const nextModelIds = data.modelIds.map((model) => model.id).sort();
@@ -254,12 +220,12 @@ async function requireNoAgents(
 }
 
 export async function deleteProvider(
-  scope: ProviderScope,
+  orgId: string,
   providerId: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     await requireSharedDeletable(tx, "provider", providerId);
-    const where: SQL = orgScopedWhere("provider", providerId, scope.orgId);
+    const where: SQL = orgScopedWhere("provider", providerId, orgId);
     await requireNoAgents(providerId, tx);
 
     const result = await tx.delete(providerTable).where(where).returning();
