@@ -13,6 +13,11 @@ export const ATTACHMENT_RESOURCE_LABELS: Record<
   agent: "agent",
 };
 
+// why: every Provider is shared, so the word says nothing there
+export function sharedLabel(label: string): string {
+  return /^providers?$/i.test(label) ? label : `shared ${label}`;
+}
+
 export function formatAttachmentNeeds(
   needs: readonly { resourceType: AttachmentResourceType; name: string }[],
 ): string {

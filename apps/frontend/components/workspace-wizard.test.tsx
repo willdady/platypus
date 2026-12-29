@@ -99,12 +99,12 @@ describe("WorkspaceWizard", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("opens the Provider step on Shared provider when the org has some", () => {
+  it("opens the Provider step on Existing provider when the org has some", () => {
     render(<WorkspaceWizard orgId="org1" />);
     fillWorkspaceStep();
 
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(
-      "Shared provider",
+      "Existing provider",
     );
   });
 
@@ -129,24 +129,24 @@ describe("WorkspaceWizard", () => {
     ).toBeInTheDocument();
   });
 
-  it("says there are no shared providers configured when the org has none", () => {
+  it("says there are no providers configured when the org has none", () => {
     setDataFor("/organizations/org1/providers", { results: [] });
     render(<WorkspaceWizard orgId="org1" />);
     fillWorkspaceStep();
 
     const panel = () =>
-      screen.getByRole("tabpanel", { name: "Shared provider" });
+      screen.getByRole("tabpanel", { name: "Existing provider" });
     expect(panel()).toHaveAttribute("data-state", "inactive");
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Existing provider" }));
 
     expect(panel()).toHaveAttribute("data-state", "active");
     expect(
-      within(panel()).getByText("No shared providers configured"),
+      within(panel()).getByText("No providers configured"),
     ).toBeInTheDocument();
   });
 
-  it("creates the workspace with the shared provider and owner picked, and opens it", async () => {
+  it("creates the workspace with an existing provider and owner picked, and opens it", async () => {
     setDataFor("/organizations/org1/members", {
       results: [{ userId: "u2", user: { name: "Bea", email: "bea@x.test" } }],
     });
@@ -159,7 +159,7 @@ describe("WorkspaceWizard", () => {
     await selectOption(" (you)", "Bea");
     click("Next");
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Existing provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared OpenAI" }));
     click("Next");
     click("Next");
@@ -194,7 +194,7 @@ describe("WorkspaceWizard", () => {
     const fetchMock = stubAcceptedSave({ id: "ws9" });
     render(<WorkspaceWizard orgId="org1" />);
     fillWorkspaceStep();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Existing provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared OpenAI" }));
     click("Next");
     click("Next");
@@ -222,7 +222,7 @@ describe("WorkspaceWizard", () => {
   it("steps from Provider to Memory and then to Sandbox, leaving Memory off by default", () => {
     render(<WorkspaceWizard orgId="org1" />);
     fillWorkspaceStep();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Existing provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared OpenAI" }));
     click("Next");
 
@@ -240,7 +240,7 @@ describe("WorkspaceWizard", () => {
     );
   });
 
-  it("turns Memory on with a chosen Shared Provider, defaulting to the first that can serve Memory", async () => {
+  it("turns Memory on with a chosen Provider, defaulting to the first that can serve Memory", async () => {
     setDataFor("/organizations/org1/providers", {
       results: [
         {
@@ -266,7 +266,7 @@ describe("WorkspaceWizard", () => {
     const fetchMock = stubAcceptedSave({ id: "ws9" });
     renderWizard();
     fillWorkspaceStep();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Existing provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared Bare" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared A" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared B" }));
@@ -298,7 +298,7 @@ describe("WorkspaceWizard", () => {
     });
   });
 
-  it("disables the Memory switch and says why when no chosen Shared Provider can serve Memory", () => {
+  it("disables the Memory switch and says why when no chosen Provider can serve Memory", () => {
     setDataFor("/organizations/org1/providers", {
       results: [
         {
@@ -311,7 +311,7 @@ describe("WorkspaceWizard", () => {
     });
     render(<WorkspaceWizard orgId="org1" />);
     fillWorkspaceStep();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Existing provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared Bare" }));
     click("Next");
 
@@ -321,7 +321,7 @@ describe("WorkspaceWizard", () => {
     expect(toggle).toBeDisabled();
     expect(
       screen.getByText(
-        /None of the chosen Shared Providers has a Memory extraction model/,
+        /None of the chosen Providers has a Memory extraction model/,
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
@@ -564,7 +564,7 @@ describe("WorkspaceWizard", () => {
     });
     render(<WorkspaceWizard orgId="org1" />);
     fillWorkspaceStep();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Existing provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared A" }));
     click("Next");
     fireEvent.click(
@@ -659,23 +659,21 @@ describe("WorkspaceWizard secondary reads", () => {
 
   function reachSandboxStep() {
     fillWorkspaceStep();
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Existing provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared OpenAI" }));
     click("Next");
     click("Next");
   }
 
-  it("doesn't claim there are no shared providers while the read is loading", () => {
+  it("doesn't claim there are no providers while the read is loading", () => {
     setLoading(SHARED_PROVIDERS);
     render(<WorkspaceWizard orgId="org1" />);
     fillWorkspaceStep();
 
     expect(
-      screen.queryByText("No shared providers configured"),
+      screen.queryByText("No providers configured"),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByLabelText("Loading shared providers"),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Loading providers")).toBeInTheDocument();
   });
 
   it("shows the members read failure on the Owner field instead of silently omitting members", () => {
@@ -689,7 +687,7 @@ describe("WorkspaceWizard secondary reads", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
-  it("shows the shared providers read failure instead of claiming there are none", () => {
+  it("shows an existing providers read failure instead of claiming there are none", () => {
     setDataFor(SHARED_PROVIDERS, undefined);
     setError(new Error("500"), SHARED_PROVIDERS);
     render(<WorkspaceWizard orgId="org1" />);
@@ -698,7 +696,7 @@ describe("WorkspaceWizard secondary reads", () => {
     expect(screen.getByText(/Failed to load providers/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
     expect(
-      screen.queryByText("No shared providers configured"),
+      screen.queryByText("No providers configured"),
     ).not.toBeInTheDocument();
   });
 

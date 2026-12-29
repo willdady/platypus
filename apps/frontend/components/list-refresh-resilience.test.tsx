@@ -69,7 +69,7 @@ describe("a list keeps its chrome when a refresh fails with rows held", () => {
 
     expect(screen.getByText("Local OpenAI")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Attach shared provider/ }),
+      screen.getByRole("button", { name: /Attach a provider/ }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Manage providers/ }),

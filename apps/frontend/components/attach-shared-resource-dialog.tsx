@@ -4,7 +4,10 @@ import { useSWRConfig } from "swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { attachResource } from "../lib/api-write";
 import { refreshAgentScope } from "@/lib/agent-scope-refresh";
-import { ATTACHMENT_RESOURCE_LABELS } from "@/lib/attachment-resource";
+import {
+  ATTACHMENT_RESOURCE_LABELS,
+  sharedLabel,
+} from "@/lib/attachment-resource";
 import { loadMissingNeeds } from "@/lib/attachment-needs";
 import { useBackendUrl } from "@/components/auth-provider";
 import { AttachmentNeedsReview } from "@/components/attachment-needs-review";
@@ -144,11 +147,11 @@ function AttachSharedDialogContent({
   return (
     <>
       <DialogHeader className="text-left">
-        <DialogTitle>Attach a shared {label}</DialogTitle>
+        <DialogTitle>Attach a {sharedLabel(label)}</DialogTitle>
         <DialogDescription>
           {review
             ? `This ${label} needs these resources in this workspace. Attaching it also attaches them.`
-            : `Organization ${label}s appear in this workspace only where attached. Choose one to make it available here.`}
+            : `${resourceType === "provider" ? "Providers" : `Organization ${label}s`} appear in this workspace only where attached. Choose one to make it available here.`}
         </DialogDescription>
       </DialogHeader>
       {error && (
@@ -171,7 +174,7 @@ function AttachSharedDialogContent({
       ) : (
         <>
           {isLoading ? (
-            <LoadingRegion label={`Loading shared ${label}s`}>
+            <LoadingRegion label={`Loading ${sharedLabel(label)}s`}>
               <ul>
                 {[0, 1, 2].map((i) => (
                   <li key={i} className="mb-2">
@@ -190,12 +193,12 @@ function AttachSharedDialogContent({
           ) : readError && !data ? (
             <ListError
               error={readError}
-              subject={`shared ${label}s`}
+              subject={`${sharedLabel(label)}s`}
               onRetry={() => void mutate()}
             />
           ) : available.length === 0 ? (
             <ListState variant="empty">
-              No shared {label}s available to attach.
+              No {sharedLabel(label)}s available to attach.
             </ListState>
           ) : (
             <ul className="max-h-72 overflow-y-auto">

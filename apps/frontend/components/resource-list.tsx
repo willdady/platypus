@@ -184,7 +184,9 @@ export function ResourceList({
           <>
             <CardGridSkeleton
               singleColumn
-              titleBadges={config.resourceType === "mcp" ? ["w-24"] : []}
+              titleBadges={
+                config.resourceType === "mcp" && workspaceId ? ["w-24"] : []
+              }
               descriptionLines={1}
               extra={
                 canManageAttachments && (
@@ -215,7 +217,7 @@ export function ResourceList({
         }
         badges={(resource) =>
           config.resourceType === "mcp" &&
-          resource.scope === "organization" && <OrganizationBadge />
+          isShared(resource) && <OrganizationBadge />
         }
         meta={(resource) =>
           canManageAttachments && (

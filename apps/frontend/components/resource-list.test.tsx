@@ -97,6 +97,7 @@ describe("ProvidersList on the Workspace surface", () => {
     await renderRows([sharedProvider]);
     await openDropdownMenu();
     fireEvent.click(screen.getByText("Detach"));
+    expect(screen.getByText("Detach provider")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Detach/ }));
 
     await waitFor(() => expect(mutate).toHaveBeenCalled());
@@ -112,7 +113,7 @@ describe("ProvidersList on the Workspace surface", () => {
 
     expect(screen.getByText("No providers configured")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Attach shared provider" }),
+      screen.getByRole("button", { name: "Attach a provider" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Manage providers" }),
@@ -131,7 +132,7 @@ describe("ProvidersList on the Workspace surface", () => {
       screen.getByText(/Ask an organization admin to attach one/),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Attach shared provider" }),
+      screen.queryByRole("button", { name: "Attach a provider" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Manage providers" }),
@@ -143,7 +144,7 @@ describe("ProvidersList on the Workspace surface", () => {
     await renderRows([sharedProvider]);
 
     expect(
-      screen.getByRole("button", { name: "Attach shared provider" }),
+      screen.getByRole("button", { name: "Attach a provider" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /Add provider/ }),
@@ -206,7 +207,7 @@ describe("ProvidersList on the Organization surface", () => {
       "/org1/settings/providers/create",
     );
     expect(
-      screen.queryByRole("button", { name: /Attach shared/ }),
+      screen.queryByRole("button", { name: /^Attach/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -288,6 +289,14 @@ describe("McpList", () => {
       "href",
       "/org1/workspace/ws1/settings/mcp/m2",
     );
+  });
+
+  it("shows no Organization badge on the Organization surface", async () => {
+    mockScopedSWR({ "/mcps": [sharedMcp] });
+    await renderList(<McpList orgId="org1" />);
+
+    expect(screen.getByText("Shared MCP")).toBeInTheDocument();
+    expect(screen.queryByText("Organization")).not.toBeInTheDocument();
   });
 
   it("links the create CTA to the workspace create page", async () => {

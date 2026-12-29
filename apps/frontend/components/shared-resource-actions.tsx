@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AttachSharedResourceDialog } from "@/components/attach-shared-resource-dialog";
+import { sharedLabel } from "@/lib/attachment-resource";
 import type {
   DeleteGuard,
   NamedResource,
@@ -99,13 +100,13 @@ export function DetachSharedDialog<T extends NamedResource>({
         showCloseButton={!detach.deleting}
       >
         <DialogHeader>
-          <DialogTitle>Detach shared {noun}</DialogTitle>
+          <DialogTitle>Detach {sharedLabel(noun)}</DialogTitle>
           <DialogDescription>
             {detach.target && (
               <>
                 Detach <strong>{detach.target.name}</strong> from this
-                workspace? The shared {noun} itself is not deleted; it just
-                stops appearing here.
+                workspace? The {sharedLabel(noun)} itself is not deleted; it
+                just stops appearing here.
                 {keepsSessions &&
                   " Its sessions here are kept and become read-only."}
               </>
@@ -241,7 +242,7 @@ export function DeleteBlockedDialog<T extends NamedResource>({
     <ConfirmDialog
       open={!!guard.blocked}
       onOpenChange={(open) => !open && guard.clear()}
-      title={`Can't delete shared ${noun}`}
+      title={`Can't delete ${sharedLabel(noun)}`}
       description={
         guard.blocked
           ? `“${guard.blocked.item.name}” is shared with ${guard.blocked.count} workspace${

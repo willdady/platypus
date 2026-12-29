@@ -30,7 +30,7 @@ afterEach(() => {
 
 describe.each([
   { resourceType: "skill" as const, label: "Attach shared skill" },
-  { resourceType: "provider" as const, label: "Attach shared provider" },
+  { resourceType: "provider" as const, label: "Attach a provider" },
 ])("AttachSharedAction ($resourceType)", ({ resourceType, label }) => {
   it("offers only the organization rows this workspace has not attached", () => {
     orgRows = [

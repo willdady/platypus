@@ -404,7 +404,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
           }}
         >
           <TabsList className="mb-6">
-            <TabsTrigger value="shared">Shared provider</TabsTrigger>
+            <TabsTrigger value="shared">Existing provider</TabsTrigger>
             <TabsTrigger value="new">New provider</TabsTrigger>
           </TabsList>
           <TabsContent
@@ -425,7 +425,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
             className="data-[state=inactive]:hidden"
           >
             {isLoadingSharedProviders ? (
-              <LoadingRegion label="Loading shared providers" className="mb-6">
+              <LoadingRegion label="Loading providers" className="mb-6">
                 <ItemRowsSkeleton rows={2} />
               </LoadingRegion>
             ) : sharedProvidersError && !sharedProvidersData ? (
@@ -440,8 +440,8 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
               <EmptyCard
                 className="mb-6"
                 icon={<Unplug />}
-                title="No shared providers configured"
-                description="This organization has no shared providers yet. Create a new provider for your organization instead."
+                title="No providers configured"
+                description="This organization has no providers yet. Create a new provider for your organization instead."
               />
             ) : (
               <ul className="mb-6">
@@ -511,8 +511,8 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                     {providerSource === "new"
                       ? "Choose a Memory extraction model below to turn on Memory."
                       : sharedProviderIds.length === 0
-                        ? "Choose a Shared Provider in the Provider step to turn on Memory."
-                        : "None of the chosen Shared Providers has a Memory extraction model. Pick one that does in the Provider step."}
+                        ? "Choose an existing Provider in the Provider step to turn on Memory."
+                        : "None of the chosen Providers has a Memory extraction model. Pick one that does in the Provider step."}
                   </>
                 )}
               </>
@@ -552,7 +552,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                 name="memorySharedProviderId"
                 value={memorySharedProviderId}
                 onValueChange={setPickedMemorySharedProviderId}
-                description="Shared Provider for background memory extraction."
+                description="Provider for background memory extraction."
               >
                 {sharedMemoryProviders.map((p) => (
                   <SelectItem key={p.id} value={p.id}>

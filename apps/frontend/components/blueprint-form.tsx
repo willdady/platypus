@@ -26,6 +26,7 @@ import {
   BLUEPRINT_NAME_MAX_LENGTH,
   CONTEXT_MAX_LENGTH,
 } from "@platypus/schemas";
+import { sharedLabel } from "@/lib/attachment-resource";
 import { sortByName } from "@/lib/utils";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import {
@@ -129,7 +130,7 @@ function ResourceGroup({
           />
         ) : resources.length === 0 ? (
           <ListState variant="empty">
-            No shared {label.toLowerCase()} in this organization yet.
+            No {sharedLabel(label.toLowerCase())} in this organization yet.
           </ListState>
         ) : (
           <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">

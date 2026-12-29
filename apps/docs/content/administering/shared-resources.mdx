@@ -72,8 +72,8 @@ gap and something the Agent started needing after an edit.
 
 **From inside a Workspace**, for fitting out one Workspace: use the button beneath
 the list — **Attach shared agent**, **Attach shared skill**, **Attach shared
-MCP server** or **Attach shared provider**. Each opens an **Attach a shared**
-dialog listing the Organization's available resources of that type. Attaching a
+MCP server** or **Attach a provider**. Each opens a dialog listing the
+Organization's available resources of that type. Attaching a
 Shared Agent there also lists what is missing and asks you to confirm. The
 Workspace **Providers** page has no **Add provider** button: an Org Admin
 attaches a Provider there, or follows **Manage providers** to create one.
@@ -106,20 +106,19 @@ Agent](/building-with-platypus/agents#detaching-a-shared-agent).
 An Attachment governs more than what shows up in a list. A Workspace reaches a
 Shared resource only where one exists, background work included: a Trigger can
 run an attached Shared Agent, and a Workspace extracts its memories with a
-Shared Provider only while that Provider is attached.
+Provider only while that Provider is attached.
 
 <Callout type="warning">
-  Detaching a Shared Provider that a Workspace's **Memory extraction Provider**
-  points at fails quietly: memories simply stop being extracted. Attach the
-  Provider again, or pick another **Memory extraction Provider**, and extraction
-  resumes.
+  Detaching a Provider that a Workspace's **Memory extraction Provider** points
+  at fails quietly: memories simply stop being extracted. Attach the Provider
+  again, or pick another **Memory extraction Provider**, and extraction resumes.
 </Callout>
 
 ## What a Workspace Owner sees
 
 An attached Shared resource appears in the Workspace list, badged
 **Organization** unless it is a Provider. Owners can use it — grant a Shared Skill to their Agent, select
-a Shared Provider's model — but not change it. A Shared card offers them no
+a Provider's model — but not change it. A Shared card offers them no
 edit: **Edit in org settings** and **Detach** are yours alone. On a Shared
 Agent their three-dot menu offers **Pin** and **Clone**. **Clone** makes a
 Workspace Agent of their own, leaving out any Skill, Sub-Agent or Tool set not
