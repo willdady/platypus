@@ -1398,7 +1398,6 @@ describe("ProviderForm headers", () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderProvider({
       embeddingModelId: "text-embedding-3-small",
-      embeddingDimensions: 1536,
       headers: { "X-Trace": "first" },
     });
 
@@ -1425,7 +1424,6 @@ describe("ProviderForm headers", () => {
     stubAcceptedSave(ACCEPTED_SAVE);
     renderProvider({
       embeddingModelId: "text-embedding-3-small",
-      embeddingDimensions: 1536,
     });
 
     fireEvent.change(screen.getByLabelText("Embedding model ID"), {
@@ -1437,8 +1435,9 @@ describe("ProviderForm headers", () => {
       name: "Embedding configuration changed",
     });
     expect(dialog).toHaveTextContent(
-      "Changing the embedding model or dimensions clears nothing. Until recaps are embedded again, Memory search uses keywords only for workspaces using this provider.",
+      "Changing the embedding model clears nothing. Until recaps are embedded again, Memory search uses keywords only for workspaces using this provider.",
     );
+    expect(dialog).not.toHaveTextContent("dimensions");
   });
 
   it("shows a headers error from the API and retracts it on a row edit", async () => {
@@ -2010,9 +2009,6 @@ describe("ProviderForm embedding test action", () => {
       screen.queryByLabelText("Embedding model ID"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByLabelText("Embedding dimensions"),
-    ).not.toBeInTheDocument();
-    expect(
       screen.queryByRole("button", { name: "Test embedding model" }),
     ).not.toBeInTheDocument();
   });
@@ -2020,11 +2016,26 @@ describe("ProviderForm embedding test action", () => {
   const renderWithEmbedding = (overrides: Partial<Provider> = {}) =>
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], {
       embeddingModelId: EMBEDDING,
-      embeddingDimensions: 1536,
       ...overrides,
     });
 
-  it("sends the typed id, kind and dimensions unsaved", async () => {
+  it("has no Embedding dimensions field and saves an existing Provider without error", async () => {
+    const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
+    renderWithEmbedding();
+
+    expect(
+      screen.queryByLabelText("Embedding dimensions"),
+    ).not.toBeInTheDocument();
+
+    save();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(savedProviderBody(fetchMock)).not.toHaveProperty(
+      "embeddingDimensions",
+    );
+  });
+
+  it("sends the typed id and kind unsaved", async () => {
     const fetchMock = stubAcceptedSave(success());
     renderWithEmbedding();
 
@@ -2036,16 +2047,15 @@ describe("ProviderForm embedding test action", () => {
       expect.objectContaining({
         kind: "embedding",
         modelId: EMBEDDING,
-        embeddingDimensions: 1536,
       }),
     );
+    expect(body).not.toHaveProperty("embeddingDimensions");
   });
 
   it("tests the embedding model with an empty Models list", async () => {
     const fetchMock = stubAcceptedSave(success());
     renderEditForm([], {
       embeddingModelId: EMBEDDING,
-      embeddingDimensions: 1536,
     });
 
     fireEvent.click(embeddingTestButton());
@@ -2074,18 +2084,19 @@ describe("ProviderForm embedding test action", () => {
     ).toBeInTheDocument();
   });
 
-  it("warns when the returned dimensions differ from the form's", async () => {
+  it("reports the returned dimensions without warning about a mismatch", async () => {
     stubAcceptedSave(success(3072));
     renderWithEmbedding();
 
     fireEvent.click(embeddingTestButton());
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Embedding dimensions differ");
+    expect(alert).toHaveTextContent("Embedding connection successful");
     expect(alert).toHaveTextContent(
-      "The Provider returned 3072 dimensions, but this form is set to 1536.",
+      `The Provider answered on ${EMBEDDING} and returned 3072 dimensions.`,
     );
-    expect(alert).toHaveAttribute("data-variant", "warning");
+    expect(alert).not.toHaveTextContent("Embedding dimensions differ");
+    expect(alert).toHaveAttribute("data-variant", "success");
   });
 
   it("says plainly when the Provider type has no embedding model", async () => {
@@ -2150,7 +2161,6 @@ describe("ProviderForm embedding test action", () => {
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
       memoryExtractionModelId: "gpt-4o",
       embeddingModelId: EMBEDDING,
-      embeddingDimensions: 1536,
     });
     render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
 

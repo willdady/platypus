@@ -210,21 +210,10 @@ function testResultCopy(verdict: ModelTestVerdict): TestResultCopy {
   }
 }
 
-function embeddingTestResultCopy(
-  verdict: ModelTestVerdict,
-  configuredDimensions: string,
-): TestResultCopy {
+function embeddingTestResultCopy(verdict: ModelTestVerdict): TestResultCopy {
   if (verdict.kind === "probe" && verdict.result.success) {
     const { dimensions, modelId } = verdict.result;
     if (dimensions === undefined) return testResultCopy(verdict);
-    const configured = parseInt(configuredDimensions, 10);
-    if (Number.isFinite(configured) && configured !== dimensions) {
-      return {
-        variant: "warning",
-        title: "Embedding dimensions differ",
-        explanation: `The Provider returned ${dimensions} dimensions, but this form is set to ${configured}. Update Embedding dimensions before saving.`,
-      };
-    }
     return {
       variant: "success",
       title: "Embedding connection successful",
@@ -391,15 +380,9 @@ function ModelCard({
 
 type ProviderFormData = Omit<
   Provider,
-  | "id"
-  | "createdAt"
-  | "updatedAt"
-  | "workspaceId"
-  | "embeddingDimensions"
-  | "headers"
+  "id" | "createdAt" | "updatedAt" | "workspaceId" | "headers"
 > & {
   extraBody?: Record<string, unknown>;
-  embeddingDimensions: string;
   headerRows: KeyValueRow[];
 };
 
@@ -486,9 +469,6 @@ function ProviderForm({
   const [savedEmbeddingModelId, setSavedEmbeddingModelId] = useState<
     string | null
   >(null);
-  const [savedEmbeddingDimensions, setSavedEmbeddingDimensions] = useState<
-    string | null
-  >(null);
   const [extraBodyError, setExtraBodyError] = useState<string | null>(null);
   const [extraBodyString, setExtraBodyString] = useState("{}");
   const [error, setError] = useState<string | null>(null);
@@ -527,7 +507,6 @@ function ProviderForm({
       memoryExtractionModelId: "",
       memoryExtractionModelSettings: null,
       embeddingModelId: "",
-      embeddingDimensions: "",
     },
     sideState: { extraBodyString },
     check: (data: ProviderFormData) => duplicateHeaderErrors(data.headerRows),
@@ -575,14 +554,10 @@ function ProviderForm({
           memoryExtractionModelSettings:
             provider.memoryExtractionModelSettings ?? null,
           embeddingModelId: provider.embeddingModelId || "",
-          embeddingDimensions: provider.embeddingDimensions?.toString() || "",
         }),
         onSeed: (provider) => {
           setExtraBodyString(JSON.stringify(provider.extraBody || {}, null, 2));
           setSavedEmbeddingModelId(provider.embeddingModelId || null);
-          setSavedEmbeddingDimensions(
-            provider.embeddingDimensions?.toString() || null,
-          );
         },
         buildPayload,
       };
@@ -628,10 +603,6 @@ function ProviderForm({
       project: data.project || null,
       apiMode: data.apiMode,
       embeddingModelId,
-      embeddingDimensions:
-        embeddingModelId && data.embeddingDimensions
-          ? parseInt(data.embeddingDimensions)
-          : null,
     };
   }
 
@@ -668,7 +639,6 @@ function ProviderForm({
       memoryExtractionModelId: data.memoryExtractionModelId,
       memoryExtractionModelSettings: data.memoryExtractionModelSettings ?? null,
       embeddingModelId: stripped.embeddingModelId ?? null,
-      embeddingDimensions: stripped.embeddingDimensions ?? null,
     };
   }
 
@@ -688,9 +658,6 @@ function ProviderForm({
       // why: the typed embedding id is not in the Models list, which may be empty
       modelIds: undefined,
       kind: "embedding",
-      embeddingDimensions: data.embeddingDimensions
-        ? parseInt(data.embeddingDimensions, 10)
-        : undefined,
     };
   }
 
@@ -879,14 +846,8 @@ function ProviderForm({
     const currentModelId = acceptsEmbeddings
       ? formData.embeddingModelId || null
       : null;
-    const currentDimensions = currentModelId
-      ? formData.embeddingDimensions || null
-      : null;
     if (!savedEmbeddingModelId && !currentModelId) return false;
-    return (
-      currentModelId !== savedEmbeddingModelId ||
-      currentDimensions !== savedEmbeddingDimensions
-    );
+    return currentModelId !== savedEmbeddingModelId;
   };
 
   const doSubmit = async () => {
@@ -961,7 +922,7 @@ function ProviderForm({
   const showEmbeddingTest = canTest && !isReadOnly;
   const embeddingVerdict = testResults.embedding;
   const embeddingCopy = embeddingVerdict
-    ? embeddingTestResultCopy(embeddingVerdict, formData.embeddingDimensions)
+    ? embeddingTestResultCopy(embeddingVerdict)
     : null;
 
   const form = (
@@ -1211,20 +1172,6 @@ function ProviderForm({
               onDismiss={() => clearTestResult("embedding")}
             />
           )}
-
-          {acceptsEmbeddings && formData.embeddingModelId && (
-            <FormTextField
-              label="Embedding dimensions"
-              name="embeddingDimensions"
-              type="number"
-              placeholder="1536"
-              value={formData.embeddingDimensions}
-              onChange={toFieldChange("embeddingDimensions")}
-              disabled={isSubmitting || isReadOnly}
-              error={validationErrors.embeddingDimensions}
-              description="Embedding output dimensions (256–4096)."
-            />
-          )}
         </FieldGroup>
 
         <FormAdvancedSection hasError={hasAdvancedError}>
@@ -1417,7 +1364,7 @@ function ProviderForm({
         open={isEmbeddingChangeDialogOpen}
         onOpenChange={setIsEmbeddingChangeDialogOpen}
         title="Embedding configuration changed"
-        description="Changing the embedding model or dimensions clears nothing. Until recaps are embedded again, Memory search uses keywords only for workspaces using this provider."
+        description="Changing the embedding model clears nothing. Until recaps are embedded again, Memory search uses keywords only for workspaces using this provider."
         confirmLabel="Continue"
         onConfirm={() => {
           setIsEmbeddingChangeDialogOpen(false);

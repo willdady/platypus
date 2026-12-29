@@ -124,10 +124,10 @@ if you removed a model they named directly.
 ## Embedding settings
 
 <Callout type="info">
-  Changing a Provider's **Embedding model ID** or **Embedding dimensions**
-  clears nothing. Stored Memory embeddings made with the old settings are
-  ignored, and Memory search uses keywords only for any Workspace using this
-  Provider until its recaps are embedded again by the background job.
+  Changing a Provider's **Embedding model ID** clears nothing. Stored Memory
+  embeddings made with the old model are ignored, and Memory search uses
+  keywords only for any Workspace using this Provider until its recaps are
+  embedded again by the background job.
 
 </Callout>
 
@@ -229,9 +229,8 @@ The embedding test waits **30 seconds** before giving up. A Provider type with
 no embedding model, such as Anthropic, has no **Embedding model ID** field.
 
 Use the result before you save. A success names the model and the number of
-dimensions the Provider returned. That number is the vendor's, not the form's:
-if it differs from **Embedding dimensions**, the test warns with both numbers.
-Set the field to the number the test returned.
+dimensions the Provider returned. That number is a measurement of the model,
+not a setting.
 
 The verdict appears beneath the field and follows the same rules as a model
 card's: changing any Provider field clears it, and the **×** in its corner closes

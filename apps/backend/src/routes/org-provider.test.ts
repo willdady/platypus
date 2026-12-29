@@ -418,7 +418,6 @@ describe("Organization Provider Routes", () => {
           apiMode: "responses",
           kind: "embedding",
           modelId: "text-embedding-3-small",
-          embeddingDimensions: 1536,
         }),
       );
 

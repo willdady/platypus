@@ -289,7 +289,6 @@ describe("provider-write module", () => {
 
       const clearedEmbedding = {
         embeddingModelId: null,
-        embeddingDimensions: null,
       };
       expect(mockDb.set).toHaveBeenCalledWith(
         expect.objectContaining({

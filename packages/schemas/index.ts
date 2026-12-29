@@ -2676,7 +2676,6 @@ const providerHeadersSchema = z
 const providerSecurityGuardrailsSchema = z
   .string()
   .max(PROVIDER_SECURITY_GUARDRAILS_MAX_LENGTH);
-const embeddingDimensionsSchema = z.number().int().min(256).max(4096);
 
 // Provider endpoints are called by the SDK verbatim, so a value without an
 // http(s) scheme fails on every turn. The empty string stays the "unset"
@@ -2745,7 +2744,6 @@ const providerBaseSchema = z.object({
   // Job settings for the memory extraction pointer above (ADR-0045).
   memoryExtractionModelSettings: jobSettingsSchema.nullable().optional(),
   embeddingModelId: pointerModelIdSchema.nullable().optional(),
-  embeddingDimensions: embeddingDimensionsSchema.nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -2912,7 +2910,6 @@ type ProviderCapabilityFields = ProviderMode & {
   project?: string | null;
   searchSource?: string;
   embeddingModelId?: string | null;
-  embeddingDimensions?: number | null;
 };
 
 /**
@@ -2934,7 +2931,6 @@ export const stripUnsupportedProviderFields = <
   project: T["project"] | TEmpty;
   apiMode: Provider["apiMode"];
   embeddingModelId: T["embeddingModelId"] | TEmpty;
-  embeddingDimensions: T["embeddingDimensions"] | TEmpty;
 } => {
   const { providerType } = data;
   const usesOpenAI = providerUsesOpenAISettings(providerType);
@@ -2949,7 +2945,6 @@ export const stripUnsupportedProviderFields = <
     project: usesOpenAI ? data.project : empty,
     apiMode: usesOpenAI ? data.apiMode : "responses",
     embeddingModelId: hasEmbeddings ? data.embeddingModelId : empty,
-    embeddingDimensions: hasEmbeddings ? data.embeddingDimensions : empty,
   };
 };
 
@@ -3007,7 +3002,6 @@ const checkProviderCapabilities = (
   if (!providerHasEmbeddings(providerType)) {
     const message = providerEmbeddingsUnsupportedMessage(providerType);
     if (data.embeddingModelId) issue("embeddingModelId", message);
-    if (data.embeddingDimensions != null) issue("embeddingDimensions", message);
   }
 };
 
@@ -3057,7 +3051,6 @@ export const providerRecordSchema = providerBaseSchema.extend({
   securityGuardrails: providerSecurityGuardrailsSchema.nullish(),
   memoryExtractionModelSettings: jobSettingsSchema.nullish(),
   embeddingModelId: pointerModelIdSchema.nullish(),
-  embeddingDimensions: embeddingDimensionsSchema.nullish(),
 });
 
 /**
@@ -3274,7 +3267,6 @@ const providerCreateRequestSchema = providerRequestSchema.pick({
   memoryExtractionModelId: true,
   memoryExtractionModelSettings: true,
   embeddingModelId: true,
-  embeddingDimensions: true,
 });
 
 export const providerCreateSchemaFor = (
@@ -3329,7 +3321,6 @@ const providerTestRequestSchema = providerRequestSchema
     apiMode: true,
     modelIds: true,
     embeddingModelId: true,
-    embeddingDimensions: true,
   })
   .extend({
     name: providerBaseSchema.shape.name.optional(),

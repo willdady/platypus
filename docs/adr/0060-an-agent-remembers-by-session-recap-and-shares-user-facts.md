@@ -88,3 +88,9 @@ rest, and keyword search still finds them meanwhile.
 > add one. Comparing facts by embedding was rejected: a correction ("has three
 > cats") looks almost the same as the fact it corrects ("has two cats"), and it
 > would work only where an embedding Provider is set.
+
+> **Update (2026-12-29):** the **Embedding dimensions** setting is gone from
+> Providers, the API and the database. Each embedding still records the Provider
+> and model that made it; search by meaning also requires the stored vector's
+> actual length to match the query's. Stored embeddings are kept, and none is
+> cleared or re-embedded because of this change.

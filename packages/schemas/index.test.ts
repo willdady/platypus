@@ -1040,13 +1040,6 @@ describe("Provider Test Schema", () => {
       modelId: "text-embedding-3-small",
     };
     expect(providerTestSchema.safeParse(embedding).success).toBe(true);
-    // The dimension count is optional: a half-filled form may not have set it.
-    expect(
-      providerTestSchema.safeParse({
-        ...embedding,
-        embeddingDimensions: 1536,
-      }).success,
-    ).toBe(true);
     // The id under test is still required.
     expect(
       providerTestSchema.safeParse({ ...embedding, modelId: "" }).success,
@@ -1175,10 +1168,6 @@ describe("Bedrock region rule on Provider requests", () => {
         "embeddingModelId",
         { providerType: "Anthropic", embeddingModelId: "embed-v1" },
       ],
-      [
-        "embeddingDimensions",
-        { providerType: "Anthropic", embeddingDimensions: 1024 },
-      ],
       ["extraBody", { extraBody: {} }],
       ["region", { region: "us-east-1" }],
       [
@@ -1231,7 +1220,6 @@ describe("Bedrock region rule on Provider requests", () => {
       {
         providerType: "Anthropic",
         embeddingModelId: null,
-        embeddingDimensions: null,
         searchSource: "native",
       },
     ])("accepts supported settings %j", (settings) => {
@@ -1324,7 +1312,6 @@ describe("Bedrock region rule on Provider requests", () => {
       project: "proj-1",
       apiMode: "chat" as const,
       embeddingModelId: "embed-1",
-      embeddingDimensions: 1024,
     };
 
     expect(
@@ -1340,7 +1327,6 @@ describe("Bedrock region rule on Provider requests", () => {
       project: null,
       apiMode: "responses",
       embeddingModelId: null,
-      embeddingDimensions: null,
     });
 
     expect(
@@ -1356,7 +1342,6 @@ describe("Bedrock region rule on Provider requests", () => {
       project: undefined,
       apiMode: "responses",
       embeddingModelId: "embed-1",
-      embeddingDimensions: 1024,
     });
 
     expect(
@@ -1372,7 +1357,6 @@ describe("Bedrock region rule on Provider requests", () => {
       project: undefined,
       apiMode: "responses",
       embeddingModelId: "embed-1",
-      embeddingDimensions: 1024,
     });
 
     expect(
@@ -1385,7 +1369,6 @@ describe("Bedrock region rule on Provider requests", () => {
       project: "proj-1",
       apiMode: "chat",
       embeddingModelId: "embed-1",
-      embeddingDimensions: 1024,
     });
   });
 
@@ -1395,6 +1378,24 @@ describe("Bedrock region rule on Provider requests", () => {
       expect(
         parse({ ...payload, region: "us-east-1", nope: true }).success,
       ).toBe(false);
+    },
+  );
+
+  it.each(cases)(
+    "rejects the removed embeddingDimensions setting on a %s request",
+    (_, parse, payload) => {
+      const result = parse({
+        ...payload,
+        region: "us-east-1",
+        embeddingDimensions: 1536,
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toContainEqual(
+        expect.objectContaining({
+          code: "unrecognized_keys",
+          keys: ["embeddingDimensions"],
+        }),
+      );
     },
   );
 
@@ -1482,7 +1483,6 @@ describe("Scoped response schemas", () => {
     modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
     memoryExtractionModelId: "gpt-4",
     embeddingModelId: null,
-    embeddingDimensions: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

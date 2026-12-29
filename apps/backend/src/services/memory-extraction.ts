@@ -369,7 +369,6 @@ const saveRecap = async ({
         embedding: null,
         embeddingProviderId: null,
         embeddingModelId: null,
-        embeddingDimensions: null,
         createdAt: now,
         updatedAt: now,
       })
@@ -381,7 +380,6 @@ const saveRecap = async ({
           embedding: null,
           embeddingProviderId: null,
           embeddingModelId: null,
-          embeddingDimensions: null,
           updatedAt: now,
         },
       });

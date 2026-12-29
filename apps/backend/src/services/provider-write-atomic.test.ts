@@ -45,10 +45,10 @@ beforeEach(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "embedding_model_id", "embedding_dimensions", "modelIds")
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "embedding_model_id", "modelIds")
       VALUES
-        ('p1', 'ws-1', 'Primary', 'OpenAI', 'k', 'm', 'embed-small', 3, '[]'),
-        ('p2', 'ws-1', 'Secondary', 'OpenAI', 'k', 'm', NULL, NULL, '[]');
+        ('p1', 'ws-1', 'Primary', 'OpenAI', 'k', 'm', 'embed-small', '[]'),
+        ('p2', 'ws-1', 'Secondary', 'OpenAI', 'k', 'm', NULL, '[]');
     UPDATE "workspace" SET "memory_embedding_provider_id" = 'p1' WHERE "id" = 'ws-1';
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
@@ -96,7 +96,7 @@ describe("updateProvider", () => {
     ]);
   });
 
-  it("leaves stored embeddings untouched when the embedding model or dimensions change", async () => {
+  it("leaves stored embeddings untouched when the embedding model changes", async () => {
     await updateProvider(workspaceScope, "p1", {
       name: "Primary",
       providerType: "OpenAI",
@@ -106,7 +106,6 @@ describe("updateProvider", () => {
       modelIds: [],
       memoryExtractionModelId: "m",
       embeddingModelId: "embed-large",
-      embeddingDimensions: 3072,
     });
 
     expect(await embeddings()).not.toContain(null);
