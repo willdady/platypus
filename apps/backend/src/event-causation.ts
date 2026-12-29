@@ -19,10 +19,13 @@ export function withAgentCausation<T>(
   return agentId ? withCausation([agentId], fn) : fn();
 }
 
+export const childCausation = (agentId: string): AgentChain => [
+  ...currentCausingAgents(),
+  agentId,
+];
+
 export function withChildCausation<T>(agentId: string, fn: () => T): T {
-  const parent = chainStorage.getStore();
-  const child: AgentChain = parent ? [...parent, agentId] : [agentId];
-  return chainStorage.run(child, fn);
+  return chainStorage.run(childCausation(agentId), fn);
 }
 
 const originatingTriggerStorage = new AsyncLocalStorage<string>();

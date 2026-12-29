@@ -7,6 +7,7 @@ import {
   type NewAgentSession,
   type ReplyToSave,
   type SessionRun,
+  type TurnOrigin,
 } from "../../services/agent-session-run-lifecycle.ts";
 import { ConflictError } from "../../errors.ts";
 import {
@@ -46,6 +47,7 @@ export type AgentSessionSinkParams = {
     claimed: { activeLeafId: string | null },
   ) => Promise<void>;
   turnId?: string;
+  turnOrigin?: TurnOrigin;
   // why: resource release (e.g. the in-process A2A slot) is independent of the terminal status report and must run on every exit, including a lost claim
   onRelease?: () => void;
   flushIntervalMs?: number;
@@ -94,6 +96,7 @@ export class AgentSessionSink implements RunSink {
       memorySnapshot: ctx.memorySnapshot,
       leafId: this.answeredId,
       restoresLeaf: !message,
+      turnOrigin: this.params.turnOrigin,
       onClaimed: async (tx, claimed) => {
         await this.writeAnsweredMessages(tx, message);
         await this.params.onClaimed?.(tx, claimed);

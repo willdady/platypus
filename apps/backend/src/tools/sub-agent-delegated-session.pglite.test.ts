@@ -559,7 +559,7 @@ describe("a delegated task's Session", () => {
     const delegate = createSubAgentDelegate(
       delegateOptions(
         parentRunOf("parent-1", {
-          timeouts: { perStepTimeoutMs: 10_000, perRunTimeoutMs: 60 },
+          timeouts: { perStepTimeoutMs: 10_000, perRunTimeoutMs: 500 },
         }),
         {
           plan: {
@@ -639,7 +639,7 @@ describe("a delegated task's Session", () => {
     const delegate = createSubAgentDelegate(
       delegateOptions(
         parentRunOf("parent-1", {
-          timeouts: { perStepTimeoutMs: 10_000, perRunTimeoutMs: 60 },
+          timeouts: { perStepTimeoutMs: 10_000, perRunTimeoutMs: 500 },
         }),
         {
           plan: {

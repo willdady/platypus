@@ -32,6 +32,7 @@ import type {
   KanbanLabel,
   McpResponse,
   ModelConfig,
+  ModelUsage,
   OrgGate,
   OrgRole,
   PlatypusUIMessage,
@@ -325,6 +326,67 @@ export const agentSession = pgTable(
         agentSessionMessage.id,
       ],
     }),
+  ],
+);
+
+export type TurnRequester = "user" | "automatic" | "agent";
+
+// why: the only foreign key is the Turn's own Session; it goes with that Session and must outlive any message it names
+export const agentSessionTurn = pgTable(
+  "agent_session_turn",
+  (t) => ({
+    // why: the Session run's claim token, the only id a regenerate or an approval answer does not reuse
+    id: t.text("id").primaryKey(),
+    agentSessionId: t
+      .text("agent_session_id")
+      .notNull()
+      .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
+    messageId: t.text("message_id"),
+    requestedBy: t.text("requested_by").$type<TurnRequester>().notNull(),
+    parentAgentSessionId: t.text("parent_agent_session_id"),
+    parentTurnId: t.text("parent_turn_id"),
+    parentToolCallId: t.text("parent_tool_call_id"),
+    causingAgentIds: t.jsonb("causing_agent_ids").$type<string[]>().notNull(),
+    originatingTriggerId: t.text("originating_trigger_id"),
+    status: t.text("status").$type<AgentSessionStatus>().notNull(),
+    replyId: t.text("reply_id"),
+    error: t.text("error"),
+    truncatedByTokenLimit: t
+      .boolean("truncated_by_token_limit")
+      .notNull()
+      .default(false),
+    stoppedAtStepLimit: t
+      .boolean("stopped_at_step_limit")
+      .notNull()
+      .default(false),
+    usageByModel: t.jsonb("usage_by_model").$type<ModelUsage[]>(),
+    startedAt: t.timestamp("started_at").notNull(),
+    endedAt: t.timestamp("ended_at"),
+  }),
+  (t) => [
+    index("idx_agent_session_turn_agent_session_id_started_at").on(
+      t.agentSessionId,
+      t.startedAt,
+    ),
+    uniqueIndex("idx_agent_session_turn_running")
+      .on(t.agentSessionId)
+      .where(sql`${t.status} = 'running'`),
+    check(
+      "agent_session_turn_status_allowed",
+      sql`${t.status} in ('running', 'succeeded', 'failed', 'cancelled')`,
+    ),
+    check(
+      "agent_session_turn_requested_by_allowed",
+      sql`${t.requestedBy} in ('user', 'automatic', 'agent')`,
+    ),
+    check(
+      "agent_session_turn_parent_session",
+      sql`(${t.requestedBy} = 'agent') = (${t.parentAgentSessionId} is not null)`,
+    ),
+    check(
+      "agent_session_turn_ended",
+      sql`(${t.status} = 'running') = (${t.endedAt} is null)`,
+    ),
   ],
 );
 

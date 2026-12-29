@@ -443,6 +443,11 @@ export const createSubAgentDelegate = (
             agentId: id,
             parentAgentSessionId: parentRun.runId,
           },
+          turnOrigin: {
+            messageId: taskMessage.id,
+            parentTurnId: parentRun.turnRecordId,
+            parentToolCallId: toolCallId,
+          },
         })
       : undefined;
 

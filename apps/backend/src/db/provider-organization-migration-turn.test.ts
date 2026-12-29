@@ -104,6 +104,8 @@ beforeAll(async () => {
       VALUES ('session-1', 'Chat', '${WORKSPACE}', 'agent-1', 'succeeded', now());
   `);
   await applyMigration(pg, MIGRATION);
+  // why: a Turn runs on today's code, which also needs the tables added since
+  await applyMigration(pg, "0117_turn_record");
 }, 120_000);
 
 afterAll(() => pg.close());

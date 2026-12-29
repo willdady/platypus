@@ -247,6 +247,11 @@ const startTurnInner = async (
     existingAgentSession[0] !== undefined
       ? isOwnInboxSession(existingAgentSession[0])
       : newAgentSession === undefined;
+  // why: an automatic reply answers no message, also once its approvals are answered
+  const answersNoMessage =
+    request.trigger === "automatic" ||
+    (request.trigger === "respond-to-approvals" &&
+      turn.messages.at(-1)?.metadata?.automatic === true);
   const input: RunInput = {
     runId: agentSessionId,
     turnId,
@@ -267,6 +272,10 @@ const startTurnInner = async (
     newAgentSession,
     agentId,
     turnId,
+    turnOrigin: {
+      automatic: request.trigger === "automatic",
+      messageId: answersNoMessage ? null : (turnId ?? null),
+    },
     onClaimed: async (tx, claimed) => {
       // why: the history was read before the claim; from here the Session's lock refuses deletes
       const deleted = await deletedMessageIds(tx, agentSessionId);

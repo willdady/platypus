@@ -22,6 +22,8 @@ export type TurnRequest = {
 
 export type ParentRunContext = {
   runId: RunId;
+  // why: absent for a Trigger run or A2A Session, which keep no Turn record
+  turnRecordId?: string;
   scope: WorkspaceScope;
   timeouts?: RunTimeouts;
   setDelegateUsage: (delegateRunId: RunId, stats: RunStats) => void;

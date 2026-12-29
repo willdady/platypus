@@ -6,9 +6,14 @@ import {
   agent as agentTable,
   agentSession as agentSessionTable,
   agentSessionMessage as agentSessionMessageTable,
+  agentSessionTurn as agentSessionTurnTable,
   workspace as workspaceTable,
 } from "../db/schema.ts";
 import { ConflictError, isUniqueViolation } from "../errors.ts";
+import {
+  childCausation,
+  currentOriginatingTrigger,
+} from "../event-causation.ts";
 import { logger } from "../logger.ts";
 import {
   agentSessionRunIsLive,
@@ -21,6 +26,7 @@ import { runRegistry } from "../runs/run-registry.ts";
 import type { RunStats, RunStatus } from "../runs/types.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { storable } from "../utils/storable.ts";
 import { endTurnIn, turnEnded } from "./a2a-task-lifecycle.ts";
 import {
   currentTurnId,
@@ -60,6 +66,14 @@ export type NewAgentSession =
       parentAgentSessionId: string;
     };
 
+export type TurnOrigin = {
+  // why: null for an automatic reply, which answers no message
+  messageId: string | null;
+  automatic?: boolean;
+  parentTurnId?: string;
+  parentToolCallId?: string;
+};
+
 export type ClaimSessionRunInput = {
   orgId: string;
   workspaceId: string;
@@ -76,6 +90,7 @@ export type ClaimSessionRunInput = {
   leafId: string | null;
   // why: a regenerate that writes no reply puts back the leaf it moved
   restoresLeaf: boolean;
+  turnOrigin?: TurnOrigin;
   onClaimed: (
     tx: Tx,
     claimed: { activeLeafId: string | null },
@@ -113,15 +128,42 @@ type HeldRun = Pick<
   // why: what a run's end owes others follows from its Session, never from the caller
   isA2a: boolean;
   isOwn: boolean;
+  recordsTurn: boolean;
   taskParent?: TaskParent;
   leafBefore?: string | null;
+};
+
+const RESTARTED_ERROR = "Platypus restarted before this Turn finished";
+const NOT_SAVED_ERROR = "The Turn's reply could not be saved";
+
+// why: an A2A Task and a Trigger run are already the record of their own Session's Turn
+const recordsTurns = (session: {
+  triggerRunId?: string | null;
+  a2aEndpointId?: string | null;
+}): boolean => !session.triggerRunId && !session.a2aEndpointId;
+
+const endRunningTurns = async (
+  tx: Tx,
+  agentSessionIds: string[],
+  end: { status: "failed" | "cancelled"; error?: string; endedAt: Date },
+): Promise<void> => {
+  if (agentSessionIds.length === 0) return;
+  await tx
+    .update(agentSessionTurnTable)
+    .set(end)
+    .where(
+      and(
+        inArray(agentSessionTurnTable.agentSessionId, agentSessionIds),
+        eq(agentSessionTurnTable.status, "running"),
+      ),
+    );
 };
 
 class SessionRun {
   private readonly held: HeldRun;
   private heartbeat?: ReturnType<typeof setInterval>;
   private lost = false;
-  private replyWritten = false;
+  private savedReplyId?: string;
 
   constructor(held: HeldRun) {
     this.held = held;
@@ -182,7 +224,7 @@ class SessionRun {
       await transactionWithFollowUp(db, (tx) =>
         this.writeHeld(tx, status, reply, ending, true),
       );
-      if (reply) this.replyWritten = true;
+      if (reply) this.savedReplyId = reply.id;
       return "written";
     } catch (error) {
       if (error instanceof LostClaimError) return "lost";
@@ -237,22 +279,70 @@ class SessionRun {
     const taskParent =
       ending && followsUp ? await this.taskResultParent(tx) : undefined;
     await reply?.write(tx);
+    const savedStatus =
+      taskParent && ending?.stoppedByShutdown && status === "cancelled"
+        ? "failed"
+        : status;
+    const now = new Date();
     await this.updateHeld(tx, {
-      status:
-        taskParent && ending?.stoppedByShutdown && status === "cancelled"
-          ? "failed"
-          : status,
+      status: savedStatus,
       ...(reply
         ? { activeLeafId: reply.id }
         : ending
           ? this.restoredLeaf()
           : {}),
-      updatedAt: new Date(),
+      updatedAt: now,
+    });
+    await this.updateTurn(tx, {
+      ...(reply && reply.id !== this.savedReplyId ? { replyId: reply.id } : {}),
+      ...(ending ? this.turnEnd(savedStatus, ending, now) : {}),
     });
     if (!ending || !followsUp) return;
     const { agentSessionId, isA2a, turnId } = this.held;
     if (isA2a && turnId) await endTurnIn(tx, agentSessionId, turnId, status);
     if (taskParent) await this.saveTaskResult(tx, taskParent, ending);
+  }
+
+  private turnEnd(
+    status: RunStatus,
+    { error, stats, stoppedByShutdown }: SessionRunEnding,
+    endedAt: Date,
+  ): Partial<typeof agentSessionTurnTable.$inferInsert> {
+    const reason =
+      error?.message ??
+      (stoppedByShutdown
+        ? RESTARTED_ERROR
+        : status === "failed"
+          ? NOT_SAVED_ERROR
+          : null);
+    return {
+      status,
+      endedAt,
+      error: storable(reason),
+      truncatedByTokenLimit: stats?.truncatedByTokenLimit === true,
+      stoppedAtStepLimit: stats?.stoppedAtStepLimit === true,
+      usageByModel: stats?.usageByModel ?? null,
+    };
+  }
+
+  private async updateTurn(
+    tx: Tx,
+    values: Partial<typeof agentSessionTurnTable.$inferInsert>,
+  ): Promise<void> {
+    if (!this.held.recordsTurn || Object.keys(values).length === 0) return;
+    const updated = await tx
+      .update(agentSessionTurnTable)
+      .set(values)
+      .where(
+        and(
+          eq(agentSessionTurnTable.id, this.held.claimToken),
+          eq(agentSessionTurnTable.status, "running"),
+        ),
+      )
+      .returning({ id: agentSessionTurnTable.id });
+    if (updated.length === 0) {
+      throw new Error("This run's Turn record is missing or has already ended");
+    }
   }
 
   private async taskResultParent(
@@ -303,7 +393,7 @@ class SessionRun {
 
   private restoredLeaf(): { activeLeafId?: string } {
     const { leafBefore } = this.held;
-    return this.replyWritten || !leafBefore ? {} : { activeLeafId: leafBefore };
+    return this.savedReplyId || !leafBefore ? {} : { activeLeafId: leafBefore };
   }
 
   private async beat(): Promise<void> {
@@ -507,7 +597,40 @@ export const claimSessionRun = async (
         ),
       );
 
-    const binding = existing ?? newAgentSession ?? {};
+    const binding: {
+      triggerRunId?: string | null;
+      a2aEndpointId?: string | null;
+      parentAgentSessionId?: string | null;
+    } = existing ?? newAgentSession ?? {};
+    const recordsTurn = recordsTurns(binding);
+    if (recordsTurn) {
+      // why: a silent run whose Session this claim takes over never ends its own Turn
+      await endRunningTurns(tx, [agentSessionId], {
+        status: "failed",
+        error: RESTARTED_ERROR,
+        endedAt: now,
+      });
+      const { turnOrigin } = input;
+      const delegatedBy = binding.parentAgentSessionId ?? null;
+      await tx.insert(agentSessionTurnTable).values({
+        id: input.claimToken,
+        agentSessionId,
+        messageId: turnOrigin ? turnOrigin.messageId : input.leafId,
+        requestedBy: delegatedBy
+          ? "agent"
+          : turnOrigin?.automatic
+            ? "automatic"
+            : "user",
+        parentAgentSessionId: delegatedBy,
+        parentTurnId: turnOrigin?.parentTurnId,
+        parentToolCallId: turnOrigin?.parentToolCallId,
+        // why: the chain the Drive will run under, which is not the one this claim is made under
+        causingAgentIds: delegatedBy ? [...childCausation(agentId)] : [agentId],
+        originatingTriggerId: currentOriginatingTrigger(),
+        status: "running",
+        startedAt: now,
+      });
+    }
     return {
       workspaceId,
       ownerId: input.ownerId,
@@ -517,6 +640,7 @@ export const claimSessionRun = async (
       onLost: input.onLost,
       isA2a: isA2aAgentSession(binding),
       isOwn: isOwnInboxSession(binding),
+      recordsTurn,
       ...(parentAgentSessionId && parent?.isOwn
         ? {
             taskParent: {
@@ -638,6 +762,11 @@ const recoverWorkspaceStuckSessions = async (
       if (row) updated.push(row);
     }
 
+    await endRunningTurns(
+      tx,
+      updated.map(({ id }) => id),
+      { status: "failed", error: RESTARTED_ERROR, endedAt: new Date() },
+    );
     await saveRecoveredTaskResults(tx, workspaceId, updated);
     return updated;
   });
@@ -735,7 +864,7 @@ export const endTransferredTaskRuns = async (
   workspaceId: string,
   now: Date,
 ): Promise<void> => {
-  await tx
+  const ended = await tx
     .update(agentSessionTable)
     .set({ status: "cancelled", runClaim: null, updatedAt: now })
     .where(
@@ -757,7 +886,13 @@ export const endTransferredTaskRuns = async (
             ),
         ),
       ),
-    );
+    )
+    .returning({ id: agentSessionTable.id });
+  await endRunningTurns(
+    tx,
+    ended.map(({ id }) => id),
+    { status: "cancelled", endedAt: now },
+  );
 };
 
 // why: a new Turn is about to take over the silent run's Session, so its A2A Task must end first
