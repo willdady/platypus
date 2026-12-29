@@ -42,6 +42,7 @@ function CommandDialog({
   className?: string;
   showCloseButton?: boolean;
 }) {
+  const openedFrom = React.useRef<Element | null>(null);
   return (
     <Dialog {...props}>
       <DialogHeader className="sr-only">
@@ -51,6 +52,19 @@ function CommandDialog({
       <DialogContent
         className={cn("overflow-hidden p-0", className)}
         showCloseButton={showCloseButton}
+        onOpenAutoFocus={() => {
+          openedFrom.current = document.activeElement;
+        }}
+        // why: opened by a shortcut, so there is no trigger for Radix to hand focus back to
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (
+            document.activeElement === document.body &&
+            openedFrom.current instanceof HTMLElement
+          ) {
+            openedFrom.current.focus();
+          }
+        }}
       >
         <Command
           label={title}

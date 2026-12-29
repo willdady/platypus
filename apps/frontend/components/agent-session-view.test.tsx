@@ -702,6 +702,7 @@ vi.mock("./agent-session-error-dialog", () => ({
 
 import { OpenAgentContext } from "@/hooks/use-workspace-open-agent";
 import { AgentSessionView } from "./agent-session-view";
+import { CommandMenu } from "./command-menu";
 const sidebar = vi.hoisted(() => ({ open: true, isMobile: false }));
 vi.mock("@/components/ui/sidebar", () => ({ useSidebar: () => sidebar }));
 
@@ -4492,6 +4493,7 @@ describe("the New session header action", () => {
           agentSessionId={AGENT_SESSION_ID}
           initialAgentId={initialAgentId}
         />
+        <CommandMenu orgId="org1" workspaceId="ws1" />
       </HeaderActionsProvider>,
     );
   }
@@ -4555,6 +4557,58 @@ describe("the New session header action", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
+
+  it("is the command menu's default, so Enter leaves the Session as the button does", () => {
+    harness.data.set("/workspaces/ws1", {
+      id: "ws1",
+      ownerId: "u1",
+      memoryExtractionProviderId: "p-extract",
+    });
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status: "succeeded",
+      messages: [],
+      agentId: "as",
+    });
+    harness.turn.messages = [message("u1", "Hello")];
+    const fetchMock = stubAcceptedSave({ message: "Recap started" }, 202);
+    renderWithHeader();
+    const pressed = vi.fn((event: Event) => event.preventDefault());
+    newSession()!.addEventListener("click", pressed);
+
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    expect(screen.getByRole("option", { name: "New session" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+
+    expect(pressed).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(`/sessions/${AGENT_SESSION_ID}/recap`),
+      expect.anything(),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("stays the command menu's default on an empty Session, where Enter only closes the menu", async () => {
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, null);
+    renderWithHeader("as");
+    const pressed = vi.fn();
+    newSession()!.addEventListener("click", pressed);
+
+    const composer = screen.getByRole("textbox");
+    composer.focus();
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    expect(screen.getByRole("option", { name: "New session" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(pressed).not.toHaveBeenCalled();
+    await waitFor(() => expect(composer).toHaveFocus());
+  });
 
   it("does not start a recap when Memory is off", () => {
     harness.data.set("/workspaces/ws1", {
@@ -4651,6 +4705,11 @@ describe("the New session header action", () => {
     renderWithHeader();
 
     expect(newSession()).not.toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    expect(screen.getByRole("option", { name: "Home" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: "New session" }),
+    ).not.toBeInTheDocument();
   });
 
   it("is hidden when the Session's Agent is detached", () => {

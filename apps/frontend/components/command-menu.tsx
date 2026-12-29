@@ -10,6 +10,7 @@ import {
   Home,
   Info,
   Bot,
+  BotMessageSquare,
   Sparkles,
   KanbanSquare,
   FileText,
@@ -32,6 +33,7 @@ import {
 import { AgentAvatar } from "@/components/agent-avatar";
 import { splitPinned } from "@/lib/pinned-agents";
 import type { Agent, KanbanBoard, Trigger } from "@platypus/schemas";
+import { useNewSessionButton } from "@/hooks/use-new-session-button";
 import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { appRoutes, userRoutes, workspaceRoutes } from "@/lib/routes";
@@ -64,6 +66,7 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
   const routes = workspaceRoutes(orgId, workspaceId);
   const scope = { orgId, workspaceId };
   const opener = useWorkspaceOpenAgent();
+  const { newSessionButton } = useNewSessionButton();
 
   const {
     data: agentsData,
@@ -126,6 +129,18 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
       <CommandInput placeholder="Type a command or search..." />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
+        {newSessionButton && (
+          <CommandGroup>
+            <CommandItem
+              onSelect={() => {
+                runCommand(() => newSessionButton.click());
+              }}
+            >
+              <BotMessageSquare />
+              <span>New session</span>
+            </CommandItem>
+          </CommandGroup>
+        )}
         <CommandGroup heading="Go to">
           <CommandItem
             onSelect={() => {

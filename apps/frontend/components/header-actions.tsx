@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { NewSessionButtonContext } from "@/hooks/use-new-session-button";
 
 type Side = "start" | "end";
 
@@ -30,10 +31,19 @@ export function HeaderActionsProvider({ children }: { children: ReactNode }) {
     }),
     [start, end],
   );
+  const [newSessionButton, setNewSessionButton] = useState<HTMLElement | null>(
+    null,
+  );
+  const newSession = useMemo(
+    () => ({ newSessionButton, setNewSessionButton }),
+    [newSessionButton],
+  );
 
   return (
     <HeaderActionsContext.Provider value={value}>
-      {children}
+      <NewSessionButtonContext.Provider value={newSession}>
+        {children}
+      </NewSessionButtonContext.Provider>
     </HeaderActionsContext.Provider>
   );
 }

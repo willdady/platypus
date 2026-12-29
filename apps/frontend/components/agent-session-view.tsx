@@ -154,6 +154,7 @@ import { COMPOSER_NOTICE_SLOT, ComposerNotice } from "./composer-notice";
 import { RunningTasks } from "./running-tasks";
 import { AgentSessionStopButton } from "./agent-session-stop-button";
 import { SteeringMessageAnnouncer } from "./steering-message-announcer";
+import { useNewSessionButton } from "@/hooks/use-new-session-button";
 import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
 import { useFirstShownMessage } from "@/hooks/use-first-shown-message";
 import { useIsHydrating } from "@/hooks/use-is-hydrating";
@@ -852,6 +853,7 @@ export function AgentSessionView({
     canInteract,
     messages.length,
   ]);
+  const { setNewSessionButton } = useNewSessionButton();
   const newSessionLoading =
     isLoading ||
     !providersData ||
@@ -860,6 +862,7 @@ export function AgentSessionView({
     (agentSessionData === null && agentsLoading);
   const newSessionDisabled = (
     <Button
+      ref={setNewSessionButton}
       size="sm"
       className="size-7 p-0! lg:w-auto lg:p-2.5!"
       disabled
@@ -880,6 +883,7 @@ export function AgentSessionView({
       ) : (
         <Button asChild size="sm" className="size-7 p-0! lg:w-auto lg:p-2.5!">
           <SessionsTrayLink
+            ref={setNewSessionButton}
             href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
               agentId,
             )}
