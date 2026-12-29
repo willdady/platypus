@@ -11,8 +11,9 @@ Most of what makes a Workspace behave the way it does is one form:
 **Workspace Settings**, opened from **Workspace settings** at the foot of the
 rail down the left edge of any Workspace screen (on a phone, in the sheet the
 top bar's menu button opens): a **Name**, **About this Workspace**, two
-Provider dropdowns, plus three switches only an Org Admin sees. Above it, **Organization ID** and **Workspace ID** each have a copy
-button.
+Provider dropdowns, plus an **Admin controls** group with three switches only an
+Org Admin sees. Above it, **Organization ID** and **Workspace ID** each have a
+copy button.
 
 ## Creating a Workspace
 
@@ -85,8 +86,9 @@ that Workspace.
 
 ## The two delegation switches
 
-Both are visible only to an Org Admin, and both are **off** by default. Off means
-only Org Admins may configure that resource in this Workspace.
+Both sit under **Admin controls**, which only an Org Admin sees, and both are
+**off** by default. Off means only Org Admins may configure that resource in
+this Workspace.
 
 - **Owner-managed providers** — lets the Workspace Owner create and edit
   Workspace-scoped Providers. Turn it on where the owner legitimately holds their
@@ -110,7 +112,8 @@ credentials, stay admin-only whatever these say.
 
 ## Allow Inbound Triggers
 
-Visible only to an Org Admin, and **off** by default. It lets this Workspace's
+Under **Admin controls**, visible only to an Org Admin, and **off** by default.
+It lets this Workspace's
 [Inbound Triggers](/building-with-platypus/triggers#inbound-triggers) take
 calls, and it only matters while the Organization's **Inbound Triggers** setting
 is **Selected workspaces** — see [Inbound Triggers](/administering#inbound-triggers).

@@ -15,6 +15,7 @@ import {
   setDataFor,
   setupUser,
   toastError,
+  toastSuccess,
   jsonResponse,
   stubAcceptedSave,
   stubRejectedSave,
@@ -87,6 +88,55 @@ describe("WebhookForm form submission", () => {
   });
 });
 
+describe("WebhookForm save navigation", () => {
+  beforeEach(() => resetFormHarness());
+
+  it("opens the new Webhook's page at the signing secret after create", async () => {
+    stubAcceptedSave({ id: "w1" });
+    renderForm();
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Deploy hook" },
+    });
+    fireEvent.change(screen.getByLabelText("URL"), {
+      target: { value: "https://example.com/hook" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        "/org1/workspace/ws1/settings/webhooks/w1#signing-secret",
+      ),
+    );
+    expect(toastSuccess).toHaveBeenCalledWith("Webhook created");
+  });
+
+  it("returns to the Webhooks list when updating an existing Webhook", async () => {
+    const record = {
+      id: "wh1",
+      name: "Ops",
+      url: "https://hooks.test/ops",
+      events: ["notification.created"],
+      enabled: true,
+      headers: null,
+      signingSecret: "whsec_old",
+    };
+    setDataFor("/webhooks/wh1", record);
+    const fetchMock = stubAcceptedSave(record);
+    render(<WebhookForm orgId="org1" workspaceId="ws1" webhookId="wh1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        "/org1/workspace/ws1/settings/webhooks",
+      ),
+    );
+    expect(toastSuccess).toHaveBeenCalledWith("Webhook updated");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("WebhookForm validation error surfacing", () => {
   beforeEach(() => {
     resetFormHarness();
@@ -124,12 +174,12 @@ describe("WebhookForm validation error surfacing", () => {
     );
     expect(saveButton).toBeEnabled();
 
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, {}));
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { id: "w1" }));
     fireEvent.click(saveButton);
 
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith(
-        "/org1/workspace/ws1/settings/webhooks",
+        "/org1/workspace/ws1/settings/webhooks/w1#signing-secret",
       ),
     );
     const body = savedCreateBody(fetchMock);
@@ -209,6 +259,24 @@ describe("WebhookForm regenerate", () => {
     setDataFor("/webhooks/wh1", record);
     render(<WebhookForm orgId="org1" workspaceId="ws1" webhookId="wh1" />);
   };
+
+  it("scrolls the masked signing secret into view when opened just after create", async () => {
+    window.location.hash = "#signing-secret";
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => {});
+    try {
+      renderEdit();
+
+      const secret = await screen.findByLabelText("Signing secret");
+      expect(secret).toHaveAttribute("type", "password");
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+      expect(window.location.hash).toBe("");
+    } finally {
+      scrollIntoView.mockRestore();
+      window.location.hash = "";
+    }
+  });
 
   it("keeps a refused regenerate in the dialog with the backend's message", async () => {
     stubRejectedSave("Signing secret is managed elsewhere", 409);
