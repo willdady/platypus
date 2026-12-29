@@ -5,7 +5,7 @@ import { MockLanguageModelV3 } from "ai/test";
 import { z } from "zod";
 import { startRun } from "./run-lifecycle.ts";
 import { RunEventRecorder } from "./run-events.ts";
-import { driveAgentSession, driveDelegate, driveOnce } from "./drive.ts";
+import { driveAgentSession, driveOnce } from "./drive.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import type { RunPlan } from "./run-plan.ts";
 import type { RunStatus } from "./types.ts";
@@ -106,7 +106,7 @@ describe("driveOnce with a Fallback model", () => {
       },
       run,
       events,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(text).toBe("fallback answer");
@@ -152,7 +152,7 @@ describe("driveOnce with a Fallback model", () => {
         system: "fallback prompt",
       },
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(attempts).toBe(2);
@@ -174,7 +174,7 @@ describe("driveOnce with a Fallback model", () => {
           system: "fallback prompt",
         },
         run,
-        prompt: "hi",
+        modelMessages: [{ role: "user", content: "hi" }],
       }),
     ).rejects.toThrow();
 
@@ -198,7 +198,7 @@ describe("driveOnce with a Fallback model", () => {
           system: "fallback prompt",
         },
         run,
-        prompt: "hi",
+        modelMessages: [{ role: "user", content: "hi" }],
       }),
     ).rejects.toThrow(/primary.*fallback/i);
 
@@ -283,7 +283,7 @@ describe("driveOnce with a Fallback model", () => {
         system: "fallback prompt",
       },
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     const prompt = JSON.stringify(seenPrompts[0]);
@@ -377,7 +377,7 @@ describe("driveOnce with a Fallback model", () => {
         system: "fallback prompt",
       },
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(stats.steps).toBe(2);
@@ -393,7 +393,7 @@ describe("driveOnce with a Fallback model", () => {
       const { run, outcome } = startRecorded(id);
       const events = new RunEventRecorder({ runId: id });
 
-      const drive = driveDelegate({
+      const drive = driveAgentSession({
         plan: planOf(failingModel(apiError(503)), {
           usageModel: { providerId: "p1", model: "m1" },
         }),
@@ -404,8 +404,9 @@ describe("driveOnce with a Fallback model", () => {
           system: "fallback prompt",
         },
         run,
-        prompt: "do the task",
-        agentId: "sub-1",
+        modelMessages: [{ role: "user", content: "do the task" }],
+        delegated: true,
+        facts: { agentId: "sub-1" },
         events: { recorder: events, parentEventId: null },
       });
 

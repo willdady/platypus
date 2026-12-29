@@ -20,25 +20,37 @@ import { z } from "zod";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import { mockSession, useTempDiskStorage } from "../test-utils.ts";
 import { registerToolGate } from "../tool-gates/index.ts";
+import type { SubAgentActivity } from "@platypus/schemas";
+import { trigger as triggerTable } from "../db/schema.ts";
+import type { RunStats } from "../runs/types.ts";
 import { registerToolSet } from "../tools/index.ts";
+import { getStorage } from "../storage/index.ts";
+import { canonicalStorageKeyFromUrl } from "../storage/file-reference.ts";
+import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
+import { createArtifactTools } from "../tools/artifacts.ts";
 import { createNotificationTools } from "../tools/notification.ts";
 
 const TOOLSET = "test.delegated-turn-2708";
 const FACT = "Olive prefers trains.";
+const PIXEL =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 const RECAP = "Child and Olive talked about ferries.";
 
-const { holder, models, toolSet, prompts, offered } = vi.hoisted(() => ({
-  holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
-  models: new Map<string, MockLanguageModelV3>(),
-  prompts: new Map<string, LanguageModelV3CallOptions["prompt"][]>(),
-  offered: new Map<string, string[]>(),
-  toolSet: {
-    load: () => Promise.resolve(),
-    work: (_signal?: AbortSignal): Promise<string> => Promise.resolve("ok"),
-    loads: 0,
-    closes: 0,
-  },
-}));
+const { holder, models, toolSet, prompts, offered, authorised } = vi.hoisted(
+  () => ({
+    holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
+    models: new Map<string, MockLanguageModelV3>(),
+    prompts: new Map<string, LanguageModelV3CallOptions["prompt"][]>(),
+    offered: new Map<string, string[]>(),
+    authorised: { then: () => {} },
+    toolSet: {
+      load: () => Promise.resolve(),
+      work: (_signal?: AbortSignal): Promise<string> => Promise.resolve("ok"),
+      loads: 0,
+      closes: 0,
+    },
+  }),
+);
 
 registerToolSet(TOOLSET, {
   name: "Delegated Turn test",
@@ -73,6 +85,14 @@ registerToolSet(TOOLSET, {
   },
 });
 
+registerToolSet("test.artifacts", {
+  name: "Artifacts",
+  category: "Test",
+  description: "The real Artifact Tools; tests load no plugins",
+  buildTurnTools: ({ workspaceId, agentId, sessionId }) =>
+    Promise.resolve(createArtifactTools(workspaceId, sessionId, agentId)),
+});
+
 registerToolGate({
   id: "test.ask-2708",
   name: "Asks about gated",
@@ -88,6 +108,21 @@ vi.mock("../index.ts", () => ({
     return holder.db!;
   },
 }));
+
+// why: lets a test cancel a parent at the one moment nothing else marks: limits read, start not yet asked for
+vi.mock("./delegated-authority.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("./delegated-authority.ts")>();
+  return {
+    delegatedAuthority: async (
+      ...args: Parameters<typeof actual.delegatedAuthority>
+    ) => {
+      const authority = await actual.delegatedAuthority(...args);
+      authorised.then();
+      return authority;
+    },
+  };
+});
 
 vi.mock("./provider.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./provider.ts")>()),
@@ -108,7 +143,14 @@ vi.mock("./provider.ts", async (importOriginal) => ({
 
 useTempDiskStorage();
 
-const { startTurn } = await import("./turn-start.ts");
+const { archiveAgent } = await import("./agent.ts");
+const { detachResource } = await import("./attachment.ts");
+const { listArtifacts } = await import("./artifact.ts");
+const { startTurn, delegationFrom } = await import("./turn-start.ts");
+const { fireTrigger } = await import("./trigger-firing.ts");
+const { createDelegateTool } = await import("../tools/sub-agent.ts");
+const { AgentSessionSink } =
+  await import("../runs/sinks/agent-session-sink.ts");
 const { delegatedAuthority } = await import("./delegated-authority.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
 const { workspaceScopeForA2a } = await import("../scope.ts");
@@ -116,6 +158,11 @@ const { default: app } = await import("../server.ts");
 const { DELEGATE_TOOL_NAME, LOAD_SKILL_TOOL_NAME } =
   await import("../tools/turn-tool-names.ts");
 const { SUB_AGENT_HANDOVER_INSTRUCTION } = await import("../system-prompt.ts");
+const {
+  SUB_AGENT_STEP_LIMIT_NOTE,
+  SUB_AGENT_STOPPED_NOTE,
+  SUB_AGENT_TRUNCATION_NOTE,
+} = await import("./task-result.ts");
 
 const ORG = "org-1";
 const WORKSPACE = "ws-1";
@@ -140,7 +187,7 @@ type Step = (options: LanguageModelV3CallOptions) => Promise<Reply>;
 
 const stream = (
   parts: LanguageModelV3StreamPart[],
-  unified: "stop" | "tool-calls",
+  unified: "stop" | "tool-calls" | "length",
 ): Promise<Reply> =>
   Promise.resolve({
     stream: convertArrayToReadableStream<LanguageModelV3StreamPart>([
@@ -150,30 +197,29 @@ const stream = (
     ]),
   });
 
-const says = (text: string) =>
-  stream(
-    [
-      { type: "text-start", id: "t" },
-      { type: "text-delta", id: "t", delta: text },
-      { type: "text-end", id: "t" },
-    ],
-    "stop",
-  );
+const written = (text: string, id = "t"): LanguageModelV3StreamPart[] => [
+  { type: "text-start", id },
+  { type: "text-delta", id, delta: text },
+  { type: "text-end", id },
+];
+
+const called = (
+  toolName: string,
+  toolCallId: string,
+  input: object = {},
+): LanguageModelV3StreamPart[] => [
+  { type: "tool-input-start", id: toolCallId, toolName },
+  { type: "tool-input-end", id: toolCallId },
+  { type: "tool-call", toolCallId, toolName, input: JSON.stringify(input) },
+];
+
+const says = (text: string) => stream(written(text), "stop");
 
 const calls = (toolName: string, toolCallId: string, input: object = {}) =>
-  stream(
-    [
-      { type: "tool-input-start", id: toolCallId, toolName },
-      { type: "tool-input-end", id: toolCallId },
-      {
-        type: "tool-call",
-        toolCallId,
-        toolName,
-        input: JSON.stringify(input),
-      },
-    ],
-    "tool-calls",
-  );
+  stream(called(toolName, toolCallId, input), "tool-calls");
+
+const saysThenCalls = (text: string, toolCallId: string) =>
+  stream([...written(text), ...called("work", toolCallId)], "tool-calls");
 
 const delegates = (task = "Look") =>
   calls(DELEGATE_TOOL_NAME, "call-1", { subAgent: "Child", task });
@@ -244,6 +290,7 @@ beforeEach(async () => {
     loads: 0,
     closes: 0,
   });
+  authorised.then = () => {};
   mockSession({
     id: OWNER,
     name: "Olive",
@@ -253,6 +300,8 @@ beforeEach(async () => {
   await pg.exec(`
     DELETE FROM "agent_session";
     DELETE FROM "notification";
+    DELETE FROM "artifact";
+    DELETE FROM "attachment" WHERE "resource_type" = 'agent';
     DELETE FROM "trigger";
     DELETE FROM "a2a_endpoint";
     UPDATE "workspace" SET "owner_id" = '${OWNER}', "memory_extraction_provider_id" = NULL;
@@ -722,6 +771,192 @@ describe("a task delegated from the User's own Session", () => {
     }
   });
 
+  it("loads the Skills of its own Agent", async () => {
+    parentDelegates();
+    modelRuns(
+      "child-model",
+      () => calls(LOAD_SKILL_TOOL_NAME, "s-1", { name: "pirate" }),
+      () => says("Arr."),
+    );
+    await submit();
+    await taskResult();
+
+    expect(JSON.stringify(prompts.get("child-model")?.[1])).toContain(
+      "Say arr.",
+    );
+  });
+
+  it("stores an Artifact against its own Session, listed for the parent's", async () => {
+    await pg.exec(
+      `UPDATE "agent" SET "tool_set_ids" = '["test.artifacts"]' WHERE "id" = '${CHILD}'`,
+    );
+    parentDelegates();
+    modelRuns(
+      "child-model",
+      () =>
+        calls("createArtifact", "a-1", {
+          title: "Notes",
+          type: "markdown",
+          content: "From the child",
+        }),
+      () => says("Done."),
+    );
+    await submit();
+    await taskResult();
+
+    const { rows } = await pg.query(
+      `SELECT "source_agent_session_id", "created_by_agent_id" FROM "artifact"`,
+    );
+    expect(rows).toEqual([
+      {
+        source_agent_session_id: (await child()).id,
+        created_by_agent_id: CHILD,
+      },
+    ]);
+    const listed = await listArtifacts(
+      holder.db as unknown as Parameters<typeof listArtifacts>[0],
+      { workspaceId: WORKSPACE },
+      { limit: 20, offset: 0, sourceAgentSessionId: SESSION },
+    );
+    expect(listed.results.map(({ title }) => title)).toEqual(["Notes"]);
+  });
+
+  it("stores an image it makes under its own Session", async () => {
+    parentDelegates();
+    modelRuns("child-model", () =>
+      stream(
+        [
+          { type: "file", mediaType: "image/png", data: PIXEL },
+          ...written("Drawn."),
+        ],
+        "stop",
+      ),
+    );
+
+    await submit();
+    await taskResult();
+
+    const { id } = await child();
+    const file = (await replyOf(id))?.parts.find(
+      (part) => part.type === "file",
+    );
+    const key = canonicalStorageKeyFromUrl(String(file?.url));
+    expect(key).toContain(
+      agentSessionStorageKeyPrefix({
+        orgId: ORG,
+        workspaceId: WORKSPACE,
+        agentSessionId: id,
+      }),
+    );
+    const stored = await getStorage().getStream(key!);
+    expect(stored).not.toBeNull();
+    stored?.stream.destroy();
+  });
+
+  describe("while it works", () => {
+    const whileWorking = async (during: () => Promise<void>) => {
+      const release = Promise.withResolvers<string>();
+      const working = Promise.withResolvers<void>();
+      toolSet.work = () => {
+        working.resolve();
+        return release.promise;
+      };
+      parentDelegates();
+      modelRuns(
+        "child-model",
+        () => saysThenCalls("Delegated work.", "w-1"),
+        () => says("Own answer."),
+        () => says("Delegated answer."),
+      );
+      await submit();
+      await working.promise;
+      try {
+        await during();
+      } finally {
+        release.resolve("worked");
+      }
+      await taskResult();
+    };
+
+    it("lets its Agent answer the User in another Session, neither changing the other", async () => {
+      await whileWorking(async () => {
+        const response = await startTurn({
+          scope: ownerScope(),
+          agentSessionId: "own-1",
+          request: {
+            trigger: "submit",
+            agentId: CHILD,
+            message: message("own-u"),
+            parentId: null,
+          },
+          includeMemories: true,
+          origin: "http://backend",
+          caller: "owner",
+        });
+        void response.body?.cancel();
+        await vi.waitFor(async () =>
+          expect(JSON.stringify(await replyOf("own-1"))).toContain(
+            "Own answer.",
+          ),
+        );
+        expect((await child()).status).toBe("running");
+      });
+
+      const own = JSON.stringify((await replyOf("own-1"))?.parts);
+      const delegated = JSON.stringify(
+        (await replyOf((await child()).id))?.parts,
+      );
+      expect(own).not.toContain("Delegated");
+      expect(delegated).toContain("Delegated work.");
+      expect(delegated).toContain("Delegated answer.");
+      expect(delegated).not.toContain("Own answer.");
+    });
+
+    it("keeps its Agent from being archived, and allows it after", async () => {
+      const archive = () =>
+        archiveAgent(
+          { kind: "workspace", ctx: { orgId: ORG, workspaceId: WORKSPACE } },
+          CHILD,
+        );
+      await whileWorking(() =>
+        expect(archive()).rejects.toThrow("This Agent is replying"),
+      );
+      await expect(archive()).resolves.toBeUndefined();
+      await pg.exec(`UPDATE "agent" SET "archived_at" = NULL`);
+    });
+
+    it("keeps a Shared Agent from being detached, and allows it after", async () => {
+      await pg.exec(`
+        UPDATE "agent" SET "workspace_id" = NULL, "organization_id" = '${ORG}', "sub_agent_ids" = '[]', "skill_ids" = '[]' WHERE "id" = '${CHILD}';
+        INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+          VALUES ('att-child', '${WORKSPACE}', 'agent', '${CHILD}');
+      `);
+      const detach = () =>
+        detachResource({ kind: "workspace" }, ORG, {
+          resourceType: "agent",
+          resourceId: CHILD,
+          workspaceId: WORKSPACE,
+        });
+      try {
+        await whileWorking(() =>
+          expect(detach()).rejects.toThrow(
+            "This Agent is replying in this Workspace",
+          ),
+        );
+        // why: the parent Agent's own reference would refuse it too
+        await pg.exec(
+          `UPDATE "agent" SET "sub_agent_ids" = '[]' WHERE "id" = '${PARENT}'`,
+        );
+        await expect(detach()).resolves.toBeUndefined();
+      } finally {
+        await pg.exec(`
+          UPDATE "agent" SET "sub_agent_ids" = '["${CHILD}"]' WHERE "id" = '${PARENT}';
+          UPDATE "agent" SET "workspace_id" = '${WORKSPACE}', "organization_id" = NULL, "sub_agent_ids" = '["grandchild"]', "skill_ids" = '["skill-1"]' WHERE "id" = '${CHILD}';
+        `);
+      }
+    });
+  });
+
   it.each(["owner", "a2a", "parent"] as const)(
     "takes no further message from a caller of kind %s, while it runs or after",
     async (caller) => {
@@ -924,7 +1159,7 @@ describe("a delegated Turn's limits with no live parent", () => {
         delegatedBy: {
           parentToolCallId: "call-1",
           runSource,
-          onStarted: started.resolve,
+          watcher: { onStarted: started.resolve, onEnded: () => undefined },
         },
       });
       void response.body?.cancel();
@@ -977,4 +1212,954 @@ describe("a delegated Turn's limits with no live parent", () => {
       }),
     ).rejects.toThrow("belongs to an A2A client");
   });
+});
+
+type WaitingKind = "trigger" | "a2a";
+const WAITING: WaitingKind[] = ["trigger", "a2a"];
+
+const seedRoot = async (kind: WaitingKind, memories = false) => {
+  await seedParent(kind, memories);
+  await pg.exec(`
+    DELETE FROM "agent_session" WHERE "id" = '${SESSION}';
+    DELETE FROM "trigger_run";
+  `);
+};
+
+const runParent = async (kind: WaitingKind) => {
+  if (kind === "trigger") {
+    const [trigger] = await holder.db!.select().from(triggerTable);
+    await fireTrigger(trigger, { kind: "cron" });
+  } else {
+    const response = await startTurn({
+      scope: workspaceScopeForA2a({
+        endpointId: "ep-1",
+        tokenId: "tok-1",
+        tokenName: "Hermes",
+        workspaceId: WORKSPACE,
+        organizationId: ORG,
+        ownerUserId: OWNER,
+      }),
+      agentSessionId: SESSION,
+      request: {
+        trigger: "submit",
+        agentId: PARENT,
+        message: message("u-1"),
+        parentId: null,
+      },
+      includeMemories: false,
+      origin: "http://backend",
+      caller: "a2a",
+      newAgentSession: {
+        agentId: PARENT,
+        a2aTokenId: "tok-1",
+        a2aClientName: "Hermes",
+        a2aEndpointId: "ep-1",
+      },
+    });
+    void response.body?.cancel();
+  }
+  expect(await runRegistry.whenIdle(10_000)).toBe(true);
+};
+
+const sessionRows = async () =>
+  (
+    await pg.query<{
+      id: string;
+      status: string;
+      parent_agent_session_id: string | null;
+    }>(
+      `SELECT "id", "status", "parent_agent_session_id" FROM "agent_session"
+       WHERE "id" <> 'earlier' ORDER BY "created_at"`,
+    )
+  ).rows;
+
+const parentSession = async () => {
+  const parent = (await sessionRows()).find(
+    (session) => session.parent_agent_session_id === null,
+  );
+  if (!parent) throw new Error("No parent Session");
+  return parent;
+};
+
+const cancelParent = async () => {
+  expect(runRegistry.cancel((await parentSession()).id)).toBe(true);
+};
+
+const retryLater = () =>
+  Promise.reject(
+    new APICallError({
+      message: "overloaded",
+      url: "https://example.com",
+      requestBodyValues: {},
+      statusCode: 503,
+      isRetryable: false,
+    }),
+  );
+
+const usageOf = (model: string, modelCalls: number) => ({
+  providerId: "p1",
+  model,
+  inputTokens: 10 * modelCalls,
+  outputTokens: 4 * modelCalls,
+});
+
+describe.each(WAITING)("a task a %s parent waits for", (kind) => {
+  beforeEach(() => seedRoot(kind));
+
+  it("holds the parent until it ends, then the parent uses its answer", async () => {
+    const release = Promise.withResolvers<string>();
+    const working = Promise.withResolvers<void>();
+    toolSet.work = () => {
+      working.resolve();
+      return release.promise;
+    };
+    parentDelegates();
+    modelRuns(
+      "child-model",
+      () => calls("work", "w-1"),
+      () => says("Found it."),
+    );
+
+    const running = runParent(kind);
+    await working.promise;
+    expect((await child()).status).toBe("running");
+    expect((await parentSession()).status).toBe("running");
+    expect(prompts.get("parent-model")).toHaveLength(1);
+    release.resolve("worked");
+    await running;
+
+    const { id, status } = await child();
+    expect(status).toBe("succeeded");
+    const parent = await parentSession();
+    expect(parent.status).toBe("succeeded");
+    expect(JSON.stringify(prompts.get("parent-model")?.[1])).toContain(
+      "Found it.",
+    );
+    const reply = await replyOf(parent.id);
+    expect(reply?.metadata?.delegatedSessions).toEqual({ "call-1": id });
+    expect(
+      reply?.parts.find((part) => part.type === `tool-${DELEGATE_TOOL_NAME}`),
+    ).toMatchObject({
+      state: "output-available",
+      output: { entries: [], text: "Found it." },
+    });
+    expect(toolSet.closes).toBe(1);
+    const { rows } = await pg.query(`SELECT "id" FROM "agent_session_inbox"`);
+    expect(rows).toEqual([]);
+  });
+
+  it("is not described to the parent as work that runs in the background", async () => {
+    parentDelegates();
+    modelRuns("child-model", () => says("Found it."));
+    await runParent(kind);
+    expect(systemOf("parent-model")).toContain("Child");
+    expect(systemOf("parent-model")).not.toContain(
+      "Each delegation returns at once",
+    );
+
+    await pg.exec(`DELETE FROM "agent_session" WHERE "id" <> 'earlier'`);
+    prompts.clear();
+    parentDelegates();
+    modelRuns("child-model", () => says("Found it."));
+    await submit();
+    await taskResult();
+    expect(systemOf("parent-model")).toContain(
+      "Each delegation returns at once",
+    );
+  });
+
+  it.each(["before it asks to start", "before its claim"])(
+    "never exists when the parent is cancelled %s",
+    async (moment) => {
+      parentDelegates();
+      modelRuns("child-model", () => says("Never."));
+      const cancel = () => {
+        const [parent] = runRegistry.heldRuns();
+        expect(runRegistry.cancel(parent.runId)).toBe(true);
+      };
+      const onCancel = runRegistry.onCancel.bind(runRegistry);
+      let listens = 0;
+      const spy = vi
+        .spyOn(runRegistry, "onCancel")
+        .mockImplementation((...args) => {
+          const stop = onCancel(...args);
+          listens += 1;
+          // why: an A2A parent listens for its own cancel first
+          if (
+            moment === "before its claim" &&
+            listens === (kind === "a2a" ? 2 : 1)
+          ) {
+            cancel();
+          }
+          return stop;
+        });
+      if (moment === "before it asks to start") authorised.then = cancel;
+      try {
+        await runParent(kind);
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(await sessionRows()).toMatchObject([
+        { status: "cancelled", parent_agent_session_id: null },
+      ]);
+      expect(prompts.get("child-model")).toBeUndefined();
+    },
+  );
+
+  it.each(["during its claim", "while its Tools load", "while it works"])(
+    "ends as cancelled when the parent is cancelled %s",
+    async (moment) => {
+      parentDelegates();
+      modelRuns("child-model", () => saysThenCalls("Halfway.", "w-1"));
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- called with its own sink below
+      const { onStart } = AgentSessionSink.prototype;
+      let claims = 0;
+      const spy = vi
+        .spyOn(AgentSessionSink.prototype, "onStart")
+        .mockImplementation(function (
+          this: typeof AgentSessionSink.prototype,
+          ctx,
+        ) {
+          const claim = onStart.call(this, ctx);
+          claims += 1;
+          if (moment === "during its claim" && claims === 2) {
+            const [parent] = runRegistry.heldRuns();
+            expect(runRegistry.cancel(parent.runId)).toBe(true);
+          }
+          return claim;
+        });
+      if (moment === "while its Tools load") toolSet.load = cancelParent;
+      toolSet.work = async (signal) => {
+        const stopped = abortedOnly(signal);
+        await cancelParent();
+        return stopped;
+      };
+      try {
+        await runParent(kind);
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect((await parentSession()).status).toBe("cancelled");
+      const { id, status } = await child();
+      expect(status).toBe("cancelled");
+      expect(prompts.get("child-model")?.length ?? 0).toBe(
+        moment === "while it works" ? 1 : 0,
+      );
+      if (moment === "while it works") {
+        expect(JSON.stringify((await replyOf(id))?.parts)).toContain(
+          "Halfway.",
+        );
+      }
+      expect(toolSet.closes).toBe(toolSet.loads);
+    },
+  );
+
+  it("leaves the parent running when the User stops it alone", async () => {
+    parentDelegates();
+    modelRuns("child-model", () => saysThenCalls("Halfway.", "w-1"));
+    toolSet.work = async (signal) => {
+      const stopped = abortedOnly(signal);
+      const stop = await app.request(`${BASE}/${(await child()).id}/cancel`, {
+        method: "POST",
+      });
+      expect(stop.status).toBe(200);
+      return stopped;
+    };
+    await runParent(kind);
+
+    expect((await child()).status).toBe("cancelled");
+    expect((await parentSession()).status).toBe("succeeded");
+    const answered = JSON.stringify(prompts.get("parent-model")?.[1]);
+    expect(answered).toContain("Halfway.");
+    expect(answered).toContain("the user stopped this task before it finished");
+  });
+
+  it.each(["succeeds", "fails", "is cancelled with the parent"])(
+    "adds its Token usage to the parent's once when it %s",
+    async (how) => {
+      parentDelegates();
+      modelRuns(
+        "child-model",
+        () => calls("work", "w-1"),
+        () =>
+          how === "fails"
+            ? Promise.reject(new Error("Child model failed"))
+            : says("Found it."),
+      );
+      if (how === "is cancelled with the parent") {
+        modelRuns(
+          "child-model",
+          () => calls("work", "w-1"),
+          async ({ abortSignal }) => {
+            const stopped = abortedOnly(abortSignal);
+            await cancelParent();
+            return stopped;
+          },
+        );
+      }
+      const ends = vi.spyOn(AgentSessionSink.prototype, "onFinish");
+      await runParent(kind);
+      const parentId = (await parentSession()).id;
+      const parentEnd = ends.mock.calls.find(
+        ([{ runId }]) => runId === parentId,
+      );
+      ends.mockRestore();
+
+      const childCalls = how === "succeeds" ? 2 : 1;
+      // why: a step cut off before it ends reports no usage, the parent's first one included
+      const parentCalls = how === "is cancelled with the parent" ? 0 : 2;
+      expect(parentEnd?.[0].stats.usageByModel).toEqual([
+        ...(parentCalls ? [usageOf("parent-model", parentCalls)] : []),
+        usageOf("child-model", childCalls),
+      ]);
+    },
+  );
+
+  it("adds each of two parallel tasks' Token usage, and keeps their Sessions apart", async () => {
+    modelRuns(
+      "parent-model",
+      () =>
+        stream(
+          ["one", "two"].flatMap((task) =>
+            called(DELEGATE_TOOL_NAME, `call-${task}`, {
+              subAgent: "Child",
+              task: `Task ${task}`,
+            }),
+          ),
+          "tool-calls",
+        ),
+      () => says("Both done."),
+    );
+    modelRuns(
+      "child-model",
+      () => says("Answer."),
+      () => says("Answer."),
+    );
+    await runParent(kind);
+
+    const parent = await parentSession();
+    const children = (await sessionRows()).filter(({ id }) => id !== parent.id);
+    expect(children.map(({ status }) => status)).toEqual([
+      "succeeded",
+      "succeeded",
+    ]);
+    const { rows } = await pg.query<{ session: string; text: string }>(
+      `SELECT "agent_session_id" AS "session", "parts"->0->>'text' AS "text"
+       FROM "agent_session_message" WHERE "role" = 'user' AND "agent_session_id" <> $1`,
+      [parent.id],
+    );
+    const taskOf = new Map(rows.map(({ session, text }) => [text, session]));
+    const reply = await replyOf(parent.id);
+    expect(reply?.metadata?.delegatedSessions).toEqual({
+      "call-one": taskOf.get("Task one"),
+      "call-two": taskOf.get("Task two"),
+    });
+    expect(taskOf.size).toBe(2);
+    expect(reply?.metadata?.tokenUsage).toMatchObject({
+      inputTokens: 40,
+      outputTokens: 16,
+    });
+  });
+
+  it("keeps working when the User stops the task beside it", async () => {
+    modelRuns(
+      "parent-model",
+      () =>
+        stream(
+          ["one", "two"].flatMap((task) =>
+            called(DELEGATE_TOOL_NAME, `call-${task}`, {
+              subAgent: "Child",
+              task: `Task ${task}`,
+            }),
+          ),
+          "tool-calls",
+        ),
+      () => says("One is done."),
+    );
+    const bothWork = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<string>();
+    let working = 0;
+    toolSet.work = (signal) => {
+      working += 1;
+      if (working === 2) bothWork.resolve();
+      return Promise.race([release.promise, abortedOnly(signal)]);
+    };
+    const step = (options: LanguageModelV3CallOptions) =>
+      JSON.stringify(options.prompt).includes('"role":"tool"')
+        ? says("Finished.")
+        : calls("work", "w-1");
+    modelRuns("child-model", step, step, step);
+
+    const running = runParent(kind);
+    await bothWork.promise;
+    const parent = await parentSession();
+    const [stopped, other] = (await sessionRows()).filter(
+      ({ id }) => id !== parent.id,
+    );
+    expect(runRegistry.cancel(stopped.id)).toBe(true);
+    await vi.waitFor(async () =>
+      expect(
+        (await sessionRows()).find(({ id }) => id === stopped.id)?.status,
+      ).toBe("cancelled"),
+    );
+    release.resolve("worked");
+    await running;
+
+    const status = new Map(
+      (await sessionRows()).map((row) => [row.id, row.status]),
+    );
+    expect(status.get(other.id)).toBe("succeeded");
+    expect(status.get(parent.id)).toBe("succeeded");
+  });
+
+  it("uses its Fallback model only under a Trigger", async () => {
+    await pg.exec(
+      `UPDATE "agent" SET "fallback_provider_id" = 'p1', "fallback_model_id" = 'parent-model' WHERE "id" = '${CHILD}'`,
+    );
+    modelRuns("child-model", retryLater);
+    modelRuns(
+      "parent-model",
+      () => delegates(),
+      // why: under a Trigger this call is the Sub-Agent's Fallback, otherwise the parent's own
+      () => says("Second answer."),
+      () => says("Third answer."),
+    );
+    try {
+      await runParent(kind);
+    } finally {
+      await pg.exec(
+        `UPDATE "agent" SET "fallback_provider_id" = NULL, "fallback_model_id" = NULL`,
+      );
+    }
+
+    const { id, status } = await child();
+    expect((await parentSession()).status).toBe("succeeded");
+    if (kind === "trigger") {
+      expect(status).toBe("succeeded");
+      expect(JSON.stringify((await replyOf(id))?.parts)).toContain(
+        "Second answer.",
+      );
+      expect(prompts.get("parent-model")).toHaveLength(3);
+    } else {
+      expect(status).toBe("failed");
+      expect(prompts.get("parent-model")).toHaveLength(2);
+    }
+  });
+
+  it("runs under its parent's timeouts", async () => {
+    vi.stubEnv(
+      kind === "trigger"
+        ? "TRIGGER_PER_RUN_TIMEOUT_MS"
+        : "CHAT_PER_RUN_TIMEOUT_MS",
+      "1234567",
+    );
+    const register = vi.spyOn(runRegistry, "register");
+    parentDelegates();
+    modelRuns("child-model", () => says("Found it."));
+    await runParent(kind);
+
+    const { id } = await child();
+    const call = register.mock.calls.find(([runId]) => runId === id);
+    register.mockRestore();
+    expect(call?.[1]).toMatchObject({ perRunTimeoutMs: 1_234_567 });
+  });
+
+  it("may work for longer than the parent's step timeout", async () => {
+    vi.stubEnv(
+      kind === "trigger"
+        ? "TRIGGER_PER_STEP_TIMEOUT_MS"
+        : "CHAT_PER_STEP_TIMEOUT_MS",
+      "300",
+    );
+    toolSet.work = () =>
+      new Promise((resolve) => setTimeout(() => resolve("worked"), 900));
+    parentDelegates();
+    modelRuns(
+      "child-model",
+      () => calls("work", "w-1"),
+      () => says("Found it."),
+    );
+    await runParent(kind);
+
+    expect((await child()).status).toBe("succeeded");
+    expect((await parentSession()).status).toBe("succeeded");
+  });
+});
+
+describe("a task a Trigger run waits for", () => {
+  it("keeps what its Fallback model wrote when it is stopped", async () => {
+    await seedRoot("trigger");
+    await pg.exec(
+      `UPDATE "agent" SET "fallback_provider_id" = 'p1', "fallback_model_id" = 'parent-model' WHERE "id" = '${CHILD}'`,
+    );
+    modelRuns("child-model", retryLater);
+    modelRuns(
+      "parent-model",
+      () => delegates(),
+      () => saysThenCalls("Fallback work.", "w-1"),
+      () => says("It was stopped."),
+    );
+    toolSet.work = async (signal) => {
+      const stopped = abortedOnly(signal);
+      runRegistry.cancel((await child()).id);
+      return stopped;
+    };
+    try {
+      await runParent("trigger");
+    } finally {
+      await pg.exec(
+        `UPDATE "agent" SET "fallback_provider_id" = NULL, "fallback_model_id" = NULL`,
+      );
+    }
+
+    expect(
+      JSON.stringify((await replyOf((await child()).id))?.parts),
+    ).toContain("Fallback work.");
+    expect(JSON.stringify(prompts.get("parent-model")?.[2])).toContain(
+      "Fallback work.",
+    );
+  });
+
+  it("nests its Run events beneath the delegation, for each parallel task", async () => {
+    await seedRoot("trigger");
+    modelRuns(
+      "parent-model",
+      () =>
+        stream(
+          ["one", "two"].flatMap((task) =>
+            called(DELEGATE_TOOL_NAME, `call-${task}`, {
+              subAgent: "Child",
+              task: `Task ${task}`,
+            }),
+          ),
+          "tool-calls",
+        ),
+      () => says("Both done."),
+    );
+    const worksThenAnswers = (options: LanguageModelV3CallOptions) =>
+      JSON.stringify(options.prompt).includes('"role":"tool"')
+        ? says("Secret answer.")
+        : calls("work", "w-1");
+    modelRuns(
+      "child-model",
+      ...Array.from({ length: 4 }, () => worksThenAnswers),
+    );
+    await runParent("trigger");
+
+    const { rows } = await pg.query<{
+      id: string;
+      parent_event_id: string | null;
+      type: string;
+      tool_name: string | null;
+      status: string;
+      started_at: number;
+    }>(`SELECT * FROM "trigger_run_event" ORDER BY "seq"`);
+    const tasks = rows.filter(({ type }) => type === "delegate");
+    expect(tasks).toMatchObject([
+      { tool_name: "Child", status: "completed", parent_event_id: null },
+      { tool_name: "Child", status: "completed", parent_event_id: null },
+    ]);
+    for (const task of tasks) {
+      const nested = rows.filter((row) => row.parent_event_id === task.id);
+      expect(
+        nested.map((row) => [row.type, row.tool_name, row.status]),
+      ).toEqual([
+        ["tool-input", "work", "completed"],
+        ["tool-call", "work", "completed"],
+        ["text", null, "completed"],
+      ]);
+    }
+    expect(rows.filter((row) => row.parent_event_id === null)).toHaveLength(5);
+    expect(JSON.stringify(rows)).not.toMatch(/Secret|Task one/);
+  });
+
+  it("gives the run's stats a breakdown by model that includes the task's", async () => {
+    await seedRoot("trigger");
+    parentDelegates();
+    modelRuns("child-model", () => says("Found it."));
+    await runParent("trigger");
+
+    const { rows } = await pg.query<{ stats: RunStats }>(
+      `SELECT "stats" FROM "trigger_run"`,
+    );
+    expect(rows[0].stats).toMatchObject({
+      inputTokens: 30,
+      outputTokens: 12,
+      usageByModel: [usageOf("parent-model", 2), usageOf("child-model", 1)],
+    });
+  });
+
+  it("gives a Notification the Trigger run as its source", async () => {
+    await seedRoot("trigger");
+    parentDelegates();
+    modelRuns(
+      "child-model",
+      () => calls("createNotification", "n-1", { body: "Heads up" }),
+      () => says("Sent."),
+    );
+    await runParent("trigger");
+
+    const { rows } = await pg.query(
+      `SELECT n."agent_id", n."source_agent_session_id", n."source_trigger_run_id" = r."id" AS "from_run"
+       FROM "notification" n, "trigger_run" r`,
+    );
+    expect(rows).toEqual([
+      { agent_id: CHILD, source_agent_session_id: null, from_run: true },
+    ]);
+  });
+});
+
+describe("a task an A2A Session waits for", () => {
+  it.each([true, false])(
+    "searches the web only when the endpoint may: %s",
+    async (search) => {
+      await seedRoot("a2a");
+      await pg.exec(`UPDATE "a2a_endpoint" SET "search" = ${search}`);
+      parentDelegates();
+      modelRuns("child-model", () => says("Found it."));
+      await runParent("a2a");
+
+      expect(offered.get("child-model")?.includes("web_search")).toBe(search);
+    },
+  );
+
+  it.each([true, false])(
+    "sees User facts only when the endpoint uses Memory: %s",
+    async (memories) => {
+      await memoryOn();
+      await seedRoot("a2a", memories);
+      parentDelegates();
+      modelRuns("child-model", () => says("Found it."));
+      await runParent("a2a");
+
+      expect(systemOf("child-model").includes(FACT)).toBe(memories);
+    },
+  );
+});
+
+describe("what the delegation Tool hands back when its parent waits", () => {
+  beforeEach(() => seedParent("a2a"));
+
+  const begin = (signal?: AbortSignal, budget?: number) => {
+    const usage = new Map<string, RunStats>();
+    const sessions = new Map<string, string>();
+    const tool = createDelegateTool(
+      [{ id: CHILD, name: "Child" }],
+      delegationFrom({
+        parentAgentSessionId: SESSION,
+        ownerId: OWNER,
+        waits: true,
+      }),
+      {
+        setDelegateUsage: (runId, stats) => usage.set(runId, stats),
+        setDelegatedSession: (toolCallId, id) => sessions.set(toolCallId, id),
+      },
+      undefined,
+      budget,
+    );
+    const activity = tool.execute(
+      { subAgent: "Child", task: "Look" },
+      {
+        toolCallId: "call-1",
+        messages: [],
+        context: {},
+        abortSignal: signal,
+      },
+    ) as AsyncGenerator<SubAgentActivity>;
+    return { tool, activity, usage, sessions };
+  };
+
+  const waitFor = async (signal?: AbortSignal, budget?: number) => {
+    const { tool, activity, ...recorded } = begin(signal, budget);
+    const yielded: SubAgentActivity[] = [];
+    let error = "";
+    try {
+      for await (const value of activity) yielded.push(value);
+    } catch (thrown) {
+      error = (thrown as Error).message;
+    }
+    const output = yielded.at(-1)!;
+    const told = tool.toModelOutput!({
+      toolCallId: "call-1",
+      input: { subAgent: "Child", task: "Look" },
+      output,
+    }) as { value: string };
+    return { yielded, error, output, told: told.value, ...recorded };
+  };
+
+  it("shows only what the task does now, then its answer", async () => {
+    modelRuns(
+      "child-model",
+      () => saysThenCalls("  Looking for the file.\n", "w-1"),
+      () =>
+        stream(
+          [
+            { type: "reasoning-start", id: "r" },
+            { type: "reasoning-delta", id: "r", delta: "hmm" },
+            { type: "reasoning-end", id: "r" },
+            { type: "text-start", id: "t2" },
+            { type: "text-delta", id: "t2", delta: "It has " },
+            { type: "text-delta", id: "t2", delta: "42 " },
+            { type: "text-delta", id: "t2", delta: "rows." },
+            { type: "text-end", id: "t2" },
+          ],
+          "stop",
+        ),
+    );
+    const { yielded, output, told } = await waitFor();
+
+    expect(yielded.every(({ entries }) => entries.length <= 1)).toBe(true);
+    const shown = yielded.flatMap(({ entries }) => entries);
+    expect(shown).toEqual([
+      { type: "generating", status: "running" },
+      {
+        type: "generating",
+        status: "completed",
+        text: "Looking for the file.",
+      },
+      { type: "tool-call", toolName: "work", status: "running" },
+      { type: "tool-call", toolName: "work", status: "completed" },
+      { type: "thinking", status: "running" },
+      { type: "thinking", status: "completed" },
+      { type: "generating", status: "running" },
+      { type: "generating", status: "completed", text: "It has 42 rows." },
+    ]);
+    expect(output).toEqual({ entries: [], text: "It has 42 rows." });
+    expect(told).toBe("It has 42 rows.");
+  });
+
+  it("shows a Tool call that fails, and carries on", async () => {
+    toolSet.work = () => Promise.reject(new Error("Connection refused"));
+    modelRuns(
+      "child-model",
+      () => calls("work", "w-1"),
+      () => says("It is down."),
+    );
+    const { yielded, told } = await waitFor();
+
+    expect(yielded.flatMap(({ entries }) => entries)).toContainEqual({
+      type: "tool-call",
+      toolName: "work",
+      status: "error",
+      error: "Connection refused",
+    });
+    expect(told).toBe("It is down.");
+  });
+
+  it("answers with the last text it wrote when its last step wrote none", async () => {
+    modelRuns(
+      "child-model",
+      () => saysThenCalls("Here are the boards.", "w-1"),
+      () => stream([], "stop"),
+    );
+    expect((await waitFor()).told).toBe("Here are the boards.");
+  });
+
+  it("answers with its last Tool result when it wrote no text", async () => {
+    toolSet.work = () => Promise.resolve("Board One");
+    modelRuns(
+      "child-model",
+      () => calls("work", "w-1"),
+      () => stream([], "stop"),
+    );
+    const { told } = await waitFor();
+    expect(told).toContain("work");
+    expect(told).toContain("Board One");
+  });
+
+  it("joins the text blocks of its last step with blank lines", async () => {
+    modelRuns("child-model", () =>
+      stream([...written("First.", "a"), ...written("Second.", "b")], "stop"),
+    );
+    expect((await waitFor()).told).toBe("First.\n\nSecond.");
+  });
+
+  it("says when the answer was cut short at the Output ceiling", async () => {
+    modelRuns("child-model", () => stream(written("The three are"), "length"));
+    const { output, told } = await waitFor();
+    expect(output).toEqual({
+      entries: [],
+      text: "The three are",
+      truncatedByTokenLimit: true,
+    });
+    expect(told).toBe(`The three are\n\n${SUB_AGENT_TRUNCATION_NOTE}`);
+    expect((await child()).status).toBe("succeeded");
+    expect((await replyOf((await child()).id))?.metadata).toMatchObject({
+      truncatedByTokenLimit: true,
+    });
+  });
+
+  it("says when it stopped at its Step ceiling, with all it wrote", async () => {
+    await pg.exec(`UPDATE "agent" SET "max_steps" = 2 WHERE "id" = '${CHILD}'`);
+    modelRuns(
+      "child-model",
+      () => saysThenCalls("Found A.", "w-1"),
+      () => saysThenCalls("Checking B.", "w-2"),
+    );
+    try {
+      const { output, told } = await waitFor();
+      expect(output).toEqual({
+        entries: [],
+        text: "Found A.\n\nChecking B.",
+        stoppedAtStepLimit: true,
+      });
+      expect(told).toContain(SUB_AGENT_STEP_LIMIT_NOTE);
+    } finally {
+      await pg.exec(`UPDATE "agent" SET "max_steps" = NULL`);
+    }
+  });
+
+  it.each(["", "Halfway."])(
+    "says when the User stopped it, after it wrote %j",
+    async (text) => {
+      modelRuns("child-model", () =>
+        text ? saysThenCalls(text, "w-1") : calls("work", "w-1"),
+      );
+      toolSet.work = async (signal) => {
+        const stopped = abortedOnly(signal);
+        expect(runRegistry.cancel((await child()).id)).toBe(true);
+        return stopped;
+      };
+      const { error, output, told } = await waitFor();
+      expect(error).toBe("");
+      expect(output).toEqual({
+        entries: [],
+        ...(text ? { text } : {}),
+        stoppedByUser: true,
+      });
+      expect(told).toBe(
+        text ? `${text}\n\n${SUB_AGENT_STOPPED_NOTE}` : SUB_AGENT_STOPPED_NOTE,
+      );
+    },
+  );
+
+  it("fails with the reason and everything it had written", async () => {
+    modelRuns(
+      "child-model",
+      () => saysThenCalls("Found the board.", "w-1"),
+      () =>
+        stream(
+          [
+            ...written("Found 3 cards."),
+            { type: "error", error: new Error("upstream reset") },
+          ],
+          "length",
+        ),
+    );
+    const { error, sessions } = await waitFor();
+    expect(error).toBe(
+      'Sub-agent "Child" did not complete: upstream reset\n\nPartial output before the failure:\nFound the board.\n\nFound 3 cards.',
+    );
+    const { id, status } = await child();
+    expect(status).toBe("failed");
+    expect(sessions).toEqual(new Map([["call-1", id]]));
+  });
+
+  it("shortens a failure to the parent model's budget", async () => {
+    modelRuns("child-model", () =>
+      stream(
+        [
+          ...written(`${"x".repeat(400)}THE_END`),
+          { type: "error", error: new Error("upstream reset") },
+        ],
+        "stop",
+      ),
+    );
+    const { error } = await waitFor(undefined, 120);
+    expect(error.length).toBeLessThanOrEqual(120);
+    expect(error).toContain("[truncated: Sub-Agent error;");
+    expect(error).not.toContain("THE_END");
+  });
+
+  it("fails when its Tools can't be loaded, and closes them", async () => {
+    toolSet.load = () => Promise.reject(new Error("MCP handshake failed"));
+    modelRuns("child-model", () => says("Never."));
+    const { error, sessions } = await waitFor();
+    expect(error).toBe(
+      'Sub-agent "Child" did not complete: MCP handshake failed',
+    );
+    expect(sessions.get("call-1")).toBe((await child()).id);
+    expect((await child()).status).toBe("failed");
+    expect(toolSet.closes).toBe(1);
+  });
+
+  it("fails naming the timeout that ended it, with what it had written", async () => {
+    vi.stubEnv("CHAT_PER_RUN_TIMEOUT_MS", "700");
+    modelRuns("child-model", () => saysThenCalls("Halfway.", "w-1"));
+    toolSet.work = (signal) => abortedOnly(signal);
+    const { error } = await waitFor();
+    expect(error).toMatch(
+      /^Sub-agent "Child" did not complete: Stopped before finishing: .*per-run timeout of 700ms/,
+    );
+    expect(error).toContain("Halfway.");
+    expect((await child()).status).toBe("failed");
+  });
+
+  it("fails when the backend is shutting down, instead of blaming the User", async () => {
+    modelRuns("child-model", () => saysThenCalls("Halfway.", "w-1"));
+    toolSet.work = async (signal) => {
+      const stopped = abortedOnly(signal);
+      const { id } = await child();
+      const stopping = vi
+        .spyOn(runRegistry, "stopping", "get")
+        .mockReturnValue(true);
+      runRegistry.cancel(id);
+      stopping.mockRestore();
+      return stopped;
+    };
+    const { error } = await waitFor();
+    expect(error).toContain("Stopped before finishing");
+    expect(error).not.toContain("user stopped");
+  });
+
+  it("links to the task's Session while its Tools still load", async () => {
+    const connected = Promise.withResolvers<void>();
+    toolSet.load = () => connected.promise;
+    modelRuns("child-model", () => says("Found it."));
+    const { activity, sessions } = begin();
+
+    expect((await activity.next()).value).toEqual({ entries: [] });
+    expect(sessions.get("call-1")).toBe((await child()).id);
+    expect(prompts.get("child-model")).toBeUndefined();
+    connected.resolve();
+    for await (const _ of activity) void _;
+    expect((await child()).status).toBe("succeeded");
+  });
+
+  it("starts nothing for a parent that was already cancelled", async () => {
+    modelRuns("child-model", () => says("Never."));
+    const { error } = await waitFor(AbortSignal.abort(new Error("Run ended")));
+    expect(error).toBe("Run ended");
+    expect((await sessionRows()).map(({ id }) => id)).toEqual([SESSION]);
+  });
+
+  it.each(["while it works", "while it starts"])(
+    "cancels the task when the parent drops the Tool call %s",
+    async (moment) => {
+      modelRuns("child-model", () => saysThenCalls("Halfway.", "w-1"));
+      toolSet.work = (signal) => abortedOnly(signal);
+      const { activity } = begin();
+      const first = activity.next();
+      if (moment === "while it works") {
+        await first;
+        for (;;) {
+          const { value } = (await activity.next()) as {
+            value: SubAgentActivity;
+          };
+          if (value.entries[0]?.type === "tool-call") break;
+        }
+      }
+      await activity.return(undefined);
+
+      expect((await child()).status).toBe("cancelled");
+      expect(runRegistry.heldRuns()).toEqual([]);
+      if (moment === "while it works") {
+        expect(
+          JSON.stringify((await replyOf((await child()).id))?.parts),
+        ).toContain("Halfway.");
+      }
+    },
+  );
 });

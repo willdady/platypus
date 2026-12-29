@@ -27,7 +27,6 @@ import {
 } from "../utils/abort-race.ts";
 import {
   guardedCloser,
-  guardedSessionDispose,
   runCloser,
   type Closer,
   type CoreCloserRegistrar,
@@ -194,11 +193,6 @@ export type ToolSession = {
   readOnlyToolNames: ReadonlySet<string>;
   gateScope: ToolGateScope;
   unloadedToolSets: readonly UnloadedToolSet[];
-  nest: (
-    agent: ToolSessionAgent,
-    sessionId: string,
-    textBudgetChars?: number,
-  ) => Promise<ToolSession>;
   registerCloser: CoreCloserRegistrar;
   dispose: () => Promise<void>;
 };
@@ -545,37 +539,6 @@ export const openToolSession = async (
     if (!interactive) delete tools[DOWNLOAD_TOOL_NAME];
   }
 
-  const nest: ToolSession["nest"] = async (
-    nestedAgent,
-    sessionId,
-    textBudgetChars,
-  ) => {
-    const child = await openToolSession(
-      {
-        ...scope,
-        sessionId,
-        textBudgetChars: textBudgetChars ?? scope.textBudgetChars,
-      },
-      nestedAgent,
-      queries,
-      {
-        ...options,
-        interactive: false,
-      },
-    );
-    if (disposed) {
-      await child.dispose();
-      return {
-        ...child,
-        tools: {},
-        readOnlyToolNames: new Set(),
-        unloadedToolSets: [],
-      };
-    }
-    closers.push(guardedSessionDispose(child));
-    return child;
-  };
-
   return {
     tools,
     readOnlyToolNames,
@@ -590,7 +553,6 @@ export const openToolSession = async (
       readOnlyHints,
     },
     unloadedToolSets,
-    nest,
     registerCloser,
     dispose,
   };

@@ -8,9 +8,8 @@ import type {
   UnloadedToolSet,
 } from "@platypus/schemas";
 import type { AgentSessionSummaryRow } from "../services/agent-session-summary.ts";
-import type { WorkspaceScope } from "../scope.ts";
-import type { RunTimeouts } from "./run-registry.ts";
-import type { RunEventRecorder } from "./run-events.ts";
+import type { SessionRunEnding } from "../services/agent-session-run-lifecycle.ts";
+import type { RunEventRecorder, RunEventScope } from "./run-events.ts";
 import type { GenerationField, RunPlan } from "./run-plan.ts";
 
 export type RunId = string;
@@ -20,19 +19,40 @@ export type TurnRequest = {
   automatic?: true;
 };
 
-// why: resolves with the delegated Session's id once its Turn is claimed, before its Tools load
-export type StartDelegatedTurn = (task: {
-  agentId: string;
-  text: string;
-  toolCallId: string;
-}) => Promise<string>;
+export type RunProgress = {
+  runId: RunId;
+  messages: PlatypusUIMessage[];
+  stats: RunStats;
+};
+
+export type TurnEnding = SessionRunEnding & { stats: RunStats };
+
+export type DelegatedTurn = {
+  agentSessionId: string;
+  // why: settles once the Turn's end is saved, however it ended
+  ended: Promise<TurnEnding>;
+  cancel: () => void;
+};
+
+export type Delegation = {
+  // why: a Trigger run or A2A Session waits for each task and cancels it with itself; the User's own Session does neither
+  waits: boolean;
+  // why: resolves once the Turn is claimed, before its Tools load
+  start: (task: {
+    agentId: string;
+    text: string;
+    toolCallId: string;
+    // why: aborting it cancels the Turn, also one not claimed yet
+    signal?: AbortSignal;
+    events?: RunEventScope;
+    onProgress?: (progress: RunProgress) => void;
+  }) => Promise<DelegatedTurn>;
+};
 
 export type ParentRunContext = {
   runId: RunId;
-  // why: absent for a Trigger run or A2A Session, whose Agent waits for each task instead
-  startDelegatedTurn?: StartDelegatedTurn;
-  scope: WorkspaceScope;
-  timeouts?: RunTimeouts;
+  // why: absent for a delegated Turn, which can't delegate
+  delegation?: Delegation;
   setDelegateUsage: (delegateRunId: RunId, stats: RunStats) => void;
   setDelegatedSession: (toolCallId: string, agentSessionId: string) => void;
 };
@@ -101,11 +121,7 @@ export interface RunSink {
     events?: RunEventRecorder;
   }): Promise<void>;
   onResolved(ctx: { runId: RunId; plan: ResolvedRunPlan }): Promise<void>;
-  onProgress(ctx: {
-    runId: RunId;
-    messages: PlatypusUIMessage[];
-    stats: RunStats;
-  }): Promise<void>;
+  onProgress(ctx: RunProgress): Promise<void>;
   onOutput?(ctx: {
     runId: RunId;
     messages: PlatypusUIMessage[];

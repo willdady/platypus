@@ -992,6 +992,33 @@ describe("AgentSessionSink — a delegated task's Session", () => {
     parts: [{ type: "text", text: "Audit the board" }],
   };
 
+  it("tells its watcher nothing after the end", async () => {
+    seedDb({
+      workspace,
+      agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
+      agent_session: [{ id: "parent-1", workspaceId: "ws-1", agentId: "a1" }],
+    });
+    const heard: string[] = [];
+    const sink = submitSink({
+      message: instruction,
+      parentId: null,
+      newAgentSession: { agentId: "a1", parentAgentSessionId: "parent-1" },
+      watcher: {
+        onStarted: () => heard.push("started"),
+        onProgress: () => heard.push("progress"),
+        onEnded: () => heard.push("ended"),
+      },
+    });
+    const progress = { runId: "chat-1", messages: [reply("late")], stats: {} };
+
+    await sink.onStart({ runId: "chat-1", messages: [instruction] });
+    await sink.onProgress(progress);
+    await sink.onFinish({ ...progress, status: "cancelled" });
+    await sink.onProgress(progress);
+
+    expect(heard).toEqual(["started", "progress", "ended"]);
+  });
+
   it("creates the Session bound to its parent with its task and reply, and never summarises it", async () => {
     const fake = seedDb({
       workspace,

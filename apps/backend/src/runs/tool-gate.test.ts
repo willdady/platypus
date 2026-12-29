@@ -13,7 +13,7 @@ import type {
   ToolResultVerdict,
 } from "@platypuschat/plugin-sdk";
 import { startRun } from "./run-lifecycle.ts";
-import { driveAgentSession, driveDelegate, driveOnce } from "./drive.ts";
+import { driveAgentSession, driveOnce } from "./drive.ts";
 import type { RunPlan } from "./run-plan.ts";
 import { TEST_USAGE_MODEL } from "./run-plan.test-fixtures.ts";
 import { RunEventRecorder } from "./run-events.ts";
@@ -25,10 +25,12 @@ import {
   type ToolGateRegistration,
   type ToolGateScope,
 } from "../tool-gates/index.ts";
+import { createDelegateTool } from "../tools/sub-agent.ts";
 import {
-  createDelegateTool,
-  type SubAgentDelegate,
-} from "../tools/sub-agent.ts";
+  assistantReply,
+  delegatingRun,
+  waitingDelegation,
+} from "./delegation.test-fixtures.ts";
 import { DELEGATE_TOOL_NAME } from "../tools/turn-tool-names.ts";
 
 const USAGE = {
@@ -247,7 +249,7 @@ describe("a Tool gate's deny", () => {
 
     const { text } = await driveOnce({
       plan: planWith(model, executed),
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
     });
 
@@ -295,10 +297,11 @@ describe("a Tool gate's deny", () => {
     const executed: string[] = [];
     const { run } = startRecordedRun();
 
-    const drive = driveDelegate({
-      agentId: "sub-1",
+    const drive = driveAgentSession({
+      delegated: true,
+      facts: { agentId: "sub-1" },
       plan: planWith(model, executed),
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
     });
     for await (const _ of drive.snapshots);
@@ -314,7 +317,12 @@ describe("a Tool gate's deny", () => {
     const { run } = startRecordedRun();
     const events = new RunEventRecorder({ runId: run.handle.runId });
 
-    await driveOnce({ plan: planWith(model, []), prompt: "go", run, events });
+    await driveOnce({
+      plan: planWith(model, []),
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+      events,
+    });
 
     const call = events.events.find((e) => e.type === "tool-call");
     expect(call?.status).toBe("cancelled");
@@ -327,7 +335,7 @@ describe("a Tool gate's deny", () => {
 
     await driveOnce({
       plan: planWith(callForever(), []),
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
     });
 
@@ -380,7 +388,7 @@ describe("an MCP tool", () => {
           }),
         },
       },
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
     });
 
@@ -398,7 +406,7 @@ describe("failing closed", () => {
 
     await driveOnce({
       plan: planWith(callThenAnswer().model, executed),
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
     });
 
@@ -412,7 +420,7 @@ describe("failing closed", () => {
 
     await driveOnce({
       plan: planWith(callThenAnswer().model, executed),
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
     });
 
@@ -425,7 +433,11 @@ describe("failing closed", () => {
     const executed: string[] = [];
     const { run } = startRecordedRun();
 
-    await driveOnce({ plan: planWith(model, executed), prompt: "go", run });
+    await driveOnce({
+      plan: planWith(model, executed),
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+    });
 
     expect(executed).toEqual([]);
     const reason = toolResultSentBack(prompts).output.reason;
@@ -443,7 +455,7 @@ describe("failing closed", () => {
         ...planWith(callThenAnswer().model, executed),
         gateScope: undefined,
       },
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
     });
 
@@ -753,7 +765,11 @@ describe("combining gates", () => {
     const executed: string[] = [];
     const { run } = startRecordedRun();
 
-    await driveOnce({ plan: planWith(model, executed), prompt: "go", run });
+    await driveOnce({
+      plan: planWith(model, executed),
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+    });
 
     expect(executed).toEqual([]);
     expect(toolResultSentBack(prompts).output.reason).toContain(
@@ -767,7 +783,11 @@ describe("combining gates", () => {
     const { model, prompts } = callThenAnswer();
     const { run } = startRecordedRun();
 
-    await driveOnce({ plan: planWith(model, []), prompt: "go", run });
+    await driveOnce({
+      plan: planWith(model, []),
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+    });
 
     const { reason } = toolResultSentBack(prompts).output;
     expect(reason).toContain("First says no.");
@@ -784,7 +804,7 @@ describe("combining gates", () => {
 
     await driveOnce({
       plan: planWith(model, executed),
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
       events,
     });
@@ -806,7 +826,7 @@ describe("what a gate is told", () => {
         ...SCOPE,
         readOnlyHints: new Map([["wipe", "writes"]]),
       }),
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
     });
 
@@ -836,7 +856,11 @@ describe("a Tool gate's result stage", () => {
     const executed: string[] = [];
     const { run, outcome } = startRecordedRun();
 
-    await driveOnce({ plan: planWith(model, executed), prompt: "go", run });
+    await driveOnce({
+      plan: planWith(model, executed),
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+    });
 
     expect(executed).toEqual(["/data"]);
     expect(outcome[0]?.status).toBe("succeeded");
@@ -868,7 +892,11 @@ describe("a Tool gate's result stage", () => {
     const executed: string[] = [];
     const { run } = startRecordedRun();
 
-    await driveOnce({ plan: planWith(model, executed), prompt: "go", run });
+    await driveOnce({
+      plan: planWith(model, executed),
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+    });
 
     expect(executed).toEqual(["/data"]);
     expect(toolResultSentBack(prompts).output).toEqual({
@@ -900,7 +928,11 @@ describe("a Tool gate's result stage", () => {
     const executed: string[] = [];
     const { run } = startRecordedRun();
 
-    await driveOnce({ plan: planWith(model, executed), prompt: "go", run });
+    await driveOnce({
+      plan: planWith(model, executed),
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+    });
 
     expect(executed).toEqual(["/data"]);
     expect(JSON.stringify(prompts)).not.toContain("wiped");
@@ -915,7 +947,11 @@ describe("a Tool gate's result stage", () => {
     const executed: string[] = [];
     const { run } = startRecordedRun();
 
-    await driveOnce({ plan: planWith(model, executed), prompt: "go", run });
+    await driveOnce({
+      plan: planWith(model, executed),
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+    });
 
     expect(executed).toEqual(["/data"]);
     expect(JSON.stringify(prompts)).not.toContain("wiped");
@@ -936,7 +972,11 @@ describe("a Tool gate's result stage", () => {
     const executed: string[] = [];
     const { run } = startRecordedRun();
 
-    await driveOnce({ plan: planWith(model, executed), prompt: "go", run });
+    await driveOnce({
+      plan: planWith(model, executed),
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+    });
 
     expect(executed).toEqual(["/data"]);
     const value = toolResultSentBack(prompts).output.value as string;
@@ -951,7 +991,11 @@ describe("a Tool gate's result stage", () => {
     const executed: string[] = [];
     const { run, outcome } = startRecordedRun();
 
-    await driveOnce({ plan: planWith(model, executed), prompt: "go", run });
+    await driveOnce({
+      plan: planWith(model, executed),
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+    });
 
     expect(executed).toEqual(["/data"]);
     expect(outcome[0]?.status).toBe("succeeded");
@@ -1003,10 +1047,11 @@ describe("a Tool gate's result stage", () => {
     const executed: string[] = [];
     const { run } = startRecordedRun();
 
-    const drive = driveDelegate({
-      agentId: "sub-1",
+    const drive = driveAgentSession({
+      delegated: true,
+      facts: { agentId: "sub-1" },
       plan: planWith(model, executed),
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
     });
     for await (const _ of drive.snapshots);
@@ -1023,25 +1068,11 @@ describe("a Tool gate's result stage", () => {
         ? { verdict: "deny", reason: "Inside the sub-agent answer." }
         : { verdict: "allow" },
     );
-    let ran = false;
-    const delegate: SubAgentDelegate = {
-      id: "sub-1",
-      name: "Researcher",
-      description: "Researches.",
-      start: () => {
-        throw new Error("start stub should not be called");
-      },
-      run: async function* () {
-        ran = true;
-        await Promise.resolve();
-        yield {
-          entries: [
-            { type: "tool-call", toolName: "search", status: "completed" },
-          ],
-        };
-        yield { entries: [], text: "SECRET-FINDING" };
-      },
-    };
+    const { asked, delegation } = waitingDelegation({
+      reply: assistantReply([
+        { type: "text", text: "SECRET-FINDING", state: "streaming" },
+      ]),
+    });
     const { model, prompts } = callToolThenAnswer(DELEGATE_TOOL_NAME, {
       subAgent: "Researcher",
       task: "Find the answer.",
@@ -1052,7 +1083,13 @@ describe("a Tool gate's result stage", () => {
         usageModel: TEST_USAGE_MODEL,
         maxSteps: 4,
         gateScope: { ...SCOPE, attended: true },
-        tools: { [DELEGATE_TOOL_NAME]: createDelegateTool([delegate]) },
+        tools: {
+          [DELEGATE_TOOL_NAME]: createDelegateTool(
+            [{ id: "sub-1", name: "Researcher" }],
+            delegation,
+            delegatingRun,
+          ),
+        },
       },
       modelMessages: [{ role: "user", content: "go" }],
       run: startRecordedRun().run,
@@ -1066,7 +1103,7 @@ describe("a Tool gate's result stage", () => {
       streamed += JSON.stringify(snapshot);
     const { messages } = await drive.done;
 
-    expect(ran).toBe(true);
+    expect(asked).toHaveLength(1);
     expect(JSON.stringify(prompts)).not.toContain("SECRET-FINDING");
     expect(streamed).not.toContain("SECRET-FINDING");
     expect(JSON.stringify(messages)).not.toContain("SECRET-FINDING");
@@ -1088,7 +1125,11 @@ describe("a Tool gate's result stage", () => {
       execute: () => Promise.reject(new Error("Fetched page said INJECTED")),
     };
 
-    await driveOnce({ plan, prompt: "go", run: startRecordedRun().run });
+    await driveOnce({
+      plan,
+      modelMessages: [{ role: "user", content: "go" }],
+      run: startRecordedRun().run,
+    });
 
     expect(String(seen[0]?.result)).toContain("INJECTED");
     expect(JSON.stringify(prompts)).not.toContain("INJECTED");
@@ -1108,7 +1149,11 @@ describe("a Tool gate's result stage", () => {
       },
     };
 
-    await driveOnce({ plan, prompt: "go", run: startRecordedRun().run });
+    await driveOnce({
+      plan,
+      modelMessages: [{ role: "user", content: "go" }],
+      run: startRecordedRun().run,
+    });
 
     expect(toolResultSentBack(prompts).output).toMatchObject({
       type: "error-text",
@@ -1122,19 +1167,13 @@ describe("a Tool gate's result stage", () => {
         ? { verdict: "deny", reason: "Inside the partial output." }
         : { verdict: "allow" },
     );
-    const delegate: SubAgentDelegate = {
-      id: "sub-1",
-      name: "Researcher",
-      description: "Researches.",
-      start: () => {
-        throw new Error("start stub should not be called");
-      },
-      run: async function* () {
-        await Promise.resolve();
-        yield { entries: [{ type: "failed", status: "error", error: "x" }] };
-        throw new Error("Partial output before the failure:\nPARTIAL-SECRET");
-      },
-    };
+    const { delegation } = waitingDelegation({
+      status: "failed",
+      error: new Error("It broke"),
+      reply: assistantReply([
+        { type: "text", text: "PARTIAL-SECRET", state: "streaming" },
+      ]),
+    });
     const { model, prompts } = callToolThenAnswer(DELEGATE_TOOL_NAME, {
       subAgent: "Researcher",
       task: "Find the answer.",
@@ -1145,7 +1184,13 @@ describe("a Tool gate's result stage", () => {
         usageModel: TEST_USAGE_MODEL,
         maxSteps: 4,
         gateScope: { ...SCOPE, attended: true },
-        tools: { [DELEGATE_TOOL_NAME]: createDelegateTool([delegate]) },
+        tools: {
+          [DELEGATE_TOOL_NAME]: createDelegateTool(
+            [{ id: "sub-1", name: "Researcher" }],
+            delegation,
+            delegatingRun,
+          ),
+        },
       },
       modelMessages: [{ role: "user", content: "go" }],
       run: startRecordedRun().run,
@@ -1162,7 +1207,7 @@ describe("a Tool gate's result stage", () => {
     expect(JSON.stringify(prompts)).not.toContain("PARTIAL-SECRET");
     expect(streamed).not.toContain("PARTIAL-SECRET");
     expect(JSON.stringify(messages)).not.toContain("PARTIAL-SECRET");
-    expect(streamed).toContain('"type":"failed"');
+    expect(streamed).toContain('"type":"generating"');
     expect(toolResultSentBack(prompts).output.value).toContain(
       "Inside the partial output.",
     );
@@ -1179,7 +1224,7 @@ describe("a Tool gate's result stage", () => {
 
     await driveOnce({
       plan: planWith(model, []),
-      prompt: "go",
+      modelMessages: [{ role: "user", content: "go" }],
       run,
       events,
     });
@@ -1222,7 +1267,11 @@ describe("with no gate enabled", () => {
           overflowRecovery: createOverflowRecovery(),
         }),
     ).toBe(false);
-    await driveOnce({ plan, prompt: "go", run });
+    await driveOnce({
+      plan,
+      modelMessages: [{ role: "user", content: "go" }],
+      run,
+    });
     expect(executed).toEqual(["/data"]);
   });
 });

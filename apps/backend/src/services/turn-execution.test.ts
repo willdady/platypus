@@ -105,22 +105,10 @@ vi.mock("../storage/utils.ts", async () => {
   return { ...actual, inlineFileUrls: mockInlineFileUrls };
 });
 
-const { delegateToolsCalls } = vi.hoisted(() => ({
-  delegateToolsCalls: [] as unknown[][],
-}));
-vi.mock("../tools/sub-agent.ts", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../tools/sub-agent.ts")>();
-  return {
-    ...actual,
-    createDelegateTools: (
-      ...args: Parameters<typeof actual.createDelegateTools>
-    ) => {
-      delegateToolsCalls.push(args);
-      return actual.createDelegateTools(...args);
-    },
-  };
-});
-
+import {
+  delegatingRun,
+  waitingDelegation,
+} from "../runs/delegation.test-fixtures.ts";
 import {
   prepareTurn,
   validateTurnAttachments,
@@ -249,6 +237,11 @@ const baseInput = {
   frontendUrl: "http://localhost:3000",
   runMode: "interactive" as const,
   includeMemories: true,
+  run: {
+    runId: "chat-1",
+    delegation: waitingDelegation().delegation,
+    ...delegatingRun,
+  },
 };
 
 describe("session-execution", () => {
@@ -861,49 +854,6 @@ describe("session-execution", () => {
       expect(turn.stream.system).toContain("Research Agent");
       expect(turn.stream.system).toContain("Shared Agent");
       expect(turn.stream.system).not.toContain("## Unavailable Sub-Agents");
-    });
-
-    it("resolves a delegated sub-agent's Provider headers with the parent Session's session id", async () => {
-      const subProvider = {
-        ...baseProvider,
-        id: "p-sub",
-        apiKey: "sk-sub",
-        apiMode: "responses" as const,
-        headers: { "x-session": "sess-${SESSION_ID}" },
-      };
-      const subAgent = {
-        ...baseAgent,
-        id: "sub-plan",
-        name: "Research Agent",
-        providerId: "p-sub",
-      };
-      const parent = { ...baseAgent, subAgentIds: ["sub-plan"] };
-
-      const queries = createInMemoryTurnQueries({
-        workspaces: [baseWorkspace],
-        agents: [parent, subAgent],
-        providers: [baseProvider, subProvider],
-      });
-
-      const turn = await prepareTurn(
-        {
-          ...baseInput,
-          sessionId: "chat-42",
-          request: { agentId: parent.id },
-        },
-        queries,
-      );
-
-      const subAgentConfig = (
-        mockCreateOpenAI.creator.mock.calls as unknown as [
-          { apiKey: string; headers: Record<string, string> },
-        ][]
-      )
-        .map(([config]) => config)
-        .find((config) => config.apiKey === "sk-sub");
-      expect(subAgentConfig?.headers).toEqual({ "x-session": "sess-chat-42" });
-
-      await turn.dispose();
     });
 
     it("opens no connections for a delegate the turn never invokes", async () => {
@@ -2236,105 +2186,6 @@ describe("session-execution", () => {
       });
     });
 
-    describe("Web search on delegated tasks", () => {
-      const googleProvider = {
-        ...baseProvider,
-        providerType: "Google" as const,
-        apiMode: "responses" as const,
-        searchSource: "native",
-      };
-      const parent = {
-        ...baseAgent,
-        id: "parent",
-        name: "Parent",
-        description: "Coordinates",
-        subAgentIds: ["sub"],
-      };
-
-      type LoadSubAgentTools = (
-        subAgentId: string,
-        toolSetIds: string[],
-        sessionId: string,
-        textBudgetChars?: number,
-      ) => Promise<{ tools: Record<string, unknown> }>;
-
-      const loadToolsFor = async ({
-        subAgentSearch = true,
-        principal,
-        a2aEndpointSearch,
-      }: {
-        subAgentSearch?: boolean;
-        principal?: Parameters<typeof prepareTurn>[0]["principal"];
-        a2aEndpointSearch?: boolean;
-      }) => {
-        delegateToolsCalls.length = 0;
-        const subAgent = {
-          ...baseAgent,
-          id: "sub",
-          name: "Research Agent",
-          description: "Researches",
-          search: subAgentSearch,
-        };
-        const turn = await prepareTurn(
-          {
-            ...baseInput,
-            runMode: "headless",
-            request: { agentId: parent.id },
-            ...(principal ? { principal } : {}),
-          },
-          createInMemoryTurnQueries({
-            workspaces: [baseWorkspace],
-            agents: [parent, subAgent],
-            providers: [googleProvider],
-            ...(a2aEndpointSearch === undefined
-              ? {}
-              : {
-                  a2aEndpoints: [{ id: "ep-1", search: a2aEndpointSearch }],
-                }),
-          }),
-        );
-        const loadToolsFn = delegateToolsCalls.at(-1)![2] as LoadSubAgentTools;
-        const loaded = await loadToolsFn(subAgent.id, [], "sub-session");
-        return { turn, tools: loaded.tools };
-      };
-
-      it.each([
-        [true, true],
-        [false, false],
-      ])(
-        "gives a delegated Agent search tools only when its own switch is %s",
-        async (subAgentSearch, expected) => {
-          const { turn, tools } = await loadToolsFor({ subAgentSearch });
-
-          expect("google_search" in tools).toBe(expected);
-          await turn.dispose();
-        },
-      );
-
-      it.each([
-        [false, false],
-        [true, true],
-      ])(
-        "applies the A2A endpoint's search limit to delegated tasks (endpoint search: %s)",
-        async (a2aEndpointSearch, expected) => {
-          const { turn, tools } = await loadToolsFor({
-            subAgentSearch: true,
-            principal: {
-              kind: "a2a",
-              endpointId: "ep-1",
-              tokenId: "tok-1",
-              name: "Client One",
-              onBehalfOfUserId: "user-1",
-            },
-            a2aEndpointSearch,
-          });
-
-          expect("google_search" in tools).toBe(expected);
-          await turn.dispose();
-        },
-      );
-    });
-
     describe("document attachments", () => {
       const pdfMessages = (
         filename = "report.pdf",
@@ -3086,25 +2937,6 @@ describe("session-execution", () => {
         {
           ...baseInput,
           request: { agentId: agentWithMcp.id },
-          run: {
-            runId: "chat-1",
-            scope: workspaceScope(
-              orgScope(
-                {
-                  principal: {
-                    kind: "user",
-                    userId: "user-1",
-                    name: "Test User",
-                  },
-                },
-                "org-1",
-              ),
-              "ws-1",
-              true,
-            ),
-            setDelegateUsage: () => undefined,
-            setDelegatedSession: () => undefined,
-          },
         },
         queries,
       );
@@ -3782,248 +3614,38 @@ describe("validateTurnAttachments", () => {
   });
 });
 
-describe("User facts for delegated Agents", () => {
-  const parent = {
-    ...baseAgent,
-    subAgentIds: ["sub-1"],
+it("rejects a failed Memory read without an unhandled rejection", async () => {
+  const failure = new Error("Memory read failed");
+  const base = createInMemoryTurnQueries({
+    workspaces: [baseWorkspace],
+    agents: [baseAgent],
+    providers: [baseProvider],
+  });
+  const queries = {
+    ...base,
+    getMemorySnapshot: () => Promise.reject(failure),
   };
-  const subAgent = {
-    ...baseAgent,
-    id: "sub-1",
-    name: "Research Agent",
-    description: "Looks things up.",
-    instructions: "Research carefully.",
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
   };
-  const snapshot: MemorySnapshot = {
-    facts: [{ id: "fact-1", text: "Likes coffee." }],
-    recaps: [
-      {
-        agentSessionId: "old-session",
-        date: "2026-04-29",
-        text: "Talked about plans.",
-      },
-    ],
-  };
-
-  const setup = (
-    options: {
-      workspace?: typeof baseWorkspace;
-      memories?: MemorySnapshot;
-    } = {},
-  ) => {
-    const base = createInMemoryTurnQueries({
-      workspaces: [options.workspace ?? baseWorkspace],
-      agents: [parent, subAgent],
-      providers: [baseProvider],
-      memories: [
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    await expect(
+      prepareTurn(
         {
-          agentId: parent.id,
-          workspaceId: "ws-1",
-          snapshot: options.memories ?? snapshot,
+          ...baseInput,
+          request: { agentId: baseAgent.id },
+          includeMemories: true,
         },
-      ],
-    });
-    const reads: unknown[] = [];
-    const queries = {
-      ...base,
-      getMemorySnapshot(args: {
-        agentId: string;
-        workspaceId: string;
-        excludeAgentSessionId?: string;
-      }) {
-        reads.push(args);
-        return base.getMemorySnapshot(args);
-      },
-    };
-    return { queries, reads };
-  };
-
-  const factsPassedToDelegates = () =>
-    delegateToolsCalls.map((args) => args[8]);
-
-  const run = (
-    overrides: Partial<Parameters<typeof prepareTurn>[0]>,
-    queries: TurnQueries,
-  ) =>
-    prepareTurn(
-      {
-        ...baseInput,
-        request: { agentId: parent.id },
-        principal: { kind: "user", userId: "user-1", name: "Test User" },
-        ...overrides,
-      },
-      queries,
-    );
-
-  beforeEach(() => {
-    delegateToolsCalls.length = 0;
-  });
-
-  it("gives a delegated Agent the User facts from the User Session's pinned snapshot and no recaps", async () => {
-    const live: MemorySnapshot = {
-      facts: [{ id: "fact-live", text: "Live fact." }],
-      recaps: [],
-    };
-    const { queries, reads } = setup({ memories: live });
-
-    const turn = await run(
-      { memorySnapshot: serializeMemorySnapshot(snapshot) },
-      queries,
-    );
-
-    expect(reads).toEqual([]);
-    expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
-    expect(turn.stream.tools).toHaveProperty("delegate");
-    await turn.dispose();
-  });
-
-  it("a Trigger run with Include memories on reads the facts once and gives the same facts to its delegated Agent", async () => {
-    const { queries, reads } = setup();
-
-    const turn = await run(
-      {
-        runMode: "headless",
-        includeMemories: true,
-        principal: {
-          kind: "trigger",
-          triggerId: "tr-1",
-          onBehalfOfUserId: "user-1",
-          name: "Owner",
-        },
-      },
-      queries,
-    );
-
-    expect(reads).toHaveLength(1);
-    expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
-    expect(delegateToolsCalls.at(-1)![3]).not.toHaveProperty("a2aClientName");
-    expect(turn.stream.system).toContain("Likes coffee.");
-    expect(turn.stream.system).toContain("Talked about plans.");
-    await turn.dispose();
-  });
-
-  it("a Trigger run with Include memories off gives its delegated Agent no facts and reads no Memory", async () => {
-    const { queries, reads } = setup();
-
-    const turn = await run(
-      {
-        runMode: "headless",
-        includeMemories: false,
-        principal: {
-          kind: "trigger",
-          triggerId: "tr-1",
-          onBehalfOfUserId: "user-1",
-          name: "Owner",
-        },
-      },
-      queries,
-    );
-
-    expect(reads).toEqual([]);
-    expect(factsPassedToDelegates()).toEqual([[]]);
-    await turn.dispose();
-  });
-
-  it("an A2A Session with Include memories on gives its delegated Agent the User facts", async () => {
-    const { queries, reads } = setup();
-
-    const turn = await run(
-      {
-        runMode: "headless",
-        includeMemories: true,
-        a2aClientName: "Client One",
-        principal: {
-          kind: "a2a",
-          endpointId: "ep-1",
-          tokenId: "tok-1",
-          name: "Client One",
-          onBehalfOfUserId: "user-1",
-        },
-      },
-      queries,
-    );
-
-    expect(reads).toHaveLength(1);
-    expect(factsPassedToDelegates()).toEqual([snapshot.facts]);
-    expect(delegateToolsCalls.at(-1)![3]).toMatchObject({
-      a2aClientName: "Client One",
-      user: { id: "user-1", name: "Test User" },
-    });
-    await turn.dispose();
-  });
-
-  it("an A2A Session with Include memories off gives its delegated Agent no facts", async () => {
-    const { queries, reads } = setup();
-
-    const turn = await run(
-      {
-        runMode: "headless",
-        includeMemories: false,
-        a2aClientName: "Client One",
-        principal: {
-          kind: "a2a",
-          endpointId: "ep-1",
-          tokenId: "tok-1",
-          name: "Client One",
-          onBehalfOfUserId: "user-1",
-        },
-      },
-      queries,
-    );
-
-    expect(reads).toEqual([]);
-    expect(factsPassedToDelegates()).toEqual([[]]);
-    expect(delegateToolsCalls.at(-1)![3]).toMatchObject({
-      a2aClientName: "Client One",
-    });
-    await turn.dispose();
-  });
-
-  it("gives a delegated Agent no facts while Memory is off in the Workspace", async () => {
-    const { queries, reads } = setup({
-      workspace: { ...baseWorkspace, memoryExtractionProviderId: null },
-    });
-
-    const turn = await run({ includeMemories: true }, queries);
-
-    expect(reads).toEqual([]);
-    expect(factsPassedToDelegates()).toEqual([[]]);
-    await turn.dispose();
-  });
-
-  it("rejects a failed Memory read for an Agent with no Sub-Agents without an unhandled rejection", async () => {
-    const failure = new Error("Memory read failed");
-    const base = createInMemoryTurnQueries({
-      workspaces: [baseWorkspace],
-      agents: [baseAgent],
-      providers: [baseProvider],
-    });
-    const queries = {
-      ...base,
-      getMemorySnapshot: () => Promise.reject(failure),
-    };
-    const unhandled: unknown[] = [];
-    const onUnhandled = (reason: unknown) => {
-      unhandled.push(reason);
-    };
-    process.on("unhandledRejection", onUnhandled);
-    try {
-      await expect(
-        prepareTurn(
-          {
-            ...baseInput,
-            request: { agentId: baseAgent.id },
-            includeMemories: true,
-          },
-          queries,
-        ),
-      ).rejects.toBe(failure);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(unhandled).toEqual([]);
-    } finally {
-      process.off("unhandledRejection", onUnhandled);
-    }
-  });
+        queries,
+      ),
+    ).rejects.toBe(failure);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(unhandled).toEqual([]);
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
 });
 
 describe("past Session Memory tools", () => {
@@ -4145,92 +3767,75 @@ describe("past Session Memory tools", () => {
   });
 });
 
-describe("shared context and Skills for delegated Agents", () => {
-  const parent = { ...baseAgent, subAgentIds: ["sub-1", "sub-2"] };
-  const subOne = {
+describe("a Turn that can delegate", () => {
+  const subAgent = {
     ...baseAgent,
     id: "sub-1",
     name: "Research Agent",
     skillIds: ["sub-skill-1"],
+    fallbackProviderId: "p1",
+    fallbackModelId: "gpt-4",
   };
-  const subTwo = { ...baseAgent, id: "sub-2", name: "Coder" };
-
-  beforeEach(() => {
-    delegateToolsCalls.length = 0;
-  });
-
-  it("reads Workspace, Organization, User Contexts, timezone and Sandbox env names once for a Turn with several Sub-Agents", async () => {
-    const base = createInMemoryTurnQueries({
-      workspaces: [{ ...baseWorkspace, context: "Workspace context." }],
-      organizations: [
-        {
-          id: "org-1",
-          name: "Acme",
-          identityContext: "Organization identity.",
-        } as never,
-      ],
-      agents: [parent, subOne, subTwo],
+  const parent = { ...baseAgent, subAgentIds: ["sub-1"] };
+  const queriesOf = () =>
+    createInMemoryTurnQueries({
+      workspaces: [baseWorkspace],
+      agents: [parent, subAgent],
       providers: [baseProvider],
-      userContexts: [{ userId: "user-1", content: "Global context." }],
-      userTimezones: { "user-1": "Australia/Melbourne" },
-      sandboxEnvKeys: { "ws-1": ["OPENAI_API_KEY"] },
-      skills: [
-        {
-          id: "sub-skill-1",
-          workspaceId: "ws-1",
-          name: "research-skill",
-          description: "Looks things up.",
-        },
-      ],
     });
-    const spies = {
-      getWorkspace: vi.spyOn(base, "getWorkspace"),
-      getOrganization: vi.spyOn(base, "getOrganization"),
-      getUserContexts: vi.spyOn(base, "getUserContexts"),
-      getUserTimezone: vi.spyOn(base, "getUserTimezone"),
-      getSandboxEnvKeys: vi.spyOn(base, "getSandboxEnvKeys"),
-      getSkillsByIds: vi.spyOn(base, "getSkillsByIds"),
-    };
 
+  it("reads nothing of a Sub-Agent's beyond what says it can be used", async () => {
+    const queries = queriesOf();
+    const getSkillsByIds = vi.spyOn(queries, "getSkillsByIds");
     const turn = await prepareTurn(
-      { ...baseInput, request: { agentId: parent.id } },
-      base,
+      { ...baseInput, request: { agentId: parent.id }, fallbackAllowed: true },
+      queries,
     );
 
-    for (const [name, spy] of Object.entries(spies)) {
-      if (name === "getSkillsByIds") continue;
-      expect(spy, name).toHaveBeenCalledTimes(1);
-    }
-    expect(spies.getUserContexts).toHaveBeenCalledExactlyOnceWith("user-1");
-    expect(spies.getSkillsByIds).not.toHaveBeenCalled();
-
-    const call = delegateToolsCalls.at(-1)!;
-    expect(call[3]).toEqual({
-      orgId: "org-1",
-      workspace: { id: "ws-1", context: "Workspace context." },
-      user: {
-        id: "user-1",
-        name: "Test User",
-        globalContext: "Global context.",
-        timezone: "Australia/Melbourne",
-      },
-      organizationIdentityContext: "Organization identity.",
-      sandboxEnvKeys: ["OPENAI_API_KEY"],
-    });
-
-    const loadSkills = call[4] as (agent: unknown) => Promise<unknown>;
-    await expect(loadSkills(subOne)).resolves.toEqual({
-      skills: [{ name: "research-skill", description: "Looks things up." }],
-      permittedSkillIds: ["sub-skill-1"],
-    });
-    expect(spies.getSkillsByIds).toHaveBeenCalledExactlyOnceWith(
-      ["sub-skill-1"],
-      "org-1",
-      "ws-1",
-    );
-
+    expect(turn.stream.tools).toHaveProperty("delegate");
+    expect(getSkillsByIds).not.toHaveBeenCalled();
     await turn.dispose();
   });
+
+  it("offers and names no Sub-Agent without a way to delegate", async () => {
+    const turn = await prepareTurn(
+      {
+        ...baseInput,
+        request: { agentId: parent.id },
+        run: { ...baseInput.run, delegation: undefined },
+      },
+      queriesOf(),
+    );
+
+    expect(turn.stream.tools).not.toHaveProperty("delegate");
+    expect(turn.stream.system).not.toContain("Research Agent");
+    await turn.dispose();
+  });
+
+  it.each([true, false])(
+    "is told whether to wait for its tasks: %s",
+    async (waits) => {
+      const turn = await prepareTurn(
+        {
+          ...baseInput,
+          request: { agentId: parent.id },
+          run: {
+            ...baseInput.run,
+            delegation: { ...baseInput.run.delegation, waits },
+          },
+        },
+        queriesOf(),
+      );
+
+      expect(turn.stream.system?.includes("Wait for the sub-agent")).toBe(
+        waits,
+      );
+      expect(
+        turn.stream.system?.includes("Each delegation returns at once"),
+      ).toBe(!waits);
+      await turn.dispose();
+    },
+  );
 });
 
 describe("delegated task tools", () => {

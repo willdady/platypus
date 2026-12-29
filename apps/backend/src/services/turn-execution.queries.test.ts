@@ -1,3 +1,7 @@
+import {
+  delegatingRun,
+  waitingDelegation,
+} from "../runs/delegation.test-fixtures.ts";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { z } from "zod";
 import { resetMockDb, seedDb, type Row } from "../test-utils.ts";
@@ -152,6 +156,11 @@ const turnFor = (agentId: string, overrides: Record<string, unknown> = {}) =>
       memorySnapshot: "",
       runMode: "interactive",
       includeMemories: true,
+      run: {
+        runId: "chat-1",
+        delegation: waitingDelegation().delegation,
+        ...delegatingRun,
+      },
       ...overrides,
     },
     drizzleTurnQueries,

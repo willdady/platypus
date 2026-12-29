@@ -18,7 +18,6 @@ import { APICallError, type FileUIPart } from "ai";
 import sharp from "sharp";
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { z } from "zod";
-import type { ConcreteModelId } from "@platypus/schemas";
 import { registerToolGate } from "../tool-gates/index.ts";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import {
@@ -213,6 +212,7 @@ vi.mock("../services/provider.ts", async (importOriginal) => ({
 useTempDiskStorage();
 
 const { startTurn } = await import("./turn-start.ts");
+const { delegatedAuthority } = await import("./delegated-authority.ts");
 const { createInboxEntry, listWaitingInboxEntries } =
   await import("./agent-session-inbox.ts");
 const { createInboxSteering } = await import("./agent-session-steering.ts");
@@ -223,11 +223,10 @@ const { deleteUnreferencedStoredFileKeys } =
 const { getStorage } = await import("../storage/index.ts");
 const { default: app } = await import("../server.ts");
 const { agentRunner } = await import("../runs/agent-runner.ts");
-const { driveAgentSession, driveDelegate } = await import("../runs/drive.ts");
+const { driveAgentSession } = await import("../runs/drive.ts");
 const { startRun } = await import("../runs/run-lifecycle.ts");
 const { AgentSessionSink } =
   await import("../runs/sinks/agent-session-sink.ts");
-const { openProvider } = await import("./provider.ts");
 
 const ORG = "org-1";
 const WORKSPACE = "ws-1";
@@ -1515,37 +1514,48 @@ describe("steering a running reply with the real AgentRunner", () => {
         ("id", "workspace_id", "agent_id", "status", "run_heartbeat_at")
       VALUES ('parent-1', '${WORKSPACE}', '${AGENT}', 'succeeded', now());
     `);
-    await pg.query(
-      `INSERT INTO "agent_session"
-         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id", "run_heartbeat_at")
-       VALUES ($1, $2, $3, 'succeeded', 'parent-1', now())`,
-      [SESSION, WORKSPACE, AGENT],
-    );
-    await steerEntry("entry-delegated", "should stay waiting");
+    await pg.query(`UPDATE "agent" SET "tool_set_ids" = $1`, [
+      JSON.stringify([HOLD_TOOL_SET]),
+    ]);
+    providerState.doStream = async () => {
+      if (providerState.prompts.length > 1) return textReply("Done.", "t2");
+      await steerEntry("entry-delegated", "should stay waiting");
+      return {
+        stream: convertArrayToReadableStream(toolCallChunks("holdWork", "h-1")),
+      };
+    };
 
-    const run = startRun({
-      runId: "delegated-run",
-      onTerminate: () => {},
-    });
-    const drive = driveDelegate({
-      plan: {
-        model: openProvider({} as never, { sessionId: SESSION }).languageModel(
-          "m" as ConcreteModelId,
-        ),
-        usageModel: { providerId: "p1", model: "m" },
-        maxSteps: 2,
-        tools: {},
-        system: "",
+    const { scope, includeMemories, runSource } =
+      await delegatedAuthority("parent-1");
+    const ended = Promise.withResolvers<{ status: string }>();
+    const response = await startTurn({
+      scope,
+      agentSessionId: SESSION,
+      request: {
+        trigger: "submit",
+        agentId: AGENT,
+        message: {
+          id: "u-delegated",
+          role: "user",
+          parts: [{ type: "text", text: "delegated task" }],
+        },
+        parentId: null,
       },
-      run,
-      prompt: "delegated task",
-      agentId: AGENT,
+      includeMemories,
+      origin: "http://backend",
+      caller: "parent",
+      newAgentSession: { agentId: AGENT, parentAgentSessionId: "parent-1" },
+      delegatedBy: {
+        parentToolCallId: "call-1",
+        runSource,
+        watcher: { onStarted: () => undefined, onEnded: ended.resolve },
+      },
     });
-    for await (const _message of drive.snapshots) void _message;
-    const result = await drive.done;
+    void response.body?.cancel();
 
-    expect(result.status).toBe("succeeded");
-    expect(userTextsOf(0)).toEqual(["delegated task"]);
+    expect((await ended.promise).status).toBe("succeeded");
+    expect(providerState.prompts).toHaveLength(2);
+    expect(userTextsOf(1)).toEqual(["delegated task"]);
     expect(await inboxStates()).toEqual([
       { id: "entry-delegated", state: "waiting", taken_by: null },
     ]);

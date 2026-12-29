@@ -1,0 +1,23 @@
+---
+status: accepted
+---
+
+# Delegating is sending a message to a Session
+
+A Sub-Agent used to have its own way of running: its own preparation of Tools, Skills and System prompt, and its own model loop beside the one a **Turn** uses. Each rule for a Turn had to be written twice, and the copies drifted. Now delegating a task creates a **Session** of the Sub-Agent, saves the task as its first message and runs a normal **Turn** there. Who asked decides only the limits of that Turn, how its end is reported and whether anyone waits for it.
+
+- **Each Turn has its own record.** A **Turn record** in the User's own Session or a delegated one says who asked, what it answered and how it ended. A Session's status says only whether it is busy and how its last Turn went, so it cannot answer that for one Turn.
+- **Limits come from whoever began the chain.** A delegated Turn reads them from stored data: the Trigger's timeouts and **Fallback model**, the A2A endpoint's web search and Memory switches, or the User's. It is always unattended and cannot delegate.
+- **The kind of parent decides whether it waits.** The User's own Session never waits: the result arrives through its **Inbox**. A **Trigger run** and an A2A Session wait, show the task's activity, add its **Token usage** to their own and cancel it when they are cancelled. Neither has an Inbox to receive a later result.
+
+## Considered Options
+
+- **Keep a separate, lighter path for tasks a parent waits for.** Rejected: waiting is the only real difference, and it needs a signal and a promise, not a second model loop.
+- **Let waiting parents read a finished task's result from an Inbox.** Rejected for now: a Trigger run and an A2A Task have one end each, and nothing would start another Turn after it.
+- **Give Trigger runs and A2A Tasks Turn records too.** Rejected for now: each already is the record of its own Turn, and has readers of its own.
+
+## Consequences
+
+- A task sees its Agent's settings, Tools and User facts as they are when it starts, not as they were when the parent's Turn began.
+- `${SESSION_ID}` in a Provider's custom header is the delegated Session's id during a task, not the parent's.
+- A delegated Session holds one task and one Turn. It has no Inbox, takes no further message and writes no **Transcript summary**.

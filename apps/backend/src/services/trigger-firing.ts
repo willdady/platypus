@@ -25,6 +25,7 @@ import {
   ownerStandingColumns,
 } from "./owner-membership.ts";
 import { triggerTimeouts } from "../runs/trigger-timeouts.ts";
+import { delegationFrom } from "./turn-start.ts";
 import { workspaceScopeForTrigger } from "../scope.ts";
 import {
   currentCausingAgents,
@@ -323,6 +324,11 @@ const runTrigger = async (
         options: {
           frontendUrl: frontendBaseUrl(),
           timeouts: triggerTimeouts(),
+          delegation: delegationFrom({
+            parentAgentSessionId: runId,
+            ownerId: workspace.ownerId,
+            waits: true,
+          }),
         },
       }),
     ),

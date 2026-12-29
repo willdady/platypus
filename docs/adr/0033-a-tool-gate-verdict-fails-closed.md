@@ -136,3 +136,8 @@ consequence above, which no longer holds; the rest of the Decision is unchanged.
   contributions depend on config. A long result is asked about in overlapping
   parts, and the most suspicious part decides, so no instruction goes unscreened
   by sitting past the first part.
+
+> **Update (2026-12-30): two Drives, not three.** A delegated task is now a
+> normal streamed Turn, so `driveDelegate` is gone and `driveChat` is
+> `driveAgentSession`. The seam is unchanged. See
+> [ADR-0063](0063-delegating-is-sending-a-message-to-a-session.md).

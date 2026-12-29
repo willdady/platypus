@@ -21,7 +21,7 @@ import type { PlatypusUIMessage } from "../types.ts";
 import type { RunTimeouts } from "./run-registry.ts";
 import { startRun, type RunLifecycle } from "./run-lifecycle.ts";
 import { driveAgentSession, driveOnce } from "./drive.ts";
-import { RunEventRecorder } from "./run-events.ts";
+import { RunEventRecorder, type RunEventScope } from "./run-events.ts";
 import { withStreamKeepalive } from "./stream-keepalive.ts";
 import { hasOutput, holdFirstOutput } from "./first-output.ts";
 import { createInboxSteering } from "../services/agent-session-steering.ts";
@@ -29,12 +29,12 @@ import { deliveredInboxEntryIdsFromParts } from "../services/steering-message-pa
 import { withTaskResultsForModel } from "../services/task-result.ts";
 import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import type {
+  Delegation,
   ParentRunContext,
   ResolvedRunPlan,
   RunInput,
   RunSink,
   RunStats,
-  StartDelegatedTurn,
   TurnFacts,
 } from "./types.ts";
 
@@ -44,13 +44,16 @@ export type StreamOptions = {
   timeouts?: RunTimeouts;
   // why: only a Session that owns an Inbox passes this; other streams never read one
   steering?: { claimToken: string };
-  startDelegatedTurn?: StartDelegatedTurn;
+  delegation?: Delegation;
+  // why: a delegated Turn records its work beneath the Tool call that asked for it
+  events?: RunEventScope;
   assertNotCancelled?: () => void;
 };
 
 export type GenerateOptions = {
   frontendUrl: string;
   timeouts?: RunTimeouts;
+  delegation?: Delegation;
 };
 
 export type GenerateResult = {
@@ -106,14 +109,12 @@ export class AgentRunner {
     input: RunInput,
     origin: string | undefined,
     frontendUrl: string,
-    timeouts: RunTimeouts | undefined,
     onActivity: (event: ToolActivityEvent) => void,
     signal: AbortSignal,
     setDelegateUsage: ParentRunContext["setDelegateUsage"],
     setDelegatedSession: ParentRunContext["setDelegatedSession"],
-    fallbackAllowed: boolean,
     resolvedContext: TurnContext | undefined,
-    startDelegatedTurn: StartDelegatedTurn | undefined,
+    delegation: Delegation | undefined,
   ): Promise<Turn> {
     const { runId, ...turnRequest } = input;
     const root = rootPrincipalOf(scope.principal);
@@ -127,15 +128,13 @@ export class AgentRunner {
         origin,
         frontendUrl,
         runMode: scope.principal.kind === "user" ? "interactive" : "headless",
-        fallbackAllowed,
+        fallbackAllowed: root.kind === "trigger",
         a2aClientName: root.kind === "a2a" ? root.name : undefined,
         principal: scope.principal,
         onActivity,
         run: {
           runId,
-          ...(startDelegatedTurn ? { startDelegatedTurn } : {}),
-          scope,
-          timeouts,
+          ...(delegation ? { delegation } : {}),
           setDelegateUsage,
           setDelegatedSession,
         },
@@ -154,8 +153,7 @@ export class AgentRunner {
     frontendUrl: string;
     timeouts?: RunTimeouts;
     events?: RunEventRecorder;
-    fallbackAllowed?: boolean;
-    startDelegatedTurn?: StartDelegatedTurn;
+    delegation?: Delegation;
     assertNotCancelled?: () => void;
   }): Promise<{
     state: RunState;
@@ -237,14 +235,12 @@ export class AgentRunner {
           input,
           params.origin,
           params.frontendUrl,
-          params.timeouts,
           run.onActivity,
           run.handle.signal,
           run.setDelegateUsage,
           run.setDelegatedSession,
-          params.fallbackAllowed ?? false,
           resolvedContext,
-          params.startDelegatedTurn,
+          params.delegation,
         ),
     );
 
@@ -318,7 +314,7 @@ export class AgentRunner {
         origin: options.origin,
         frontendUrl: options.frontendUrl,
         timeouts: options.timeouts,
-        startDelegatedTurn: options.startDelegatedTurn,
+        delegation: options.delegation,
         assertNotCancelled: options.assertNotCancelled,
       });
 
@@ -356,6 +352,8 @@ export class AgentRunner {
           // why: a delegated reply shows no preparation time or search warning
           facts: delegated ? { agentId: facts.agentId } : facts,
           delegated,
+          events: options.events,
+          fallback: turn.fallback,
           generateMessageId: createIdGenerator({ prefix: "msg", size: 16 }),
           toolDurations,
           ...(steering ? { steering } : {}),
@@ -470,7 +468,7 @@ export class AgentRunner {
       frontendUrl: options.frontendUrl,
       timeouts: options.timeouts,
       events,
-      fallbackAllowed: true,
+      delegation: options.delegation,
     });
 
     const { text, stats } = await driveOnce({

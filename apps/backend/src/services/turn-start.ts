@@ -16,8 +16,11 @@ import { backendBaseUrl, frontendBaseUrl } from "../base-urls.ts";
 import {
   AgentSessionSink,
   type AgentSessionSinkParams,
+  type AgentSessionWatcher,
 } from "../runs/sinks/agent-session-sink.ts";
-import type { RunInput, StartDelegatedTurn } from "../runs/types.ts";
+import type { RunEventScope } from "../runs/run-events.ts";
+import type { Delegation, RunInput, TurnEnding } from "../runs/types.ts";
+import { triggerTimeouts } from "../runs/trigger-timeouts.ts";
 import { turnTimeouts } from "../runs/turn-timeouts.ts";
 import { actorUserId, rootPrincipalOf, type WorkspaceScope } from "../scope.ts";
 import {
@@ -80,7 +83,8 @@ type StartTurnParams = {
     parentTurnId?: string;
     parentToolCallId: string;
     runSource: RunSource;
-    onStarted: () => void;
+    events?: RunEventScope;
+    watcher: AgentSessionWatcher;
   };
   onRelease?: () => void;
   onClaimed?: AgentSessionSinkParams["onClaimed"];
@@ -304,7 +308,7 @@ const startTurnInner = async (
       parentTurnId: delegatedBy?.parentTurnId,
       parentToolCallId: delegatedBy?.parentToolCallId,
     },
-    onStarted: delegatedBy?.onStarted,
+    watcher: delegatedBy?.watcher,
     onClaimed: async (tx, claimed) => {
       // why: the history was read before the claim; from here the Session's lock refuses deletes
       const deleted = await deletedMessageIds(tx, agentSessionId);
@@ -337,19 +341,22 @@ const startTurnInner = async (
       options: {
         origin,
         frontendUrl: frontendBaseUrl(),
-        timeouts: turnTimeouts(),
-        ...(ownsInbox
-          ? {
-              steering: { claimToken: sink.claimToken },
-              startDelegatedTurn: (task) =>
-                startDelegatedTurn({
-                  ...task,
-                  parentAgentSessionId: agentSessionId,
-                  parentTurnId: sink.claimToken,
-                  ownerId: actorUserId(scope.principal),
-                }),
-            }
-          : {}),
+        timeouts:
+          rootPrincipalOf(scope.principal).kind === "trigger"
+            ? triggerTimeouts()
+            : turnTimeouts(),
+        ...(ownsInbox ? { steering: { claimToken: sink.claimToken } } : {}),
+        ...(delegatedBy
+          ? { events: delegatedBy.events }
+          : {
+              delegation: delegationFrom({
+                parentAgentSessionId: agentSessionId,
+                // why: an A2A Session keeps no Turn record to name
+                parentTurnId: ownsInbox ? sink.claimToken : undefined,
+                ownerId: actorUserId(scope.principal),
+                waits: !ownsInbox,
+              }),
+            }),
         assertNotCancelled: checkCancelled,
       },
     }),
@@ -375,59 +382,74 @@ export const startTurn = async (params: StartTurnParams): Promise<Response> => {
 
 const generateMessageId = createIdGenerator({ prefix: "msg", size: 16 });
 
-const startDelegatedTurn = async ({
-  agentId,
-  text,
-  toolCallId,
+export const delegationFrom = ({
   parentAgentSessionId,
   parentTurnId,
   ownerId,
-}: Parameters<StartDelegatedTurn>[0] & {
+  waits,
+}: {
   parentAgentSessionId: string;
-  parentTurnId: string;
+  parentTurnId?: string;
   ownerId: string;
-}): Promise<string> => {
-  const { scope, includeMemories, runSource, ...chain } =
-    await delegatedAuthority(parentAgentSessionId, parentTurnId);
-  // why: the claim checks the current Owner, so a parent Turn that outlived a transfer must be refused here
-  if (actorUserId(scope.principal) !== ownerId) {
-    throw new ConflictError(WORKSPACE_TRANSFERRED_MESSAGE);
-  }
-  const agentSessionId = randomUUID();
-  const started = Promise.withResolvers<void>();
-  const response = withCausation(chain.causingAgentIds, () =>
-    withOriginatingTrigger(chain.originatingTriggerId, () =>
-      startTurn({
-        scope,
-        agentSessionId,
-        request: {
-          trigger: "submit",
-          agentId,
-          message: {
-            id: generateMessageId(),
-            role: "user",
-            parts: [{ type: "text", text }],
+  waits: boolean;
+}): Delegation => ({
+  waits,
+  start: async ({ agentId, text, toolCallId, signal, events, onProgress }) => {
+    const { scope, includeMemories, runSource, ...chain } =
+      await delegatedAuthority(parentAgentSessionId, parentTurnId);
+    // why: the claim checks the current Owner, so a parent Turn that outlived a transfer must be refused here
+    if (actorUserId(scope.principal) !== ownerId) {
+      throw new ConflictError(WORKSPACE_TRANSFERRED_MESSAGE);
+    }
+    const agentSessionId = randomUUID();
+    const cancel = () => {
+      runRegistry.cancelPending(agentSessionId, scope.workspaceId);
+      runRegistry.cancel(agentSessionId);
+    };
+    // why: no await from here until startTurn listens for a cancel, or one could be missed
+    signal?.throwIfAborted();
+    signal?.addEventListener("abort", cancel, { once: true });
+    const started = Promise.withResolvers<void>();
+    const ended = Promise.withResolvers<TurnEnding>();
+    const response = withCausation(chain.causingAgentIds, () =>
+      withOriginatingTrigger(chain.originatingTriggerId, () =>
+        startTurn({
+          scope,
+          agentSessionId,
+          request: {
+            trigger: "submit",
+            agentId,
+            message: {
+              id: generateMessageId(),
+              role: "user",
+              parts: [{ type: "text", text }],
+            },
+            parentId: null,
           },
-          parentId: null,
-        },
-        includeMemories,
-        origin: backendBaseUrl(),
-        caller: "parent",
-        newAgentSession: { agentId, parentAgentSessionId },
-        delegatedBy: {
-          parentTurnId,
-          parentToolCallId: toolCallId,
-          runSource,
-          onStarted: started.resolve,
-        },
-      }),
-    ),
-  );
-  // why: a failure after the claim ends the Session, which tells the parent; only an earlier one rejects here
-  void response.then(({ body }) => body?.cancel()).catch(started.reject);
-  await started.promise;
-  return agentSessionId;
-};
+          includeMemories,
+          origin: backendBaseUrl(),
+          caller: "parent",
+          newAgentSession: { agentId, parentAgentSessionId },
+          delegatedBy: {
+            parentTurnId,
+            parentToolCallId: toolCallId,
+            runSource,
+            events,
+            watcher: {
+              onStarted: started.resolve,
+              onProgress,
+              onEnded: ended.resolve,
+            },
+          },
+        }),
+      ),
+    );
+    // why: a failure after the claim ends the Session, which tells the parent; only an earlier one rejects here
+    void response.then(({ body }) => body?.cancel()).catch(started.reject);
+    await started.promise;
+    return { agentSessionId, ended: ended.promise, cancel };
+  },
+});
 
 const workspaceAllowsMemories = async (
   workspaceId: string,

@@ -150,3 +150,9 @@ Fragment 6's recorded condition — "a global Context, a per-Workspace Context, 
 both" — is narrowed to the global Context. Per-Workspace Contexts no longer
 exist: only the Workspace Owner runs Sessions there, so they duplicated the
 Workspace's own Context. The text above is left as written.
+
+## Note: one place renders a Sub-Agent's prompt after issue #2709
+
+`createSubAgentDelegate` is gone: a delegated task is a normal Turn (ADR-0063),
+so its prompt, guardrails last, is rendered where every Turn's is. The text
+above is left as written.

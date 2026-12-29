@@ -85,3 +85,8 @@ project does not have.
 > the running reply or the User's next Turn. Trigger runs and A2A Sessions still
 > wait for their Tasks and cancel them with the parent. The Session's kind
 > decides, never the model or a setting (#2598).
+
+> **Update (2026-12-30): A delegated task is a normal Turn.** Delegating sends a
+> message to a new Session of the Sub-Agent and runs a Turn there, whoever asked,
+> and that Turn has its own record. Whether the parent waits is unchanged. See
+> [ADR-0063](0063-delegating-is-sending-a-message-to-a-session.md).

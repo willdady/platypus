@@ -7,7 +7,7 @@ import type {
 import { MockLanguageModelV3 } from "ai/test";
 import { z } from "zod";
 import { startRun } from "./run-lifecycle.ts";
-import { driveAgentSession, driveDelegate, driveOnce } from "./drive.ts";
+import { driveAgentSession, driveOnce } from "./drive.ts";
 import { createRunSteering, type DriveSteering } from "./steering.ts";
 import { CONTEXT_OVERFLOW_MESSAGE } from "./stream-error.ts";
 import { TOOL_RESULT_TOO_LARGE } from "./context-overflow-recovery.ts";
@@ -152,7 +152,6 @@ describe("an overflow right after a tool step (R3)", () => {
       value: TOOL_RESULT_TOO_LARGE,
     });
     expect(result.status).toBe("succeeded");
-    expect(result.failure).toBeUndefined();
   });
 
   it("stores the tool error as that call's result, so the Transcript re-sends it", async () => {
@@ -321,25 +320,30 @@ describe("an overflow with no tool step before it (R1)", () => {
     const { run, outcome } = startRecordedRun();
 
     await expect(
-      driveOnce({ plan: planOf(model), run, prompt: "hi" }),
+      driveOnce({
+        plan: planOf(model),
+        run,
+        modelMessages: [{ role: "user", content: "hi" }],
+      }),
     ).rejects.toThrow(CONTEXT_OVERFLOW_MESSAGE);
     expect(outcome[0]?.status).toBe("failed");
   });
 
   it("fails a Sub-Agent run with the actionable message", async () => {
     const { model } = scriptedModel("overflow");
-    const { run } = startRecordedRun();
+    const { run, outcome } = startRecordedRun();
 
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: planOf(model),
       run,
-      prompt: "hi",
-      agentId: "agent-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "agent-1" },
     });
     for await (const _ of drive.snapshots) void _;
     const result = await drive.done;
 
     expect(result.status).toBe("failed");
-    expect(result.failure).toBe(CONTEXT_OVERFLOW_MESSAGE);
+    expect(outcome[0].error?.message).toBe(CONTEXT_OVERFLOW_MESSAGE);
   });
 });
