@@ -70,10 +70,7 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
             media
             extra={
               canManage && (
-                <>
-                  <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-32" />
-                  <div className="mt-1 h-4" />
-                </>
+                <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-32" />
               )
             }
             actions={canManage ? <IconButtonSkeleton /> : null}

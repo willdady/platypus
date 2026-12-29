@@ -143,20 +143,18 @@ export function UnattachedWarning({ className }: { className?: string }) {
   );
 }
 
-// why: keep the empty line while pending or non-zero, so every card is one height
 export function UnattachedWarningLine({
   count,
 }: {
   count: number | undefined;
 }) {
+  if (count !== 0) return null;
   return (
     <div
       className="mt-1 h-4 overflow-hidden whitespace-nowrap"
-      title={
-        count === 0 ? "Warning: Not attached to any workspaces." : undefined
-      }
+      title="Warning: Not attached to any workspaces."
     >
-      {count === 0 && <UnattachedWarning className="mt-0" />}
+      <UnattachedWarning className="mt-0" />
     </div>
   );
 }

@@ -254,7 +254,7 @@ describe.each(RESOURCES)(
       expect(screen.queryByText(/configured/)).not.toBeInTheDocument();
     });
 
-    it("reserves the Organization badge and both meta lines in the Organization skeleton", async () => {
+    it("reserves the Organization badge and the sharing line in the Organization skeleton", async () => {
       authState.actor = "org-admin";
       mockScopedSWR({ [`/${entity}`]: { isLoading: true } });
       await renderList(<List orgId="org1" />);
@@ -264,7 +264,7 @@ describe.each(RESOURCES)(
       });
       /* eslint-disable testing-library/no-node-access */
       expect(loading.querySelectorAll(".h-badge.rounded-full")).toHaveLength(4);
-      expect(loading.querySelectorAll(".mt-1.h-4")).toHaveLength(8);
+      expect(loading.querySelectorAll(".mt-1.h-4")).toHaveLength(4);
       /* eslint-enable testing-library/no-node-access */
     });
 
@@ -278,7 +278,7 @@ describe.each(RESOURCES)(
       await renderRows([workspaceItem]);
 
       const line = screen.getByText(secondLine);
-      expect(line).toHaveClass("line-clamp-1", "min-h-[1lh]");
+      expect(line).toHaveClass("line-clamp-1");
       expect(line).toHaveAttribute("title", secondLine);
     });
 
@@ -439,7 +439,7 @@ describe.each(RESOURCES)(
         ).toHaveClass("border-warning");
       });
 
-      it("keeps the warning line's height when a row is attached to a Workspace", async () => {
+      it("leaves no blank warning line when a row is attached to a Workspace", async () => {
         authState.actor = "org-admin";
         mockScopedSWR({
           "/attachments?": [{ workspaceId: "ws1", workspaceName: "Eng" }],
@@ -452,7 +452,7 @@ describe.each(RESOURCES)(
           screen
             .getByRole("link", { name: new RegExp(item.name) })
             .querySelectorAll(".mt-1.h-4"),
-        ).toHaveLength(1);
+        ).toHaveLength(0);
         /* eslint-enable testing-library/no-node-access */
       });
 

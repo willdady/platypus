@@ -350,6 +350,20 @@ describe("EntityCardList card height", () => {
     expect(description).not.toHaveAttribute("title");
   });
 
+  it("fits a one-column card to its content", () => {
+    renderCards({
+      singleColumn: true,
+      ghosts: { ghosts: 1, rowGhosts: 0 },
+      items: [item, { id: "i2", name: "Beta", description: "" }],
+    });
+
+    expect(screen.getByRole("list")).not.toHaveClass("auto-rows-fr");
+    // why: Beta has no description, so Alpha's is the only one drawn
+    expect(screen.getByRole("paragraph")).toHaveTextContent("First");
+    expect(screen.getByRole("paragraph")).not.toHaveClass("min-h-[2lh]");
+    expect(screen.getAllByRole("listitem", { hidden: true })).toHaveLength(2);
+  });
+
   it("truncates the name, with the full name on hover", () => {
     renderCards();
 

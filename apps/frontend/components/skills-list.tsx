@@ -141,12 +141,9 @@ export function SkillCardsSkeleton({
       cards={cards}
       singleColumn={singleColumn}
       extra={
-        <>
-          {(agentLine || sharingLines) && (
-            <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-24" />
-          )}
-          {sharingLines && <div className="mt-1 h-4" />}
-        </>
+        (agentLine || sharingLines) && (
+          <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-24" />
+        )
       }
     />
   );

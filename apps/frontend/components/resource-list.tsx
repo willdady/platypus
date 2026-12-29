@@ -179,13 +179,7 @@ export function ResourceList({
               descriptionLines={1}
               extra={
                 canManageAttachments && (
-                  <>
-                    <SkeletonLine
-                      lineClassName="mt-1 h-4"
-                      className="h-3 w-24"
-                    />
-                    <div className="mt-1 h-4" />
-                  </>
+                  <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-24" />
                 )
               }
             />

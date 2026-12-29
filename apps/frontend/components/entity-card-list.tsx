@@ -22,8 +22,8 @@ type EntityCard = {
 };
 
 const DESCRIPTION_LINES = {
-  1: "line-clamp-1 min-h-[1lh]",
-  2: "line-clamp-2 min-h-[2lh]",
+  1: { clamp: "line-clamp-1", reserve: "min-h-[1lh]" },
+  2: { clamp: "line-clamp-2", reserve: "min-h-[2lh]" },
 } as const;
 
 type CardExtras = {
@@ -65,6 +65,7 @@ function EntityCardGrid<T extends EntityCard>({
   descriptionLines?: keyof typeof DESCRIPTION_LINES;
   "aria-label"?: string;
 }) {
+  const lines = DESCRIPTION_LINES[descriptionLines];
   const renderCard = (item: T, extras: CardExtras = {}) => {
     const shared = isShared?.(item) ?? false;
     const actionsNode = actions?.(item);
@@ -85,12 +86,18 @@ function EntityCardGrid<T extends EntityCard>({
             {badges?.(item)}
             {shared && <OrganizationBadge />}
           </ItemTitle>
-          <ItemDescription
-            className={cn("text-xs", DESCRIPTION_LINES[descriptionLines])}
-            title={item.description || undefined}
-          >
-            {item.description}
-          </ItemDescription>
+          {(!singleColumn || item.description) && (
+            <ItemDescription
+              className={cn(
+                "text-xs",
+                lines.clamp,
+                !singleColumn && lines.reserve,
+              )}
+              title={item.description || undefined}
+            >
+              {item.description}
+            </ItemDescription>
+          )}
           {meta?.(item)}
           {extras.meta}
         </ItemContent>
@@ -127,8 +134,8 @@ function EntityCardGrid<T extends EntityCard>({
     <ul
       aria-label={label}
       className={cn(
-        "grid grid-cols-1 auto-rows-fr gap-2",
-        !singleColumn && "lg:grid-cols-2 lg:gap-4",
+        "grid grid-cols-1 gap-2",
+        !singleColumn && "auto-rows-fr lg:grid-cols-2 lg:gap-4",
       )}
     >
       {items.map((item) => (
@@ -138,7 +145,7 @@ function EntityCardGrid<T extends EntityCard>({
             : renderCard(item)}
         </li>
       ))}
-      <GhostCards page={ghosts} />
+      {!singleColumn && <GhostCards page={ghosts} />}
     </ul>
   );
 }
