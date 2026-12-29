@@ -17,6 +17,7 @@ import {
   agentSession,
   agentSessionInbox,
   agentSessionMessage,
+  agentSessionTurn,
 } from "../db/schema.ts";
 import { ConflictError } from "../errors.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -32,7 +33,7 @@ vi.mock("../index.ts", () => ({
 }));
 vi.mock("./agent-session-inbox-start.ts", () => ({ startNextTurnFromInbox }));
 
-const { claimSessionRun, recoverStuckAgentSessions } =
+const { claimSessionRun, endTransferredTaskRuns, recoverStuckAgentSessions } =
   await import("./agent-session-run-lifecycle.ts");
 const { deleteMessage } = await import("./agent-session-messages.ts");
 type ClaimInput = Parameters<typeof claimSessionRun>[0];
@@ -61,6 +62,7 @@ beforeEach(async () => {
   await pg.exec(`
     DELETE FROM "a2a_task";
     DELETE FROM "agent_session_inbox";
+    DELETE FROM "agent_session_turn";
     DELETE FROM "agent_session_message";
     DELETE FROM "agent_session";
     DELETE FROM "agent";
@@ -704,5 +706,158 @@ describe("deleting a message around a Session run", () => {
     await deleteMessage("s1", "a0");
 
     expect(await deletedIds()).toEqual(["a0"]);
+  });
+});
+
+describe("the Turn record", () => {
+  const turns = () =>
+    db()
+      .select()
+      .from(agentSessionTurn)
+      .orderBy(asc(agentSessionTurn.startedAt), asc(agentSessionTurn.id));
+  const goSilent = () =>
+    pg.exec(
+      `UPDATE "agent_session" SET "run_heartbeat_at" = '2026-08-30 11:58:00'`,
+    );
+  const refuseTurnWrites = async (
+    when: "INSERT" | "UPDATE",
+    condition = "true",
+  ) => {
+    await pg.exec(`
+      CREATE FUNCTION refuse_turn() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION 'turn refused'; END $$ LANGUAGE plpgsql;
+      CREATE TRIGGER refuse_turn BEFORE ${when} ON "agent_session_turn"
+        FOR EACH ROW WHEN (${condition}) EXECUTE FUNCTION refuse_turn();
+      ALTER TABLE "agent_session_turn" ENABLE ALWAYS TRIGGER refuse_turn;
+    `);
+  };
+  const allowTurnWrites = () =>
+    pg.exec(`DROP FUNCTION IF EXISTS refuse_turn() CASCADE`);
+  afterEach(allowTurnWrites);
+
+  it("takes no Session when the record cannot be created", async () => {
+    await seedSession();
+    const before = await session();
+    await refuseTurnWrites("INSERT");
+
+    await expect(claim()).rejects.toThrow();
+
+    expect(await session()).toEqual(before);
+    expect(await messageIds()).toEqual([]);
+  });
+
+  it("saves no reply as succeeded when the record's end cannot be saved", async () => {
+    await seedSession();
+    const run = await claim();
+    await refuseTurnWrites("UPDATE", `NEW."status" = 'succeeded'`);
+
+    expect(await run.end(succeeded, reply)).toBe("ended");
+
+    expect(await session()).toMatchObject({
+      status: "failed",
+      activeLeafId: "m1",
+    });
+    expect(await messageIds()).toEqual(["m1"]);
+    expect(await turns()).toMatchObject([
+      {
+        status: "failed",
+        replyId: null,
+        error: "The Turn's reply could not be saved",
+        endedAt: T0,
+      },
+    ]);
+  });
+
+  it("leaves a Turn whose end can't be saved at all for recovery to end", async () => {
+    await seedSession();
+    const run = await claim();
+    await refuseTurnWrites("UPDATE");
+    await run.end(succeeded, reply);
+    expect((await session())?.status).toBe("running");
+    expect(await turns()).toMatchObject([{ status: "running" }]);
+
+    await allowTurnWrites();
+    await goSilent();
+    await recoverStuckAgentSessions();
+
+    expect((await session())?.status).toBe("failed");
+    expect(await turns()).toMatchObject([{ status: "failed" }]);
+  });
+
+  it("ends a silent run's record when the next Turn takes its Session", async () => {
+    await seedSession();
+    const run = await claim();
+    await run.saveProgress(reply);
+    await goSilent();
+
+    const next = await claimNext();
+
+    const [dead] = await turns();
+    expect(await turns()).toMatchObject([
+      {
+        id: "claim-1",
+        status: "failed",
+        replyId: "r1",
+        error: "Platypus restarted before this Turn finished",
+        endedAt: T0,
+      },
+      { id: "claim-2", status: "running", endedAt: null },
+    ]);
+    expect(await run.end(succeeded, reply)).toBe("lost");
+    await next.end({ status: "succeeded", messages: [] });
+    expect(await turns()).toMatchObject([
+      dead,
+      { id: "claim-2", status: "succeeded" },
+    ]);
+  });
+
+  it("ends a delegated task's record as cancelled when the Workspace is transferred", async () => {
+    await seedSession({ id: "parent" });
+    const run = await claim({
+      newAgentSession: { agentId: "a1", parentAgentSessionId: "parent" },
+    });
+
+    await db().transaction((tx) =>
+      endTransferredTaskRuns(
+        tx as unknown as Parameters<typeof endTransferredTaskRuns>[0],
+        "ws-1",
+        at(5),
+      ),
+    );
+
+    const ended = await turns();
+    expect(ended).toMatchObject([
+      { agentSessionId: "s1", status: "cancelled", endedAt: at(5) },
+    ]);
+    expect(await run.end(succeeded, reply)).toBe("lost");
+    expect(await turns()).toEqual(ended);
+  });
+
+  it("stores an error that holds a NUL character", async () => {
+    await seedSession();
+    const run = await claim();
+
+    await run.end({
+      status: "failed",
+      messages: [],
+      error: new Error("bad\u0000byte"),
+    });
+
+    expect(await turns()).toMatchObject([
+      { status: "failed", error: "badbyte" },
+    ]);
+  });
+
+  it.each<[string, Partial<typeof agentSession.$inferInsert>]>([
+    ["an A2A Session", { a2aEndpointId: "ep-1" }],
+    ["a Trigger run's Session", { triggerRunId: "run-1" }],
+  ])("is not kept for %s", async (_name, binding) => {
+    await seedSession(binding);
+
+    const run = await claim();
+    await run.end(succeeded, reply);
+
+    expect((await session())?.status).toBe("succeeded");
+    expect(await turns()).toEqual([]);
   });
 });

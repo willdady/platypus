@@ -113,6 +113,7 @@ export class AgentRunner {
     setDelegatedSession: ParentRunContext["setDelegatedSession"],
     fallbackAllowed: boolean,
     resolvedContext: TurnContext | undefined,
+    turnRecordId: string | undefined,
   ): Promise<Turn> {
     const { runId, ...turnRequest } = input;
     return prepareTurn(
@@ -132,6 +133,7 @@ export class AgentRunner {
         onActivity,
         run: {
           runId,
+          ...(turnRecordId ? { turnRecordId } : {}),
           scope,
           timeouts,
           setDelegateUsage,
@@ -154,6 +156,7 @@ export class AgentRunner {
     timeouts?: RunTimeouts;
     events?: RunEventRecorder;
     fallbackAllowed?: boolean;
+    turnRecordId?: string;
     assertNotCancelled?: () => void;
   }): Promise<{
     state: RunState;
@@ -242,6 +245,7 @@ export class AgentRunner {
           run.setDelegatedSession,
           params.fallbackAllowed ?? false,
           resolvedContext,
+          params.turnRecordId,
         ),
     );
 
@@ -315,6 +319,8 @@ export class AgentRunner {
         origin: options.origin,
         frontendUrl: options.frontendUrl,
         timeouts: options.timeouts,
+        // why: a Session with an Inbox keeps Turn records, each under its run's claim token
+        turnRecordId: options.steering?.claimToken,
         assertNotCancelled: options.assertNotCancelled,
       });
 
