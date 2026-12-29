@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { createAuthMiddleware, isAPIError } from "better-auth/api";
 import { authPlugins, authUserFieldOverrides } from "./auth-plugins.ts";
 import { requireInvitationToSignUp } from "./sign-up.ts";
 import { db } from "./index.ts";
@@ -53,6 +54,15 @@ export const auth = betterAuth({
         },
       },
     },
+  },
+  hooks: {
+    // why: better-auth's admin reset leaves the old sessions alive, so an intruder would stay signed in
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/admin/set-user-password") return;
+      if (isAPIError(ctx.context.returned)) return;
+      const { userId } = ctx.body as { userId: string };
+      await ctx.context.internalAdapter.deleteUserSessions(userId);
+    }),
   },
   session: {
     expiresIn: 60 * 60 * 24 * SESSION_LIFETIME_DAYS,

@@ -168,31 +168,70 @@ describe("REQUIRE_INVITATION_TO_SIGN_UP", () => {
       expect(withNewPassword.status).toBe(200);
     });
 
-    it("still lets an administrator reset another user's password", async () => {
-      const auth = await runnableAuth();
-      const { user } = await auth.api.createUser({ body: INVITEE });
-      const admin = {
-        email: "admin@example.com",
-        password: "admin-password",
-        name: "Admin",
-        role: "admin" as const,
+    describe("when an administrator resets another user's password", () => {
+      const resetAs = async (newPassword: string) => {
+        const auth = await runnableAuth();
+        const { user } = await auth.api.createUser({ body: INVITEE });
+        const admin = {
+          email: "admin@example.com",
+          password: "admin-password",
+          name: "Admin",
+          role: "admin" as const,
+        };
+        await auth.api.createUser({ body: admin });
+        const signIn = async (email: string, password: string) =>
+          new Headers({
+            cookie: sessionCookie(
+              await auth.api.signInEmail({
+                body: { email, password },
+                asResponse: true,
+              }),
+            ),
+          });
+        const userHeaders = await signIn(INVITEE.email, INVITEE.password);
+        const adminHeaders = await signIn(admin.email, admin.password);
+        const isSignedIn = async (headers: Headers) =>
+          (await auth.api.getSession({
+            headers,
+            query: { disableCookieCache: true },
+          })) !== null;
+        expect(await isSignedIn(userHeaders)).toBe(true);
+
+        const reset = await auth.api.setUserPassword({
+          body: { userId: user.id, newPassword },
+          headers: adminHeaders,
+          asResponse: true,
+        });
+
+        return {
+          auth,
+          status: reset.status,
+          userSignedIn: await isSignedIn(userHeaders),
+          adminSignedIn: await isSignedIn(adminHeaders),
+        };
       };
-      await auth.api.createUser({ body: admin });
-      const adminSession = await auth.api.signInEmail({
-        body: { email: admin.email, password: admin.password },
-        asResponse: true,
+
+      it("signs that user out, and lets them in with the new password", async () => {
+        const { auth, status, userSignedIn, adminSignedIn } =
+          await resetAs("reset-by-admin");
+
+        expect(status).toBe(200);
+        expect(userSignedIn).toBe(false);
+        expect(adminSignedIn).toBe(true);
+
+        const signedIn = await auth.api.signInEmail({
+          body: { email: INVITEE.email, password: "reset-by-admin" },
+          asResponse: true,
+        });
+        expect(signedIn.status).toBe(200);
       });
 
-      await auth.api.setUserPassword({
-        body: { userId: user.id, newPassword: "reset-by-admin" },
-        headers: new Headers({ cookie: sessionCookie(adminSession) }),
-      });
+      it("leaves them signed in when the reset is refused", async () => {
+        const { status, userSignedIn } = await resetAs("short");
 
-      const signedIn = await auth.api.signInEmail({
-        body: { email: INVITEE.email, password: "reset-by-admin" },
-        asResponse: true,
+        expect(status).toBe(400);
+        expect(userSignedIn).toBe(true);
       });
-      expect(signedIn.status).toBe(200);
     });
   });
 
