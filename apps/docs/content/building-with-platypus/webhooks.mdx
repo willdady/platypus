@@ -41,9 +41,10 @@ A Webhook subscribes to one or more events. The available events are:
 | `trigger_run.cancelled`  | A Trigger run ends `cancelled` — someone stopped it, the server shut down, or the Workspace was transferred. |
 | `trigger_run.suppressed` | The run-rate breaker drops a firing, so no Agent ran.                                                        |
 
-The form groups them under **Notifications**, **Cards** and **Trigger runs**.
-Every event starts selected on a new Webhook; turn off the ones you don't want.
-A Webhook needs at least one, so the last switch won't turn off.
+The form groups them under **Notifications**, **Cards** and **Trigger runs**,
+and shows each in plain words: `card.created` is **Card created**. Every event
+starts selected on a new Webhook; turn off the ones you don't want. A Webhook
+needs at least one, so the last switch won't turn off.
 
 Only two Notifications Platypus posts itself are silent: a Workspace transfer
 notice and a failed Trigger run's. Neither sends `notification.created`, so no

@@ -414,7 +414,7 @@ describe("TriggerForm — secondary reads", () => {
     setDataFor("/boards", undefined);
     setError(new Error("500"), "/boards");
     await renderEventTriggerForm();
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
       /Failed to load boards/,
@@ -426,7 +426,7 @@ describe("TriggerForm — secondary reads", () => {
     setDataFor("/boards/board-1/state", undefined);
     setError(new Error("500"), "/boards/board-1/state");
     await renderEventTriggerForm();
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
     await selectOption("All boards", "Board One");
 
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -491,7 +491,7 @@ describe("TriggerForm — event picker", () => {
   it("offers no Trigger run events, which only a Webhook can subscribe to", async () => {
     await renderEventTriggerForm();
 
-    expect(screen.getByLabelText("card.updated")).toBeInTheDocument();
+    expect(screen.getByLabelText("Card updated")).toBeInTheDocument();
     expect(screen.queryByText("Trigger runs")).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText("trigger_run.failed"),
@@ -502,12 +502,12 @@ describe("TriggerForm — event picker", () => {
 describe("TriggerForm — switching type", () => {
   it("keeps what was entered under a type when the user switches away and back", async () => {
     await renderEventTriggerForm();
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
 
     await selectOption("Event", "Cron");
     await selectOption("Cron", "Event");
 
-    expect(screen.getByLabelText("card.updated")).toBeChecked();
+    expect(screen.getByLabelText("Card updated")).toBeChecked();
   });
 });
 
@@ -515,7 +515,7 @@ describe("TriggerForm — board and column filters", () => {
   it("hides the column filter until a board is selected", async () => {
     await renderEventTriggerForm();
 
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
 
     expect(
       screen.queryByText("Only cards in this Column"),
@@ -532,13 +532,13 @@ describe("TriggerForm — changed-fields filter", () => {
     await renderEventTriggerForm();
 
     expect(
-      screen.queryByText("Only when these fields change (card.updated)"),
+      screen.queryByText("Only when these fields change (Card updated)"),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
 
     expect(
-      screen.getByText("Only when these fields change (card.updated)"),
+      screen.getByText("Only when these fields change (Card updated)"),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Assignees")).toBeInTheDocument();
     // why: card.moved is the Column event, so Column is not a changed field
@@ -548,10 +548,10 @@ describe("TriggerForm — changed-fields filter", () => {
   it("clears the changed-fields filter when card.updated is deselected", async () => {
     await renderEventTriggerForm();
 
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
     fireEvent.click(screen.getByLabelText("Assignees"));
-    fireEvent.click(screen.getByLabelText("card.updated"));
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
 
     expect(screen.getByLabelText("Assignees")).not.toBeChecked();
   });
@@ -566,7 +566,7 @@ describe("TriggerForm — changed-fields filter", () => {
     fireEvent.change(screen.getByLabelText("Instruction"), {
       target: { value: "Do something" },
     });
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
     fireEvent.click(screen.getByLabelText("Assignees"));
 
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
@@ -809,7 +809,7 @@ describe("TriggerForm — editing a saved trigger", () => {
       <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
     );
 
-    expect(screen.getByLabelText("card.updated")).toBeChecked();
+    expect(screen.getByLabelText("Card updated")).toBeChecked();
     expect(screen.getByLabelText("Assignees")).toBeChecked();
     update();
 

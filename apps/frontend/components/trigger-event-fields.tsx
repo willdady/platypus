@@ -4,10 +4,13 @@ import {
   Field,
   FieldDescription,
   FieldError,
-  FieldLabel,
   FieldTitle,
 } from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
+import {
+  SwitchOption,
+  EVENT_TRIGGER_EVENT_GROUPS,
+  EventSwitches,
+} from "@/components/event-switches";
 import { SelectItem } from "@/components/ui/select";
 import { FormSelectField } from "@/components/form-select-field";
 import { ReadErrorAlert } from "@/components/read-error-alert";
@@ -15,16 +18,12 @@ import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useEffect, useState } from "react";
 import {
-  eventTriggerEventSchema,
   type EventTriggerEvent,
   type KanbanBoard,
   type KanbanBoardState,
 } from "@platypus/schemas";
 import type { TriggerFieldsProps } from "@/components/trigger-form";
 import { toggleInList } from "@/lib/toggle-in-list";
-
-// why: webhook-only trigger_run.* events are not subscribable
-const AVAILABLE_EVENTS = eventTriggerEventSchema.options;
 
 // why: mirrors kanban.ts changedCardFields; bookkeeping fields never appear
 const CHANGED_FIELD_OPTIONS = [
@@ -138,19 +137,12 @@ function TriggerEventFields({
       <Field aria-labelledby="trigger-events-label">
         <FieldTitle id="trigger-events-label">Events</FieldTitle>
         <FieldDescription>Events that trigger this Agent.</FieldDescription>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
-          {AVAILABLE_EVENTS.map((event) => (
-            <Field key={event} orientation="horizontal">
-              <Switch
-                id={`event-${event}`}
-                checked={selectedEvents.includes(event)}
-                onCheckedChange={() => handleEventToggle(event)}
-                disabled={disabled}
-              />
-              <FieldLabel htmlFor={`event-${event}`}>{event}</FieldLabel>
-            </Field>
-          ))}
-        </div>
+        <EventSwitches
+          groups={EVENT_TRIGGER_EVENT_GROUPS}
+          selected={selectedEvents}
+          onToggle={handleEventToggle}
+          disabled={disabled}
+        />
         {errors.config && <FieldError>{errors.config}</FieldError>}
       </Field>
 
@@ -217,27 +209,23 @@ function TriggerEventFields({
       {selectedEvents.includes("card.updated") && (
         <Field aria-labelledby="trigger-changed-fields-label">
           <FieldTitle id="trigger-changed-fields-label">
-            Only when these fields change (card.updated)
+            Only when these fields change (Card updated)
           </FieldTitle>
           <FieldDescription>
-            Run on <code>card.updated</code> only when one of these fields
-            changes. Leave all off to run on any change. Other events
-            aren&apos;t affected; for column changes, select{" "}
-            <code>card.moved</code>.
+            Run on Card updated only when one of these fields changes. Leave all
+            off to run on any change. Other events aren&apos;t affected; for
+            column changes, select Card moved.
           </FieldDescription>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-2">
             {CHANGED_FIELD_OPTIONS.map((field) => (
-              <Field key={field.value} orientation="horizontal">
-                <Switch
-                  id={`changed-field-${field.value}`}
-                  checked={filterChangedFields.includes(field.value)}
-                  onCheckedChange={() => handleChangedFieldToggle(field.value)}
-                  disabled={disabled}
-                />
-                <FieldLabel htmlFor={`changed-field-${field.value}`}>
-                  {field.label}
-                </FieldLabel>
-              </Field>
+              <SwitchOption
+                key={field.value}
+                id={`changed-field-${field.value}`}
+                label={field.label}
+                checked={filterChangedFields.includes(field.value)}
+                onToggle={() => handleChangedFieldToggle(field.value)}
+                disabled={disabled}
+              />
             ))}
           </div>
         </Field>

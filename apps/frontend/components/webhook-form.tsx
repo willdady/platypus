@@ -5,7 +5,6 @@ import {
   FieldLabel,
   FieldGroup,
   FieldSet,
-  FieldLegend,
   FieldDescription,
   FieldError,
   FieldTitle,
@@ -20,17 +19,18 @@ import {
 } from "@/components/key-value-rows-editor";
 import { Input } from "@/components/ui/input";
 import {
-  eventTriggerEventSchema,
-  triggerRunWebhookEventSchema,
   WEBHOOK_NAME_MAX_LENGTH,
   type Webhook,
   type WebhookEvent,
 } from "@platypus/schemas";
+import {
+  EventSwitches,
+  WEBHOOK_EVENT_GROUPS,
+} from "@/components/event-switches";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { Button } from "@/components/ui/button";
 import { IconAction } from "@/components/icon-action";
-import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
@@ -64,39 +64,7 @@ type WebhookFormProps = {
   webhookId?: string;
 };
 
-// why: trigger run events are Webhook-only; an Event Trigger cannot subscribe
-const EVENT_GROUPS = [
-  {
-    label: "Notifications",
-    events: eventTriggerEventSchema.options.filter((e) =>
-      e.startsWith("notification."),
-    ),
-  },
-  {
-    label: "Cards",
-    events: eventTriggerEventSchema.options.filter((e) =>
-      e.startsWith("card."),
-    ),
-  },
-  { label: "Trigger runs", events: triggerRunWebhookEventSchema.options },
-];
-
-const ALL_EVENTS = EVENT_GROUPS.flatMap((group) => group.events);
-
-const EVENT_LABELS: Record<string, string> = {
-  "notification.created": "Notification created",
-  "notification.updated": "Notification updated",
-  "notification.read": "Notification read",
-  "notification.dismissed": "Notification dismissed",
-  "card.created": "Card created",
-  "card.updated": "Card updated",
-  "card.moved": "Card moved",
-  "card.deleted": "Card deleted",
-  "trigger_run.succeeded": "Trigger run succeeded",
-  "trigger_run.failed": "Trigger run failed",
-  "trigger_run.cancelled": "Trigger run cancelled",
-  "trigger_run.suppressed": "Trigger run suppressed",
-};
+const ALL_EVENTS = WEBHOOK_EVENT_GROUPS.flatMap((group) => group.events);
 
 const RETRACTABLE_FIELDS = [
   "name",
@@ -134,7 +102,7 @@ function WebhookFormSkeleton({ editing }: { editing: boolean }) {
           <div className="flex flex-col gap-3">
             <Skeleton className="h-3.5 w-16" />
             <Skeleton className="mb-3 h-3.5 w-1/2" />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {ALL_EVENTS.map((event) => (
                 <InlineSwitchSkeleton key={event} />
               ))}
@@ -334,28 +302,12 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
             <FieldDescription className="mb-3">
               Events that trigger webhook delivery.
             </FieldDescription>
-            <div className="flex flex-col gap-5">
-              {EVENT_GROUPS.map((group) => (
-                <FieldSet key={group.label} className="gap-0">
-                  <FieldLegend variant="label">{group.label}</FieldLegend>
-                  <div className="grid grid-cols-2 gap-3">
-                    {group.events.map((event) => (
-                      <div key={event} className="flex items-center gap-3">
-                        <Switch
-                          id={`event-${event}`}
-                          checked={events.includes(event)}
-                          onCheckedChange={() => toggleEvent(event)}
-                          disabled={isSubmitting}
-                        />
-                        <FieldLabel htmlFor={`event-${event}`} className="mb-0">
-                          {EVENT_LABELS[event]}
-                        </FieldLabel>
-                      </div>
-                    ))}
-                  </div>
-                </FieldSet>
-              ))}
-            </div>
+            <EventSwitches
+              groups={WEBHOOK_EVENT_GROUPS}
+              selected={events}
+              onToggle={toggleEvent}
+              disabled={isSubmitting}
+            />
             {validationErrors.events && (
               <FieldError>{validationErrors.events}</FieldError>
             )}

@@ -104,9 +104,10 @@ will fire.
 
 ### Or choose events (Event)
 
-For an Event Trigger, select one or more **Events** (e.g. `card.created`,
-`card.updated`, `card.moved`, `notification.created`). A Trigger run ending is
-not among them: those events go only to a
+For an Event Trigger, select one or more **Events**, grouped under **Notifications**
+and **Cards**. The form shows each in plain words: `card.created` is **Card
+created**, `card.updated` is **Card updated**. A Trigger run ending is not among
+them: those events go only to a
 [Webhook](/building-with-platypus/webhooks#trigger-run-events). Optionally
 narrow with **Only cards in this Board** and **Only cards in this Column** so
 the Trigger only fires for activity in one place. The filters appear once you
@@ -122,7 +123,7 @@ Agent whenever a card enters a specific column, without re-firing on later
 edits to cards already sitting there.
 
 When `card.updated` is among the selected events, an **Only when these fields
-change (card.updated)** control appears — pick one or more card attributes
+change (Card updated)** control appears — pick one or more card attributes
 (Title, Body, Labels, Assignees, Due date, Priority) and `card.updated` fires
 only when one
 of them actually changed, not on every write to a matching card. Leave them all
