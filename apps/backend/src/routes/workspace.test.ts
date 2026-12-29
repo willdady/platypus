@@ -62,7 +62,6 @@ describe("Workspace Routes", () => {
     name: "WS 1",
     organizationId: "org-1",
     ownerId: "user-1",
-    providerSelfManagement: false,
     mcpSelfManagement: false,
     inboundTriggersAllowed: false,
     ...over,
@@ -100,7 +99,19 @@ describe("Workspace Routes", () => {
         ],
         ...rows,
       },
-      options.db,
+      {
+        ...options.db,
+        unique: {
+          ...options.db?.unique,
+          provider: [
+            ...(options.db?.unique?.provider ?? []),
+            {
+              name: "unique_provider_name_org",
+              columns: ["organizationId", "name"],
+            },
+          ],
+        },
+      },
     );
   };
 
@@ -250,19 +261,57 @@ describe("Workspace Routes", () => {
       expect(created).not.toHaveProperty("sandbox");
       expect(fake.tables.provider.at(-1)).toMatchObject({
         name: "OpenAI",
-        workspaceId: created.id,
-        organizationId: null,
+        organizationId: "org-1",
       });
-      expect(fake.tables.attachment).toEqual([
-        expect.objectContaining({
-          workspaceId: created.id,
-          resourceType: "provider",
-          resourceId: "shared-1",
-        }),
-      ]);
+      expect(fake.tables.provider.at(-1)).not.toHaveProperty("workspaceId");
+      expect(fake.tables.attachment).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            workspaceId: created.id,
+            resourceType: "provider",
+            resourceId: "shared-1",
+          }),
+          expect.objectContaining({
+            workspaceId: created.id,
+            resourceType: "provider",
+            resourceId: fake.tables.provider.at(-1)!.id,
+          }),
+        ]),
+      );
+      expect(fake.tables.attachment).toHaveLength(2);
       expect(fake.tables.sandbox).toEqual([
         expect.objectContaining({ name: "Local", workspaceId: created.id }),
       ]);
+    });
+
+    it("creates neither the Workspace nor the Provider when the Provider name is already used in the Organization", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({
+        role: "admin",
+        rows: {
+          provider: [
+            { ...sharedProviders.provider[0], name: "OpenAI" },
+            sharedProviders.provider[1],
+          ],
+        },
+      });
+
+      const res = await post(provisioned);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: [
+          {
+            path: ["provider", "name"],
+            message:
+              'A Provider named "OpenAI" already exists in this Organization',
+          },
+        ],
+      });
+      expect(fake.tables.workspace).toHaveLength(2);
+      expect(fake.tables.provider).toHaveLength(2);
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
+      expect(fake.tables.attachment ?? []).toEqual([]);
     });
 
     const memorySharedProviders = {
@@ -678,15 +727,20 @@ describe("Workspace Routes", () => {
     const ownProvider = (over: Store[string][number] = {}) => ({
       id: "provider-1",
       providerType: "OpenAI",
-      organizationId: null,
-      workspaceId: "ws-1",
+      organizationId: "org-1",
       ...over,
     });
+
+    const ownAttachment = {
+      id: "att-provider-1",
+      workspaceId: "ws-1",
+      resourceType: "provider",
+      resourceId: "provider-1",
+    };
 
     const otherOrgProvider = {
       id: "provider-other-org",
       organizationId: "org-2",
-      workspaceId: null,
       memoryExtractionModelId: "model-x",
       embeddingModelId: "embed-x",
     };
@@ -716,7 +770,6 @@ describe("Workspace Routes", () => {
           context: "Keep me",
           memoryExtractionProviderId: "provider-1",
           memoryEmbeddingProviderId: "provider-1",
-          providerSelfManagement: true,
           mcpSelfManagement: true,
           inboundTriggersAllowed: true,
         },
@@ -726,7 +779,6 @@ describe("Workspace Routes", () => {
         context: undefined,
         memoryExtractionProviderId: undefined,
         memoryEmbeddingProviderId: undefined,
-        providerSelfManagement: undefined,
         mcpSelfManagement: undefined,
         inboundTriggersAllowed: undefined,
         memoryNoteDismissed: true,
@@ -738,7 +790,6 @@ describe("Workspace Routes", () => {
         memoryExtractionProviderId: "provider-1",
         memoryEmbeddingProviderId: "provider-1",
         memoryNoteDismissed: true,
-        providerSelfManagement: true,
         mcpSelfManagement: true,
         inboundTriggersAllowed: true,
       });
@@ -766,7 +817,6 @@ describe("Workspace Routes", () => {
       const fake = world();
 
       const res = await put({
-        providerSelfManagement: true,
         mcpSelfManagement: true,
         inboundTriggersAllowed: true,
       });
@@ -774,10 +824,19 @@ describe("Workspace Routes", () => {
       expect(res.status).toBe(200);
       expect(fake.tables.workspace[0]).toMatchObject({
         name: "My Workspace",
-        providerSelfManagement: false,
         mcpSelfManagement: false,
         inboundTriggersAllowed: false,
       });
+    });
+
+    it("refuses the removed providerSelfManagement field", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin" });
+
+      const res = await put({ providerSelfManagement: true });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.workspace[0]).toEqual(ws1());
     });
 
     it("lets an org admin set delegation flags", async () => {
@@ -836,7 +895,9 @@ describe("Workspace Routes", () => {
       "rejects a memory %s provider without the needed model",
       async (_kind, field, error) => {
         mockSession({ id: "user-1", role: "user" });
-        const fake = world({ rows: { provider: [ownProvider()] } });
+        const fake = world({
+          rows: { provider: [ownProvider()], attachment: [ownAttachment] },
+        });
 
         const res = await put({ [field]: "provider-1" });
 
@@ -849,7 +910,10 @@ describe("Workspace Routes", () => {
     it("names both memory providers when both are invalid", async () => {
       mockSession({ id: "user-1", role: "user" });
       const fake = world({
-        rows: { provider: [ownProvider(), otherOrgProvider] },
+        rows: {
+          provider: [ownProvider(), otherOrgProvider],
+          attachment: [ownAttachment],
+        },
       });
 
       const res = await put({
@@ -880,7 +944,12 @@ describe("Workspace Routes", () => {
       "accepts a workspace-visible memory %s provider that has the model",
       async (_kind, field, models) => {
         mockSession({ id: "user-1", role: "user" });
-        const fake = world({ rows: { provider: [ownProvider(models)] } });
+        const fake = world({
+          rows: {
+            provider: [ownProvider(models)],
+            attachment: [ownAttachment],
+          },
+        });
 
         const res = await put({ [field]: "provider-1" });
 
@@ -890,6 +959,25 @@ describe("Workspace Routes", () => {
         });
       },
     );
+
+    it("rejects a memory provider attached only to another Workspace", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({
+        rows: {
+          provider: [ownProvider({ memoryExtractionModelId: "model-x" })],
+          attachment: [{ ...ownAttachment, workspaceId: "ws-2" }],
+        },
+      });
+
+      const res = await put({ memoryExtractionProviderId: "provider-1" });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error:
+          "Invalid memory provider settings: memoryExtractionProviderId provider-1 not found",
+      });
+      expect(fake.tables.workspace[0]).toEqual(ws1());
+    });
   });
 
   describe("DELETE /organizations/:orgId/workspaces/:workspaceId", () => {
@@ -907,6 +995,33 @@ describe("Workspace Routes", () => {
       expect(
         fake.queries.filter((q) => q.kind === "delete").map((q) => q.table),
       ).toEqual(["trigger", "agent", "workspace"]);
+    });
+
+    it("leaves the Workspace's Providers in the Organization and deletes no Provider rows", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({
+        rows: {
+          provider: [{ id: "provider-1", organizationId: "org-1" }],
+          attachment: [
+            {
+              id: "att-provider-1",
+              workspaceId: "ws-1",
+              resourceType: "provider",
+              resourceId: "provider-1",
+            },
+          ],
+        },
+      });
+
+      const res = await app.request("/organizations/org-1/workspaces/ws-1", {
+        method: "DELETE",
+      });
+
+      expect(res.status).toBe(200);
+      expect(fake.tables.provider.map((p) => p.id)).toContain("provider-1");
+      expect(
+        fake.queries.some((q) => q.kind === "delete" && q.table === "provider"),
+      ).toBe(false);
     });
 
     describe("stored files", () => {

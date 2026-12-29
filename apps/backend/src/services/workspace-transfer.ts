@@ -148,7 +148,6 @@ export const applyWorkspaceTransfer = async (
     .update(workspaceTable)
     .set({
       ownerId: newOwnerId,
-      providerSelfManagement: false,
       mcpSelfManagement: false,
       memoryNoteDismissed: false,
       updatedAt: now,

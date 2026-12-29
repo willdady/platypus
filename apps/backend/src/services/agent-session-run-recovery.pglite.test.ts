@@ -77,10 +77,12 @@ beforeEach(async () => {
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-a', 'org-1', 'u1', 'First'),
              ('ws-b', 'org-1', 'u1', 'Second');
-    INSERT INTO "provider"
-      ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('p-a', 'ws-a', 'A', 'openai', 'k', 'm', '[]'),
-             ('p-b', 'ws-b', 'B', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('p-a', 'org-1', 'A', 'openai', 'k', 'm', '[]'),
+             ('p-b', 'org-1', 'B', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-a' || '-' || 'ws-a', 'ws-a', 'provider', 'p-a'),
+             ('att-' || 'p-b' || '-' || 'ws-b', 'ws-b', 'provider', 'p-b');
     INSERT INTO "agent"
       ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-a', 'ws-a', 'p-a', 'A', 'Helps', 'm'),

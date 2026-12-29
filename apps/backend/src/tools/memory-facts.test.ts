@@ -47,10 +47,10 @@ beforeAll(async () => {
       VALUES ('ws-1', 'org-1', 'u1', 'Support'),
              ('ws-2', 'org-1', 'u1', 'Sales'),
              ('ws-other', 'org-2', 'u1', 'Elsewhere');
-    INSERT INTO "provider"
-      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "modelIds", "memory_extraction_model_id")
-      VALUES ('p-extract', 'ws-1', NULL, 'Extract', 'OpenAI', 'k', '[]', 'gpt-4o-mini');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id")
+      VALUES ('p-extract', 'org-1', 'Extract', 'OpenAI', 'k', '[]', 'gpt-4o-mini');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-extract' || '-' || 'ws-1', 'ws-1', 'provider', 'p-extract');
     UPDATE "workspace"
       SET "memory_extraction_provider_id" = 'p-extract'
       WHERE "id" = 'ws-1';

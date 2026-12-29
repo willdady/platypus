@@ -47,9 +47,7 @@ afterAll(() => pg.close());
 beforeEach(async () => {
   vi.clearAllMocks();
   await pg.exec(`
-    DELETE FROM "organization";
-    DELETE FROM "provider";
-    DELETE FROM "user";
+    TRUNCATE "user", "organization" CASCADE;
     INSERT INTO "user" ("id", "name", "email", "email_verified", "banned", "created_at", "updated_at") VALUES
       ('admin', 'Ada', 'ada@example.com', true, false, now(), now()),
       ('u-old', 'Olive', 'olive@example.com', true, false, now(), now()),
@@ -63,12 +61,15 @@ beforeEach(async () => {
       ('m-new', 'org-1', 'u-new', 'member'),
       ('m-banned', 'org-1', 'u-banned', 'member'),
       ('m-out', 'org-2', 'u-out', 'member');
-    INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name", "provider_self_management", "mcp_self_management") VALUES
-      ('ws-1', 'org-1', 'u-old', 'Support', true, true),
-      ('ws-2', 'org-1', 'u-old', 'Other', true, true);
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds") VALUES
-      ('p-1', 'ws-1', 'P', 'openai', 'k', 'm', '[]'),
-      ('p-2', 'ws-2', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name", "mcp_self_management") VALUES
+      ('ws-1', 'org-1', 'u-old', 'Support', true),
+      ('ws-2', 'org-1', 'u-old', 'Other', true);
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('p-1', 'org-1', 'P1', 'openai', 'k', 'm', '[]'),
+             ('p-2', 'org-1', 'P2', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1'),
+             ('att-' || 'p-2' || '-' || 'ws-2', 'ws-2', 'provider', 'p-2');
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id") VALUES
       ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm'),
       ('agent-2', 'ws-2', 'p-2', 'Helper', 'Helps', 'm');
@@ -253,19 +254,11 @@ describe("transferWorkspace, whatever the history choice", () => {
       ]);
       expect(
         await rows(
-          `SELECT "id", "provider_self_management", "mcp_self_management" FROM "workspace" ORDER BY "id"`,
+          `SELECT "id", "mcp_self_management" FROM "workspace" ORDER BY "id"`,
         ),
       ).toEqual([
-        {
-          id: "ws-1",
-          provider_self_management: false,
-          mcp_self_management: false,
-        },
-        {
-          id: "ws-2",
-          provider_self_management: true,
-          mcp_self_management: true,
-        },
+        { id: "ws-1", mcp_self_management: false },
+        { id: "ws-2", mcp_self_management: true },
       ]);
     },
   );
@@ -278,6 +271,14 @@ describe("transferWorkspace, whatever the history choice", () => {
       expect(await ids("kanban_board")).toEqual(["board-1"]);
       expect(await ids("sandbox")).toEqual(["sb-1", "sb-2"]);
       expect(await ids("provider")).toEqual(["p-1", "p-2"]);
+      expect(
+        await rows(
+          `SELECT "workspace_id", "resource_id" FROM "attachment" WHERE "resource_type" = 'provider' ORDER BY "resource_id"`,
+        ),
+      ).toEqual([
+        { workspace_id: "ws-1", resource_id: "p-1" },
+        { workspace_id: "ws-2", resource_id: "p-2" },
+      ]);
       expect(await rows(`SELECT "id", "user_id" FROM "context"`)).toEqual([
         { id: "ctx-1", user_id: "u-old" },
       ]);

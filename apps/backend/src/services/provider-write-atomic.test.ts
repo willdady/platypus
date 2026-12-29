@@ -29,11 +29,6 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => pg.close());
 
-const workspaceScope = {
-  kind: "workspace" as const,
-  ctx: { orgId: "org-1", workspaceId: "ws-1" },
-};
-
 beforeEach(async () => {
   await pg.exec(`
     DELETE FROM "agent";
@@ -45,10 +40,12 @@ beforeEach(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "embedding_model_id", "modelIds")
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "embedding_model_id", "modelIds")
       VALUES
-        ('p1', 'ws-1', 'Primary', 'OpenAI', 'k', 'm', 'embed-small', '[]'),
-        ('p2', 'ws-1', 'Secondary', 'OpenAI', 'k', 'm', NULL, '[]');
+        ('p1', 'org-1', 'Primary', 'OpenAI', 'k', 'm', 'embed-small', '[]'),
+        ('p2', 'org-1', 'Secondary', 'OpenAI', 'k', 'm', NULL, '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-p1', 'ws-1', 'provider', 'p1'), ('att-p2', 'ws-1', 'provider', 'p2');
     UPDATE "workspace" SET "memory_embedding_provider_id" = 'p1' WHERE "id" = 'ws-1';
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
@@ -58,8 +55,6 @@ beforeEach(async () => {
       VALUES ('session-1', 'Talked about orders', '[]', '[0.1,0.2,0.3]');
   `);
 });
-
-const UNIQUE_VIOLATION = "23505";
 
 const embeddings = async () =>
   (
@@ -77,9 +72,9 @@ const provider = async (id: string) =>
   ).rows;
 
 describe("updateProvider", () => {
-  it("keeps the Provider row when an embedding-model change fails on a duplicate name", async () => {
+  it("keeps the Provider row when a rename clashes with another name in the Organization", async () => {
     await expect(
-      updateProvider(workspaceScope, "p1", {
+      updateProvider("org-1", "p1", {
         name: "Secondary",
         providerType: "OpenAI",
         apiKey: "k",
@@ -89,7 +84,9 @@ describe("updateProvider", () => {
         memoryExtractionModelId: "m",
         embeddingModelId: "embed-large",
       }),
-    ).rejects.toMatchObject({ cause: { code: UNIQUE_VIOLATION } });
+    ).rejects.toThrow(
+      'A Provider named "Secondary" already exists in this Organization',
+    );
 
     expect(await provider("p1")).toEqual([
       { name: "Primary", embedding_model_id: "embed-small" },
@@ -97,7 +94,7 @@ describe("updateProvider", () => {
   });
 
   it("leaves stored embeddings untouched when the embedding model changes", async () => {
-    await updateProvider(workspaceScope, "p1", {
+    await updateProvider("org-1", "p1", {
       name: "Primary",
       providerType: "OpenAI",
       apiKey: "k",
@@ -116,7 +113,7 @@ describe("updateProvider", () => {
 
   it("refuses switching to Anthropic and keeps embeddings when a Workspace uses the Provider for memory embeddings", async () => {
     await expect(
-      updateProvider(workspaceScope, "p1", {
+      updateProvider("org-1", "p1", {
         name: "Primary",
         providerType: "Anthropic",
         apiKey: "k",
@@ -137,8 +134,9 @@ describe("updateProvider", () => {
 });
 
 describe("deleteProvider", () => {
-  it("deletes the Provider row when no Agent uses it", async () => {
-    await deleteProvider(workspaceScope, "p2");
+  it("deletes the Provider row after it is detached and no Agent uses it", async () => {
+    await pg.exec(`DELETE FROM "attachment" WHERE "resource_id" = 'p2'`);
+    await deleteProvider("org-1", "p2");
 
     expect(await provider("p2")).toEqual([]);
   });

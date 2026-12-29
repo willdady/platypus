@@ -33,3 +33,7 @@ Dashboards were removed in 4.0.0 (#1430), so "keeps Boards, Sandbox files and Da
 ## Update (2026-12-26): User facts
 
 ADR-0060 narrows the **History** rule above: a Workspace transfer always deletes every **User fact**, whether or not history is kept, because they describe the previous Owner. The rest of the history choice is unchanged.
+
+## Update (2026-12-29): Providers on transfer
+
+Providers are Organization-only ([ADR-0062](0062-providers-belong-to-the-organization.md)), so a transfer no longer switches off Owner-managed Providers and the confirm step no longer lists Workspace Provider keys. A transferred Workspace keeps its Provider attachments; the Organization, through its Org Admins, still governs every Provider key. Owner-managed MCP servers are still switched off by the transfer, and the rest of this ADR is unchanged.

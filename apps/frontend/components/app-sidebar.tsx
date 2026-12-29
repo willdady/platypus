@@ -6,8 +6,11 @@ import type { AgentResponse } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
 import { useShownAgentId } from "@/hooks/use-shown-agent-id";
-import { canManageSharedResource, canPinAgent } from "@/lib/authorization";
-import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
+import {
+  canManageOrgSharedResource,
+  canManageSharedResource,
+  canPinAgent,
+} from "@/lib/authorization";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useHasNoProviders } from "@/hooks/use-has-no-providers";
 import { useOptimisticRows } from "@/hooks/use-optimistic-rows";
@@ -129,7 +132,7 @@ export function AppSidebar() {
   const activeAgentId = opener?.openingAgentId ?? shownAgentId;
 
   const hasNoProviders = useHasNoProviders(scope);
-  const canAddProvider = useCanConfigureWorkspaceResource("provider");
+  const canAddProvider = canManageOrgSharedResource(actor);
 
   const [filterState, setFilterState] = useState({
     scopeKey,

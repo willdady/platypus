@@ -59,6 +59,8 @@ afterAll(async () => {
 beforeEach(async () => {
   await client.query(`
     DELETE FROM "user_fact";
+    DELETE FROM "trigger";
+    DELETE FROM "agent";
     DELETE FROM "organization";
     DELETE FROM "user";
     INSERT INTO "user" ("id", "name", "email") VALUES
@@ -198,8 +200,10 @@ describe("adding a fact that is already saved", () => {
         { text },
       );
     await client.query(`
-      INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id")
-        VALUES ('p-1', 'ws-1', 'P', 'OpenAI', 'k', '[]', 'm');
+      INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id")
+      VALUES ('p-1', 'org-1', 'P', 'OpenAI', 'k', '[]', 'm');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1');
       INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
         VALUES ('a-1', 'ws-1', 'p-1', 'A', 'D', 'm');
       INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")

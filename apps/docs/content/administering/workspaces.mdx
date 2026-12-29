@@ -1,6 +1,6 @@
 ---
 title: Workspace settings
-description: The per-Workspace form — its About this Workspace text, the memory Providers, the two switches that hand work to the owner, whether it takes Inbound Trigger calls, and transferring it to another member.
+description: The per-Workspace form — its About this Workspace text, the memory Providers, the switch that hands MCP servers to the owner, whether it takes Inbound Trigger calls, and transferring it to another member.
 ---
 
 import { Callout } from "nextra/components";
@@ -11,7 +11,7 @@ Most of what makes a Workspace behave the way it does is one form:
 **Workspace Settings**, opened from **Workspace settings** at the foot of the
 rail down the left edge of any Workspace screen (on a phone, in the sheet the
 top bar's menu button opens): a **Name**, **About this Workspace**, two
-Provider dropdowns, plus an **Admin controls** group with three switches only an
+Provider dropdowns, plus an **Admin controls** group with two switches only an
 Org Admin sees. Above it, **Organization ID** and **Workspace ID** each have a
 copy button.
 
@@ -28,10 +28,13 @@ the last one.
    - **Owner** — the member who will own it. Defaults to you.
    - **About this Workspace** — optional text about the Workspace.
 2. **Provider** — required, because a Workspace cannot run a Session without one.
-   Either turn on one or more of the Organization's Shared Providers under
-   **Shared provider**, or switch to **New provider** and fill in one scoped to
-   this Workspace. The step opens on **Shared provider** when the Organization
-   has any, and on **New provider** when it has none.
+   Either turn on one or more of the Organization's existing Providers under
+   **Shared provider**, or switch to **New provider** and fill in one. A new
+   Provider is added to the Organization and attached to this Workspace in the
+   same save; admins can later attach it to other Workspaces. The step opens on
+   **Shared provider** when the Organization has any, and on **New provider**
+   when it has none. If the name is already used in the Organization, the save
+   fails with an error on **Name** and nothing is created.
 3. **Memory** — **Turn on Memory (Recommended)** is off by default, and **Next** works either
    way. Turning it on extracts memories from conversations in the background
    using the Provider you chose. With **New provider**, the switch is available
@@ -84,31 +87,30 @@ that Workspace.
   first, then come back.
 </Callout>
 
-## The two delegation switches
+## The delegation switch
 
-Both sit under **Admin controls**, which only an Org Admin sees, and both are
-**off** by default. Off means only Org Admins may configure that resource in
-this Workspace.
+Under **Admin controls**, which only an Org Admin sees, **Owner-managed MCP
+servers** is **off** by default. Off means only Org Admins may configure MCP
+servers in this Workspace.
 
-- **Owner-managed providers** — lets the Workspace Owner create and edit
-  Workspace-scoped Providers. Turn it on where the owner legitimately holds their
-  own vendor key.
 - **Owner-managed MCP servers** — lets the Workspace Owner register and authorize
   their own MCP servers. Turn it on for personal-credential integrations, where
   requiring an admin for every connection is friction with no safety benefit.
 
 <Callout type="warning">
-  These switches hand out real reach, per Workspace. An owner with
-  **Owner-managed MCP servers** on can point an Agent at any MCP server they can
-  reach, with credentials you never see, and you will not be asked. Turn it on
-  deliberately, for Workspaces whose owner you'd trust with that, and not as a
-  blanket default to stop people filing tickets.
+  This switch hands out real reach, per Workspace. An owner with **Owner-managed
+  MCP servers** on can point an Agent at any MCP server they can reach, with
+  credentials you never see, and you will not be asked. Turn it on deliberately,
+  for Workspaces whose owner you'd trust with that, and not as a blanket default
+  to stop people filing tickets.
 </Callout>
 
-The switches only cover **Workspace-scoped** resources. An owner can never edit a
-Shared one. On the Sandbox they can rename it and set their own environment
-variables; creating or deleting it, and its backend, configuration and
-credentials, stay admin-only whatever these say.
+The switch only covers **Workspace-scoped** MCP servers. An owner can never edit
+a Shared resource, and **Providers** always belong to the Organization — only an
+Org Admin can create, edit, test, delete, attach or detach one. On the Sandbox
+the Owner can rename it and set their own environment variables; creating or
+deleting it, and its backend, configuration and credentials, stay admin-only
+whatever the switch says.
 
 ## Allow Inbound Triggers
 
@@ -145,7 +147,9 @@ Every transfer, whichever you pick:
   token;
 - clears MCP sign-ins and bearer tokens on this Workspace's own MCP servers,
   and the environment the owner set on its Sandbox;
-- switches off **Owner-managed providers** and **Owner-managed MCP servers**;
+- switches off **Owner-managed MCP servers**;
+- leaves the Workspace's Provider attachments in place — Providers belong to the
+  Organization and only Org Admins manage them;
 - shows the Memory-off note again in new Sessions by clearing its dismissal;
 - stops any Session, Trigger run or A2A task running in it, and cancels Inbound
   Trigger calls still waiting to run;
@@ -156,13 +160,6 @@ Every transfer, whichever you pick:
 The new owner turns on the Triggers and issues the tokens they want, and
 authorizes the MCP servers again. Nothing starts running as them until they do.
 
-<Callout type="warning">
-  **Workspace-scoped Provider keys stay.** Platypus cannot tell a key an Org
-  Admin entered from one the old owner entered, so it keeps them all rather than
-  stop every Agent. The confirm step lists the Workspace's own Providers:
-  replace any key that was the old owner's personal one.
-</Callout>
-
 Some things keep naming the old owner: card authors, assignees and card
 history are left as they were.
 
@@ -171,8 +168,8 @@ history are left as they were.
 **Delete**, available to the owner as well as an Org Admin, asks you to type
 `Delete workspace` to confirm, and takes everything scoped to the Workspace.
 Any Session reply, Trigger run or A2A task still running in it is stopped first,
-and files it writes while stopping are removed too. Shared resources are
-only detached, not deleted. Its Sandbox is torn down too. With the Docker or
+and files it writes while stopping are removed too. Attached Shared resources
+and Providers are only detached, not deleted; the Organization's Providers stay. Its Sandbox is torn down too. With the Docker or
 Daytona backend that deletes the Sandbox and its storage, so any files an Agent
 left in the Sandbox are gone. With SSH the host is left alone.
 It is not recoverable from inside the product. Restoring it takes a backup of

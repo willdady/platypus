@@ -11,7 +11,6 @@ const DELEGATION_FLAG: Record<
   DelegatableResourceType,
   keyof WorkspaceDelegationFlags
 > = {
-  provider: "providerSelfManagement",
   mcp: "mcpSelfManagement",
 };
 

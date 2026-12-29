@@ -112,11 +112,20 @@ workspace.post(
       let createdProvider:
         Awaited<ReturnType<typeof createProvider>> | undefined;
       if (provider) {
-        createdProvider = await createProvider(
-          { kind: "workspace", ctx },
-          provider,
-          tx,
-        );
+        try {
+          createdProvider = await createProvider(orgId, provider, tx);
+        } catch (error) {
+          if (error instanceof ValidationError && error.issues?.length) {
+            throw new ValidationError(
+              error.message,
+              error.issues.map((issue) => ({
+                ...issue,
+                path: ["provider", ...issue.path],
+              })),
+            );
+          }
+          throw error;
+        }
       }
       if (sharedProviderIds.length > 0) {
         await tx.insert(attachmentTable).values(
@@ -127,6 +136,14 @@ workspace.post(
             resourceId,
           })),
         );
+      }
+      if (createdProvider) {
+        await tx.insert(attachmentTable).values({
+          id: nanoid(),
+          workspaceId: row.id,
+          resourceType: "provider" as const,
+          resourceId: createdProvider.id,
+        });
       }
 
       let record = row;
@@ -232,7 +249,6 @@ workspace.put(
 
     const isAdmin = c.get("orgMembership")?.role === "admin";
     if (!isAdmin) {
-      delete data.providerSelfManagement;
       delete data.mcpSelfManagement;
       delete data.inboundTriggersAllowed;
     }

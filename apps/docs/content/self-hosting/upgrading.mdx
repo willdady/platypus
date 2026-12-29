@@ -46,6 +46,12 @@ Two more things worth doing every time:
 
 ## Upgrading to 5.0
 
+**Providers now belong to the Organization only.** Every Workspace Provider
+becomes an Organization Provider attached to its original Workspace, and
+Workspace Owners can no longer manage Providers. If anyone on your deployment
+entered a personal Provider key, read [Workspace Providers become Organization
+Providers](#workspace-providers-become-organization-providers) before upgrading.
+
 **Sessions are no longer run against a bare model.** A Turn runs only against an
 Agent, and the message box no longer has a model or Agent picker. A new
 Session's first Turn sent to `POST …/sessions/<agent-session-id>/turns` must
@@ -101,6 +107,53 @@ To keep a Chat that would be deleted, open it on 4.x, select an Agent in its
 model picker and send a message so the Chat records that Agent. For a Chat you
 will let go, copy out anything you want to keep and download its saved files
 before upgrading. There is no export for Chats.
+
+### Workspace Providers become Organization Providers
+
+**What happens.** Every Workspace Provider becomes an Organization Provider
+attached only to the Workspace it came from. Agents, Fallback models, Memory
+settings and stored embeddings keep working unchanged.
+
+**Who controls it.** Only Org Admins can see or change a Provider's key. They can
+attach the Provider to other Workspaces, whose use is then billed to the same
+account.
+
+**What Owners lose.** Workspace Owners can't add, edit or delete Providers, even
+where **Owner-managed providers** was on. That switch is gone from the form, the
+API and the database.
+
+**What becomes visible.** Any Organization member can read a Provider's name and
+non-secret settings through the API, but not its key or custom headers. A
+Workspace-level read never reveals credentials, Org Admins included.
+
+**What may be renamed.** A converted Provider whose name is already used by
+another Provider in the Organization becomes `<name> (<Workspace name>)`. If
+that is also taken, the migration adds ` 2`, ` 3` and so on. For example,
+`OpenAI` in the Workspace `Support` becomes `OpenAI (Support)`. A name unique in
+its Organization keeps it. Provider names may now be up to 80 characters so a
+renamed Provider still saves.
+
+**What to do before upgrading.** Look for personal keys: a Provider a Workspace
+Owner created for their own account. To keep one out of the Organization, move
+everything that uses it to another Provider, delete it while still on 4.x, and
+revoke the key with the vendor — backups may still contain it.
+
+Run this read-only query on 4.x to list every Provider that will move. It does
+not select keys or headers:
+
+```sql
+SELECT p."name",
+       p."provider_type",
+       w."name" AS "workspace",
+       u."name" AS "owner",
+       o."name" AS "organization"
+FROM "provider" p
+JOIN "workspace" w ON w."id" = p."workspace_id"
+JOIN "user" u ON u."id" = w."owner_id"
+JOIN "organization" o ON o."id" = w."organization_id"
+WHERE p."workspace_id" IS NOT NULL
+ORDER BY o."name", w."name", p."name";
+```
 
 ### Agents are archived instead of deleted
 

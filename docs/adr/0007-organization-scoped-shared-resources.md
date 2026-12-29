@@ -93,3 +93,7 @@ including gaps from before this change or from later edits to the Agent, and off
 **Attach missing**. These are ordinary Attachments: detaching the Agent leaves them in
 place. A Turn whose Provider is not attached says so in plain words, without an id or
 raw JSON.
+
+## Update (2026-12-29): Providers are Organization-only
+
+The dual-scope shape described above no longer applies to **Providers**: every Provider is Organization-scoped, and a Workspace reaches one only through an **Attachment** ([ADR-0062](0062-providers-belong-to-the-organization.md)). Agents, Skills and MCP servers keep both scopes. A Provider can no longer block a Promote, because it is never Workspace-private; its Attachment is still attached with a Shared Agent as one of that Agent's needs, and deleting a Workspace leaves the Provider in the Organization.

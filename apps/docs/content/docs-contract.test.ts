@@ -50,6 +50,7 @@ import {
   MAX_PLUGIN_NAME_LENGTH,
   MAX_PLUGIN_TOOL_NAME_LENGTH,
   mcpSchema,
+  PROVIDER_NAME_MAX_LENGTH,
   modelConfigSchema,
   REASONING_MAP_MAX_BYTES,
   RUN_EVENT_ERROR_MAX_BYTES,
@@ -1716,6 +1717,18 @@ const LIMIT_CLAIMS: LimitClaim[] = [
     anchor: "**About this Workspace** is text about the **Workspace**",
     source: "packages/schemas/index.ts (workspaceSchema.context)",
     expected: { max: stringField(workspaceSchema, "context").max },
+  },
+  {
+    doc: "self-hosting/providers-and-auth.mdx",
+    anchor: "| `name`",
+    source: "packages/schemas/index.ts (PROVIDER_NAME_MAX_LENGTH)",
+    expected: { min: 3, max: PROVIDER_NAME_MAX_LENGTH },
+  },
+  {
+    doc: "self-hosting/upgrading.mdx",
+    anchor: "Provider names may now be up to",
+    source: "packages/schemas/index.ts (PROVIDER_NAME_MAX_LENGTH)",
+    expected: { max: PROVIDER_NAME_MAX_LENGTH },
   },
   {
     doc: "self-hosting/providers-and-auth.mdx",

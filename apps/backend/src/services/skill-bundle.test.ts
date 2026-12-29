@@ -154,16 +154,16 @@ const orgScope = { kind: "organization", orgId: "org-1" } as const;
 
 beforeEach(async () => {
   await pg.exec(`
-    DELETE FROM "organization";
-    DELETE FROM "provider";
-    DELETE FROM "user";
+    TRUNCATE "user", "organization" CASCADE;
     INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at") VALUES
       ('u-1', 'Olive', 'olive@example.com', true, now(), now());
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name") VALUES
       ('ws-1', 'org-1', 'u-1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds") VALUES
-      ('p-1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('p-1', 'org-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1');
   `);
   sandboxState.files.clear();
   sandboxState.executable.clear();

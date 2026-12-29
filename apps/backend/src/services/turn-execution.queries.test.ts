@@ -87,8 +87,7 @@ const world = (agents: Row[] = []) =>
       {
         id: "p1",
         name: "Test",
-        workspaceId: "ws-1",
-        organizationId: null,
+        organizationId: "org-1",
         providerType: "OpenAI",
         apiKey: "sk-test",
         apiMode: "chat",
@@ -111,7 +110,11 @@ const world = (agents: Row[] = []) =>
       skill("s-other-ws", "leaked-skill", ws2),
       skill("s-unattached", "unattached-skill", shared),
     ],
-    attachment: [attach("skill", "s-shared-dup"), attach("skill", "s-shared")],
+    attachment: [
+      attach("provider", "p1"),
+      attach("skill", "s-shared-dup"),
+      attach("skill", "s-shared"),
+    ],
     context: [
       { id: "c1", userId: "user-1", content: "GLOBAL-CTX" },
       { id: "c4", userId: "user-2", content: "OTHER-USER" },

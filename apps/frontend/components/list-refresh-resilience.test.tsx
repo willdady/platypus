@@ -33,7 +33,7 @@ const provider = {
   id: "p1",
   name: "Local OpenAI",
   providerType: "OpenAI",
-  scope: "workspace",
+  scope: "organization",
 } as unknown as Provider;
 const agent = {
   id: "a1",
@@ -59,7 +59,7 @@ const organization = { "/organizations/org1": { data: { id: "org1" } } };
 beforeEach(resetListHarness);
 
 describe("a list keeps its chrome when a refresh fails with rows held", () => {
-  it("keeps the Providers footer", async () => {
+  it("keeps the Workspace Providers footer without an Add action", async () => {
     mockScopedSWR(
       { "/providers": failedRefresh([provider]) },
       { strict: true },
@@ -68,7 +68,15 @@ describe("a list keeps its chrome when a refresh fails with rows held", () => {
     await renderList(<ProvidersList orgId="org1" workspaceId="ws1" />);
 
     expect(screen.getByText("Local OpenAI")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /^Add/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Attach shared provider/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Organization Providers/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /^Add/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the Blueprints footer", async () => {

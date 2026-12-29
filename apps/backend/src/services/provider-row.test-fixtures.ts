@@ -5,8 +5,7 @@ export const makeProviderRow = (
 ): ProviderRow => ({
   id: "p1",
   name: "Test",
-  organizationId: null,
-  workspaceId: null,
+  organizationId: "org-1",
   providerType: "OpenAI",
   apiKey: "sk-test",
   apiMode: "chat",

@@ -606,7 +606,6 @@ const SUMMARY_REASONING: ReasoningMap = {
 const thinkingProvider = () =>
   makeProviderRow({
     id: "p1",
-    workspaceId: "ws-1",
     name: "local",
     modelIds: [
       { id: "m1", passthroughFileTypes: [], reasoning: SUMMARY_REASONING },

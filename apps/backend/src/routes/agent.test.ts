@@ -60,6 +60,13 @@ describe("Agent Routes", () => {
     resourceId,
   });
 
+  const defaultProvider = {
+    id: "p1",
+    organizationId: orgId,
+    name: "Primary",
+    modelIds: [{ id: "m1" }],
+  };
+
   const world = ({
     role = "member",
     owner = "user-1",
@@ -70,8 +77,19 @@ describe("Agent Routes", () => {
     owner?: string;
     rows?: Store;
     options?: FakeDbOptions;
-  } = {}): FakeDb =>
-    seedDb(
+  } = {}): FakeDb => {
+    const provider = Object.hasOwn(rows, "provider")
+      ? rows.provider
+      : [defaultProvider];
+    const providerAttachments = provider
+      .filter((p) => p.organizationId === orgId)
+      .map((p) => ({
+        id: `att-provider-${String(p.id)}`,
+        workspaceId,
+        resourceType: "provider",
+        resourceId: p.id,
+      }));
+    return seedDb(
       {
         organization_member: [
           { id: "m1", userId: "user-1", organizationId: orgId, role },
@@ -80,19 +98,16 @@ describe("Agent Routes", () => {
           { id: workspaceId, organizationId: orgId, ownerId: owner },
           { id: "ws-2", organizationId: orgId, ownerId: owner },
         ],
-        provider: [
-          {
-            id: "p1",
-            workspaceId,
-            organizationId: null,
-            name: "Primary",
-            modelIds: [{ id: "m1" }],
-          },
-        ],
         ...rows,
+        provider,
+        attachment: [
+          ...(Object.hasOwn(rows, "attachment") ? rows.attachment : []),
+          ...providerAttachments,
+        ],
       },
       options,
     );
+  };
 
   const agentOf = (fake: FakeDb, id: string) =>
     fake.tables.agent.find((a) => a.id === id);
@@ -113,15 +128,13 @@ describe("Agent Routes", () => {
     provider: [
       {
         id: "p1",
-        workspaceId,
-        organizationId: null,
+        organizationId: orgId,
         name: "Primary",
         modelIds: [{ id: "m1" }],
       },
       {
         id: "foreign-p",
-        workspaceId: "ws-x",
-        organizationId: null,
+        organizationId: "org-2",
         name: "Theirs",
         modelIds: [{ id: "m1" }],
       },
@@ -214,15 +227,13 @@ describe("Agent Routes", () => {
           provider: [
             {
               id: "p1",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Primary",
               modelIds: [{ id: "m1" }],
             },
             {
               id: "p2",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Fallback",
               modelIds: [{ id: "m2" }],
             },
@@ -253,8 +264,7 @@ describe("Agent Routes", () => {
           provider: [
             {
               id: "p1",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Primary",
               modelIds: [{ id: "m1" }, { id: "m2" }],
             },
@@ -302,22 +312,19 @@ describe("Agent Routes", () => {
           provider: [
             {
               id: "p1",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Primary",
               modelIds: [{ id: "m1" }],
             },
             {
               id: "p2",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Fallback",
               modelIds: [{ id: "m2" }],
             },
             {
               id: "p3",
-              workspaceId: "ws-2",
-              organizationId: null,
+              organizationId: "org-2",
               name: "Elsewhere",
               modelIds: [{ id: "m3" }],
             },
@@ -349,8 +356,7 @@ describe("Agent Routes", () => {
           provider: [
             {
               id: "p1",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Primary",
               modelIds: [{ id: "m1" }],
             },
@@ -426,8 +432,7 @@ describe("Agent Routes", () => {
           provider: [
             {
               id: "p1",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Primary",
               modelIds: [{ id: "m1" }],
             },
@@ -1546,8 +1551,12 @@ describe("Agent Routes", () => {
         workspaceId,
         organizationId: null,
       });
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      expect(fake.tables.attachment ?? []).toEqual([]);
+      expect(fake.tables.attachment).toEqual([
+        expect.objectContaining({
+          resourceType: "provider",
+          resourceId: "p1",
+        }),
+      ]);
     });
 
     it("re-scopes the agent to org and auto-attaches the origin workspace", async () => {
@@ -1571,13 +1580,13 @@ describe("Agent Routes", () => {
         organizationId: orgId,
         workspaceId: null,
       });
-      expect(fake.tables.attachment).toEqual([
+      expect(fake.tables.attachment).toContainEqual(
         expect.objectContaining({
           workspaceId,
           resourceType: "agent",
           resourceId: "agent-1",
         }),
-      ]);
+      );
     });
 
     it("refuses promotion when the primary model is not enabled on the shared provider", async () => {

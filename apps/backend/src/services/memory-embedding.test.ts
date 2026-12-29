@@ -57,13 +57,16 @@ beforeAll(async () => {
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support'),
              ('ws-2', 'org-1', 'u1', 'Sales');
-    INSERT INTO "provider"
-      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "modelIds", "memory_extraction_model_id", "embedding_model_id")
-      VALUES ('p-extract1', 'ws-1', NULL, 'E1', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL),
-             ('p-embed1', 'ws-1', NULL, 'V1', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small'),
-             ('p-extract2', 'ws-2', NULL, 'E2', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL),
-             ('p-embed2', 'ws-2', NULL, 'V2', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-b');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id", "embedding_model_id")
+      VALUES ('p-extract1', 'org-1', 'E1', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL),
+             ('p-embed1', 'org-1', 'V1', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small'),
+             ('p-extract2', 'org-1', 'E2', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL),
+             ('p-embed2', 'org-1', 'V2', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-b');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-extract1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-extract1'),
+             ('att-' || 'p-embed1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-embed1'),
+             ('att-' || 'p-extract2' || '-' || 'ws-2', 'ws-2', 'provider', 'p-extract2'),
+             ('att-' || 'p-embed2' || '-' || 'ws-2', 'ws-2', 'provider', 'p-embed2');
     UPDATE "workspace"
       SET "memory_extraction_provider_id" = 'p-extract1',
           "memory_embedding_provider_id" = 'p-embed1'

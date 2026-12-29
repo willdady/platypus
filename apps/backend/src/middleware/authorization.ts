@@ -263,7 +263,7 @@ export const userMayUseWorkspace = async (
   return access.allowed;
 };
 
-export type DelegationFlag = "providerSelfManagement" | "mcpSelfManagement";
+export type DelegationFlag = "mcpSelfManagement";
 
 type ConfigAccessDenial = "not-owner" | "not-delegatable" | "not-delegated";
 
@@ -372,14 +372,13 @@ const workspaceConfigAccess = async (
   });
 };
 
-export type CredentialResourceType = "mcp" | "provider";
+export type CredentialResourceType = "mcp";
 
 const CREDENTIAL_DELEGATION_FLAG: Record<
   CredentialResourceType,
   DelegationFlag
 > = {
   mcp: "mcpSelfManagement",
-  provider: "providerSelfManagement",
 };
 
 export const workspaceCredentialsVisible = async (

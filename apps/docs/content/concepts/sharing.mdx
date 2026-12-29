@@ -7,14 +7,16 @@ import { Callout } from "nextra/components";
 
 # Sharing across Workspaces
 
-Most of the things you build — **Agents**, **Skills**, **MCP** servers, and
-**Providers** — live inside a single **Workspace**. But an Organization often
-wants _one_ of something used everywhere: a single approved Provider, a standard
-support Agent, a company-wide Skill. That's what this page is about.
+Most of the things you build — **Agents**, **Skills**, and **MCP** servers —
+live inside a single **Workspace**, while a **Provider** always belongs to the
+**Organization**. An Organization often wants _one_ of something used
+everywhere: a single approved Provider, a standard support Agent, a
+company-wide Skill. That's what this page is about.
 
-These four resource types — Agent, Skill, MCP, and Provider — can each live at
-either **Workspace scope** (private to one Workspace) or **Organization scope**
-(shared). A resource always lives at exactly one of those scopes, never both.
+**Agents**, **Skills**, and **MCP** servers can each live at either **Workspace
+scope** (private to one Workspace) or **Organization scope** (shared), never
+both. **Providers** are always Organization-scoped and appear in a Workspace
+only while attached.
 
 ## Shared resource
 
@@ -35,12 +37,12 @@ at once. No drift, no copy-paste.
 
 ### Nothing is shared on your behalf
 
-That rule bites when you Promote an Agent: it's **refused** while its Provider,
-its Fallback model's Provider, any of its Skills or Sub-Agents, or any MCP it's
-granted is still Workspace-scoped. Promote the Skills and Sub-Agents first. A
-Provider or MCP can't be promoted; recreate it at Organization scope (see
-[Promote](#promote)). Nothing reaches Organization scope unless an Org Admin
-chose it.
+That rule bites when you Promote an Agent: it's **refused** while any of its
+Skills, Sub-Agents, or MCP servers it's granted is still Workspace-scoped.
+Promote the Skills and Sub-Agents first. An MCP can't be promoted; recreate it
+at Organization scope (see [Promote](#promote)). A Provider is already
+Organization-scoped, so it never blocks promoting an Agent. Nothing reaches
+Organization scope unless an Org Admin chose it.
 
 ### The Sandbox is the exception, and deliberately so
 
@@ -111,13 +113,14 @@ it from scratch.
 
 <Callout type="info">
   **Promote exists for Agents and Skills only.** There is no Promote action on
-  an MCP or a Provider. Those two reach Organization scope a different way:
-  create them there directly, under **Organization settings → MCP servers → Add
-  MCP server** or **Organization settings → Providers → Add provider**. A
-  Workspace-scoped MCP or Provider can't be moved up; to share one, recreate it
-  at Organization scope. A Skill can also be created there directly, under
-  **Organization settings → Skills → Create skill**. An Agent can't be created
-  at Organization scope; Promote is the only way to share one.
+  an MCP or a Provider. An MCP reaches Organization scope by being created there
+  directly, under **Organization settings → MCP servers → Add MCP server**; a
+  Workspace-scoped MCP can't be moved up, so to share one recreate it at
+  Organization scope. A Provider is always Organization-scoped: create it under
+  **Organization settings → Providers → Add provider** and attach it to the
+  Workspaces that should use it. A Skill can also be created there directly,
+  under **Organization settings → Skills → Create skill**. An Agent can't be
+  created at Organization scope; Promote is the only way to share one.
 </Callout>
 
 ## Blueprint

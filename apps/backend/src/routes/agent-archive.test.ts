@@ -53,8 +53,18 @@ const world = ({
   role?: "admin" | "member";
   owner?: string;
   rows?: Store;
-} = {}) =>
-  seedDb({
+} = {}) => {
+  const agentAttachments = Object.hasOwn(rows, "attachment")
+    ? rows.attachment
+    : [
+        {
+          id: "att-shared",
+          workspaceId,
+          resourceType: "agent",
+          resourceId: "shared-1",
+        },
+      ];
+  return seedDb({
     organization_member: [
       { id: "m1", userId: "user-1", organizationId: orgId, role },
     ],
@@ -65,31 +75,34 @@ const world = ({
     provider: [
       {
         id: "p1",
-        workspaceId,
-        organizationId: null,
+        organizationId: orgId,
         name: "Primary",
         modelIds: [{ id: "m1" }],
       },
     ],
+    ...rows,
     attachment: [
+      ...agentAttachments,
       {
-        id: "att-shared",
+        id: "att-provider-p1",
         workspaceId,
-        resourceType: "agent",
-        resourceId: "shared-1",
+        resourceType: "provider",
+        resourceId: "p1",
       },
     ],
-    agent: [
-      agentRow({
-        id: "agent-1",
-        name: "Alpha",
-        avatarKey: "agents/agent-1/a.webp",
-      }),
-      agentRow({ id: "agent-2", name: "Beta" }),
-      sharedRow(),
-    ],
-    ...rows,
+    agent: Object.hasOwn(rows, "agent")
+      ? rows.agent
+      : [
+          agentRow({
+            id: "agent-1",
+            name: "Alpha",
+            avatarKey: "agents/agent-1/a.webp",
+          }),
+          agentRow({ id: "agent-2", name: "Beta" }),
+          sharedRow(),
+        ],
   });
+};
 
 const request = (method: "PUT" | "DELETE" | "GET", url: string) =>
   app.request(url, { method });

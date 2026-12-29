@@ -1440,15 +1440,38 @@ describe("Provider Schema", () => {
     updatedAt: new Date(),
   };
 
-  it.each([
-    ["an organization", { organizationId: "org-1" }, true],
-    ["a workspace", { workspaceId: "ws-1" }, true],
-    ["both", { organizationId: "org-1", workspaceId: "ws-1" }, false],
-    ["neither", {}, false],
-  ])("scoped to %s → %s", (_, scope, expected) => {
-    expect(providerSchema.safeParse({ ...unscoped, ...scope }).success).toBe(
-      expected,
-    );
+  it("requires an organizationId and has no workspaceId field", () => {
+    expect(providerSchema.safeParse(unscoped).success).toBe(false);
+    expect(
+      providerSchema.safeParse({ ...unscoped, organizationId: "org-1" })
+        .success,
+    ).toBe(true);
+    expect(Object.keys(providerSchema.shape)).not.toContain("workspaceId");
+  });
+
+  it("accepts a Provider name up to 80 characters and refuses 81", () => {
+    expect(
+      providerCreateSchema.safeParse({
+        name: "A".repeat(80),
+        providerType: "OpenAI",
+        apiKey: "sk-test",
+        apiMode: "responses",
+        searchSource: SEARCH_SOURCE_NATIVE,
+        modelIds: [{ id: "gpt-4" }],
+        memoryExtractionModelId: "gpt-4",
+      }).success,
+    ).toBe(true);
+    expect(
+      providerCreateSchema.safeParse({
+        name: "A".repeat(81),
+        providerType: "OpenAI",
+        apiKey: "sk-test",
+        apiMode: "responses",
+        searchSource: SEARCH_SOURCE_NATIVE,
+        modelIds: [{ id: "gpt-4" }],
+        memoryExtractionModelId: "gpt-4",
+      }).success,
+    ).toBe(false);
   });
 
   it("requires a region for a Bedrock provider", () => {
@@ -1468,7 +1491,6 @@ describe("Scoped response schemas", () => {
   const provider = {
     id: "prov-1",
     organizationId: "org-1",
-    workspaceId: null,
     name: "Test Provider",
     providerType: "OpenAI" as const,
     region: null,
@@ -1508,7 +1530,7 @@ describe("Scoped response schemas", () => {
   it("accepts a redacted and a revealed Provider under the same schema", () => {
     const redacted = {
       ...provider,
-      scope: "workspace",
+      scope: "organization",
       apiKeySet: { configured: true },
       headersSet: { configured: false },
     };
@@ -1523,9 +1545,12 @@ describe("Scoped response schemas", () => {
 
   it("requires the presence indicators, not just the optional values", () => {
     expect(
-      providerResponseSchema.safeParse({ ...provider, scope: "workspace" })
+      providerResponseSchema.safeParse({ ...provider, scope: "organization" })
         .success,
     ).toBe(false);
+    expect(Object.keys(providerResponseSchema.shape)).not.toContain(
+      "workspaceId",
+    );
   });
 
   it("describes an MCP response with its scope and without minted secrets", () => {

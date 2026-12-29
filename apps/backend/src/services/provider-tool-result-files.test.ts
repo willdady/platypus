@@ -11,7 +11,6 @@ const provider = (overrides: Partial<ProviderRow>): ProviderRow =>
     id: "p1",
     name: "Test",
     organizationId: "org-1",
-    workspaceId: null,
     providerType: "OpenAI",
     apiMode: "responses",
     modelIds: [{ id: "model-1", passthroughFileTypes: [] }],

@@ -196,10 +196,9 @@ export const workspaceSchema = z.object({
   // Sessions with Memory off has been dismissed for this Workspace. A transfer
   // clears it so the new Owner sees it again.
   memoryNoteDismissed: z.boolean().optional(),
-  // Per-workspace delegation flags (ADR-0006). Settable only by an org admin
-  // (enforced in the workspace route); when true the owner may self-manage the
-  // respective resource.
-  providerSelfManagement: z.boolean().optional(),
+  // Per-workspace delegation flag (ADR-0006). Settable only by an org admin
+  // (enforced in the workspace route); when true the owner may self-manage MCP
+  // servers.
   mcpSelfManagement: z.boolean().optional(),
   // Whether this Workspace's Inbound Triggers are reachable while the
   // Organization gate is `selected` (ADR-0030). Settable only by an org admin;
@@ -226,7 +225,6 @@ export const workspaceUpdateSchema = strictRequest(
     memoryExtractionProviderId: true,
     memoryEmbeddingProviderId: true,
     memoryNoteDismissed: true,
-    providerSelfManagement: true,
     mcpSelfManagement: true,
     inboundTriggersAllowed: true,
   }),
@@ -2635,6 +2633,8 @@ export const SEARCH_SOURCE_NATIVE = "native";
 // The bound the Provider form's `maxLength` attribute reads.
 export const PROVIDER_SECURITY_GUARDRAILS_MAX_LENGTH = 8000;
 
+export const PROVIDER_NAME_MAX_LENGTH = 80;
+
 /**
  * The only placeholder a Provider custom Header **value** may contain. Every
  * occurrence is replaced, on every request, with the Session's id — or, for a
@@ -2687,9 +2687,8 @@ export const providerBaseUrlSchema = z.union([
 
 const providerBaseSchema = z.object({
   id: z.string(),
-  organizationId: z.string().optional(),
-  workspaceId: z.string().optional(),
-  name: z.string().min(3, tooShort("Name")).max(32),
+  organizationId: z.string(),
+  name: z.string().min(3, tooShort("Name")).max(PROVIDER_NAME_MAX_LENGTH),
   providerType: z.enum([
     "OpenAI",
     "OpenRouter",
@@ -3013,23 +3012,10 @@ const providerRequestSchema = providerBaseSchema.extend({
   project: providerBaseSchema.shape.project.nullable(),
 });
 
-export const providerSchema = providerBaseSchema
-  .refine(
-    (data) => !providerUsesRegion(data.providerType) || Boolean(data.region),
-    { message: BEDROCK_REGION_REQUIRED_MESSAGE, path: ["region"] },
-  )
-  .refine(
-    (data) => {
-      const hasOrg = Boolean(data.organizationId);
-      const hasWorkspace = Boolean(data.workspaceId);
-      return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
-    },
-    {
-      message:
-        "Provider must have either organizationId or workspaceId, but not both",
-      path: ["organizationId"],
-    },
-  );
+export const providerSchema = providerBaseSchema.refine(
+  (data) => !providerUsesRegion(data.providerType) || Boolean(data.region),
+  { message: BEDROCK_REGION_REQUIRED_MESSAGE, path: ["region"] },
+);
 
 export type Provider = z.infer<typeof providerSchema>;
 
@@ -3040,8 +3026,6 @@ export type Provider = z.infer<typeof providerSchema>;
  * what the database actually returns.
  */
 export const providerRecordSchema = providerBaseSchema.extend({
-  organizationId: z.string().nullish(),
-  workspaceId: z.string().nullish(),
   region: z.string().nullish(),
   baseUrl: z.string().nullish(),
   headers: providerHeadersSchema.nullish(),
@@ -3468,8 +3452,9 @@ export const workspaceCreateSchemaFor = (
         // handler defaults the owner to the calling admin.
         ownerId: z.string().optional(),
         // Optional resources created with the Workspace in one transaction, so a
-        // Workspace can be provisioned ready to use in a single write. Their
-        // scope is the new Workspace, never the body.
+        // Workspace can be provisioned ready to use in a single write. The
+        // Provider is created in the Organization and attached to the new
+        // Workspace.
         provider: providerCreateSchemaFor(options).optional(),
         // Shared Providers of this Organization to attach (ADR-0007).
         sharedProviderIds: z.array(z.string()).optional(),

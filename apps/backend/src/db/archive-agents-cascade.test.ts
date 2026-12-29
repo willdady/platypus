@@ -26,9 +26,11 @@ const seedOrg = (orgId: string) =>
     INSERT INTO "organization" ("id", "name") VALUES ('${orgId}', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('${orgId}-ws', '${orgId}', '${orgId}-user', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('${orgId}-p', '${orgId}-ws', NULL, 'P', 'openai', 'k', 'm', '[]'),
-             ('${orgId}-op', NULL, '${orgId}', 'Org P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('${orgId}-p', '${orgId}', 'P', 'openai', 'k', 'm', '[]'),
+             ('${orgId}-op', '${orgId}', 'Org P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || '${orgId}-p' || '-' || '${orgId}-ws', '${orgId}-ws', 'provider', '${orgId}-p');
     INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "archived_at")
       VALUES ('${orgId}-active', '${orgId}-ws', NULL, '${orgId}-p', 'Active', 'Helps', 'm', NULL),
              ('${orgId}-archived', '${orgId}-ws', NULL, '${orgId}-p', 'Archived', 'Helps', 'm', now()),

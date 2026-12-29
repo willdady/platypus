@@ -93,11 +93,10 @@ beforeEach(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider"
-      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
-      VALUES ('p-extract', 'ws-1', NULL, 'Extract', 'OpenAI', 'sk-test',
-              'responses', 'native', '[]', 'gpt-4o-mini');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
+      VALUES ('p-extract', 'org-1', 'Extract', 'OpenAI', 'sk-test', 'responses', 'native', '[]', 'gpt-4o-mini');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-extract' || '-' || 'ws-1', 'ws-1', 'provider', 'p-extract');
     UPDATE "workspace"
       SET "memory_extraction_provider_id" = 'p-extract'
       WHERE "id" = 'ws-1';

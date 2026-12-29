@@ -35,29 +35,28 @@ you.
 
 ## Where Providers live
 
-A Provider lives at one of two levels:
-
-- **Organization scope** — set up once and made available across many Workspaces
-  (a [Shared resource](/concepts/sharing)).
-- **Workspace scope** — private to a single Workspace.
+A Provider always belongs to the **Organization**. A Workspace can use it only
+while an **Org Admin** attaches it to that Workspace, so one Provider can be
+shared across as many Workspaces as you choose — each billed to the same vendor
+account.
 
 <Callout type="info">
-  Providers carry credentials, so they're usually configured by an **Org
-  Admin**. A Workspace Owner can manage Workspace-scoped ones only where an Org
-  Admin has turned on **Owner-managed providers** for that Workspace. See
-  [Providers & authentication](/self-hosting/providers-and-auth) for setup.
+  Providers carry credentials, so only an **Org Admin** (or Super Admin) can
+  create, edit, test, delete, attach or detach one. Workspace Owners and other
+  members can see the Providers attached to their Workspace and select their
+  models, but never change one. See [Providers &
+  authentication](/self-hosting/providers-and-auth) for setup.
 </Callout>
 
 Stored credentials — the API key and any custom headers — are readable only by
-someone who can manage the Provider. Everyone else still sees the Provider and
-can select its models, but opens it read-only with **API key** and **Headers**
-empty. A Shared Provider's credentials are hidden inside every Workspace, Org
-Admins included; an Org Admin reads them from the Organization.
+an Org Admin, from **Organization settings → Providers**. Any Organization
+member can read a Provider's name and non-secret settings through the API, and
+the Workspace **Providers** list shows only each Provider's name and type.
 
 **Why this matters to you:** the models you can pick on an Agent come from the
-Providers available in your Workspace. If a model you expect isn't
-there, it's because no available Provider has it enabled — whoever manages that
-Provider controls the list.
+Providers attached to your Workspace. If a model you expect isn't there, no
+attached Provider has it enabled — ask an Org Admin to enable it or attach the
+Provider.
 
 ## Header placeholders
 
@@ -212,10 +211,9 @@ says when that happened.
 Close a verdict with the **×** in its corner. Editing the Provider or the model
 clears it too.
 
-The plug icon follows the same rule as saving the Provider: an Org Admin, or a
-Workspace Owner where an Org Admin has turned on **Owner-managed providers**. It
-is absent from a read-only Provider, such as a Shared Provider opened from a
-Workspace.
+The plug icon follows the same rule as saving the Provider: only an Org Admin
+(or Super Admin) can test one, and only from the Organization Providers
+screen.
 
 ### Testing the embedding model
 

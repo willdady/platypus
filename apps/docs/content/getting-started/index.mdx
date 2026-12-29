@@ -120,13 +120,16 @@ Workspaces yet. Click **Add workspace**, give it a **Name**, leave yourself as
 the **Owner**, and click **Next**.
 
 > A **Workspace** is your scoped environment — it holds your Sessions, Agents,
-> Skills, MCP servers, and Providers. See [Concepts](/concepts) for how
-> Organizations, Workspaces, and Agents fit together.
+> Skills, and MCP servers, and sees the Organization Providers attached to it.
+> See [Concepts](/concepts) for how Organizations, Workspaces, and Agents fit
+> together.
 
 ### Configure a Provider
 
 A Workspace can't run an agent until it can reach a model, so the next step asks
-for a Provider. Stay on **New provider** and fill in the form:
+for a Provider. Stay on **New provider** and fill in the form — it is added to
+your Organization and attached to the new Workspace, and admins can attach it to
+other Workspaces later:
 
 - **Provider type** — your AI vendor. Running Ollama or vLLM? Pick
   **OpenAI** and set **Base URL** — see
@@ -152,7 +155,9 @@ for a Provider. Stay on **New provider** and fill in the form:
   **Not sure** if you can't find the size. Leave the other fields empty for now;
   a model's pencil icon brings them back.
 
-Leave the remaining fields empty for now.
+Leave the remaining fields empty for now. If another Provider in the Organization
+already uses that **Name**, the save shows the error on **Name** and creates
+neither the Provider nor the Workspace.
 
 Click **Next**.
 

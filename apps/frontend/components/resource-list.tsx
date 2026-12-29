@@ -6,11 +6,10 @@ import Link from "next/link";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useAuth } from "@/components/auth-provider";
 import {
+  canConfigureWorkspaceResource,
   canManageOrgSharedResource,
   canManageSharedResource,
-  type DelegatableResourceType,
 } from "@/lib/authorization";
-import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { writeEntity, type Scope } from "@/lib/api-write";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import {
@@ -65,7 +64,7 @@ export type ResourceListLabels = {
 
 export type ResourceListConfig = {
   readonly entity: string;
-  readonly resourceType: DelegatableResourceType;
+  readonly resourceType: "provider" | "mcp";
   readonly settingsKey: "providers" | "mcp";
   readonly labels: ResourceListLabels;
   readonly secondLine: "providerType" | "url";
@@ -81,10 +80,14 @@ export function ResourceList({
   workspaceId?: string;
   config: ResourceListConfig;
 }) {
-  const { actor } = useAuth();
-  const canConfigureInWorkspace = useCanConfigureWorkspaceResource(
-    config.resourceType,
-  );
+  const { actor, workspaceDelegation } = useAuth();
+  const canConfigureInWorkspace =
+    config.resourceType === "mcp" &&
+    canConfigureWorkspaceResource(
+      actor,
+      "mcp",
+      workspaceDelegation?.mcpSelfManagement === true,
+    );
   const [resourceToManage, setResourceToManage] =
     useState<ScopedResource | null>(null);
 
@@ -146,7 +149,13 @@ export function ResourceList({
           label={config.labels.attach}
           resources={resources}
           onAttached={mutate}
+          variant={resources.length ? "outline" : "default"}
         />
+      )}
+      {config.resourceType === "provider" && canAttach && workspaceId && (
+        <Button variant="outline" asChild>
+          <Link href={orgSettingsRoot}>Organization Providers</Link>
+        </Button>
       )}
     </>
   );
@@ -196,7 +205,7 @@ export function ResourceList({
           <EmptyState
             orgId={orgId}
             workspaceId={workspaceId}
-            canManage={canManage}
+            canManage={canManage || canAttach}
             action={canManage || canAttach ? actions : undefined}
           />
         }

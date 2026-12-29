@@ -15,7 +15,6 @@ import {
 } from "@platypus/schemas";
 import {
   authMock,
-  authState,
   swrMock,
   setData,
   setDataFor,
@@ -119,25 +118,25 @@ beforeEach(() => {
 describe("ProviderForm form submission", () => {
   beforeEach(() => resetFormHarness());
 
-  it("shows a Shared Bedrock Provider's Base URL when its API key is redacted", () => {
+  it("shows an existing Bedrock Provider's Base URL for an Org Admin to edit", () => {
     setData({
       id: "p1",
-      name: "Shared Bedrock",
+      name: "Bedrock",
       scope: "organization",
       providerType: "Bedrock",
-      apiKeySet: { configured: true },
+      apiKey: "sk-test",
       region: "us-east-1",
       baseUrl: "https://proxy.example",
       searchSource: "none",
       modelIds: [],
     });
 
-    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
+    render(<ProviderForm orgId="org1" providerId="p1" />);
 
     const url = screen.getByLabelText("Base URL");
     expect(url).toHaveValue("https://proxy.example");
-    expect(url).toBeDisabled();
-    expect(screen.getByLabelText("API key")).toHaveValue("");
+    expect(url).toBeEnabled();
+    expect(screen.getByLabelText("API key")).toHaveValue("sk-test");
   });
 
   it("saves a Bedrock Provider without an API key or custom Base URL", async () => {
@@ -626,37 +625,6 @@ describe("ProviderForm model cards", () => {
     expect(savedModelIds(fetchMock)).toEqual([
       { id: "gpt-4o", passthroughFileTypes: [], contextWindow: 200000 },
     ]);
-  });
-
-  it("offers no Edit, Remove or Add model on a read-only provider", () => {
-    setData({
-      id: "p1",
-      name: "Shared",
-      providerType: "OpenAI",
-      apiMode: "responses",
-      scope: "organization",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      memoryExtractionModelId: "gpt-4o",
-    });
-    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
-
-    expect(modelCard("gpt-4o")).toBeInTheDocument();
-    expect(modelCard("gpt-4o")).not.toHaveTextContent("Context window not set");
-    expect(
-      screen.queryByRole("button", { name: "Edit model" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Remove model" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Test model" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Add model" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/managed at the Organization level/),
-    ).toBeInTheDocument();
   });
 });
 
@@ -1905,107 +1873,6 @@ describe("ProviderForm Test action", () => {
       within(modelCard("o3")).getByText("Connection successful"),
     ).toBeInTheDocument();
   });
-
-  it("is read-only for a Workspace Owner without the delegation", () => {
-    authState.actor = "workspace-owner";
-    authState.workspaceDelegation = {
-      providerSelfManagement: false,
-      mcpSelfManagement: false,
-    };
-    setData({
-      id: "p1",
-      name: "Workspace provider",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "workspace",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      memoryExtractionModelId: "gpt-4o",
-    });
-    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
-
-    expect(screen.getByText("Read-only")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Owner-managed Providers are turned off/),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Name")).toBeDisabled();
-    expect(screen.getByLabelText("API key")).toBeDisabled();
-    expect(
-      screen.queryByRole("button", { name: "Test model" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Edit model" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Add model" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Update" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Delete/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows a read-only create form to an undelegated Workspace Owner", () => {
-    authState.actor = "workspace-owner";
-    authState.workspaceDelegation = {
-      providerSelfManagement: false,
-      mcpSelfManagement: false,
-    };
-    render(<ProviderForm orgId="org1" workspaceId="ws1" />);
-
-    expect(screen.getByText("Read-only")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Owner-managed Providers are turned off/),
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText("Name")).toBeDisabled();
-    expect(
-      screen.queryByRole("button", { name: "Save" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("offers no Test button on the Organization surface to a non-admin", () => {
-    authState.actor = "org-member";
-    setData({
-      id: "p1",
-      name: "Org provider",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "organization",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      memoryExtractionModelId: "gpt-4o",
-    });
-    render(<ProviderForm orgId="org1" providerId="p1" />);
-
-    expect(
-      screen.queryByRole("button", { name: "Test model" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("offers Test to a Workspace Owner who was delegated Provider management", () => {
-    authState.actor = "workspace-owner";
-    authState.workspaceDelegation = {
-      providerSelfManagement: true,
-      mcpSelfManagement: false,
-    };
-    setData({
-      id: "p1",
-      name: "Workspace provider",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "workspace",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      memoryExtractionModelId: "gpt-4o",
-    });
-    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
-
-    expect(
-      screen.getByRole("button", { name: "Test model" }),
-    ).toBeInTheDocument();
-  });
 });
 
 describe("ProviderForm embedding test action", () => {
@@ -2139,34 +2006,6 @@ describe("ProviderForm embedding test action", () => {
 
     expect(
       screen.queryByText("Embedding connection successful"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("hides the test from a caller who cannot configure providers", () => {
-    authState.actor = "org-member";
-    renderWithEmbedding();
-
-    expect(
-      screen.queryByRole("button", { name: "Test embedding model" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("hides the test on a read-only Organization-shared Provider", () => {
-    setData({
-      id: "p1",
-      name: "Shared",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "organization",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      memoryExtractionModelId: "gpt-4o",
-      embeddingModelId: EMBEDDING,
-    });
-    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
-
-    expect(
-      screen.queryByRole("button", { name: "Test embedding model" }),
     ).not.toBeInTheDocument();
   });
 });

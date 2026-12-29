@@ -121,7 +121,7 @@ earlier one, as later turns in a Session can.
 
 | Field                | Meaning                                                                                                                                                                                                                     |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`               | A human label for the connection.                                                                                                                                                                                           |
+| `name`               | A human label for the connection, 3–80 characters and unique within the Organization.                                                                                                                                       |
 | `providerType`       | The vendor (`OpenAI`, `OpenRouter`, `Bedrock`, `Google`, `Anthropic`).                                                                                                                                                      |
 | `apiKey`             | The vendor credential.                                                                                                                                                                                                      |
 | `baseUrl`            | Optional override for OpenAI-compatible / self-hosted endpoints.                                                                                                                                                            |
@@ -516,34 +516,36 @@ Extraction covers text-based PDF and DOCX only. There is no OCR, so a scanned or
 image-only PDF has no text to pull out and is refused like any other unreadable
 binary — attach a text-based version instead.
 
-### Scope: Organization vs Workspace
+### Scope: Organization only
 
-A Provider is a **Scoped resource**: its row lives at exactly one scope.
-
-- An **Organization-scoped** Provider is a **Shared resource** — defined once by
-  an Org Admin and referenced (not copied) by any Workspace it's attached to. A
-  single source of truth for a vendor connection across the Organization.
-- A **Workspace-scoped** Provider is private to one Workspace.
-
-Because Providers are credential-bearing, **creating and editing them is an Org
-Admin task by default**. An Org Admin may delegate self-management of
-_workspace-scoped_ Providers to a Workspace Owner per-Workspace (for legitimate
-personal-credential cases), but the default is admin-managed. See
-[Sharing across Workspaces](/concepts/sharing) for the Scoped/Shared resource
+A Provider always belongs to the **Organization**. Only an Org Admin (or Super
+Admin) can create, edit, test, delete, attach or detach one, and every Provider
+must be attached to a Workspace before that Workspace can use it. One Provider
+can be attached to many Workspaces; their use is billed to the same vendor
+account. See [Sharing across Workspaces](/concepts/sharing) for the Attachment
 model.
 
-In **Settings → Providers**, each card shows the Provider's name and type.
-Clicking a Workspace Provider opens it for editing; its three-dot menu has
-**Edit** and, for someone who can manage it, **Delete**. A Shared Provider is
-badged **Organization** and opens nothing on click. An Org Admin gets a
-three-dot menu on it: **Edit in org settings** opens the Provider where it is
-edited, and **Detach** removes it from this Workspace without deleting it.
+**Credentials are visible only to Org Admins**, on **Organization settings →
+Providers**. A Workspace read never reveals an API key or custom headers, even
+to an Org Admin; any Organization member can read a Provider's name and
+non-secret settings through the API.
+
+Workspace Owners cannot add, edit or delete Providers. In **Workspace settings →
+Providers**, each card lists an attached Provider's name and type. Clicking it
+does nothing; an Org Admin gets a three-dot menu with **Edit in org settings**
+and **Detach**. An Owner sees no menu. When nothing is attached, an Org Admin
+can attach a Provider there or follow **Organization Providers**; everyone else
+is told to ask an Org Admin.
+
+On **Organization settings → Providers**, **Add provider** creates one, and each
+card's menu has **Edit**, **Manage attachments** and **Delete**.
 
 <Callout type="info">
-  A Provider has no **Promote** action — only Agents and Skills do. To make one
-  available across the Organization, create it at Organization scope in the
-  first place: **Organization settings → Providers → Add provider**. Same for
-  MCPs.
+  A Provider has no **Promote** action — only Agents and Skills do, and a
+  Provider is already Organization-scoped: create it under **Organization
+  settings → Providers → Add provider** and attach it to the Workspaces that
+  should use it. MCP servers work differently: they can be Workspace-scoped, and
+  an Org Admin may delegate their self-management.
 </Callout>
 
 ## Guardrails: the three-layer model
@@ -674,10 +676,11 @@ it:
   _bound_ what an Org Admin may configure in-app.
 - **Org Admin** — a User with the `admin` role in an Organization. Configures
   the credential- and reach-bearing resources — **Providers, Sandboxes, MCPs** —
-  and may delegate self-management of some of them to a Workspace Owner.
+  and may delegate self-management of MCP servers to a Workspace Owner.
 - **Workspace Owner** — the single User who owns a Workspace. Always manages
   _composition_ (Agents, Skills, Sessions); manages credential- and
-  reach-bearing resources only where an Org Admin has delegated it.
+  reach-bearing resources only where an Org Admin has delegated it, which today
+  means **Owner-managed MCP servers** alone.
 
 The split is deliberate: resources that introduce credentials, external reach,
 or code execution default to admin-managed, while resources that merely compose

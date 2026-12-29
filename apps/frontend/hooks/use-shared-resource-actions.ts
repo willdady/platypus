@@ -56,7 +56,7 @@ export function useSharedDetach<T extends NamedResource>({
 }
 
 export type PromoteBlocker = {
-  readonly type: "provider" | "skill" | "subAgent" | "mcp";
+  readonly type: "skill" | "subAgent" | "mcp";
   readonly id: string;
   readonly name: string;
 };

@@ -97,11 +97,8 @@ beforeAll(async () => {
         ('${WORKSPACE}', '${ORG}', '${OWNER}', 'Attach'),
         ('${BLUEPRINT_WORKSPACE}', '${ORG}', '${OWNER}', 'Blueprint'),
         ('${GAP_WORKSPACE}', '${ORG}', '${OWNER}', 'Gap');
-    INSERT INTO "provider"
-      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "modelIds", "memory_extraction_model_id")
-      VALUES ('${PROVIDER}', NULL, '${ORG}', 'Needs Provider', 'OpenAI', 'key',
-              '[{"id":"m","passthroughFileTypes":[]}]'::jsonb, 'm');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id")
+      VALUES ('${PROVIDER}', '${ORG}', 'Needs Provider', 'OpenAI', 'key', '[{"id":"m","passthroughFileTypes":[]}]'::jsonb, 'm');
     INSERT INTO "skill" ("id", "organization_id", "name", "description", "body")
       VALUES ('s-needs', '${ORG}', 'Needs Skill', 'A skill', 'Do it');
     INSERT INTO "agent"

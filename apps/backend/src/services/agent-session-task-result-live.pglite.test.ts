@@ -237,11 +237,10 @@ beforeAll(async () => {
       VALUES ('m-owner', '${ORG}', '${OWNER}', 'member');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('${WORKSPACE}', '${ORG}', '${OWNER}', 'Support');
-    INSERT INTO "provider"
-      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "modelIds", "memory_extraction_model_id")
-      VALUES ('p1', '${WORKSPACE}', NULL, 'Provider', 'OpenAI', 'key',
-              '[{"id":"parent-model","passthroughFileTypes":[]},{"id":"child-model","passthroughFileTypes":[]}]'::jsonb, 'parent-model');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id")
+      VALUES ('p1', '${ORG}', 'Provider', 'OpenAI', 'key', '[{"id":"parent-model","passthroughFileTypes":[]},{"id":"child-model","passthroughFileTypes":[]}]'::jsonb, 'parent-model');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p1' || '-' || '${WORKSPACE}', '${WORKSPACE}', 'provider', 'p1');
     INSERT INTO "agent"
       ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('${PARENT_AGENT}', '${WORKSPACE}', 'p1', 'Parent', 'Coordinates', 'parent-model');

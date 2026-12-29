@@ -156,7 +156,6 @@ const baseProvider = makeProviderRow({
   id: "p1",
   name: "Test",
   organizationId: "org-1",
-  workspaceId: "ws-1",
   providerType: "OpenAI",
   modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
   apiKey: "sk-test",
@@ -196,13 +195,32 @@ const baseAgent = {
   updatedAt: new Date(),
 };
 
-const createInMemoryTurnQueries = (
-  fx: NonNullable<Parameters<typeof createBaseTurnQueries>[0]> = {},
-) =>
-  createBaseTurnQueries({
+type InMemoryTurnFixture = NonNullable<
+  Parameters<typeof createBaseTurnQueries>[0]
+> & { detachedProviderIds?: string[] };
+
+const createInMemoryTurnQueries = (fx: InMemoryTurnFixture = {}) => {
+  const workspaceIds = new Set([
+    ...(fx.workspaces ?? []).map((w) => w.id),
+    "ws-1",
+    "ws-2",
+  ]);
+  const detached = new Set(fx.detachedProviderIds ?? []);
+  const providerAttachments = (fx.providers ?? [])
+    .filter((provider) => !detached.has(provider.id))
+    .flatMap((provider) =>
+      [...workspaceIds].map((workspaceId) => ({
+        workspaceId,
+        resourceType: "provider" as const,
+        resourceId: provider.id,
+      })),
+    );
+  return createBaseTurnQueries({
     ...fx,
     agents: fx.agents ?? [baseAgent],
+    attachments: [...(fx.attachments ?? []), ...providerAttachments],
   });
+};
 
 const baseWorkspace = {
   id: "ws-1",
@@ -213,7 +231,6 @@ const baseWorkspace = {
   memoryExtractionProviderId: "memory-provider" as string | null,
   memoryEmbeddingProviderId: null,
   memoryNoteDismissed: false,
-  providerSelfManagement: false,
   mcpSelfManagement: false,
   inboundTriggersAllowed: false,
   a2aAllowed: false,
@@ -783,6 +800,14 @@ describe("session-execution", () => {
         workspaces: [borrowingWorkspace],
         agents: [sharedAgent],
         providers: [orgProvider],
+        attachments: [
+          {
+            workspaceId: "ws-2",
+            resourceType: "agent",
+            resourceId: "shared-agent",
+          },
+        ],
+        detachedProviderIds: ["p-org"],
       });
       await expect(
         prepareTurn(
@@ -793,7 +818,9 @@ describe("session-execution", () => {
           },
           detached,
         ),
-      ).rejects.toBeInstanceOf(NotFoundError);
+      ).rejects.toThrow(
+        "This Agent's Provider is not attached to this Workspace. Ask an Organization admin to attach it.",
+      );
     });
 
     it("resolves a sub-agent at the invoking Workspace's scope, or org-scoped where attached", async () => {

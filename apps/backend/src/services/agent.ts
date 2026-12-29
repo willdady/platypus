@@ -375,10 +375,6 @@ export async function updateAgent(
   if (fallbackError) return fallbackError;
 
   const blockers = await findNonSharedReferences(scope.orgId, {
-    providerId: data.providerId,
-    ...(fallbackPair.providerId
-      ? { fallbackProviderId: fallbackPair.providerId }
-      : {}),
     skillIds: data.skillIds,
     subAgentIds: data.subAgentIds,
     toolSetIds: data.toolSetIds,

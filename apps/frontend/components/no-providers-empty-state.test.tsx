@@ -18,58 +18,56 @@ function renderWorkspaceEmptyState(canManage?: boolean) {
   );
 }
 
-function addProviderButton() {
-  return screen.queryByRole("link", { name: "Add provider" });
+function attachButton() {
+  return screen.queryByRole("link", { name: "Attach a provider" });
+}
+
+function orgProvidersLink() {
+  return screen.queryByRole("link", { name: "Organization Providers" });
 }
 
 function adminHint() {
-  return screen.queryByText(/Ask an organization admin to add one\./);
+  return screen.queryByText(/Ask an organization admin to attach one\./);
 }
 
 describe("NoProvidersEmptyState", () => {
-  it("offers an Org Admin the Add provider button", () => {
+  it("offers an Org Admin attaching a provider and a link to Organization Providers", () => {
     authState.actor = "org-admin";
     authState.workspaceDelegation = null;
 
     renderWorkspaceEmptyState();
 
-    expect(addProviderButton()).toBeInTheDocument();
+    expect(attachButton()).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/settings/providers",
+    );
+    expect(orgProvidersLink()).toHaveAttribute(
+      "href",
+      "/org1/settings/providers",
+    );
     expect(adminHint()).not.toBeInTheDocument();
   });
 
-  it("offers a Workspace Owner with Provider self-management the Add provider button", () => {
+  it("tells a Workspace Owner to ask an Org Admin, even with MCP self-management", () => {
     authState.actor = "workspace-owner";
     authState.workspaceDelegation = {
-      providerSelfManagement: true,
-      mcpSelfManagement: false,
-    };
-
-    renderWorkspaceEmptyState();
-
-    expect(addProviderButton()).toBeInTheDocument();
-    expect(adminHint()).not.toBeInTheDocument();
-  });
-
-  it("hides the Add provider button from a Workspace Owner without Provider self-management", () => {
-    authState.actor = "workspace-owner";
-    authState.workspaceDelegation = {
-      providerSelfManagement: false,
       mcpSelfManagement: true,
     };
 
     renderWorkspaceEmptyState();
 
-    expect(addProviderButton()).not.toBeInTheDocument();
+    expect(attachButton()).not.toBeInTheDocument();
+    expect(orgProvidersLink()).not.toBeInTheDocument();
     expect(adminHint()).toBeInTheDocument();
   });
 
-  it("hides the Add provider button from a plain Org member and names who can add one", () => {
+  it("tells a plain Org member to ask an Org Admin", () => {
     authState.actor = "org-member";
     authState.workspaceDelegation = null;
 
     renderWorkspaceEmptyState();
 
-    expect(addProviderButton()).not.toBeInTheDocument();
+    expect(attachButton()).not.toBeInTheDocument();
     expect(adminHint()).toBeInTheDocument();
   });
 
@@ -79,20 +77,20 @@ describe("NoProvidersEmptyState", () => {
 
     renderWorkspaceEmptyState(false);
 
-    expect(addProviderButton()).not.toBeInTheDocument();
+    expect(attachButton()).not.toBeInTheDocument();
     expect(adminHint()).toBeInTheDocument();
   });
 
-  it("lets an explicit canManage allow the button where the derived rule denies it", () => {
+  it("lets an explicit canManage allow the actions where the derived rule denies them", () => {
     authState.actor = "workspace-owner";
     authState.workspaceDelegation = {
-      providerSelfManagement: false,
       mcpSelfManagement: false,
     };
 
     renderWorkspaceEmptyState(true);
 
-    expect(addProviderButton()).toBeInTheDocument();
+    expect(attachButton()).toBeInTheDocument();
+    expect(orgProvidersLink()).toBeInTheDocument();
     expect(adminHint()).not.toBeInTheDocument();
   });
 
@@ -102,7 +100,12 @@ describe("NoProvidersEmptyState", () => {
 
     render(<NoProvidersEmptyState orgId="org1" />);
 
-    expect(addProviderButton()).not.toBeInTheDocument();
+    expect(attachButton()).not.toBeInTheDocument();
     expect(adminHint()).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Add a provider here, then attach it to the workspaces that should use it.",
+      ),
+    ).toBeInTheDocument();
   });
 });

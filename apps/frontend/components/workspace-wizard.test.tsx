@@ -15,6 +15,7 @@ import {
   setError,
   setLoading,
   stubAcceptedSave,
+  toastError,
 } from "@/test/form-test-harness";
 import { workspaceCreateSchema } from "@platypus/schemas";
 import { expectSentBodyToMatchSchema, selectOption } from "@/test/test-utils";
@@ -115,6 +116,17 @@ describe("WorkspaceWizard", () => {
     expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(
       "New provider",
     );
+  });
+
+  it("says a New provider is added to the Organization and admins can attach it to other Workspaces", () => {
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+
+    expect(
+      screen.getByText(
+        /added to your Organization, and admins can attach it to other Workspaces/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("says there are no shared providers configured when the org has none", () => {
@@ -340,6 +352,72 @@ describe("WorkspaceWizard", () => {
       );
     }
   }
+
+  it("shows a Provider name clash on the Provider Name field, creates nothing, and stays on the Provider step", async () => {
+    const clash =
+      'A Provider named "Local" already exists in this Organization';
+    const fetchMock = stubAcceptedSave({ id: "ws9" });
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      statusText: "",
+      json: () =>
+        Promise.resolve({
+          error: [{ path: ["provider", "name"], message: clash }],
+        }),
+    });
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+    await fillNewProvider({ memoryModel: true });
+    click("Next");
+    click("Next");
+    click("Save");
+
+    expect(await screen.findByText(clash)).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent(
+      "Provider",
+    );
+  });
+
+  it("does not treat a Provider name clash as a sandbox save", async () => {
+    setDataFor("/organizations/org1/sandbox-backends", {
+      results: [{ backend: "docker", name: "Docker" }],
+    });
+    const clash =
+      'A Provider named "Local" already exists in this Organization';
+    const fetchMock = stubAcceptedSave({ id: "ws9" });
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      statusText: "",
+      json: () =>
+        Promise.resolve({
+          error: [{ path: ["provider", "name"], message: clash }],
+        }),
+    });
+    render(<WorkspaceWizard orgId="org1" />);
+    fillWorkspaceStep();
+    await fillNewProvider({ memoryModel: true });
+    click("Next");
+    click("Next");
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Configure a sandbox (Recommended)" }),
+    );
+    fireEvent.change(screen.getAllByLabelText("Name").at(-1)!, {
+      target: { value: "Dev box" },
+    });
+    click("Save");
+
+    expect(await screen.findByText(clash)).toBeInTheDocument();
+    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent(
+      "Provider",
+    );
+    expect(toastError).toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 
   it("turns Memory on with a Provider created in the same wizard", async () => {
     const fetchMock = stubAcceptedSave({ id: "ws9" });

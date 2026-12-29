@@ -98,7 +98,6 @@ import {
   canManageOrgSharedResource,
   canSendAgentSessionMessages,
 } from "@/lib/authorization";
-import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { NoProvidersEmptyState } from "./no-providers-empty-state";
 import { FirstAgentForm } from "./first-agent-form";
 import { shouldOfferFirstAgent } from "@/lib/first-agent";
@@ -243,7 +242,6 @@ export function AgentSessionView({
 }) {
   const { actor, ownsWorkspace, isAuthLoading } = useAuth();
   const { open: sidebarOpen, isMobile } = useSidebar();
-  const canConfigureProviders = useCanConfigureWorkspaceResource("provider");
   const canSendMessages = canSendAgentSessionMessages(ownsWorkspace);
   const canCreateAgents = canCreateAgent(ownsWorkspace);
   const backendUrl = useBackendUrl();
@@ -570,15 +568,11 @@ export function AgentSessionView({
 
   const contextWindow = resolvedModel?.contextWindow;
 
-  // why: an Organization Provider is read-only from Workspace settings
+  // why: Providers are managed on the Organization surface now
   const contextWindowHref =
-    resolvedModel?.providerScope === "organization"
-      ? canManageOrgSharedResource(actor)
-        ? orgRoutes(orgId).settings.providers
-        : undefined
-      : canConfigureProviders
-        ? workspaceRoutes(orgId, workspaceId).settings.providers
-        : undefined;
+    resolvedModel && canManageOrgSharedResource(actor)
+      ? orgRoutes(orgId).settings.providers
+      : undefined;
   const { run: compactAgentSession, pending: compacting } = useMutation(
     async (argument?: string) => {
       const outcome = await compact(argument);

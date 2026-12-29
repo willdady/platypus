@@ -115,12 +115,8 @@ export const provider = pgTable(
     id: t.text("id").primaryKey(),
     organizationId: t
       .text("organization_id")
+      .notNull()
       .references(() => organization.id, {
-        onDelete: "cascade",
-      }),
-    workspaceId: t
-      .text("workspace_id")
-      .references((): AnyPgColumn => workspace.id, {
         onDelete: "cascade",
       }),
     name: t.text("name").notNull(),
@@ -152,14 +148,8 @@ export const provider = pgTable(
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
   }),
   (t) => [
-    check(
-      "provider_scope_exclusive",
-      sql`(${t.organizationId} is null) <> (${t.workspaceId} is null)`,
-    ),
-    index("idx_provider_workspace_id").on(t.workspaceId),
     index("idx_provider_organization_id").on(t.organizationId),
     unique("unique_provider_name_org").on(t.organizationId, t.name),
-    unique("unique_provider_name_workspace").on(t.workspaceId, t.name),
   ],
 );
 
@@ -193,10 +183,6 @@ export const workspace = pgTable(
       .notNull()
       .default(false),
 
-    providerSelfManagement: t
-      .boolean("provider_self_management")
-      .notNull()
-      .default(false),
     mcpSelfManagement: t
       .boolean("mcp_self_management")
       .notNull()

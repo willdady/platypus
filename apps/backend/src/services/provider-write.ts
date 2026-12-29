@@ -14,8 +14,11 @@ import {
   type ProviderUpdateData,
   type AliasRepoint,
 } from "@platypus/schemas";
-import type { ScopeContext } from "../scope.ts";
-import { NotFoundError, ValidationError } from "../errors.ts";
+import {
+  isUniqueViolation,
+  NotFoundError,
+  ValidationError,
+} from "../errors.ts";
 import {
   dedupeModelConfigs,
   firstUnlistedProviderPointer,
@@ -30,8 +33,6 @@ import {
   orgScopedWhere,
   requireOrgScoped,
   requireSharedDeletable,
-  requireWorkspaceMutable,
-  workspaceScopedWhere,
 } from "./scoped-resource.ts";
 import { oneRow } from "../db/one-row.ts";
 import { requireBedrockCredentials } from "./provider-credentials.ts";
@@ -47,9 +48,13 @@ export type ProviderUpdateResult = {
   aliasRepoints: AliasRepoint[];
 };
 
-export type ProviderScope =
-  | { kind: "workspace"; ctx: ScopeContext }
-  | { kind: "organization"; orgId: string };
+export const providerNameTakenMessage = (name: string) =>
+  `A Provider named "${name}" already exists in this Organization`;
+
+const providerNameTakenError = (name: string) =>
+  new ValidationError(providerNameTakenMessage(name), [
+    { path: ["name"], message: providerNameTakenMessage(name) },
+  ]);
 
 const dedupeModels = <T extends { modelIds: ProviderRow["modelIds"] }>(
   fields: T,
@@ -59,7 +64,7 @@ const dedupeModels = <T extends { modelIds: ProviderRow["modelIds"] }>(
 });
 
 export async function createProvider(
-  scope: ProviderScope,
+  orgId: string,
   fields: ProviderCreateFields,
   exec: Executor,
 ): Promise<ProviderRow> {
@@ -74,20 +79,23 @@ export async function createProvider(
     throw new ValidationError(providerModelNotListedMessage(unlisted));
   }
 
-  const row = oneRow(
-    await exec
-      .insert(providerTable)
-      .values({
-        id: nanoid(),
-        ...data,
-        apiKey: data.apiKey ?? "",
-        ...(scope.kind === "workspace"
-          ? { workspaceId: scope.ctx.workspaceId, organizationId: null }
-          : { organizationId: scope.orgId, workspaceId: null }),
-      })
-      .returning(),
-  );
-  return row;
+  try {
+    const row = oneRow(
+      await exec
+        .insert(providerTable)
+        .values({
+          id: nanoid(),
+          ...data,
+          apiKey: data.apiKey ?? "",
+          organizationId: orgId,
+        })
+        .returning(),
+    );
+    return row;
+  } catch (error) {
+    if (isUniqueViolation(error)) throw providerNameTakenError(data.name);
+    throw error;
+  }
 }
 
 async function requireNoEmbeddingDowngrade(
@@ -118,7 +126,7 @@ async function requireNoEmbeddingDowngrade(
 }
 
 export async function updateProvider(
-  scope: ProviderScope,
+  orgId: string,
   providerId: string,
   fields: ProviderUpdateFields,
 ): Promise<ProviderUpdateResult> {
@@ -128,26 +136,8 @@ export async function updateProvider(
   const stripped = stripUnsupportedProviderFields(data, null);
 
   return db.transaction(async (tx) => {
-    let where: SQL;
-    let existing: ProviderRow;
-    if (scope.kind === "workspace") {
-      existing = (
-        await requireWorkspaceMutable(tx, "provider", providerId, scope.ctx)
-      ).row;
-      where = workspaceScopedWhere(
-        "provider",
-        providerId,
-        scope.ctx.workspaceId,
-      );
-    } else {
-      existing = await requireOrgScoped(
-        tx,
-        "provider",
-        providerId,
-        scope.orgId,
-      );
-      where = orgScopedWhere("provider", providerId, scope.orgId);
-    }
+    const existing = await requireOrgScoped(tx, "provider", providerId, orgId);
+    const where: SQL = orgScopedWhere("provider", providerId, orgId);
 
     // why: an unchanged pointer is exempt only while modelIds is unchanged; shrinking the list must re-validate the pointer (#2346)
     const nextModelIds = data.modelIds.map((model) => model.id).sort();
@@ -176,16 +166,22 @@ export async function updateProvider(
     );
     const previousModels = await currentProviderModels(providerId, tx);
 
-    const [row] = await tx
-      .update(providerTable)
-      .set({
-        ...data,
-        apiKey: data.apiKey ?? "",
-        ...stripped,
-        updatedAt: new Date(),
-      })
-      .where(where)
-      .returning();
+    let row: ProviderRow | undefined;
+    try {
+      [row] = await tx
+        .update(providerTable)
+        .set({
+          ...data,
+          apiKey: data.apiKey ?? "",
+          ...stripped,
+          updatedAt: new Date(),
+        })
+        .where(where)
+        .returning();
+    } catch (error) {
+      if (isUniqueViolation(error)) throw providerNameTakenError(data.name);
+      throw error;
+    }
     if (!row) throw new NotFoundError("Provider not found");
 
     const aliasRepoints = previousModels
@@ -224,27 +220,17 @@ async function requireNoAgents(
 }
 
 export async function deleteProvider(
-  scope: ProviderScope,
+  orgId: string,
   providerId: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    let where: SQL;
-    if (scope.kind === "workspace") {
-      await requireWorkspaceMutable(tx, "provider", providerId, scope.ctx);
-      where = workspaceScopedWhere(
-        "provider",
-        providerId,
-        scope.ctx.workspaceId,
-      );
-    } else {
-      await requireSharedDeletable(tx, "provider", providerId);
-      where = orgScopedWhere("provider", providerId, scope.orgId);
-    }
+    await requireSharedDeletable(tx, "provider", providerId);
+    const where: SQL = orgScopedWhere("provider", providerId, orgId);
     await requireNoAgents(providerId, tx);
 
     const result = await tx.delete(providerTable).where(where).returning();
 
-    if (scope.kind === "organization" && result.length === 0) {
+    if (result.length === 0) {
       throw new NotFoundError("Provider not found");
     }
   });

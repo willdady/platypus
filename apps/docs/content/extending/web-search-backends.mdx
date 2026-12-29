@@ -11,9 +11,8 @@ A **Web-search backend** fills an Agent's **Web search** switch from a service
 you choose — SearXNG, a commercial search API, a headless browser. It exists for
 the Providers that have no web search of their own: a self-hosted
 OpenAI-compatible endpoint such as vLLM, Ollama or LiteLLM, or Bedrock. An Org
-Admin points a Provider at your backend — as can a Workspace Owner, on a
-Workspace-scoped Provider where **Owner-managed providers** is on — and Agents
-on that Provider can turn **Web search** on, which they never could before.
+Admin points a Provider at your backend, and Agents on that Provider can turn
+**Web search** on, which they never could before.
 
 Core owns this Extension point and every backend that fills it is a Plugin. One
 ships in the box — Exa, enabled as described in [Configuration → Web
