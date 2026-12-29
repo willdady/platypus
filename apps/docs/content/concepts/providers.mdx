@@ -195,7 +195,7 @@ reason; it says nothing about the connection.
 | **Connection successful**                | The Provider answered on that model.                                                                                                                      |
 | **API key rejected**                     | The key in the form was refused. Check it, and any custom header the vendor needs for authentication.                                                     |
 | **Model not available on this Provider** | The model id is not one this Provider serves.                                                                                                             |
-| **API mode wrong for this server**       | The server does not implement the selected **API mode**. OpenAI-compatible servers such as vLLM or Ollama usually need **Chat Completions**.              |
+| **API mode wrong for this server**       | The server does not fully support the selected **API mode**. OpenAI-compatible servers such as vLLM or Ollama usually need **Chat Completions**.          |
 | **Base URL unreachable**                 | Platypus could not reach the server: a wrong URL, a DNS failure, a TLS certificate problem, a refused connection, or no answer before the test's timeout. |
 | **Reachable but rate limited**           | The connection works; the Provider is refusing requests for now. This is a warning, not a configuration error — try again later.                          |
 | **Embeddings not supported**             | The Provider type has no embedding model, so no request was sent. Choose a Provider type that supports text embeddings.                                   |

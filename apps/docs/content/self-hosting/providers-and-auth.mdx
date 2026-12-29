@@ -104,9 +104,9 @@ A working Ollama Provider, field by field:
 The **Base URL** ends in `/v1`: that is where Ollama serves its OpenAI-compatible
 API, and Platypus appends the route to what you give it. **API mode** sits under
 **Advanced settings** until you fill in **Base URL**, then appears directly
-below it. **API mode** defaults to **Responses**, which Ollama does not
-implement — leave the default in place and every turn fails no matter how
-correct the URL is.
+below it. **API mode** defaults to **Responses**, so change it: Ollama serves
+that API without stored replies, and rejects a request that refers back to an
+earlier one, as later turns in a Session can.
 
 <Callout type="info">
   This is the **backend** reaching a Provider, which the per-Sandbox
@@ -428,13 +428,13 @@ short prompt with each setting and check whether reasoning appears.
   }
 }
 
-// Ollama's OpenAI-compatible endpoint — its own think field
+// Ollama — for a model that can switch thinking off (gpt-oss cannot)
 {
-  "thinking": { "on": { "think": true }, "off": { "think": false } },
+  "thinking": { "on": {}, "off": { "reasoningEffort": "none" } },
   "effort": {
-    "low": { "think": "low" },
-    "medium": { "think": "medium" },
-    "high": { "think": "high" }
+    "low": { "reasoningEffort": "low" },
+    "medium": { "reasoningEffort": "medium" },
+    "high": { "reasoningEffort": "high" }
   }
 }
 ```
