@@ -58,6 +58,7 @@ import {
   FormFooterButtons,
   PENDING_SUBMIT_TEXT,
 } from "@/components/form-footer-buttons";
+import { FormAdvancedSection } from "@/components/form-advanced-section";
 import { FormSelectField } from "@/components/form-select-field";
 import { FormTextField } from "@/components/form-text-field";
 import { ListError } from "@/components/list-state";
@@ -663,16 +664,6 @@ function SandboxSettings({
             </SelectGroup>
           </FormSelectField>
 
-          {canConfigure && isDocker && (
-            <SandboxDockerFields
-              orgId={orgId}
-              formData={formData}
-              setConfigField={setConfigField}
-              errors={validationErrors}
-              disabled={isSubmitting}
-            />
-          )}
-
           {canConfigure && isSsh && (
             <SandboxSshFields
               formData={formData}
@@ -783,6 +774,25 @@ function SandboxSettings({
               <FieldError>{validationErrors.userEnv}</FieldError>
             )}
           </Field>
+
+          {canConfigure && isDocker && (
+            <FormAdvancedSection
+              hasError={Boolean(
+                validationErrors["config.extraHosts"] ||
+                validationErrors["config.networks"],
+              )}
+            >
+              <FieldGroup>
+                <SandboxDockerFields
+                  orgId={orgId}
+                  formData={formData}
+                  setConfigField={setConfigField}
+                  errors={validationErrors}
+                  disabled={isSubmitting}
+                />
+              </FieldGroup>
+            </FormAdvancedSection>
+          )}
         </FieldGroup>
       </FieldSet>
 

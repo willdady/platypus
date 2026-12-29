@@ -100,12 +100,14 @@ instead.
 
 A new Sandbox can reach **no host service** until reachability is explicitly
 granted — the safe, default-deny posture. Reachability is expressed as two
-per-Sandbox fields on the Docker adapter, both defaulting to empty:
+per-Sandbox fields on the Docker adapter, both defaulting to empty. An Org Admin
+finds them under **Advanced settings** on the Sandbox form:
 
-- **`networks`** — Docker networks the sandbox container attaches to (reaches
-  other _containers_).
-- **`extraHosts`** — host-gateway aliases (reaches non-containerized _host_
-  processes, e.g. a bare-metal Ollama or internal proxy).
+- **Extra hosts** (`extraHosts`) — host-gateway aliases (reaches
+  non-containerized _host_ processes, e.g. a bare-metal Ollama or internal
+  proxy).
+- **Networks** (`networks`) — Docker networks the sandbox container attaches to
+  (reaches other _containers_).
 
 The authority chain is honest and runs top-down:
 

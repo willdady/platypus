@@ -35,6 +35,31 @@ function SandboxDockerFields({
   return (
     <>
       <Field
+        aria-labelledby="sandbox-extra-hosts-label"
+        data-invalid={!!errors["config.extraHosts"]}
+      >
+        <FieldTitle id="sandbox-extra-hosts-label">Extra hosts</FieldTitle>
+        <FieldDescription>
+          Extra <span className="font-mono">hostname → target</span> entries
+          added to the container (target is an IP or{" "}
+          <span className="font-mono">host-gateway</span>). Lets agent code
+          reach host services. Off by default.
+        </FieldDescription>
+        <KeyValueRowsEditor
+          rows={formData.extraHosts}
+          onChange={(rows) => setConfigField("extraHosts", rows)}
+          disabled={disabled}
+          keyPlaceholder="hostname"
+          valuePlaceholder="host-gateway"
+          addLabel="Add host"
+          mono
+        />
+        {errors["config.extraHosts"] && (
+          <FieldError>{errors["config.extraHosts"]}</FieldError>
+        )}
+      </Field>
+
+      <Field
         aria-labelledby="sandbox-networks-label"
         data-invalid={!!errors["config.networks"]}
       >
@@ -87,31 +112,6 @@ function SandboxDockerFields({
         )}
         {errors["config.networks"] && (
           <FieldError>{errors["config.networks"]}</FieldError>
-        )}
-      </Field>
-
-      <Field
-        aria-labelledby="sandbox-extra-hosts-label"
-        data-invalid={!!errors["config.extraHosts"]}
-      >
-        <FieldTitle id="sandbox-extra-hosts-label">Extra hosts</FieldTitle>
-        <FieldDescription>
-          Extra <span className="font-mono">hostname → target</span> entries
-          added to the container (target is an IP or{" "}
-          <span className="font-mono">host-gateway</span>). Lets agent code
-          reach host services. Off by default.
-        </FieldDescription>
-        <KeyValueRowsEditor
-          rows={formData.extraHosts}
-          onChange={(rows) => setConfigField("extraHosts", rows)}
-          disabled={disabled}
-          keyPlaceholder="hostname"
-          valuePlaceholder="host-gateway"
-          addLabel="Add host"
-          mono
-        />
-        {errors["config.extraHosts"] && (
-          <FieldError>{errors["config.extraHosts"]}</FieldError>
         )}
       </Field>
     </>

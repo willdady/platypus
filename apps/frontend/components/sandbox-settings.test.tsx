@@ -77,6 +77,10 @@ function renderSettings() {
 
 const SANDBOX_URL = "http://test/organizations/org1/workspaces/ws1/sandbox";
 
+function advancedSettings() {
+  return screen.getByRole("button", { name: "Advanced settings" });
+}
+
 function save() {
   return fireEvent.click(screen.getByRole("button", { name: "Save" }));
 }
@@ -110,6 +114,7 @@ describe("SandboxSettings loading", () => {
       networks: { isLoading: true },
     });
     await renderSettings();
+    fireEvent.click(advancedSettings());
 
     expect(
       screen.getByRole("status", { name: "Loading networks" }),
@@ -122,6 +127,7 @@ describe("SandboxSettings loading", () => {
   it("says no networks are declared once the empty allowlist loads", async () => {
     mockReads({ sandbox: { data: DOCKER_SANDBOX } });
     await renderSettings();
+    fireEvent.click(advancedSettings());
 
     expect(
       screen.getByText("No networks declared by the operator."),
@@ -134,6 +140,25 @@ describe("SandboxSettings loading", () => {
     await renderSettings();
 
     expect(screen.getByText("No sandbox configured")).toBeInTheDocument();
+  });
+});
+
+describe("SandboxSettings Advanced settings", () => {
+  it("keeps Extra hosts, then Networks, collapsed until opened", async () => {
+    mockReads({ sandbox: { data: DOCKER_SANDBOX } });
+    await renderSettings();
+
+    expect(screen.queryByText("Extra hosts")).not.toBeInTheDocument();
+    expect(screen.queryByText("Networks")).not.toBeInTheDocument();
+
+    fireEvent.click(advancedSettings());
+
+    expect(
+      screen
+        .getByText("Extra hosts")
+        .compareDocumentPosition(screen.getByText("Networks")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });
 
@@ -211,6 +236,7 @@ describe("SandboxSettings secondary reads", () => {
       networks: { error: new Error("500") },
     });
     await renderSettings();
+    fireEvent.click(advancedSettings());
 
     expect(screen.getByText(/Failed to load networks/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
@@ -345,6 +371,7 @@ describe("SandboxSettings save", () => {
       networks: ["bridge-a"],
     });
     await renderSettings();
+    fireEvent.click(advancedSettings());
 
     fireEvent.click(
       screen.getByRole("switch", { name: "Attach network bridge-a" }),
@@ -379,7 +406,9 @@ describe("SandboxSettings save", () => {
     expect(
       screen.queryByText("Admin environment variables"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("Networks")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Advanced settings" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText("Managed by admin (read-only):"),
     ).toBeInTheDocument();
@@ -608,6 +637,7 @@ describe("SandboxSettings backend fields", () => {
 
     const backend = () => screen.getByRole("combobox", { name: "Backend" });
 
+    fireEvent.click(advancedSettings());
     fireEvent.click(screen.getByRole("button", { name: "Add host" }));
     fireEvent.change(screen.getByLabelText("hostname 1"), {
       target: { value: "db" },
@@ -623,6 +653,7 @@ describe("SandboxSettings backend fields", () => {
     });
 
     await selectOption(backend(), "Docker");
+    fireEvent.click(advancedSettings());
     expect(screen.getByLabelText("hostname 1")).toHaveValue("db");
 
     await selectOption(backend(), "SSH");
@@ -998,8 +1029,10 @@ describe("SandboxSettings field wiring", () => {
     mockReads({ sandbox: { data: DOCKER_SANDBOX }, networks: ["bridge-a"] });
     await renderSettings();
 
+    expect(advancedSettings()).toHaveAttribute("aria-expanded", "false");
     save();
     expect(await screen.findByText("Unknown network")).toBeInTheDocument();
+    expect(advancedSettings()).toHaveAttribute("aria-expanded", "true");
 
     fireEvent.click(
       screen.getByRole("switch", { name: "Attach network bridge-a" }),
