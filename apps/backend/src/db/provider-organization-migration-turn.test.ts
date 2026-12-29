@@ -73,7 +73,7 @@ vi.mock("../services/provider.ts", async (importOriginal) => ({
 const { startTurn } = await import("../services/turn-start.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
 
-const MIGRATION = "0124_organization_only_providers";
+const MIGRATION = "0116_v5_upgrade";
 const OWNER = "owner-1";
 const WORKSPACE = "ws-1";
 
@@ -90,18 +90,18 @@ beforeAll(async () => {
       VALUES ('${WORKSPACE}', 'org-1', '${OWNER}', 'Support');
     INSERT INTO "provider"
       ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "modelIds", "memory_extraction_model_id")
+       "modelIds", "task_model_id", "memory_extraction_model_id")
       VALUES
         ('p-org', NULL, 'org-1', 'Core', 'OpenAI', 'k-org',
-         '[{"id":"m","passthroughFileTypes":[]}]'::jsonb, 'm'),
+         '[{"id":"m","passthroughFileTypes":[]}]'::jsonb, 'm', 'm'),
         ('p-ws', '${WORKSPACE}', NULL, 'Core', 'OpenAI', 'sk-migrated',
-         '[{"id":"m","passthroughFileTypes":[]}]'::jsonb, 'm');
+         '[{"id":"m","passthroughFileTypes":[]}]'::jsonb, 'm', 'm');
     INSERT INTO "agent"
       ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', '${WORKSPACE}', 'p-ws', 'Helper', 'Helps', 'm');
-    INSERT INTO "agent_session"
-      ("id", "workspace_id", "agent_id", "status", "run_heartbeat_at")
-      VALUES ('session-1', '${WORKSPACE}', 'agent-1', 'succeeded', now());
+    INSERT INTO "chat"
+      ("id", "title", "workspace_id", "agent_id", "status", "run_heartbeat_at")
+      VALUES ('session-1', 'Chat', '${WORKSPACE}', 'agent-1', 'succeeded', now());
   `);
   await applyMigration(pg, MIGRATION);
 }, 120_000);

@@ -1,3 +1,0 @@
-CREATE INDEX "idx_agent_session_workspace_last_active" ON "agent_session" USING btree ("workspace_id",coalesce("last_turn_at", "created_at") desc,"id");--> statement-breakpoint
-CREATE INDEX "idx_agent_session_workspace_agent_last_active" ON "agent_session" USING btree ("workspace_id","agent_id",coalesce("last_turn_at", "created_at") desc) WHERE "agent_session"."trigger_run_id" is null and "agent_session"."a2a_endpoint_id" is null and "agent_session"."parent_agent_session_id" is null;--> statement-breakpoint
-CREATE INDEX "idx_agent_session_message_deleted" ON "agent_session_message" USING btree ("agent_session_id","deleted_at") WHERE "agent_session_message"."deleted_at" is not null;

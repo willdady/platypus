@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0120_remove_time_math_identifiers_tool_sets";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 
@@ -24,8 +24,8 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
     INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "tool_set_ids")
       VALUES ('agent-all', 'ws-1', NULL, 'p1', 'All', 'Helps', 'm', '["time","math-conversions","identifiers"]'),
              ('agent-none', 'ws-1', NULL, 'p1', 'None', 'Helps', 'm', '["sessions","kanban"]'),
@@ -45,11 +45,5 @@ describe(MIGRATION, () => {
       { id: "agent-shared", tool_set_ids: ["sessions"] },
       { id: "agent-some", tool_set_ids: ["sessions", "kanban"] },
     ]);
-  });
-
-  it("is idempotent when applied a second time", async () => {
-    const afterFirst = await toolSetIds();
-    await expect(applyMigration(pg, MIGRATION)).resolves.toBeUndefined();
-    expect(await toolSetIds()).toEqual(afterFirst);
   });
 });

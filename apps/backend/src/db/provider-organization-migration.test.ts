@@ -7,7 +7,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0124_organization_only_providers";
+const MIGRATION = "0116_v5_upgrade";
 
 const { holder } = vi.hoisted(() => ({
   holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
@@ -45,40 +45,40 @@ beforeAll(async () => {
     INSERT INTO "provider"
       ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
        "headers", "base_url", "extraBody", "api_mode", "search_source",
-       "security_guardrails", "modelIds", "memory_extraction_model_id",
+       "security_guardrails", "modelIds", "task_model_id", "memory_extraction_model_id",
        "memory_extraction_model_settings", "embedding_model_id")
       VALUES
         ('p-org-openai', NULL, 'org-1', 'OpenAI', 'OpenAI', 'sk-org-secret',
          '{"Authorization":"Bearer org-secret"}', 'https://org.example', '{"org":true}',
          'responses', 'native', 'org-guard', '[{"id":"m1","passthroughFileTypes":[]}]',
-         'm1', NULL, 'embed-org'),
+         'm1', 'm1', NULL, 'embed-org'),
         ('p-org-shared', NULL, 'org-1', 'Shared', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL),
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL),
         ('p-org-suffixed', NULL, 'org-1', 'Shared (Support)', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL),
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL),
         ('p-org-suffixed2', NULL, 'org-1', 'Shared (Support) 2', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL),
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL),
         ('p-long-org', NULL, 'org-1', '${LONG_OLD_NAME}', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL),
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL),
         ('p-org-long-suffixed', NULL, 'org-1', '${EXPECTED_LONG_NAME}', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL),
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL),
         ('p-core', 'ws-support', NULL, 'Core', 'OpenAI', 'sk-core-secret',
          '{"Authorization":"Bearer core-secret"}', 'https://core.example', '{"core":true}',
          'chat', 'none', 'core-guard',
          '[{"id":"m1","passthroughFileTypes":[]},{"id":"m2","passthroughFileTypes":[]}]',
-         'm1', '{"temperature":0.5}', 'embed-core'),
+         'm1', 'm1', '{"temperature":0.5}', 'embed-core'),
         ('p-dup-support', 'ws-support', NULL, 'Dupe', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL),
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL),
         ('p-dup-sales', 'ws-sales', NULL, 'Dupe', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL),
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL),
         ('p-clash', 'ws-support', NULL, 'OpenAI', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL),
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL),
         ('p-suffix', 'ws-support', NULL, 'Shared', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL),
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL),
         ('p-long', 'ws-long', NULL, '${LONG_OLD_NAME}', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL),
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL),
         ('p-globex', 'ws-globex', NULL, 'OpenAI', 'OpenAI', 'k', NULL, NULL, NULL,
-         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', NULL, NULL);
+         'responses', 'native', NULL, '[{"id":"m1","passthroughFileTypes":[]}]', 'm1', 'm1', NULL, NULL);
     UPDATE "workspace"
       SET "memory_extraction_provider_id" = 'p-core',
           "memory_embedding_provider_id" = 'p-core'
@@ -366,14 +366,14 @@ describe(MIGRATION, () => {
             ('ws-3', 'org-2', 'u2', 'Support');
         INSERT INTO "provider"
           ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-           "headers", "modelIds", "memory_extraction_model_id")
+           "headers", "modelIds", "task_model_id", "memory_extraction_model_id")
           VALUES
             ('p-1', 'ws-1', NULL, 'Personal OpenAI', 'OpenAI', 'sk-secret',
-             '{"Authorization":"Bearer secret"}', '[]', 'm'),
+             '{"Authorization":"Bearer secret"}', '[]', 'm', 'm'),
             ('p-2', 'ws-2', NULL, 'Another', 'Anthropic', 'sk-another',
-             NULL, '[]', 'm'),
+             NULL, '[]', 'm', 'm'),
             ('p-3', NULL, 'org-1', 'Org Provider', 'Google', 'sk-org',
-             NULL, '[]', 'm');
+             NULL, '[]', 'm', 'm');
       `);
       const result = await pre.query<Record<string, unknown>>(
         sql!.replace(/;\s*$/, ""),

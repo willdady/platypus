@@ -1,1 +1,0 @@
-ALTER TABLE "agent" DROP COLUMN "input_placeholder";

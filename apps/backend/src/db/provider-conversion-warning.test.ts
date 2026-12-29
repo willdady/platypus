@@ -11,7 +11,7 @@ import {
   providersToConvert,
 } from "./provider-conversion-warning.ts";
 
-const MIGRATION = "0124_organization_only_providers";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 
@@ -25,15 +25,15 @@ beforeAll(async () => {
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
     INSERT INTO "provider"
       ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "headers", "base_url", "extraBody", "modelIds", "memory_extraction_model_id")
+       "headers", "base_url", "extraBody", "modelIds", "task_model_id", "memory_extraction_model_id")
       VALUES
         ('p-org', NULL, 'org-1', 'OpenAI', 'OpenAI', 'k-org',
-         NULL, NULL, NULL, '[]', 'm'),
+         NULL, NULL, NULL, '[]', 'm', 'm'),
         ('p-clash', 'ws-1', NULL, 'OpenAI', 'OpenAI', 'sk-clash-secret',
          '{"Authorization":"Bearer clash-header-secret"}', 'https://secret.example',
-         '{"secret":true}', '[]', 'm'),
+         '{"secret":true}', '[]', 'm', 'm'),
         ('p-solo', 'ws-1', NULL, 'Solo', 'Anthropic', 'sk-solo-secret',
-         NULL, NULL, NULL, '[]', 'm');
+         NULL, NULL, NULL, '[]', 'm', 'm');
   `);
 }, 120_000);
 

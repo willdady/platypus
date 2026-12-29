@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0119_smiling_saracen";
+const MIGRATION = "0116_v5_upgrade";
 
 let pg: PGlite;
 beforeAll(async () => {

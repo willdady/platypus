@@ -127,8 +127,8 @@ describe(MIGRATION, () => {
       INSERT INTO "organization" ("id", "name") VALUES ('org-ws', 'Workspace Org');
       INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
         VALUES ('ws-child', 'org-ws', 'u1', 'Child');
-      INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-        VALUES ('p-ws', 'ws-child', 'P', 'openai', 'k', 'm', '[]');
+      INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+        VALUES ('p-ws', 'org-ws', 'P', 'openai', 'k', 'm', '[]');
       INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
         VALUES ('agent-ws', 'ws-child', 'p-ws', 'Child Agent', 'Helps', 'm');
       INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
@@ -151,14 +151,16 @@ describe(MIGRATION, () => {
       INSERT INTO "organization" ("id", "name") VALUES ('org-delete', 'Delete Org');
       INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
         VALUES ('ws-org-delete', 'org-delete', 'u1', 'Org Workspace');
-      INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-        VALUES ('p-org', 'ws-org-delete', 'P', 'openai', 'k', 'm', '[]');
+      INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+        VALUES ('p-org', 'org-delete', 'P', 'openai', 'k', 'm', '[]');
       INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
         VALUES ('agent-org', 'ws-org-delete', 'p-org', 'Org Agent', 'Helps', 'm');
       INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
         VALUES ('parent-org', 'ws-org-delete', 'agent-org');
       INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "parent_agent_session_id")
         VALUES ('child-org', 'ws-org-delete', 'agent-org', 'parent-org');
+      -- as deleteOrganizationRows does: an Agent blocks deleting its Provider
+      DELETE FROM "agent" WHERE "workspace_id" = 'ws-org-delete';
       DELETE FROM "organization" WHERE "id" = 'org-delete';
     `);
     expect(

@@ -14,7 +14,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0123_wet_puck";
+const MIGRATION = "0116_v5_upgrade";
 
 const { holder, mockGenerateText, mockOpenProvider, mockGenerateEmbedding } =
   vi.hoisted(() => ({
@@ -59,10 +59,10 @@ beforeAll(async () => {
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
     INSERT INTO "provider"
       ("id", "organization_id", "name", "provider_type", "api_key",
-       "modelIds", "memory_extraction_model_id", "embedding_model_id", "embedding_dimensions")
+       "modelIds", "task_model_id", "memory_extraction_model_id", "embedding_model_id", "embedding_dimensions")
       VALUES
-        ('p-extract', 'org-1', 'Extract', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL, NULL),
-        ('p-embed', 'org-1', 'Embed', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small', 3);
+        ('p-extract', 'org-1', 'Extract', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'gpt-4o-mini', NULL, NULL),
+        ('p-embed', 'org-1', 'Embed', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'gpt-4o-mini', 'embed-small', 3);
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-p-extract', 'ws-1', 'provider', 'p-extract'),
              ('att-p-embed', 'ws-1', 'provider', 'p-embed');
@@ -73,6 +73,10 @@ beforeAll(async () => {
     INSERT INTO "agent"
       ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', 'p-extract', 'Helper', 'Helps', 'gpt-4o-mini');
+  `);
+  await applyMigration(pg, MIGRATION);
+  // why: recaps are new in 5.0, so no upgraded database already has one
+  await pg.exec(`
     INSERT INTO "agent_session"
       ("id", "workspace_id", "agent_id", "status", "last_turn_at",
        "run_heartbeat_at", "created_at", "memory_extraction_status",
@@ -83,12 +87,11 @@ beforeAll(async () => {
               '2026-01-02T00:00:00.000Z');
     INSERT INTO "agent_session_recap"
       ("agent_session_id", "recap", "covered_messages", "embedding",
-       "embedding_provider_id", "embedding_model_id", "embedding_dimensions")
+       "embedding_provider_id", "embedding_model_id")
       VALUES
         ('s1', 'Talked about invoices', '[]'::jsonb, '[1,0,0]'::vector,
-         'p-embed', 'embed-small', 3);
+         'p-embed', 'embed-small');
   `);
-  await applyMigration(pg, MIGRATION);
 }, 120_000);
 afterAll(() => pg.close());
 
@@ -111,33 +114,6 @@ describe(MIGRATION, () => {
          ORDER BY "table_name"`,
     );
     expect(rows).toEqual([]);
-  });
-
-  it("keeps an embedded recap and its embedding", async () => {
-    const { rows } = await pg.query<{
-      recap: string;
-      embedding: string;
-      vector_dims: number;
-      embedding_provider_id: string | null;
-      embedding_model_id: string | null;
-      unchanged: boolean;
-    }>(
-      `SELECT "recap", "embedding"::text AS embedding,
-              vector_dims("embedding")::int AS vector_dims,
-              "embedding_provider_id", "embedding_model_id",
-              ("embedding" = '[1,0,0]'::vector) AS unchanged
-         FROM "agent_session_recap" WHERE "agent_session_id" = 's1'`,
-    );
-    expect(rows).toEqual([
-      {
-        recap: "Talked about invoices",
-        embedding: "[1,0,0]",
-        vector_dims: 3,
-        embedding_provider_id: "p-embed",
-        embedding_model_id: "embed-small",
-        unchanged: true,
-      },
-    ]);
   });
 
   it("does not pick the recap up for embedding again", async () => {
