@@ -137,9 +137,7 @@ function TriggerEventFields({
     <>
       <Field aria-labelledby="trigger-events-label">
         <FieldTitle id="trigger-events-label">Events</FieldTitle>
-        <FieldDescription>
-          Select the events that will trigger this agent.
-        </FieldDescription>
+        <FieldDescription>Events that trigger this Agent.</FieldDescription>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
           {AVAILABLE_EVENTS.map((event) => (
             <Field key={event} orientation="horizontal">
@@ -222,9 +220,10 @@ function TriggerEventFields({
             Only when these fields change (card.updated)
           </FieldTitle>
           <FieldDescription>
-            Only fire on a card update when one of these fields actually
-            changed. Leave all off to fire on any change. Other selected events
-            are unaffected — to fire on a column change, select card.moved.
+            Run on <code>card.updated</code> only when one of these fields
+            changes. Leave all off to run on any change. Other events
+            aren&apos;t affected; for column changes, select{" "}
+            <code>card.moved</code>.
           </FieldDescription>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-2">
             {CHANGED_FIELD_OPTIONS.map((field) => (

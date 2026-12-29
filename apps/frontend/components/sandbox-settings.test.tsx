@@ -987,16 +987,16 @@ describe("SandboxSettings field wiring", () => {
     await renderSettings();
 
     expect(screen.getByLabelText("Backend")).toHaveAccessibleDescription(
-      "The runtime that hosts the sandbox environment.",
+      "Runtime that hosts the sandbox.",
     );
     expect(screen.getByLabelText("Host")).toHaveAccessibleDescription(
-      "Hostname or IP of the operator-owned host to attach to.",
+      "Hostname or IP of the host to attach to.",
     );
     expect(
       screen.getByLabelText("Host key (optional)"),
-    ).toHaveAccessibleDescription(/Pin the host's public key/);
+    ).toHaveAccessibleDescription(/Pins the host's public key/);
     expect(screen.getByLabelText("Private key")).toHaveAccessibleDescription(
-      /PEM or OpenSSH private key/,
+      /PEM or OpenSSH key/,
     );
     expect(
       screen.getByLabelText("Key passphrase (optional)"),

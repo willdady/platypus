@@ -1652,7 +1652,7 @@ describe("ProviderForm Web search selector", () => {
 
     expect(searchSelect()).not.toBeNull();
     expect(
-      screen.getByText(/Couldn't load the Web-search backends/),
+      screen.getByText(/Couldn't load Web-search backends/),
     ).toBeInTheDocument();
   });
 

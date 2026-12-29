@@ -945,9 +945,8 @@ function ProviderForm({
       description={
         <>
           Responses is OpenAI&apos;s default and supports hosted web_search,
-          reasoning summaries, and previous_response_id. Switch to Chat
-          Completions when pointing at an OpenAI-compatible server that does not
-          implement /v1/responses (e.g. vLLM, Ollama, LiteLLM).
+          reasoning summaries and previous_response_id. Use Chat Completions for
+          servers without /v1/responses (e.g. vLLM, Ollama, LiteLLM).
         </>
       }
     >
@@ -1045,7 +1044,7 @@ function ProviderForm({
             error={validationErrors.apiKey}
             description={
               providerSupportsAmbientCredentials(formData.providerType)
-                ? "Leave blank to use the backend's AWS credentials, if the Operator has enabled them."
+                ? "Leave blank to use the backend's AWS credentials, if enabled by the Operator."
                 : undefined
             }
             revealable
@@ -1061,7 +1060,7 @@ function ProviderForm({
               onChange={toFieldChange("region")}
               disabled={isSubmitting || isReadOnly}
               error={validationErrors.region}
-              description="AWS region identifier (e.g., us-east-1, eu-west-1)."
+              description="AWS region, e.g. us-east-1."
             />
           )}
 
@@ -1076,7 +1075,7 @@ function ProviderForm({
                 onChange={toFieldChange("baseUrl")}
                 disabled={isSubmitting || isReadOnly}
                 error={validationErrors.baseUrl}
-                description="Optional base URL for the provider."
+                description="Optional base URL for the Provider."
               />
               {showApiModeUnderBaseUrl && apiModeField}
             </>
@@ -1140,8 +1139,7 @@ function ProviderForm({
               />
             )}
             <FieldDescription>
-              The models this provider exposes. Agents and Sessions choose from
-              this list.
+              Models this Provider exposes to Agents and Sessions.
             </FieldDescription>
             {modelIdsError && <FieldError>{modelIdsError}</FieldError>}
           </Field>
@@ -1166,7 +1164,7 @@ function ProviderForm({
               validationErrors.memoryExtractionModelId ??
               validationErrors.memoryExtractionModelSettings
             }
-            description="Used to pull memories from conversations in the background. Choose a fast, inexpensive model."
+            description="Extracts memories from conversations in the background. Choose a fast, inexpensive model."
           />
 
           {acceptsEmbeddings && (
@@ -1178,7 +1176,7 @@ function ProviderForm({
               onChange={toFieldChange("embeddingModelId")}
               disabled={isSubmitting || isReadOnly}
               error={validationErrors.embeddingModelId}
-              description="Model to use for generating memory embeddings."
+              description="Model used to generate memory embeddings."
               action={
                 showEmbeddingTest && (
                   <IconAction
@@ -1224,7 +1222,7 @@ function ProviderForm({
               onChange={toFieldChange("embeddingDimensions")}
               disabled={isSubmitting || isReadOnly}
               error={validationErrors.embeddingDimensions}
-              description="Number of dimensions for the embedding model output (256-4096)."
+              description="Embedding output dimensions (256–4096)."
             />
           )}
         </FieldGroup>
@@ -1266,8 +1264,8 @@ function ProviderForm({
               <FieldTitle id="provider-headers-label">Headers</FieldTitle>
               <FieldDescription>
                 Optional HTTP headers sent with every request. Use{" "}
-                {"${SESSION_ID}"} in a value to send the Session&apos;s id, or
-                the Trigger run&apos;s id for a headless run.
+                {"${SESSION_ID}"} for the Session ID, or the Trigger run ID for
+                a headless run.
               </FieldDescription>
               <KeyValueRowsEditor
                 rows={formData.headerRows}
@@ -1296,7 +1294,7 @@ function ProviderForm({
                   } as React.ChangeEvent<HTMLTextAreaElement>)
                 }
                 disabled={isSubmitting || isReadOnly}
-                description="Optional extra body parameters as JSON object."
+                description="Optional extra request body fields as a JSON object."
                 error={extraBodyError || validationErrors.extraBody}
               />
             )}
@@ -1312,12 +1310,12 @@ function ProviderForm({
               error={validationErrors.searchSource}
               description={
                 <>
-                  Which search this provider&apos;s turns use: none, the
-                  vendor&apos;s own tool, or a plugin Web-search backend.
+                  Search used by this Provider&apos;s turns: none, the
+                  vendor&apos;s tool or a plugin backend.
                   {!!webBackendsError && (
                     <span className="block text-destructive">
-                      Couldn&apos;t load the Web-search backends, so this list
-                      may be incomplete. Any stored selection is unchanged.
+                      Couldn&apos;t load Web-search backends; this list may be
+                      incomplete. Your saved selection is unchanged.
                     </span>
                   )}
                 </>
@@ -1368,13 +1366,12 @@ function ProviderForm({
               error={validationErrors.securityGuardrails}
               description={
                 <>
-                  Free-text security directives appended to the end of the
-                  system prompt for every run on this provider (including
-                  Sub-Agents). Recommended for self-hosted or open models, which
-                  are more susceptible to prompt injection. This is a
-                  prompt-level floor, not a guarantee — see the docs for
-                  paste-in starter snippets and the enforcement layers behind a
-                  proxy.
+                  Security instructions added to the end of the system prompt
+                  for every run on this Provider, including Sub-Agents.
+                  Recommended for self-hosted or open models, which are more
+                  prone to prompt injection. A prompt-level floor, not a
+                  guarantee; see the docs for starter snippets and proxy
+                  enforcement.
                 </>
               }
             />

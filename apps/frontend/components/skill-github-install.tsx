@@ -306,8 +306,8 @@ export function SkillGithubInstall({
             autoComplete="off"
           />
           <FieldDescription>
-            A repository, or a folder in it. Every skill in it is listed for you
-            to review before anything is installed.
+            A repository or folder. You&apos;ll review every Skill before
+            anything is installed.
           </FieldDescription>
         </Field>
         <div>

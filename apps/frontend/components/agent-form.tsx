@@ -459,7 +459,7 @@ function AgentForm({
   const searchDescription = !selectedProvider
     ? "Choose a Provider that can search the web."
     : !canSearch
-      ? "The chosen Provider can't search the web. Choose another Provider or set up Web search on it."
+      ? "This Provider can't search the web. Choose another or set up Web search on it."
       : "Let this Agent search the web using the Provider's Web search setting.";
 
   const toolSetOptions: ReferenceOption[] = (() => {
@@ -636,9 +636,9 @@ function AgentForm({
             error={validationErrors.description}
             description={
               <>
-                What this Agent does, what to give it, and what it returns. It
-                goes into the system prompt of every Agent that uses this one as
-                a Sub-Agent, so a longer description costs tokens.
+                What this Agent does, what to give it, and what it returns.
+                Added to the system prompt of every Agent that uses it as a
+                Sub-Agent, so longer text costs more tokens.
               </>
             }
           />
@@ -653,10 +653,9 @@ function AgentForm({
             error={validationErrors.instructions}
             description={
               <>
-                How this Agent should behave. Platypus builds the full system
-                prompt around it, adding workspace and user context, memories,
-                Skills, Sub-Agents, and your Provider&apos;s security
-                guardrails.
+                How this Agent should behave. Platypus adds Workspace and user
+                context, memories, Skills, Sub-Agents and the Provider&apos;s
+                security guardrails around it.
               </>
             }
           />
@@ -774,7 +773,7 @@ function AgentForm({
 
         <ReferenceSection
           title="Sub-Agents"
-          description="Select agents that this agent can delegate tasks to. When running as a Sub-Agent, these agents will not be able to delegate further."
+          description="Agents this Agent can delegate to. Sub-Agents can't delegate further."
           emptyText="No sub-agents chosen."
           addLabel="sub-agents"
           dialogTitle="Add sub-agents"
@@ -836,7 +835,7 @@ function AgentForm({
               errors={validationErrors}
               disabled={isSubmitting || readOnly}
               onChange={handleFallbackModelChange}
-              description="Used by Trigger runs when this Agent's primary Provider is unavailable. Turns never switch models."
+              description="Used by Trigger runs when the primary Provider is unavailable. Turns never switch models."
             />
             <FormTextField
               className="w-1/2"
@@ -848,7 +847,7 @@ function AgentForm({
               onChange={(value) => setNumberField("maxSteps", value)}
               disabled={isSubmitting || readOnly}
               error={validationErrors.maxSteps}
-              description="Controls when a tool-calling loop should stop based on the number of steps executed"
+              description="Most model calls the Agent can make in one Turn or run, including its final answer."
             />
             {hasReasoningControls(reasoningMap) && (
               <FieldSet>

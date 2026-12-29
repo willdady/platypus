@@ -259,12 +259,12 @@ describe("A2aEndpointForm", () => {
     const extract = screen.getByRole("switch", { name: /Extract memories/ });
     expect(
       screen.getByText(
-        "Give this endpoint's sessions your User facts and the agent's recent session recaps, and let the agent search its past recaps.",
+        "Give Sessions your User facts and the Agent's recent recaps, and let it search past recaps.",
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Write a recap of each of this endpoint's sessions, which this agent can find later. Clients never create User facts.",
+        "Write a recap of each Session for the Agent to find later. Clients never create User facts.",
       ),
     ).toBeInTheDocument();
     expect(include).not.toBeChecked();
@@ -294,7 +294,7 @@ describe("A2aEndpointForm", () => {
     );
 
     const warning =
-      "Anyone holding a token for this endpoint could get the agent to repeat your User facts and recaps of your sessions.";
+      "Anyone with a token for this endpoint could make the Agent reveal your User facts and Session recaps.";
     const include = screen.getByRole("switch", { name: /Include memories/ });
     expect(screen.queryByText(warning)).not.toBeInTheDocument();
 

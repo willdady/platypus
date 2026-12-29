@@ -233,9 +233,9 @@ const INBOUND_TRIGGER_GATE: GateCopy = {
   selectLabel: "Allow Inbound Triggers in",
   selectName: "inboundTriggerGate",
   selectDescription:
-    "Which workspaces can use Inbound Triggers. Changes apply straight away, and no triggers are deleted.",
+    "Which Workspaces can use Inbound Triggers. Changes apply immediately; no Triggers are deleted.",
   allowedDescription:
-    "Only the workspaces switched on here take calls. Saved together with the setting above. A workspace's own settings show the same switch.",
+    "Only Workspaces switched on here accept calls. Saved with the setting above; Workspace settings show the same switch.",
   countHeader: "Inbound Triggers",
   cutOffMessage: (cutOff) =>
     cutOff.length === 1
@@ -254,9 +254,9 @@ const A2A_GATE: GateCopy = {
   selectLabel: "Allow A2A endpoints in",
   selectName: "a2aGate",
   selectDescription:
-    "Which workspaces can make their agents reachable over A2A. Changes apply straight away, and no endpoints are deleted.",
+    "Which Workspaces can expose Agents over A2A. Changes apply immediately; no endpoints are deleted.",
   allowedDescription:
-    "Only the workspaces switched on here answer A2A calls. Saved together with the setting above.",
+    "Only Workspaces switched on here answer A2A calls. Saved with the setting above.",
   countHeader: "A2A endpoints",
   cutOffMessage: (cutOff) =>
     cutOff.length === 1
@@ -275,9 +275,9 @@ const SKILL_IMPORT_GATE: GateCopy = {
   selectLabel: "Allow importing skills in",
   selectName: "skillImportGate",
   selectDescription:
-    "Which workspaces can import skill bundles: from a zip, by replacing a bundle, or from GitHub. Skills already imported stay, and anyone can still write a skill by hand.",
+    "Which Workspaces can import Skills from a zip or GitHub, or replace a bundle. Imported Skills stay, and anyone can still write one by hand.",
   allowedDescription:
-    "Only the workspaces switched on here can import skills. Saved together with the setting above.",
+    "Only Workspaces switched on here can import Skills. Saved with the setting above.",
   countHeader: "Skills",
 };
 

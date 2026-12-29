@@ -214,10 +214,9 @@ function TriggerInboundFields({
           >
             <FieldTitle id="trigger-inputs-label">Inputs</FieldTitle>
             <FieldDescription>
-              The values a caller sends as{" "}
-              <code>{`{ "inputs": { ... } }`}</code>. Every value is a string. A
-              call with a missing required input, an undeclared one, or a value
-              that isn&apos;t a string is refused.
+              Values a caller sends as <code>{`{ "inputs": { ... } }`}</code>,
+              all strings. Calls with missing required, undeclared or non-string
+              inputs are refused.
             </FieldDescription>
             <div className="flex flex-col gap-3 mt-2">
               {inboundInputs.map((input, index) => (
@@ -324,7 +323,7 @@ function TriggerInboundFields({
               setRecordKey(value === "__none__" ? "" : value)
             }
             disabled={disabled}
-            description="The required input that says which record a call is about, such as an issue key. Only one run per record is active at a time, and the run-rate limit counts each record separately. With none, the limit counts the whole trigger. Marking one is the expected setup."
+            description="Required input that identifies the record, e.g. an issue key. Each record gets one active run at a time and its own rate limit. With None, the limit covers the whole Trigger. Recommended."
           >
             <SelectItem value="__none__">None</SelectItem>
             {requiredInputNames.map((name) => (
@@ -347,8 +346,8 @@ function TriggerInboundFields({
             disabled={disabled}
             description={
               trigger
-                ? "Applies to the next token you issue. The current token keeps its expiry date."
-                : "How long the token works. You get a notification 30 and 7 days before it expires."
+                ? "Applies to the next token. The current token keeps its expiry date."
+                : "How long the token lasts. You'll be notified 30 and 7 days before it expires."
             }
           >
             {BEARER_TOKEN_EXPIRY_DAYS.map((days) => (
@@ -412,8 +411,8 @@ function TriggerInboundFields({
               </div>
               <FieldDescription>
                 {hasToken
-                  ? "The token was shown once, when it was issued. Regenerating stops the current one working straight away."
-                  : "This trigger has no token, so every call is refused. An Org Admin may have revoked it. Issue a new one and update the system that calls it."}
+                  ? "Token shown once at issue. Regenerating revokes the current token immediately."
+                  : "No token, so every call is refused. An Org Admin may have revoked it. Issue a new token and update the caller."}
               </FieldDescription>
             </Field>
           )}

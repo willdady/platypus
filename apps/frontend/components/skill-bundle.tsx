@@ -200,7 +200,7 @@ export function SkillBundleCard({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <FieldDescription>
-          Files bundled with this skill. Replacing the bundle overwrites the
+          Files bundled with this Skill. Replacing the bundle overwrites the
           fields above, the frontmatter and every file with the zip&apos;s
           contents.
         </FieldDescription>

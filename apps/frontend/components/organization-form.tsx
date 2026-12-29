@@ -133,10 +133,9 @@ function OrganizationForm({ classNames, orgId }: OrganizationFormProps) {
                 error={validationErrors.identityContext}
                 description={
                   <>
-                    Framing added early in the system prompt for every session
-                    across the organization — who you are, what you do. This is
-                    context, not a security control (set provider security
-                    guardrails for that).
+                    Context added early to every Session&apos;s system prompt
+                    across the Organization — who you are, what you do. Not a
+                    security control; use Provider security guardrails for that.
                   </>
                 }
               />

@@ -66,11 +66,11 @@ const INSTRUCTION_PLACEHOLDERS: Record<TriggerType, string> = {
 };
 
 const INSTRUCTION_DESCRIPTIONS: Record<TriggerType, string> = {
-  cron: "The message sent to the agent each time this trigger runs",
+  cron: "Message sent to the Agent on each run.",
   event:
-    "The message sent to the agent when the event occurs. Event data is included automatically.",
+    "Message sent to the Agent when the event fires. Event data is added automatically.",
   inbound:
-    "The message sent to the agent on each call. The call's inputs appear above it with their descriptions, so refer to them by name.",
+    "Message sent to the Agent on each call. The call's inputs are added above it, so refer to them by name.",
 };
 
 export type SavedTrigger = {
@@ -454,8 +454,8 @@ function TriggerForm({
                   label="Enabled"
                   description={
                     triggerType === "inbound"
-                      ? "Trigger accepts calls. A disabled one refuses them."
-                      : "Trigger will run automatically"
+                      ? "Accept calls; disabled Triggers refuse them."
+                      : "Run this Trigger automatically."
                   }
                   checked={formData.enabled}
                   onCheckedChange={(checked) =>
@@ -483,13 +483,13 @@ function TriggerForm({
                   onChange={(value) => setNumberField("maxRunsToKeep", value)}
                   disabled={isSubmitting || readOnly}
                   error={validationErrors.maxRunsToKeep}
-                  description="Minimum number of recent run records to keep; older ones are pruned"
+                  description="Minimum recent runs to keep; older ones are pruned."
                 />
                 <FormSwitchField
                   className="pt-2"
                   name="includeMemories"
                   label="Include memories"
-                  description="Give this trigger's runs your User facts and the agent's recent session recaps, and let the agent search and open its past sessions."
+                  description="Give runs your User facts and the Agent's recent Session recaps, and let it search and open its past Sessions."
                   checked={formData.includeMemories}
                   onCheckedChange={(checked) =>
                     setFormData((prev) => ({
@@ -503,7 +503,7 @@ function TriggerForm({
                   className="pt-2"
                   name="extractMemories"
                   label="Extract memories"
-                  description="Write a recap of each run, which this agent can find later. Runs never create User facts."
+                  description="Write a recap of each run for the Agent to find later. Runs never create User facts."
                   checked={formData.extractMemories}
                   onCheckedChange={(checked) =>
                     setFormData((prev) => ({

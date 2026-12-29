@@ -290,13 +290,13 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
             onChange={toFieldChange("url")}
             disabled={isSubmitting}
             error={validationErrors.url}
-            description="The URL that will receive webhook POST requests."
+            description="URL that receives webhook POST requests."
           />
 
           <FormSwitchField
             name="enabled"
             label="Enabled"
-            description="When disabled, no webhook requests will be sent."
+            description="Disabled webhooks send no requests."
             checked={formData.enabled}
             onCheckedChange={(checked) => {
               clearErrors("enabled");
@@ -312,7 +312,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
           >
             <FieldTitle id="webhook-events-label">Events</FieldTitle>
             <FieldDescription className="mb-3">
-              Select which events trigger webhook delivery.
+              Events that trigger webhook delivery.
             </FieldDescription>
             <div className="flex flex-col gap-5">
               {EVENT_GROUPS.map((group) => (
@@ -382,7 +382,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
                 </Button>
               </div>
               <FieldDescription>
-                Used to verify that webhook requests are coming from Platypus.
+                Use it to verify that requests come from Platypus.
               </FieldDescription>
             </Field>
           )}
@@ -393,7 +393,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
           >
             <FieldTitle id="webhook-headers-label">Custom headers</FieldTitle>
             <FieldDescription className="mb-3">
-              Additional headers to include with each webhook request.
+              Extra headers sent with each webhook request.
             </FieldDescription>
             <KeyValueRowsEditor
               rows={headers}

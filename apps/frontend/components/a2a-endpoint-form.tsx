@@ -168,8 +168,8 @@ function A2aEndpointForm({
             error={validationErrors.agentId}
             description={
               isEditMode
-                ? "An endpoint stays with the agent it was made for."
-                : "The agent outside callers talk to."
+                ? "The Agent is fixed after creation."
+                : "Agent outside callers talk to."
             }
           >
             {endpoint?.agentArchived &&
@@ -207,13 +207,13 @@ function A2aEndpointForm({
             error={validationErrors.description}
             maxLength={A2A_ENDPOINT_DESCRIPTION_MAX_LENGTH}
             placeholder={isEditMode ? undefined : "The agent's description"}
-            description="Shown to outside callers on the agent card, in place of the agent's own description."
+            description="Shown on the agent card instead of the Agent's description."
           />
 
           <FormSwitchField
             name="enabled"
             label="Enabled"
-            description="When disabled, the endpoint answers every call with Not Found."
+            description="Disabled endpoints answer every call with Not Found."
             checked={formData.enabled}
             onCheckedChange={(checked) => setField("enabled", checked)}
             disabled={isSubmitting || readOnly}
@@ -222,7 +222,7 @@ function A2aEndpointForm({
           <FormSwitchField
             name="search"
             label="Web search"
-            description="Allow this endpoint's runs to search the web when the Agent's Web search is also on — using the Provider's Web search setting."
+            description="Let runs search the web when the Agent's Web search is on, using the Provider's setting."
             checked={formData.search}
             onCheckedChange={(checked) => setField("search", checked)}
             disabled={isSubmitting || readOnly}
@@ -233,13 +233,12 @@ function A2aEndpointForm({
             label="Include memories"
             description={
               <>
-                Give this endpoint&apos;s sessions your User facts and the
-                agent&apos;s recent session recaps, and let the agent search its
-                past recaps.
+                Give Sessions your User facts and the Agent&apos;s recent
+                recaps, and let it search past recaps.
                 {formData.includeMemories && (
                   <FieldWarning className="mt-1">
-                    Anyone holding a token for this endpoint could get the agent
-                    to repeat your User facts and recaps of your sessions.
+                    Anyone with a token for this endpoint could make the Agent
+                    reveal your User facts and Session recaps.
                   </FieldWarning>
                 )}
               </>
@@ -252,7 +251,7 @@ function A2aEndpointForm({
           <FormSwitchField
             name="extractMemories"
             label="Extract memories"
-            description="Write a recap of each of this endpoint's sessions, which this agent can find later. Clients never create User facts."
+            description="Write a recap of each Session for the Agent to find later. Clients never create User facts."
             checked={formData.extractMemories}
             onCheckedChange={(checked) => setField("extractMemories", checked)}
             disabled={isSubmitting || readOnly}
