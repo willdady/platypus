@@ -78,9 +78,10 @@ you, before anyone sends this Agent something it can't read.
 **Fallback model** is optional, and lives under **Advanced settings** at the
 bottom of the Agent form. Pick a second Provider and model from the same
 dropdown, or leave it at **None**. A Trigger run switches to it when the primary
-Provider cannot serve the request — it is unreachable, it times out, it
+Provider cannot serve the request — it is unreachable, it reports a timeout, it
 rate-limits, it returns a server error, or it refuses the credentials — and
-stays on it for every remaining step of that run. Every new run tries the
+stays on it for every remaining step of that run. A model that hangs until the
+run's own time limit fails the run instead of switching. Every new run tries the
 primary first. A Sub-Agent called during a Trigger run switches to its own
 Fallback model the same way.
 
@@ -240,12 +241,13 @@ remove buttons disabled.
   and lets the Agent search the web in Sessions, Trigger runs, A2A endpoints
   (where the endpoint's switch must also be on) and delegated tasks. When the
   chosen Provider can't search, the switch shows a short reason and is disabled
-  when off; if the Agent already has it on, turn it off there. Choose another
-  Provider or set up a search backend on it (see [Providers &
-  models](/concepts/providers#web-search)). Under it is the list of chosen tool
-  sets. **Add** opens the dialog of tool sets available in your Workspace,
-  grouped by category, with each one's name and description. Both
-  Plugin-contributed tool sets and any [MCP
+  when off; if the Agent already has it on, turn it off there. Changing the
+  Agent to a Provider that can't search turns the switch off for you; turn it on
+  again if you change back. Choose another Provider or set up a search backend
+  on it (see [Providers & models](/concepts/providers#web-search)). Under it is
+  the list of chosen tool sets. **Add** opens the dialog of tool sets available
+  in your Workspace, grouped by category, with each one's name and description.
+  Both Plugin-contributed tool sets and any [MCP
   servers](/building-with-platypus/mcp) you've registered appear there — an MCP
   shows up under the **MCP** category. What's in the dialog depends on which
   Plugins your Operator enabled, so treat the dialog itself as the list. See
@@ -467,12 +469,12 @@ next turn.
   resolve, and that no other Sub-Agent on the same parent shares its name.
 </Callout>
 
-If the Sub-Agent builds but its run then fails part-way, the result is a
-failure rather than a short answer. Everything the Sub-Agent had written before
-the failure, its notes included, comes back with it, so the parent can say what
-was done and what wasn't instead of passing a half-finished reply off as the
-result. In a Trigger run or an A2A Session the delegate tool reports that as an
-**error** immediately; in your own Session the Task's result arrives later as a
+If the Sub-Agent builds but its run then fails part-way, the result is a failure
+rather than a short answer. Everything the Sub-Agent had written before the
+failure, its notes included, comes back with it, so the parent can say what was
+done and what wasn't instead of passing a half-finished reply off as the result.
+In a Trigger run or an A2A Session the delegate tool reports that as an
+**error** immediately; in your own Session the task's result arrives later as a
 message saying the task failed.
 
 ### When a Sub-Agent answer stops early
@@ -527,7 +529,7 @@ Cloning a Shared Agent is how you get a version of it you can change.
   don't run here anyway, so the clone leaves them out. Before you confirm, the
   Clone dialog says how many of each it leaves out. **Manage attachments** marks
   that gap and offers **Attach missing**; to keep one, attach it to this
-  Workspace, then add it to the clone.
+  Workspace, then add it to the clone. An archived Sub-Agent is left out too; restore it before cloning to keep it.
 
 Its Provider, and its Fallback model's Provider if it has one, must be available
 in this Workspace, or the clone is refused. Ask an Org Admin to attach them
@@ -645,11 +647,9 @@ hidden marks and A2A endpoints went when it was
 [detached](#detaching-a-shared-agent).
 
 An archived Agent disappears from a parent Agent's **Sub-Agents** card, but the
-link is kept, even if you edit the parent. Archiving is refused while the Agent
-works on a delegated task or has one it delegated still running; once the task
-ends, it can be archived. While
-archived, an Agent still counts as using its **Provider**, so deleting the
-Provider is refused and names it as `(archived)`. An [A2A
+link is kept, even if you edit the parent. While archived, an Agent still counts
+as using its **Provider**, so deleting the Provider is refused and names it as
+`(archived)`. An [A2A
 endpoint](/building-with-platypus/a2a-endpoints#agent-archived) whose Agent is
 archived stays in the list badged **Agent archived** and answers as a disabled
 endpoint until the Agent is restored.

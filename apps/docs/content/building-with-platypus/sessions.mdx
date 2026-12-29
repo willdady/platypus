@@ -48,11 +48,12 @@ Organization settings for a Shared Agent when you can edit it there. The ⋮ men
 is always there on the Agent you have open, and shows on the others when you
 point at them.
 
-A Session whose Agent is no longer attached to this Workspace can still be read,
-stopped and deleted, but it cannot be continued. It has no message box, and a
-notice explains that its Agent is no longer attached to this workspace and an
-organization admin must attach it again to continue the session. An Org Admin
-attaches the Shared Agent again to make it continuable.
+A Session whose Agent is no longer attached to this Workspace can still be read
+and deleted, and **Escape** stops a reply that is still running, but it cannot
+be continued. It has no message box, and a notice explains that its Agent is no
+longer attached to this workspace and an organization admin must attach it again
+to continue the session. An Org Admin attaches the Shared Agent again to make it
+continuable.
 
 With an Agent, an info button — tooltip **Agent info** — opens **Agent
 information**, which shows what that Agent is bringing to the conversation: its
@@ -128,9 +129,10 @@ sent in the file's place. Anything else gets an amber notice naming the file as
 soon as you attach it — remove it, or start a new Session with an Agent whose
 model accepts it, or the turn is refused.
 
-A file over **20 MiB** reaches the model only on the turn you first send it.
-On later turns, including a regenerated reply, the model is told the file is
-unavailable. The file itself stays in the conversation for you to open.
+A file over **20 MiB** reaches the model only on the turn you first send it, and
+not at all if you send or queue it while a reply is running. On later turns,
+including a regenerated reply, the model is told the file is unavailable. The
+file itself stays in the conversation for you to open.
 
 A large image is downscaled before the model sees it: the long edge is capped at
 **2000 px** and the encoded size at **4.5 MB**. The model gets a version that
@@ -187,7 +189,7 @@ prompt.
 
 Only a file the model reads as text can be cut: an inlined text file, or the
 extracted text of a PDF or DOCX. An image, or a file the model ingests natively,
-is never cut, and a file at or under the cap carries no line.
+is never cut.
 
 ## Uploading to the Sandbox
 
@@ -224,11 +226,11 @@ Agent finds that out when it reads it.
 
 ## Finding every file in a Session
 
-The paperclip button in the top bar, left of the notifications bell, shows
-how many files and Artifacts the Session holds. Click it to open a panel listing
-them, so you don't have to scroll back through the transcript to find an
-attachment or an Artifact made early on. If an Artifact is open, the button
-takes you back to the list.
+The paperclip button in the top bar, left of the notifications bell, shows, on a
+wide screen, how many files and Artifacts the Session holds. Click it to open a
+panel listing them, so you don't have to scroll back through the transcript to
+find an attachment or an Artifact made early on. If an Artifact is open, the
+button takes you back to the list.
 
 The panel has two groups:
 
@@ -422,14 +424,14 @@ that reply, and a result arriving while it runs joins it between steps. It has n
 type, steer, queue and stop it as any other reply.
 
 An Agent writes at most `MAX_AUTOMATIC_TURNS` automatic replies in a row (10 by
-default; `0` turns automatic replies off). After that, results wait for your next
-message, which starts the count again. Results also wait after you press
+default; `0` turns automatic replies off). After that, results wait for your
+next message, which starts the count again. Results also wait after you press
 **Stop** or the backend stops a reply, after a result whose Task you stopped,
-and after a failed automatic reply until a newer result or your next message
-arrives. An automatic reply that ends before the Agent writes anything counts as
-failed. While results wait because automatic replies reached the limit or you
-pressed **Stop**, a line above the message box says so and that the Agent will
-read them with your next message.
+and after a failed reply until a newer result or your next message arrives. An
+automatic reply that ends before the Agent writes anything counts as failed.
+While results wait because automatic replies reached the limit or you pressed
+**Stop**, a line above the message box says so and that the Agent will read them
+with your next message.
 
 In your own Session, the Sub-Agent's row takes its state from the task's
 Session:
@@ -1013,10 +1015,11 @@ its Trigger and when the run started.
 
 ### Switching Sessions
 
-The speech bubble button in a Session's header, next to the paperclip, shows how
-many of your own Sessions the Agent has. Click it to open **Sessions with this
-agent** beside the conversation; click it again to close it. It takes the place
-of the files list or an open Artifact, and they take its place.
+The speech bubble button in a Session's header, next to the paperclip, shows, on
+a wide screen, how many of your own Sessions the Agent has. Click it to open
+**Sessions with this agent** beside the conversation; click it again to close
+it. It takes the place of the files list or an open Artifact, and they take its
+place.
 
 Two tabs sit under the tray's heading, each with its count: **Sessions** and
 **Automated**. **Sessions** holds only your own Sessions, most recently active
@@ -1109,7 +1112,7 @@ Saved messages appear in a waiting list directly above the message box, separate
 
 A message the Agent has read moves into the reply and leaves the waiting list. It shows where it was read and appears in one place only, without **Edit**, **Delete** or **Regenerate** of its own. The reply's text and Tool groups do not continue across it, and **Copy** on the reply leaves your words out. **Regenerate** leaves the steering message out too. Its files are listed in the [Files panel](#finding-every-file-in-a-session) with the Session's other attachments. A running Tool finishes before the Agent reads the message.
 
-Queued messages are answered in order after the reply ends, each as its own **Turn**. A reply started by a queued message, a finished task or another tab was not started by this one, so it appears in chunks every few seconds rather than word by word. While a Task runs, or a newer result waits after a failed automatic reply, the Session keeps re-reading, so the automatic reply appears without a reload. If you reload while a reply is running, the waiting list is still there, any message the Agent has read is still in its reply, and the message box still works.
+Queued messages are answered in order after the reply ends, each as its own **Turn**. If the reply stops to ask for a [Tool approval](#approving-a-tool-call), waiting messages stay in the list until you answer it. A reply started by a queued message, a finished task or another tab was not started by this one, so it appears in chunks every few seconds rather than word by word. While a Task runs, or a newer result waits after a failed reply, the Session keeps re-reading, so the automatic reply appears without a reload. If you reload while a reply is running, the waiting list is still there, any message the Agent has read is still in its reply, and the message box still works.
 
 Pressing **Stop**, or **Escape**, ends the reply and puts any unread waiting messages back in the message box, in order and separated by a blank line, before whatever you had already typed. Attached files and Sandbox uploads come back with them as attachments. They are not sent. A steering message the Agent has already read stays in the reply.
 

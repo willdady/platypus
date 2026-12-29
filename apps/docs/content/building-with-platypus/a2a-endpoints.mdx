@@ -314,9 +314,9 @@ server-sent events instead of polling.
   for the finished reply at the end instead.
 - **A dropped connection doesn't stop the run.** It goes on, and the client
   can rejoin with `SubscribeToTask` or read the result with `GetTask`.
-- **A retried `SendStreamingMessage`**, with a `messageId` already sent,
-  follows the Task it already started, like `SubscribeToTask`, rather than
-  starting a second run.
+- **A retried `SendStreamingMessage`**, with a `messageId` already sent, follows
+  the Task it already started rather than starting a second run. If that Task
+  has ended, the stream sends the finished Task and closes.
 - A message the endpoint refuses (a file part, a Session with a run still going)
   is answered with a plain JSON-RPC error, not a stream.
 - **Following has a limit.** At most 100 streams can follow Tasks at once on

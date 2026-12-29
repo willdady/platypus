@@ -50,9 +50,9 @@ trigger**, or choose **Create trigger** from the command menu.
 - **Name** and **Description** — label the Trigger (description optional).
 - **Agent** — which Agent to run.
 - **Instruction** — the message sent to the Agent every time the Trigger fires
-  (up to 10,000 characters). For Event triggers, the event's data arrives
-  above it — see [Event payloads](#event-payloads). For Inbound triggers, the
-  call's inputs do — see [What the Agent sees](#what-the-agent-sees).
+  (up to 10,000 characters). For Event Triggers, the event's data arrives above
+  it — see [Event payloads](#event-payloads). For Inbound Triggers, the call's
+  inputs do — see [What the Agent sees](#what-the-agent-sees).
 
 ### Set the cadence (Cron)
 
@@ -104,13 +104,13 @@ will fire.
 
 ### Or choose events (Event)
 
-For an Event trigger, select one or more **Events** (e.g. `card.created`,
+For an Event Trigger, select one or more **Events** (e.g. `card.created`,
 `card.updated`, `card.moved`, `notification.created`). A Trigger run ending is
 not among them: those events go only to a
-[Webhook](/building-with-platypus/webhooks#trigger-run-events). Optionally narrow with
-**Only cards in this Board** and **Only cards in this Column** so the Trigger
-only fires for activity in one place. The filters appear once you select a card
-event, and **Only cards in this Column** once you pick a Board.
+[Webhook](/building-with-platypus/webhooks#trigger-run-events). Optionally
+narrow with **Only cards in this Board** and **Only cards in this Column** so
+the Trigger only fires for activity in one place. The filters appear once you
+select a card event, and **Only cards in this Column** once you pick a Board.
 
 The Board and Column filters apply to notification events too, and a
 notification has no Board, so it never matches. Put notification events on
@@ -148,7 +148,7 @@ control, receives `card.updated` (with
 
 ### Or declare inputs (Inbound)
 
-For an Inbound trigger, **Add input** for each value the caller sends, up to 10.
+For an Inbound Trigger, **Add input** for each value the caller sends, up to 10.
 Each input has:
 
 - a name — letters, digits and underscores, starting with a letter or
@@ -169,16 +169,15 @@ and a caller can't talk an Agent into removing the integration it depends on.
 
 ### Finish
 
-Expand **Advanced settings** to set **Max runs to keep** (the fewest recent
-run records to keep: 1 to 1,000, default 10), or if the run needs your User
-facts and recent Session recaps, or should feed your Memories — see [Memories in
-a run](#memories-in-a-run). A Trigger run searches the web when its Agent's
-**Web search** switch is on and the resolved Provider can search — see
-[Providers & models](/concepts/providers#web-search). A new Trigger starts
-enabled; **Enabled** appears when editing one. Click **Save**
-(**Update** when editing). A new Inbound trigger then shows its token and
-endpoint once, in **Copy the token now**. Copy both, then click **I've copied
-it**, the only way to close it.
+Expand **Advanced settings** to set **Max runs to keep** (the fewest recent run
+records to keep: 1 to 1,000, default 10), or if the run needs your User facts
+and recent Session recaps, or should feed your Memories — see [Memories in a
+run](#memories-in-a-run). A Trigger run searches the web when its Agent's **Web
+search** switch is on and the resolved Provider can search — see [Providers &
+models](/concepts/providers#web-search). A new Trigger starts enabled;
+**Enabled** appears when editing one. Click **Save** (**Update** when editing).
+A new Inbound Trigger then shows its token and endpoint once, in **Copy the
+token now**. Copy both, then click **I've copied it**, the only way to close it.
 
 </Steps>
 
@@ -217,11 +216,11 @@ events or inputs, and settings. It takes none of the original's runs, and:
 
 When a Trigger fires, Platypus runs its Agent against the **instruction** as a
 background job — there's no live Session window. The run is captured as a
-**trigger run** record: it starts as _Running_ (an Inbound or One-off run is
-_Pending_ first), accrues stats (steps, tool calls,
-token counts, how full the Context window got), and ends _Success_, _Failed_ or
-_Cancelled_. To stop a run, the Workspace Owner opens its Session and presses
-**Stop** or **Escape**; any task it delegated stops too. A _Failed_ run also posts a
+**Trigger run** record: it starts as _Running_ (an Inbound or One-off run is
+_Pending_ first), accrues stats (steps, tool calls, token counts, how full the
+Context window got), and ends _Success_, _Failed_ or _Cancelled_. To stop a run,
+the Workspace Owner opens its Session and presses **Stop** or **Escape**; any
+task it delegated stops too. A _Failed_ run also posts a
 [Notification](/building-with-platypus/notifications#when-a-trigger-run-fails)
 to the Workspace bell, naming the Trigger and the reason. A run still _Pending_
 after five minutes lost its server before it could start, and is marked
@@ -357,15 +356,15 @@ Trigger runs or A2A Sessions. Turn it on where the Instruction is about you — 
 summary written in your voice — and leave it off for a narrow, repetitive job.
 
 **Advanced settings → Extract memories** writes a recap of each run, which this
-Agent can find later. Runs never create User facts. It is **off** by default,
-because a run carries no preferences of yours to capture: with it on, whatever
-an event payload or an Inbound caller put in front of the Agent can land in that
-recap. Turning it on applies to the Trigger's runs that are still kept, not only
-new ones.
+Agent can find later. With Memory off in the Workspace, it writes nothing. Runs
+never create User facts. It is **off** by default, because a run carries no
+preferences of yours to capture: with it on, whatever an event payload or an
+Inbound caller put in front of the Agent can land in that recap. Turning it on
+applies to the Trigger's runs that are still kept, not only new ones.
 
 ## Event payloads
 
-An Event trigger's Agent doesn't only get your **Instruction** — the event
+An Event Trigger's Agent doesn't only get your **Instruction** — the event
 arrives first, above it:
 
 ````
@@ -391,7 +390,7 @@ Post a one-line summary of what changed on this card.
 
 Because the event sits above your text, the Instruction can point at it — "the
 card in the event data above" — instead of describing where to look. It only
-appears for Event triggers; a Cron run gets the Instruction on its own.
+appears for Event Triggers; a Cron run gets the Instruction on its own.
 
 The fenced block contains selected fields from the event data. If the block
 would exceed the model's text budget, the Agent receives a shortened preview
@@ -655,7 +654,7 @@ filtered view survives a refresh and can be sent to a colleague as a link:
 list.
 
 Each row carries the run's status, when it started and how long it took, the
-event type for Event triggers, per-run stats, and any error message. It's the
+event type for Event Triggers, per-run stats, and any error message. It's the
 place to confirm a schedule is actually firing and to debug a Trigger that's
 failing.
 

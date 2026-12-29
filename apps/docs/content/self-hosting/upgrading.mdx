@@ -466,8 +466,8 @@ conversation to the Agent's model and is billed on its own. An Agent writes at
 most `MAX_AUTOMATIC_TURNS` automatic replies in a row — 10 by default, and `0`
 turns automatic replies off. Set `MAX_AUTOMATIC_TURNS` on the backend to change
 the limit. Results also wait for your next message after a Stop, after a result
-whose Task you stopped, and after a failed automatic reply until a newer result
-or your next message arrives.
+whose Task you stopped, and after a failed reply until a newer result or your
+next message arrives.
 
 A background task's tokens stay on its delegated Session and are no longer
 added to the parent reply's **Token usage**. Trigger runs and A2A Sessions still
