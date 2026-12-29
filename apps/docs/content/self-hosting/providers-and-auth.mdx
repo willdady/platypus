@@ -336,7 +336,7 @@ A **Reasoning map** says which reasoning controls a model has — **Thinking**,
 what each one becomes in the request. Self-hosted model servers steer reasoning
 through request fields that differ per model family, so Platypus does not guess
 them: you write them once here, as JSON, in **Reasoning map** under
-**Advanced** in the model dialog. Leave it empty and the model shows no controls
+**Advanced settings** in the model dialog. Leave it empty and the model shows no controls
 and is sent nothing.
 
 <Callout type="info">
@@ -466,7 +466,7 @@ The usual ways a map goes wrong:
 **Native file types** has a switch for each common type: **Images**
 (`image/*`), **Video** (`video/*`), **Audio** (`audio/*`) and **PDF**
 (`application/pdf`). Turn on the ones the model reads. For anything else, open
-**Advanced** and list more media types in **Other media types**, separated by
+**Advanced settings** and list more media types in **Other media types**, separated by
 commas. A wildcard covers a whole type (`image/*`) or everything (`*/*`). A
 partial one such as `application/vnd.*` matches nothing. Leave text types out:
 text files are already sent as text, and declaring them sends the raw file

@@ -940,12 +940,14 @@ describe("ProviderForm model dialog", () => {
     expect(unload()).toBe(false);
   });
 
-  it("parses comma-separated other media types under Advanced", async () => {
+  it("parses comma-separated other media types under Advanced settings", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
 
     const dialog = openEditDialog("gpt-4o");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advanced" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Advanced settings" }),
+    );
     type(dialog, "Other media types", "image/png, , application/vnd.foo,");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     save();
@@ -2116,7 +2118,9 @@ describe("ProviderForm model dialog Reasoning map", () => {
   const MAP = { thinking: { on: { think: true }, off: { think: false } } };
 
   const openReasoning = (dialog: HTMLElement) =>
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advanced" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Advanced settings" }),
+    );
 
   it("keeps a stored map through an unrelated edit", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
@@ -2131,6 +2135,25 @@ describe("ProviderForm model dialog Reasoning map", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(savedModelIds(fetchMock)[0].reasoning).toEqual(MAP);
+  });
+
+  it("reopens Advanced settings when a refused map is hidden", () => {
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
+
+    const dialog = openEditDialog("gpt-4o");
+    openReasoning(dialog);
+    type(dialog, "Reasoning map", "{ nope");
+    openReasoning(dialog);
+    expect(
+      within(dialog).queryByLabelText("Reasoning map"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(within(dialog).getByLabelText("Reasoning map")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
   });
 
   it("saves a good map", async () => {

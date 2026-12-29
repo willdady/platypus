@@ -8,6 +8,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
 
 export function FormAdvancedSection({
   children,
@@ -36,13 +37,13 @@ export function FormAdvancedSection({
           type="button"
           variant="ghost"
           size="sm"
-          className="text-muted-foreground -ml-2 h-7 px-2 text-xs"
+          className="text-muted-foreground -ml-2.5 h-7 px-2 text-xs"
         >
           Advanced settings
           <ChevronsUpDown className="size-3.5" />
         </Button>
       </CollapsibleTrigger>
-      <CollapsibleContent className={contentClassName}>
+      <CollapsibleContent className={cn("pt-2", contentClassName)}>
         {children}
       </CollapsibleContent>
     </Collapsible>

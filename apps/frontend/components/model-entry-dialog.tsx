@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import {
   AudioLines,
-  ChevronsUpDown,
   FileText,
   ImageIcon,
   Info,
@@ -31,11 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { FormAdvancedSection } from "@/components/form-advanced-section";
 import {
   FieldError,
   FieldGroup,
@@ -172,10 +167,6 @@ export function ModelEntryDialog({
   // why: keep the raw text — parsing per keystroke eats the comma before the next type
   const [otherFileTypesText, setOtherFileTypesText] = useState(
     initial.otherFileTypesText,
-  );
-  // why: open Advanced when a stored value would otherwise be hidden
-  const [advancedOpen, setAdvancedOpen] = useState(
-    initial.hasOtherFileTypes || !!initial.draft.reasoning,
   );
   const [fieldErrors, setFieldErrors] = useState<FormErrors>(errors ?? {});
   // why: parse the Reasoning map on submit, so half-typed JSON isn't rejected
@@ -444,66 +435,62 @@ export function ModelEntryDialog({
                 )}
               </div>
 
-              <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-                <CollapsibleTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground -ml-2 h-7 px-2 text-xs"
-                  >
-                    Advanced
-                    <ChevronsUpDown className="size-3.5" />
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="flex flex-col gap-3">
-                  <ModelField
-                    htmlFor="model-passthrough-other"
-                    label="Other media types"
-                    hint="Further media types this model reads natively, comma-separated."
-                  >
-                    <Input
-                      id="model-passthrough-other"
-                      placeholder="e.g. application/msword"
-                      value={otherFileTypesText}
-                      aria-invalid={!!fieldErrors.passthroughFileTypes}
-                      onChange={(e) => {
-                        setOtherFileTypesText(e.target.value);
-                        setFieldErrors((prev) =>
-                          retractFieldError(prev, "passthroughFileTypes"),
-                        );
-                      }}
-                    />
-                  </ModelField>
-                  <ModelField
-                    htmlFor="model-reasoning"
-                    label="Reasoning map"
-                    hint={
-                      <>
-                        JSON saying which reasoning controls this model has and
-                        the request fields each one sends. Only an OpenAI
-                        provider in chat mode sends them. Leave empty for none.
-                      </>
-                    }
-                    error={fieldErrors.reasoning}
-                  >
-                    <Textarea
-                      id="model-reasoning"
-                      rows={6}
-                      className="max-h-[15em] font-mono text-xs"
-                      placeholder={'{ "thinking": { "on": {}, "off": {} } }'}
-                      value={reasoningText}
-                      aria-invalid={!!fieldErrors.reasoning}
-                      onChange={(e) => {
-                        setReasoningText(e.target.value);
-                        setFieldErrors((prev) =>
-                          retractFieldError(prev, "reasoning"),
-                        );
-                      }}
-                    />
-                  </ModelField>
-                </CollapsibleContent>
-              </Collapsible>
+              <FormAdvancedSection
+                // why: open when a stored value would otherwise be hidden
+                defaultOpen={
+                  initial.hasOtherFileTypes || !!initial.draft.reasoning
+                }
+                hasError={Boolean(
+                  fieldErrors.passthroughFileTypes || fieldErrors.reasoning,
+                )}
+                contentClassName="flex flex-col gap-3"
+              >
+                <ModelField
+                  htmlFor="model-passthrough-other"
+                  label="Other media types"
+                  hint="Further media types this model reads natively, comma-separated."
+                >
+                  <Input
+                    id="model-passthrough-other"
+                    placeholder="e.g. application/msword"
+                    value={otherFileTypesText}
+                    aria-invalid={!!fieldErrors.passthroughFileTypes}
+                    onChange={(e) => {
+                      setOtherFileTypesText(e.target.value);
+                      setFieldErrors((prev) =>
+                        retractFieldError(prev, "passthroughFileTypes"),
+                      );
+                    }}
+                  />
+                </ModelField>
+                <ModelField
+                  htmlFor="model-reasoning"
+                  label="Reasoning map"
+                  hint={
+                    <>
+                      JSON saying which reasoning controls this model has and
+                      the request fields each one sends. Only an OpenAI provider
+                      in chat mode sends them. Leave empty for none.
+                    </>
+                  }
+                  error={fieldErrors.reasoning}
+                >
+                  <Textarea
+                    id="model-reasoning"
+                    rows={6}
+                    className="max-h-[15em] font-mono text-xs"
+                    placeholder={'{ "thinking": { "on": {}, "off": {} } }'}
+                    value={reasoningText}
+                    aria-invalid={!!fieldErrors.reasoning}
+                    onChange={(e) => {
+                      setReasoningText(e.target.value);
+                      setFieldErrors((prev) =>
+                        retractFieldError(prev, "reasoning"),
+                      );
+                    }}
+                  />
+                </ModelField>
+              </FormAdvancedSection>
 
               <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
                 <ModelField
