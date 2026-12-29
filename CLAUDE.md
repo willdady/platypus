@@ -15,6 +15,11 @@ Platypus builds and manages AI agents with tool support across model providers. 
 - Use your own database and ports. Unless the user asks, never migrate, seed or write to their database, and never stop or restart a server you didn't start.
 - Touch only what the ticket needs; leave other agents' areas and unrelated code alone, and keep shared-file edits small.
 
+## Design principles
+
+- **No new knobs by default.** Don't add an env var, setting or form field unless the ticket asks for it. Pick a default and state it in the PR. If two real users need different values, propose the setting to the user first.
+- **Never hide a failure.** Don't turn a caught error into an empty list, zero, default or success. Surface it, naming what failed and what the reader can do.
+
 ## Testing
 
 - Test a run's behaviour through the real `AgentRunner` and Postgres/PGlite, stubbing only the model. Stub the runner only when testing the code that calls it. Never use a fixture the server cannot send.
