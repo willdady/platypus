@@ -415,6 +415,39 @@ describe("the User's own Session", () => {
     expect(turn.error).toContain("timeout");
   });
 
+  it.each<[string, Step, string | null]>([
+    [
+      "the Provider rejects the call",
+      () => Promise.reject(new Error("401 bad key")),
+      null,
+    ],
+    [
+      "the stream reports an error after some text",
+      () =>
+        stream([
+          { type: "text-start", id: "t" },
+          { type: "text-delta", id: "t", delta: "Partial" },
+          { type: "error", error: new Error("401 bad key") },
+        ]),
+      "Partial",
+    ],
+  ])("saves a reply as failed when %s", async (_name, step, written) => {
+    modelRuns("parent-model", step);
+
+    await submit();
+    await settled(1);
+
+    expect(await sessions()).toMatchObject([{ status: "failed" }]);
+    const [turn] = await turnsOf(SESSION);
+    expect(turn.status).toBe("failed");
+    expect(turn.error).toContain("401 bad key");
+    if (written) {
+      const [reply] = await messagesOf(SESSION, "assistant");
+      expect(turn.replyId).toBe(reply.id);
+      expect(JSON.stringify(reply.parts)).toContain(written);
+    }
+  });
+
   it("records a Turn that fails during Turn resolution, with the error", async () => {
     await expect(submit()).rejects.toThrow("No mock model for parent-model");
     await settled(1);

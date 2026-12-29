@@ -1464,6 +1464,15 @@ export function AgentSessionView({
                   }
                   notice={
                     <>
+                      {agentSessionData?.status === "failed" &&
+                        !turnInFlight && (
+                          <ComposerNotice
+                            tone="info"
+                            className={COMPOSER_NOTICE_SLOT}
+                          >
+                            The last reply failed. Send a message to carry on.
+                          </ComposerNotice>
+                        )}
                       {agentSessionData?.automaticRepliesPaused && (
                         <ComposerNotice
                           tone="info"

@@ -930,7 +930,7 @@ describe("driveAgentSession", () => {
     vi.clearAllMocks();
   });
 
-  it("does not fail the run when its stream hits an error", async () => {
+  it("fails the run when its stream hits an error", async () => {
     const { run, outcome } = startRecordedRun();
     const drive = driveAgentSession({
       plan: planOf(errorAfterText("upstream reset")),
@@ -941,8 +941,9 @@ describe("driveAgentSession", () => {
     const result = await drive.done;
     await drive.response.cancel();
 
-    expect(result.status).toBe("succeeded");
-    expect(outcome[0].status).toBe("succeeded");
+    expect(result.status).toBe("failed");
+    expect(outcome[0].status).toBe("failed");
+    expect(outcome[0].error?.message).toContain("upstream reset");
   });
 
   it("tells the client why a timed-out run stopped", async () => {
