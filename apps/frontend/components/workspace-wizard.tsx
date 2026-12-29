@@ -479,7 +479,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
           <FormSwitchField
             align="end"
             name="memoryOn"
-            label="Turn on Memory"
+            label="Turn on Memory (Recommended)"
             description={
               <>
                 Agents remember past sessions, and what they learn about you. A
@@ -556,12 +556,12 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
           <FormSwitchField
             align="end"
             name="withSandbox"
-            label="Configure a sandbox"
+            label="Configure a sandbox (Recommended)"
             description={
               isLoadingBackends ? (
                 <InlineSkeleton className="w-80 max-w-full" />
               ) : backendsFailed ? undefined : hasSandboxBackends ? (
-                "Optional. Gives agents shell and filesystem tools in an isolated environment. You can add one later in the workspace settings."
+                "Gives agents shell and filesystem tools in an isolated environment. You can add one later in the workspace settings."
               ) : (
                 "No sandbox backends are installed on this server."
               )

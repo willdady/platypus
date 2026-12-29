@@ -185,7 +185,7 @@ describe("WorkspaceWizard", () => {
     click("Next");
 
     fireEvent.click(
-      screen.getByRole("switch", { name: "Configure a sandbox" }),
+      screen.getByRole("switch", { name: "Configure a sandbox (Recommended)" }),
     );
     fireEvent.change(screen.getAllByLabelText("Name").at(-1)!, {
       target: { value: "Dev box" },
@@ -215,7 +215,7 @@ describe("WorkspaceWizard", () => {
       "Memory",
     );
     expect(
-      screen.getByRole("switch", { name: "Turn on Memory" }),
+      screen.getByRole("switch", { name: "Turn on Memory (Recommended)" }),
     ).not.toBeChecked();
 
     click("Next");
@@ -260,7 +260,9 @@ describe("WorkspaceWizard", () => {
     expect(
       screen.queryByRole("combobox", { name: "Memory extraction Provider" }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("switch", { name: "Turn on Memory" }));
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Turn on Memory (Recommended)" }),
+    );
 
     const select = screen.getByRole("combobox", {
       name: "Memory extraction Provider",
@@ -298,7 +300,9 @@ describe("WorkspaceWizard", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Shared Bare" }));
     click("Next");
 
-    const toggle = screen.getByRole("switch", { name: "Turn on Memory" });
+    const toggle = screen.getByRole("switch", {
+      name: "Turn on Memory (Recommended)",
+    });
     expect(toggle).toBeDisabled();
     expect(
       screen.getByText(
@@ -337,7 +341,9 @@ describe("WorkspaceWizard", () => {
     await fillNewProvider({ memoryModel: true });
     click("Next");
 
-    fireEvent.click(screen.getByRole("switch", { name: "Turn on Memory" }));
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Turn on Memory (Recommended)" }),
+    );
     click("Next");
     click("Save");
 
@@ -356,7 +362,9 @@ describe("WorkspaceWizard", () => {
     await fillNewProvider({ memoryModel: false });
     click("Next");
 
-    const toggle = screen.getByRole("switch", { name: "Turn on Memory" });
+    const toggle = screen.getByRole("switch", {
+      name: "Turn on Memory (Recommended)",
+    });
     expect(toggle).toBeDisabled();
     expect(
       screen.getByText(
@@ -395,7 +403,9 @@ describe("WorkspaceWizard", () => {
     await fillNewProvider({ memoryModel: false });
     click("Next");
 
-    const toggle = screen.getByRole("switch", { name: "Turn on Memory" });
+    const toggle = screen.getByRole("switch", {
+      name: "Turn on Memory (Recommended)",
+    });
     await selectOption(
       screen.getByRole("combobox", { name: "Memory extraction model" }),
       "gpt-4o",
@@ -429,7 +439,9 @@ describe("WorkspaceWizard", () => {
     await fillNewProvider({ memoryModel: false });
     click("Next");
 
-    const toggle = screen.getByRole("switch", { name: "Turn on Memory" });
+    const toggle = screen.getByRole("switch", {
+      name: "Turn on Memory (Recommended)",
+    });
     await selectOption(
       screen.getByRole("combobox", { name: "Memory extraction model" }),
       "gpt-4o",
@@ -470,7 +482,9 @@ describe("WorkspaceWizard", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Shared provider" }));
     fireEvent.click(screen.getByRole("switch", { name: "Shared A" }));
     click("Next");
-    fireEvent.click(screen.getByRole("switch", { name: "Turn on Memory" }));
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Turn on Memory (Recommended)" }),
+    );
 
     click("Back");
     fireEvent.click(screen.getByRole("switch", { name: "Shared A" }));
@@ -478,10 +492,10 @@ describe("WorkspaceWizard", () => {
     click("Next");
 
     expect(
-      screen.getByRole("switch", { name: "Turn on Memory" }),
+      screen.getByRole("switch", { name: "Turn on Memory (Recommended)" }),
     ).not.toBeChecked();
     expect(
-      screen.getByRole("switch", { name: "Turn on Memory" }),
+      screen.getByRole("switch", { name: "Turn on Memory (Recommended)" }),
     ).toBeDisabled();
   });
 
