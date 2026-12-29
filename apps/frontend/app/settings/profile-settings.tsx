@@ -159,41 +159,43 @@ function UserSettingsPage() {
             </Button>
           </div>
         </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="global-context">About me</Label>
-          {isContextLoaded ? (
-            <ExpandableTextarea
-              id="global-context"
-              aria-label="About me"
-              placeholder="Enter context about yourself, your preferences, or general instructions..."
-              value={formData.content}
-              onChange={(e) => setField("content", e.target.value)}
-              disabled={isSubmitting}
-              error={validationErrors.content}
-              description={GLOBAL_CONTEXT_HELP}
-              className="!font-mono"
-              maxLength={CONTEXT_MAX_LENGTH}
-            />
-          ) : isContextLoading || !contextError ? (
-            <LoadingRegion label="Loading About me">
-              <Skeleton className="h-16 w-full" />
-              <div className="flex justify-end mt-1">
-                <Skeleton className="h-4 w-14" />
-              </div>
-            </LoadingRegion>
-          ) : (
-            <ListError
-              error={contextError}
-              subject="About me"
-              onRetry={() => void mutateContext()}
-            />
-          )}
-          {!isContextLoaded && (
+        {isContextLoaded ? (
+          <ExpandableTextarea
+            id="global-context"
+            label="About me"
+            placeholder="Enter context about yourself, your preferences, or general instructions..."
+            value={formData.content}
+            onChange={(e) => setField("content", e.target.value)}
+            disabled={isSubmitting}
+            error={validationErrors.content}
+            description={GLOBAL_CONTEXT_HELP}
+            className="!font-mono"
+            maxLength={CONTEXT_MAX_LENGTH}
+          />
+        ) : (
+          <div className="flex flex-col gap-2">
+            <p className="flex h-6 items-center text-sm font-medium leading-none">
+              About me
+            </p>
+            {isContextLoading || !contextError ? (
+              <LoadingRegion label="Loading About me">
+                <Skeleton className="h-16 w-full" />
+                <div className="flex justify-end mt-1">
+                  <Skeleton className="h-4 w-14" />
+                </div>
+              </LoadingRegion>
+            ) : (
+              <ListError
+                error={contextError}
+                subject="About me"
+                onRetry={() => void mutateContext()}
+              />
+            )}
             <p className="text-sm text-muted-foreground">
               {GLOBAL_CONTEXT_HELP}
             </p>
-          )}
-        </div>
+          </div>
+        )}
         <FormFooterButtons
           type="submit"
           submitText="Save"
