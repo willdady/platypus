@@ -43,7 +43,6 @@ const recapsToEmbedIn = async (
           ${agentSessionRecapTable.embedding} IS NULL
           OR ${agentSessionRecapTable.embeddingProviderId} IS DISTINCT FROM ${provider.id}
           OR ${agentSessionRecapTable.embeddingModelId} IS DISTINCT FROM ${provider.embeddingModelId}
-          OR ${agentSessionRecapTable.embeddingDimensions} IS DISTINCT FROM ${provider.embeddingDimensions}
         )`,
       ),
     )
@@ -63,8 +62,7 @@ const storeEmbedding = async (
     UPDATE "agent_session_recap"
     SET "embedding" = ${JSON.stringify(vector)}::vector,
         "embedding_provider_id" = ${provider.id},
-        "embedding_model_id" = ${provider.embeddingModelId},
-        "embedding_dimensions" = ${provider.embeddingDimensions}
+        "embedding_model_id" = ${provider.embeddingModelId}
     WHERE "agent_session_id" = ${agentSessionId}
       AND "recap" = ${recap}
   `);

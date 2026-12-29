@@ -46,6 +46,10 @@ describe("Provider Routes", () => {
   const orgId = "org-1";
   const workspaceId = "ws-1";
   const baseUrl = `/organizations/${orgId}/workspaces/${workspaceId}/providers`;
+  const rejectedEmbeddingDimensions = {
+    code: "unrecognized_keys",
+    keys: ["embeddingDimensions"],
+  };
 
   const world = (
     options: {
@@ -297,6 +301,22 @@ describe("Provider Routes", () => {
       });
 
       expect(res.status).toBe(400);
+      expect(fake.tables.provider).toHaveLength(0);
+    });
+
+    it("refuses the removed embeddingDimensions setting", async () => {
+      mockSession();
+      fake = world({ rows: { provider: [] } });
+
+      const res = await post({
+        ...createBody,
+        embeddingDimensions: 1536,
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: [rejectedEmbeddingDimensions],
+      });
       expect(fake.tables.provider).toHaveLength(0);
     });
 
@@ -566,6 +586,22 @@ describe("Provider Routes", () => {
         }),
       );
       expect(fake.tables.provider[0]).toMatchObject({ name: "Renamed" });
+    });
+
+    it("refuses the removed embeddingDimensions setting", async () => {
+      mockSession();
+      fake = world({ rows: { provider: [workspaceProvider()] } });
+
+      const res = await put("p1", {
+        ...updateBody,
+        embeddingDimensions: 1536,
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: [rejectedEmbeddingDimensions],
+      });
+      expect(fake.tables.provider[0]).toMatchObject({ name: "WS OpenAI" });
     });
 
     it("rejects clearing the key on a Bedrock Provider when ambient credentials are off", async () => {
@@ -1118,7 +1154,6 @@ describe("Provider Routes", () => {
         apiMode: "responses",
         kind: "embedding",
         modelId: "text-embedding-3-small",
-        embeddingDimensions: 1536,
       });
 
       expect(res.status).toBe(200);
@@ -1136,6 +1171,26 @@ describe("Provider Routes", () => {
           maxRetries: 0,
         }),
       );
+    });
+
+    it("refuses the removed embeddingDimensions setting on a test request", async () => {
+      mockSession();
+      world();
+
+      const res = await probe({
+        providerType: "OpenAI",
+        apiKey: "sk-test",
+        apiMode: "responses",
+        kind: "embedding",
+        modelId: "text-embedding-3-small",
+        embeddingDimensions: 1536,
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: [rejectedEmbeddingDimensions],
+      });
+      expect(mockEmbed).not.toHaveBeenCalled();
     });
 
     it("reports a rejected API key for an embedding test too", async () => {

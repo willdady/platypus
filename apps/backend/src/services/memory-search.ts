@@ -249,7 +249,6 @@ const semanticRows = async (
           AND r."embedding" IS NOT NULL
           AND r."embedding_provider_id" = ${provider.id}
           AND r."embedding_model_id" = ${provider.embeddingModelId}
-          AND r."embedding_dimensions" IS NOT DISTINCT FROM ${provider.embeddingDimensions}
           AND vector_dims(r."embedding") = ${vector.length}
       )
       SELECT

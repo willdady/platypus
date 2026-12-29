@@ -111,12 +111,12 @@ beforeEach(async () => {
     UPDATE "agent_session" SET "active_leaf_id" = 't-m1', "memory_cursor_id" = 't-m1' WHERE "id" = 's-trigger';
     UPDATE "agent_session" SET "active_leaf_id" = 'o1', "memory_cursor_id" = 'o1' WHERE "id" = 's-other';
     INSERT INTO "agent_session_recap"
-      ("agent_session_id", "recap", "covered_messages", "embedding", "embedding_dimensions")
+      ("agent_session_id", "recap", "covered_messages", "embedding")
       VALUES
-        ('s-main', 'Main recap', '[]'::jsonb, '[1,2]'::vector, 2),
-        ('s-a2a', 'A2A recap', '[]'::jsonb, NULL, NULL),
-        ('s-trigger', 'Trigger recap', '[]'::jsonb, NULL, NULL),
-        ('s-other', 'Other recap', '[]'::jsonb, NULL, NULL);
+        ('s-main', 'Main recap', '[]'::jsonb, '[1,2]'::vector),
+        ('s-a2a', 'A2A recap', '[]'::jsonb, NULL),
+        ('s-trigger', 'Trigger recap', '[]'::jsonb, NULL),
+        ('s-other', 'Other recap', '[]'::jsonb, NULL);
     INSERT INTO "user_fact"
       ("id", "workspace_id", "text", "author", "agent_session_id")
       VALUES

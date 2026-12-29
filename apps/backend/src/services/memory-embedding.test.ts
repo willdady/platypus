@@ -59,11 +59,11 @@ beforeAll(async () => {
              ('ws-2', 'org-1', 'u1', 'Sales');
     INSERT INTO "provider"
       ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "modelIds", "memory_extraction_model_id", "embedding_model_id", "embedding_dimensions")
-      VALUES ('p-extract1', 'ws-1', NULL, 'E1', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL, NULL),
-             ('p-embed1', 'ws-1', NULL, 'V1', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small', 3),
-             ('p-extract2', 'ws-2', NULL, 'E2', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL, NULL),
-             ('p-embed2', 'ws-2', NULL, 'V2', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-b', 2);
+       "modelIds", "memory_extraction_model_id", "embedding_model_id")
+      VALUES ('p-extract1', 'ws-1', NULL, 'E1', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL),
+             ('p-embed1', 'ws-1', NULL, 'V1', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small'),
+             ('p-extract2', 'ws-2', NULL, 'E2', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL),
+             ('p-embed2', 'ws-2', NULL, 'V2', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-b');
     UPDATE "workspace"
       SET "memory_extraction_provider_id" = 'p-extract1',
           "memory_embedding_provider_id" = 'p-embed1'
@@ -106,12 +106,10 @@ beforeEach(async () => {
           "memory_embedding_provider_id" = 'p-embed2'
       WHERE "id" = 'ws-2';
     UPDATE "provider"
-      SET "embedding_model_id" = 'embed-small',
-          "embedding_dimensions" = 3
+      SET "embedding_model_id" = 'embed-small'
       WHERE "id" = 'p-embed1';
     UPDATE "provider"
-      SET "embedding_model_id" = 'embed-b',
-          "embedding_dimensions" = 2
+      SET "embedding_model_id" = 'embed-b'
       WHERE "id" = 'p-embed2';
   `);
 });
@@ -170,15 +168,14 @@ const seedRecap = async (
     embedding = null as string | null,
     providerId = null as string | null,
     modelId = null as string | null,
-    dimensions = null as number | null,
   } = {},
 ) => {
   await pg.query(
     `INSERT INTO "agent_session_recap"
        ("agent_session_id", "recap", "covered_messages", "embedding",
-        "embedding_provider_id", "embedding_model_id", "embedding_dimensions")
-     VALUES ($1, $2, '[]'::jsonb, $3::vector, $4, $5, $6)`,
-    [sessionId, recap, embedding, providerId, modelId, dimensions],
+        "embedding_provider_id", "embedding_model_id")
+     VALUES ($1, $2, '[]'::jsonb, $3::vector, $4, $5)`,
+    [sessionId, recap, embedding, providerId, modelId],
   );
 };
 
@@ -189,10 +186,9 @@ const recap = async (sessionId: string) => {
       embedding: string | number[] | null;
       embedding_provider_id: string | null;
       embedding_model_id: string | null;
-      embedding_dimensions: number | null;
     }>(
       `SELECT "recap", "embedding", "embedding_provider_id",
-              "embedding_model_id", "embedding_dimensions"
+              "embedding_model_id"
        FROM "agent_session_recap" WHERE "agent_session_id" = $1`,
       [sessionId],
     )
@@ -226,21 +222,19 @@ describe("embedding Session recaps", () => {
       embedding: [1, 0, 0],
       embedding_provider_id: "p-embed1",
       embedding_model_id: "embed-small",
-      embedding_dimensions: 3,
     });
   });
 
-  it("replaces old embeddings after a model change with the same or different dimensions", async () => {
+  it("replaces old embeddings after the embedding model changes", async () => {
     await seedSession("s1");
     await seedRecap("s1", {
       embedding: "[1,0,0]",
       providerId: "p-embed1",
       modelId: "old-model",
-      dimensions: 3,
     });
 
     await pg.exec(
-      `UPDATE "provider" SET "embedding_model_id" = 'embed-large', "embedding_dimensions" = 3 WHERE "id" = 'p-embed1'`,
+      `UPDATE "provider" SET "embedding_model_id" = 'embed-large' WHERE "id" = 'p-embed1'`,
     );
     mockGenerateEmbedding.mockResolvedValueOnce([0, 1, 0]);
     await processMemoryExtractionBatch();
@@ -248,19 +242,6 @@ describe("embedding Session recaps", () => {
     expect(await recap("s1")).toMatchObject({
       embedding: [0, 1, 0],
       embedding_model_id: "embed-large",
-      embedding_dimensions: 3,
-    });
-
-    await pg.exec(
-      `UPDATE "provider" SET "embedding_model_id" = 'embed-huge', "embedding_dimensions" = 2 WHERE "id" = 'p-embed1'`,
-    );
-    mockGenerateEmbedding.mockResolvedValueOnce([1, 1]);
-    await processMemoryExtractionBatch();
-
-    expect(await recap("s1")).toMatchObject({
-      embedding: [1, 1],
-      embedding_model_id: "embed-huge",
-      embedding_dimensions: 2,
     });
   });
 
@@ -271,7 +252,6 @@ describe("embedding Session recaps", () => {
       embedding: "[1,0,0]",
       providerId: "p-embed1",
       modelId: "old-model",
-      dimensions: 3,
     });
     mockGenerateText.mockResolvedValueOnce({ text: reply("Fresh recap") });
     mockGenerateEmbedding.mockResolvedValueOnce([0, 0, 1]);
@@ -283,7 +263,6 @@ describe("embedding Session recaps", () => {
       embedding: [0, 0, 1],
       embedding_provider_id: "p-embed1",
       embedding_model_id: "embed-small",
-      embedding_dimensions: 3,
     });
   });
 
@@ -306,7 +285,6 @@ describe("embedding Session recaps", () => {
       embedding: null,
       embedding_provider_id: null,
       embedding_model_id: null,
-      embedding_dimensions: null,
     });
     expect(mockLogger.warn).toHaveBeenCalledWith(
       expect.objectContaining({

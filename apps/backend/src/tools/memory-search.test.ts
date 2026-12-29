@@ -46,10 +46,10 @@ beforeAll(async () => {
              ('ws-other-org', 'org-2', 'u1', 'Elsewhere');
     INSERT INTO "provider"
       ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "modelIds", "memory_extraction_model_id", "embedding_model_id", "embedding_dimensions")
-      VALUES ('p-extract', 'ws-1', NULL, 'Extract', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL, NULL),
-             ('p-embed', 'ws-1', NULL, 'Embed', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small', 3),
-             ('p-other', 'ws-2', NULL, 'Other', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small', 3);
+       "modelIds", "memory_extraction_model_id", "embedding_model_id")
+      VALUES ('p-extract', 'ws-1', NULL, 'Extract', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL),
+             ('p-embed', 'ws-1', NULL, 'Embed', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small'),
+             ('p-other', 'ws-2', NULL, 'Other', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small');
     UPDATE "workspace"
       SET "memory_extraction_provider_id" = 'p-extract',
           "memory_embedding_provider_id" = 'p-embed'
@@ -108,7 +108,6 @@ type RecapSeed = {
   embedding?: string | null;
   providerId?: string | null;
   modelId?: string | null;
-  dimensions?: number | null;
 };
 
 const seedSession = async (seed: SessionSeed) => {
@@ -139,15 +138,14 @@ const seedRecap = async (seed: RecapSeed) => {
   await pg.query(
     `INSERT INTO "agent_session_recap"
        ("agent_session_id", "recap", "covered_messages", "embedding",
-        "embedding_provider_id", "embedding_model_id", "embedding_dimensions")
-     VALUES ($1, $2, '[]'::jsonb, $3::vector, $4, $5, $6)`,
+        "embedding_provider_id", "embedding_model_id")
+     VALUES ($1, $2, '[]'::jsonb, $3::vector, $4, $5)`,
     [
       seed.sessionId,
       seed.recap,
       seed.embedding ?? null,
       seed.providerId ?? null,
       seed.modelId ?? null,
-      seed.dimensions ?? null,
     ],
   );
 };
@@ -212,36 +210,31 @@ const readPage = async (
   })) as TranscriptPage;
 
 describe("searchPastSessions", () => {
-  it("ranks by meaning using only embeddings with the current settings and dimensions", async () => {
+  it("ranks by meaning using only embeddings with the current provider, model and vector length", async () => {
     await seedRecapIn("aligned", "alpha", {
       embedding: "[1,0,0]",
       providerId: "p-embed",
       modelId: "embed-small",
-      dimensions: 3,
     });
     await seedRecapIn("diagonal", "beta", {
       embedding: "[1,1,0]",
       providerId: "p-embed",
       modelId: "embed-small",
-      dimensions: 3,
     });
     await seedRecapIn("orthogonal", "gamma", {
       embedding: "[0,1,0]",
       providerId: "p-embed",
       modelId: "embed-small",
-      dimensions: 3,
     });
     await seedRecapIn("wrong-dims", "delta", {
       embedding: "[1,0]",
       providerId: "p-embed",
       modelId: "embed-small",
-      dimensions: 3,
     });
     await seedRecapIn("wrong-model", "epsilon", {
       embedding: "[1,0,0]",
       providerId: "p-embed",
       modelId: "old-model",
-      dimensions: 3,
     });
 
     const results = await search();
@@ -250,6 +243,19 @@ describe("searchPastSessions", () => {
       "aligned",
       "diagonal",
       "orthogonal",
+    ]);
+    expect(mockGenerateEmbedding).toHaveBeenCalledOnce();
+  });
+
+  it("skips a stored vector whose length differs from the query's and still finds the recap by keyword", async () => {
+    await seedRecapIn("wrong-dims", "needle with a short vector", {
+      embedding: "[1,0]",
+      providerId: "p-embed",
+      modelId: "embed-small",
+    });
+
+    expect((await search({ query: "needle" })).map((r) => r.id)).toEqual([
+      "wrong-dims",
     ]);
     expect(mockGenerateEmbedding).toHaveBeenCalledOnce();
   });
@@ -297,19 +303,16 @@ describe("searchPastSessions", () => {
       embedding: "[1,0,0]",
       providerId: "p-embed",
       modelId: "embed-small",
-      dimensions: 3,
     });
     await seedRecapIn("error-code", "fixed ERR_42 in retry logic", {
       embedding: "[0,1,0]",
       providerId: "p-embed",
       modelId: "embed-small",
-      dimensions: 3,
     });
     await seedRecapIn("keyword-both", "ERR_42 timeout", {
       embedding: "[0,1,0]",
       providerId: "p-embed",
       modelId: "embed-small",
-      dimensions: 3,
     });
 
     expect(
@@ -337,7 +340,6 @@ describe("searchPastSessions", () => {
       embedding: "[1,0,0]",
       providerId: "p-embed",
       modelId: "embed-small",
-      dimensions: 3,
     });
     await seedRecapIn("own-match", "needle in my own Session");
 

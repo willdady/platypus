@@ -22,7 +22,6 @@ export const makeProviderRow = (
   project: null,
   securityGuardrails: null,
   embeddingModelId: null,
-  embeddingDimensions: null,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...over,

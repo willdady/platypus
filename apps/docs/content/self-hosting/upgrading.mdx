@@ -269,8 +269,18 @@ when the run that delegated to it was given Memory, and no recaps.
 **Memory extraction model**, its Job settings, and the Workspace's **Memory
 extraction Provider** and **Memory embedding Provider** stay. Session recaps now
 use the **Memory embedding Provider** so search works by meaning. Changing its
-embedding model or dimensions clears nothing: old embeddings are ignored and
-search falls back to keywords until the background job re-embeds the recaps.
+embedding model clears nothing: old embeddings are ignored and search falls back
+to keywords until the background job re-embeds the recaps.
+
+### The Embedding dimensions setting is gone
+
+**Embedding dimensions** is gone from the Provider form, the API and the
+database: a Provider create, update or test request that still sends
+`embeddingDimensions` is refused. Stored embeddings are kept — none is cleared
+or re-embedded because of this change, and no action is needed. A Provider's
+**Embedding model ID** and the number of dimensions its embedding test reports
+both stay; search by meaning matches on the Provider, embedding model and a
+stored vector's actual length.
 
 ### The Time, Math Conversions and Identifiers Tool sets are gone
 
