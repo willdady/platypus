@@ -9,8 +9,9 @@ import {
 import type { SkillLoadResult } from "@platypus/schemas";
 import { skillLoadResult } from "../services/skill-sandbox.ts";
 import { normaliseBundlePath } from "../services/skill-bundle-format.ts";
+import { isRecord } from "../utils/is-record.ts";
 import type { RowOf } from "../services/scoped-resource.ts";
-import type { Tool } from "ai";
+import type { ModelMessage, Tool } from "ai";
 import {
   LOAD_SKILL_TOOL_NAME,
   READ_SKILL_FILE_TOOL_NAME,
@@ -23,6 +24,7 @@ const resolveForModel = async (
   orgId: string,
   workspaceId: string,
   permittedSkillIds: string[],
+  invokedByUser = false,
 ): Promise<{ row: RowOf["skill"] } | { error: string }> => {
   const resolution = await resolveAssignedSkillByName(
     db,
@@ -37,11 +39,26 @@ const resolveForModel = async (
   if (resolution.kind === "not-found") {
     return { error: `Skill '${name}' not found` };
   }
-  if (resolution.row.disableModelInvocation) {
+  if (resolution.row.disableModelInvocation && !invokedByUser) {
     return { error: `Skill '${name}' can only be invoked by a user` };
   }
   return { row: resolution.row };
 };
+
+// why: loadSkill refuses these Skills, so a loaded one in the conversation came from the user's slash command
+const skillIsLoaded = (messages: ModelMessage[], name: string): boolean =>
+  messages.some(
+    (message) =>
+      message.role === "tool" &&
+      message.content.some(
+        (part) =>
+          part.type === "tool-result" &&
+          part.toolName === LOAD_SKILL_TOOL_NAME &&
+          part.output.type === "json" &&
+          isRecord(part.output.value) &&
+          part.output.value.name === name,
+      ),
+  );
 
 export const createLoadSkillTool = (
   orgId: string,
@@ -88,12 +105,16 @@ export const createReadSkillFileTool = (
         .string()
         .describe("The file's path relative to the skill's root, as listed"),
     }),
-    execute: async ({ name, path }: { name: string; path: string }) => {
+    execute: async (
+      { name, path }: { name: string; path: string },
+      { messages },
+    ) => {
       const found = await resolveForModel(
         name,
         orgId,
         workspaceId,
         permittedSkillIds,
+        skillIsLoaded(messages, name),
       );
       if ("error" in found) return found;
 

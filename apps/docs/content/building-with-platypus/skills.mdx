@@ -259,7 +259,8 @@ or using a binary asset needs a Sandbox — see [Skills in a
 Sandbox](#skills-in-a-sandbox).
 
 The same rules apply as for `loadSkill`: the Agent can read files only from
-Skills attached to it, and not from a Skill marked **User-invocable only**.
+Skills attached to it, and from a Skill marked **User-invocable only** only once
+you have invoked it with `/` in that Session.
 
 ## Skills in a Sandbox
 
@@ -324,7 +325,8 @@ wire them up:
 - **From the Skill form** — the **Agents** card lists the Agents in your
   Workspace, once there is one. Shared Organization Agents aren't listed because
   a Workspace Skill can only be assigned to a Workspace Agent. Flip a switch to
-  enable this Skill for that Agent.
+  enable this Skill for that Agent. On a Shared Skill opened in a Workspace the
+  switches are disabled; attach it from the Agent form instead.
 - **From the [Agent form](/building-with-platypus/agents)** — in the **Skills**
   card, click **Add**, tick one or more Skills in the searchable dialog, then
   click **Add**. Each chosen Skill is listed in the card with a remove button.
