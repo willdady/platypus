@@ -44,7 +44,7 @@ import {
   SwitchToggleSkeleton,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useConfirmFlow } from "@/hooks/use-delete-flow";
 import { useRouter } from "next/navigation";
@@ -153,80 +153,12 @@ function WebhookFormSkeleton({ editing }: { editing: boolean }) {
   );
 }
 
-type SigningSecretFieldProps = {
-  secret: string;
-  disabled: boolean;
-  onRegenerate: () => void;
-  sectionRef: RefObject<HTMLDivElement | null>;
-};
-
-function SigningSecretField({
-  secret,
-  disabled,
-  onRegenerate,
-  sectionRef,
-}: SigningSecretFieldProps) {
-  const [showSecret, setShowSecret] = useState(false);
-
-  const handleCopySecret = async () => {
-    await copyWithToast(secret, "Signing secret copied to clipboard");
-  };
-
-  return (
-    <div
-      id={SIGNING_SECRET_SECTION_ID}
-      ref={sectionRef}
-      className="scroll-mt-4"
-    >
-      <Field>
-        <FieldLabel htmlFor="webhook-signing-secret">Signing secret</FieldLabel>
-        <div className="flex items-center gap-2">
-          <Input
-            id="webhook-signing-secret"
-            type={showSecret ? "text" : "password"}
-            value={secret}
-            readOnly
-            className="font-mono"
-          />
-          <IconAction
-            label="Show signing secret"
-            variant="outline"
-            aria-pressed={showSecret}
-            className="shrink-0"
-            onClick={() => setShowSecret(!showSecret)}
-          >
-            {showSecret ? <EyeOff /> : <Eye />}
-          </IconAction>
-          <IconAction
-            label="Copy signing secret"
-            variant="outline"
-            className="shrink-0"
-            onClick={handleCopySecret}
-          >
-            <Copy />
-          </IconAction>
-          <Button
-            type="button"
-            variant="outline"
-            className="shrink-0"
-            onClick={onRegenerate}
-            disabled={disabled}
-          >
-            <RefreshCw /> Regenerate
-          </Button>
-        </div>
-        <FieldDescription>
-          Use it to verify that requests come from Platypus.
-        </FieldDescription>
-      </Field>
-    </div>
-  );
-}
-
 function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
   const router = useRouter();
   const routes = workspaceRoutes(orgId, workspaceId).settings;
   const signingSecretRef = useRef<HTMLDivElement>(null);
+
+  const [showSecret, setShowSecret] = useState(false);
 
   const isEditMode = !!webhookId;
 
@@ -321,6 +253,14 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
       toast.success("Signing secret regenerated");
     },
   });
+
+  const handleCopySecret = async () => {
+    if (!webhook?.signingSecret) return;
+    await copyWithToast(
+      webhook.signingSecret,
+      "Signing secret copied to clipboard",
+    );
+  };
 
   const headerRowErrorKey = (key: string) => `headers.${key}`;
 
@@ -422,12 +362,53 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
           </Field>
 
           {isEditMode && webhook && (
-            <SigningSecretField
-              secret={webhook.signingSecret}
-              disabled={isSubmitting}
-              onRegenerate={() => regenerateSecret.request(webhook)}
-              sectionRef={signingSecretRef}
-            />
+            <Field
+              id={SIGNING_SECRET_SECTION_ID}
+              ref={signingSecretRef}
+              className="scroll-mt-4"
+            >
+              <FieldLabel htmlFor="webhook-signing-secret">
+                Signing secret
+              </FieldLabel>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="webhook-signing-secret"
+                  type={showSecret ? "text" : "password"}
+                  value={webhook.signingSecret}
+                  readOnly
+                  className="font-mono"
+                />
+                <IconAction
+                  label="Show signing secret"
+                  variant="outline"
+                  aria-pressed={showSecret}
+                  className="shrink-0"
+                  onClick={() => setShowSecret(!showSecret)}
+                >
+                  {showSecret ? <EyeOff /> : <Eye />}
+                </IconAction>
+                <IconAction
+                  label="Copy signing secret"
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={handleCopySecret}
+                >
+                  <Copy />
+                </IconAction>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="shrink-0"
+                  onClick={() => regenerateSecret.request(webhook)}
+                  disabled={isSubmitting}
+                >
+                  <RefreshCw /> Regenerate
+                </Button>
+              </div>
+              <FieldDescription>
+                Use it to verify that requests come from Platypus.
+              </FieldDescription>
+            </Field>
           )}
 
           <Field
