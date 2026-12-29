@@ -11,15 +11,23 @@ import {
 import { formatDate } from "@/lib/format-date";
 import { Badge } from "@/components/ui/badge";
 import { Users, Shield, KeyRound } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth, type User } from "@/components/auth-provider";
+import { replaceSearchParam } from "@/lib/search-params";
 import { joinUrl } from "@/lib/utils";
 import { writeAt, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
+import { useListParams } from "@/hooks/use-list-params";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { EmptyCard } from "@/components/empty-card";
+import {
+  ListFooter,
+  ListPagination,
+  pageBounds,
+  serverPage,
+} from "@/components/list-pagination";
 import {
   BadgeSkeleton,
   IconButtonSkeleton,
@@ -36,17 +44,48 @@ export type ListedUser = Serialized<User>;
 
 type ListUsersResponse = {
   users: ListedUser[];
+  total: number;
 };
+
+const PAGE_SIZE = 25;
+const PAGE_PARAM = "usersPage";
 
 export function UsersList() {
   const { user: currentUser } = useAuth();
   const [changingPasswordUser, setChangingPasswordUser] =
     useState<ListedUser | null>(null);
 
-  const { data, error, isLoading, mutate } = useScopedSWR<ListUsersResponse>(
-    "auth/admin/list-users",
-    {},
+  const { get } = useListParams(PAGE_PARAM);
+  const requestedPage = Math.max(
+    Number.parseInt(get(PAGE_PARAM) ?? "", 10) || 1,
+    1,
   );
+  const query = new URLSearchParams({
+    limit: String(PAGE_SIZE),
+    offset: String((requestedPage - 1) * PAGE_SIZE),
+    // why: email is unique, so no account repeats or goes missing between pages
+    sortBy: "email",
+  });
+
+  const { data, error, isLoading, mutate } = useScopedSWR<ListUsersResponse>(
+    `auth/admin/list-users?${query.toString()}`,
+    {},
+    { keepPreviousData: true },
+  );
+
+  const { page, pageCount } = pageBounds(
+    requestedPage,
+    data?.total ?? 0,
+    PAGE_SIZE,
+  );
+  const pastEnd = !!data && requestedPage > pageCount;
+
+  // why: clamping the request during render loops when two cached pages disagree on the total
+  useEffect(() => {
+    if (pastEnd) {
+      replaceSearchParam(PAGE_PARAM, page > 1 ? String(page) : null);
+    }
+  }, [pastEnd, page]);
 
   const deleteFlow = useDeleteFlow<ListedUser>({
     mutate,
@@ -60,11 +99,12 @@ export function UsersList() {
   });
 
   const users = data?.users || [];
+  const pageWindow = serverPage(users, page, pageCount, PAGE_SIZE);
 
   return (
     <>
       <TableList
-        isLoading={isLoading}
+        isLoading={(isLoading && !data) || pastEnd}
         data={data}
         error={error}
         subject="users"
@@ -169,6 +209,19 @@ export function UsersList() {
           </TableBody>
         </Table>
       </TableList>
+
+      {pageCount > 1 && (
+        <ListFooter
+          className="mt-4"
+          pagination={
+            <ListPagination
+              page={pageWindow}
+              param={PAGE_PARAM}
+              aria-label="Users pages"
+            />
+          }
+        />
+      )}
 
       {changingPasswordUser && (
         <ChangePasswordDialog
