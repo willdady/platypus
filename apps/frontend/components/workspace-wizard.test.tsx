@@ -73,6 +73,9 @@ describe("WorkspaceWizard", () => {
 
     click("Next");
 
+    expect(
+      screen.getByText("Name must be at least 3 characters"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent(
       "Workspace",
     );

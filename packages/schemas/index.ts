@@ -179,7 +179,10 @@ export const workspaceSchema = z.object({
   ownerId: z.string(),
   name: z
     .string()
-    .min(WORKSPACE_NAME_MIN_LENGTH)
+    .min(
+      WORKSPACE_NAME_MIN_LENGTH,
+      `Name must be at least ${WORKSPACE_NAME_MIN_LENGTH} characters`,
+    )
     .max(WORKSPACE_NAME_MAX_LENGTH),
   context: z.string().max(CONTEXT_MAX_LENGTH).nullable().optional(),
   memoryExtractionProviderId: z.string().nullable().optional(),
