@@ -27,11 +27,10 @@ export function canManageSharedResource(
   return isOrgAdminOrAbove(actor);
 }
 
-export type DelegatableResourceType = "provider" | "mcp";
+export type DelegatableResourceType = "mcp";
 export type CredentialResourceType = DelegatableResourceType | "sandbox";
 
 export type WorkspaceDelegationFlags = {
-  providerSelfManagement: boolean;
   mcpSelfManagement: boolean;
 };
 
@@ -42,7 +41,7 @@ export function canConfigureWorkspaceResource(
 ): boolean {
   if (isOrgAdminOrAbove(actor)) return true;
   if (actor !== "workspace-owner") return false;
-  if (type === "sandbox") return false;
+  if (type !== "mcp") return false;
   return delegated;
 }
 

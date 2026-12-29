@@ -221,7 +221,7 @@ describe("WorkspaceForm save", () => {
     renderForm();
 
     fireEvent.click(
-      screen.getByRole("switch", { name: "Owner-managed providers" }),
+      screen.getByRole("switch", { name: "Owner-managed MCP servers" }),
     );
     save();
 
@@ -236,8 +236,7 @@ describe("WorkspaceForm save", () => {
       context: null,
       memoryExtractionProviderId: null,
       memoryEmbeddingProviderId: null,
-      providerSelfManagement: true,
-      mcpSelfManagement: false,
+      mcpSelfManagement: true,
       inboundTriggersAllowed: false,
     });
   });
@@ -275,9 +274,6 @@ describe("WorkspaceForm save", () => {
 
     expect(screen.getByLabelText("Name")).toHaveValue("Research");
     expect(
-      screen.queryByRole("switch", { name: "Owner-managed providers" }),
-    ).not.toBeInTheDocument();
-    expect(
       screen.queryByRole("switch", { name: "Owner-managed MCP servers" }),
     ).not.toBeInTheDocument();
   });
@@ -290,7 +286,7 @@ describe("WorkspaceForm Admin controls", () => {
     setDataFor("/organizations/org1", { inboundTriggerGate: "selected" });
   });
 
-  it("groups all three admin switches under Admin controls for an Org Admin", () => {
+  it("groups the two admin switches under Admin controls for an Org Admin", () => {
     renderForm();
 
     const group = screen.getByRole("group", { name: "Admin controls" });
@@ -298,8 +294,8 @@ describe("WorkspaceForm Admin controls", () => {
       within(group).getByText("Only Org Admins can see and change these."),
     ).toBeInTheDocument();
     expect(
-      within(group).getByRole("switch", { name: "Owner-managed providers" }),
-    ).toBeInTheDocument();
+      within(group).queryByRole("switch", { name: "Owner-managed providers" }),
+    ).not.toBeInTheDocument();
     expect(
       within(group).getByRole("switch", {
         name: "Owner-managed MCP servers",
@@ -343,7 +339,6 @@ describe("WorkspaceForm Admin controls", () => {
       expectSentBodyToMatchSchema(fetchMock, workspaceUpdateSchema),
     ).toMatchObject({
       name: "Renamed",
-      providerSelfManagement: false,
       mcpSelfManagement: true,
     });
   });

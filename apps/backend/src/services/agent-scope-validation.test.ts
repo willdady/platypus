@@ -58,11 +58,19 @@ describe("findNonSharedReferences (no-cascade rule)", () => {
     });
 
     expect(blockers).toEqual([
-      { type: "provider", id: "ws-p", name: "WS p" },
       { type: "skill", id: "ws-s", name: "WS s" },
       { type: "subAgent", id: "ws-a", name: "WS a" },
       { type: "mcp", id: "ws-m", name: "WS m" },
     ]);
+  });
+
+  it("never flags a Provider: Organization-only Providers no longer block a promote", async () => {
+    const blockers = await findNonSharedReferences(orgId, {
+      providerId: "missing-provider",
+      fallbackProviderId: "foreign-p",
+    });
+
+    expect(blockers).toEqual([]);
   });
 
   it("flags every foreign reference by id only, so its name does not leak", async () => {
@@ -74,7 +82,6 @@ describe("findNonSharedReferences (no-cascade rule)", () => {
     });
 
     expect(blockers).toEqual([
-      { type: "provider", id: "foreign-p", name: "foreign-p" },
       { type: "skill", id: "foreign-s", name: "foreign-s" },
       { type: "subAgent", id: "foreign-a", name: "foreign-a" },
       { type: "mcp", id: "foreign-m", name: "foreign-m" },
@@ -90,7 +97,6 @@ describe("findNonSharedReferences (no-cascade rule)", () => {
     });
 
     expect(blockers).toEqual([
-      { type: "provider", id: "ghost-p", name: "ghost-p" },
       { type: "skill", id: "ghost-s", name: "ghost-s" },
       { type: "subAgent", id: "ghost-a", name: "ghost-a" },
       { type: "mcp", id: "ghost-m", name: "ghost-m" },

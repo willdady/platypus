@@ -9,6 +9,10 @@ import {
 import { databaseConfig } from "../src/db/connection-config.ts";
 import { backfillTriggerNextRunAt } from "../src/db/backfill-trigger-next-run.ts";
 import { normalizeEmptyTriggerTimezones } from "../src/db/normalize-trigger-timezone.ts";
+import {
+  logProviderConversions,
+  providersToConvert,
+} from "../src/db/provider-conversion-warning.ts";
 import { databaseUrl } from "../src/env.ts";
 import { logger } from "../src/logger.ts";
 
@@ -35,7 +39,11 @@ async function runMigrations() {
 
         await db.execute("CREATE EXTENSION IF NOT EXISTS vector");
 
+        const convertedProviders = await providersToConvert(db);
+
         await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+
+        await logProviderConversions(db, convertedProviders);
 
         const normalized = await normalizeEmptyTriggerTimezones(db);
         if (normalized > 0) {

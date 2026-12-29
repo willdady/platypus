@@ -44,12 +44,14 @@ beforeAll(async () => {
       VALUES ('ws-1', 'org-1', 'u1', 'Support'),
              ('ws-2', 'org-1', 'u1', 'Sales'),
              ('ws-other-org', 'org-2', 'u1', 'Elsewhere');
-    INSERT INTO "provider"
-      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "modelIds", "memory_extraction_model_id", "embedding_model_id")
-      VALUES ('p-extract', 'ws-1', NULL, 'Extract', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL),
-             ('p-embed', 'ws-1', NULL, 'Embed', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small'),
-             ('p-other', 'ws-2', NULL, 'Other', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id", "embedding_model_id")
+      VALUES ('p-extract', 'org-1', 'Extract', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL),
+             ('p-embed', 'org-1', 'Embed', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small'),
+             ('p-other', 'org-1', 'Other', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-extract' || '-' || 'ws-1', 'ws-1', 'provider', 'p-extract'),
+             ('att-' || 'p-embed' || '-' || 'ws-1', 'ws-1', 'provider', 'p-embed'),
+             ('att-' || 'p-other' || '-' || 'ws-2', 'ws-2', 'provider', 'p-other');
     UPDATE "workspace"
       SET "memory_extraction_provider_id" = 'p-extract',
           "memory_embedding_provider_id" = 'p-embed'

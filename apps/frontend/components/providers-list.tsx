@@ -15,6 +15,7 @@ const providersConfig: ResourceListConfig = {
   },
   secondLine: "providerType",
   emptyState: NoProvidersEmptyState,
+  orgOnly: true,
 };
 
 export function ProvidersList({

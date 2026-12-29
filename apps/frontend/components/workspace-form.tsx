@@ -59,7 +59,6 @@ type WorkspaceFormData = {
   context: string;
   memoryExtractionProviderId: string | null;
   memoryEmbeddingProviderId: string | null;
-  providerSelfManagement: boolean;
   mcpSelfManagement: boolean;
   inboundTriggersAllowed: boolean;
 };
@@ -135,7 +134,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
       context: "",
       memoryExtractionProviderId: null as string | null,
       memoryEmbeddingProviderId: null as string | null,
-      providerSelfManagement: false,
       mcpSelfManagement: false,
       inboundTriggersAllowed: false,
     },
@@ -147,7 +145,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
       context: workspace.context || "",
       memoryExtractionProviderId: workspace.memoryExtractionProviderId || null,
       memoryEmbeddingProviderId: workspace.memoryEmbeddingProviderId || null,
-      providerSelfManagement: workspace.providerSelfManagement ?? false,
       mcpSelfManagement: workspace.mcpSelfManagement ?? false,
       inboundTriggersAllowed: workspace.inboundTriggersAllowed ?? false,
     }),
@@ -157,7 +154,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
       context: data.context || null,
       memoryExtractionProviderId: data.memoryExtractionProviderId,
       memoryEmbeddingProviderId: data.memoryEmbeddingProviderId,
-      providerSelfManagement: data.providerSelfManagement,
       mcpSelfManagement: data.mcpSelfManagement,
       inboundTriggersAllowed: data.inboundTriggersAllowed,
     }),
@@ -266,21 +262,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
             <FieldGroup>
               <FormSwitchField
                 align="end"
-                name="providerSelfManagement"
-                label="Owner-managed providers"
-                description="Let the Workspace Owner create and edit Workspace Providers. Off by default (Org Admins only)."
-                checked={formData.providerSelfManagement}
-                disabled={isSubmitting}
-                onCheckedChange={(checked) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    providerSelfManagement: checked,
-                  }))
-                }
-              />
-
-              <FormSwitchField
-                align="end"
                 name="mcpSelfManagement"
                 label="Owner-managed MCP servers"
                 description="Let the Workspace Owner add and authorize their own MCP servers, e.g. for personal-credential integrations. Off by default (Org Admins only)."
@@ -362,7 +343,6 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               <TransferWorkspaceAction
                 orgId={orgId}
                 workspaceId={workspaceId}
-                providers={providers}
               />
             </>
           )}

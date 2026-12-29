@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft } from "lucide-react";
-import { type OrgMemberListItem, type Provider } from "@platypus/schemas";
+import { type OrgMemberListItem } from "@platypus/schemas";
 import {
   Dialog,
   DialogContent,
@@ -18,12 +18,7 @@ import { FieldError, FieldGroup } from "@/components/ui/field";
 import { useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useEntityForm } from "@/hooks/use-entity-form";
-import {
-  scopedUrl,
-  workspaceEntity,
-  writeAt,
-  type Serialized,
-} from "@/lib/api-write";
+import { scopedUrl, workspaceEntity, writeAt } from "@/lib/api-write";
 import {
   historyOutcome,
   NoRecipientHint,
@@ -35,13 +30,11 @@ import { useWorkspace } from "@/hooks/use-workspace";
 type TransferWorkspaceActionProps = {
   orgId: string;
   workspaceId: string;
-  providers: Serialized<Provider>[];
 };
 
 export function TransferWorkspaceAction({
   orgId,
   workspaceId,
-  providers,
 }: TransferWorkspaceActionProps) {
   const backendUrl = useBackendUrl();
   const router = useRouter();
@@ -99,7 +92,6 @@ export function TransferWorkspaceAction({
   const recipients = transferRecipients(members, workspace.ownerId);
   const nameOf = (userId: string) =>
     members.find((m) => m.userId === userId)?.user.name ?? "The current owner";
-  const ownProviders = providers.filter((p) => p.workspaceId === workspaceId);
   // why: an Org Admin keeps reading every Workspace, theirs or not
   const oldOwner = members.find((m) => m.userId === workspace.ownerId);
   const oldOwnerIsAdmin =
@@ -192,26 +184,13 @@ export function TransferWorkspaceAction({
                 </li>
                 <li>
                   MCP sign-ins and bearer tokens and the sandbox&apos;s owner
-                  environment are cleared. Owner-managed providers and MCP
-                  servers are switched off.
+                  environment are cleared. Owner-managed MCP servers are
+                  switched off.
                 </li>
                 <li>
                   Running sessions, Trigger runs and A2A tasks are stopped.
                 </li>
               </ul>
-              {ownProviders.length > 0 && (
-                <div>
-                  <p>
-                    These providers keep their keys. Review them before the new
-                    owner uses them:
-                  </p>
-                  <ul className="list-disc pl-5">
-                    {ownProviders.map((p) => (
-                      <li key={p.id}>{p.name}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
             </div>
           )}
 

@@ -19,15 +19,10 @@ import {
   currentProviderModels,
   deMigrateOrphanedAliases,
 } from "./model-alias-migration.ts";
-import { orgScopedWhere, workspaceScopedWhere } from "./scoped-resource.ts";
-import {
-  ConflictError,
-  LockedError,
-  NotFoundError,
-  ValidationError,
-} from "../errors.ts";
+import { orgScopedWhere } from "./scoped-resource.ts";
+import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 
-const workspaceCtx = { orgId: "org-1", workspaceId: "ws-1" };
+const orgScope = { kind: "organization" as const, orgId: "org-1" };
 
 const baseFields = (): ProviderCreateFields => ({
   name: "OpenAI",
@@ -40,6 +35,17 @@ const baseFields = (): ProviderCreateFields => ({
 });
 
 const updateFields = (): ProviderUpdateFields => baseFields();
+
+const existingProvider = (over: Record<string, unknown> = {}) => ({
+  id: "p1",
+  organizationId: "org-1",
+  name: "OpenAI",
+  memoryExtractionModelId: "gpt-4",
+  embeddingModelId: null,
+  providerType: "OpenAI",
+  modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
+  ...over,
+});
 
 // why: distinct from mockDb, so a helper handed db instead of tx fails the match
 const tx = new Proxy(mockDb, {});
@@ -55,42 +61,57 @@ describe("provider-write module", () => {
   });
 
   describe("createProvider", () => {
-    it("inserts a workspace-scoped provider with a generated id", async () => {
-      const inserted = { id: "p1", workspaceId: "ws-1" };
+    it("inserts an organization-scoped provider with a generated id", async () => {
+      const inserted = { id: "p1", organizationId: "org-1" };
+      mockDb.limit.mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([inserted]);
 
-      const row = await createProvider(
-        { kind: "workspace", ctx: workspaceCtx },
-        baseFields(),
-        exec,
-      );
+      const row = await createProvider(orgScope, baseFields(), exec);
 
       expect(row).toEqual(inserted);
       const values = mockDb.values.mock.calls[0][0] as Record<string, unknown>;
-      expect(values.workspaceId).toBe("ws-1");
-      expect(values.organizationId).toBeNull();
+      expect(values.organizationId).toBe("org-1");
+      expect(values).not.toHaveProperty("workspaceId");
       expect(typeof values.id).toBe("string");
     });
 
-    it("inserts an organization-scoped provider with no workspace", async () => {
-      mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
+    it("rejects a name already used in the Organization before inserting", async () => {
+      mockDb.limit.mockResolvedValueOnce([{ id: "other" }]);
 
-      await createProvider(
-        { kind: "organization", orgId: "org-1" },
-        baseFields(),
-        exec,
+      await expect(
+        createProvider(orgScope, baseFields(), exec),
+      ).rejects.toThrow(
+        'A Provider named "OpenAI" already exists in this Organization',
+      );
+      expect(mockDb.values).not.toHaveBeenCalled();
+    });
+
+    it("turns a raced unique-name violation into the name field error", async () => {
+      mockDb.limit.mockResolvedValueOnce([]);
+      mockDb.returning.mockRejectedValueOnce(
+        Object.assign(new Error("duplicate key"), { code: "23505" }),
       );
 
-      const values = mockDb.values.mock.calls[0][0] as Record<string, unknown>;
-      expect(values.organizationId).toBe("org-1");
-      expect(values.workspaceId).toBeNull();
+      await expect(
+        createProvider(orgScope, baseFields(), exec),
+      ).rejects.toMatchObject({
+        name: "ValidationError",
+        issues: [
+          {
+            path: ["name"],
+            message:
+              'A Provider named "OpenAI" already exists in this Organization',
+          },
+        ],
+      });
     });
 
     it("dedupes modelIds before insert", async () => {
+      mockDb.limit.mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
       await createProvider(
-        { kind: "workspace", ctx: workspaceCtx },
+        orgScope,
         {
           ...baseFields(),
           modelIds: [
@@ -111,11 +132,7 @@ describe("provider-write module", () => {
       "rejects a %s that is not among the provider modelIds with the Test wording",
       async (field, modelId) => {
         await expect(
-          createProvider(
-            { kind: "workspace", ctx: workspaceCtx },
-            { ...baseFields(), [field]: modelId },
-            exec,
-          ),
+          createProvider(orgScope, { ...baseFields(), [field]: modelId }, exec),
         ).rejects.toThrow(
           new ValidationError(
             `Model "${modelId}" is not one of this Provider's models.`,
@@ -126,22 +143,20 @@ describe("provider-write module", () => {
     );
 
     it("accepts the chat pointers when each is listed in modelIds", async () => {
+      mockDb.limit.mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
       await expect(
-        createProvider(
-          { kind: "workspace", ctx: workspaceCtx },
-          baseFields(),
-          exec,
-        ),
+        createProvider(orgScope, baseFields(), exec),
       ).resolves.toBeDefined();
     });
 
     it("keeps embeddingModelId free text that need not be in modelIds", async () => {
       // why: embeddingModelId is typed free text and the embedding Test probe never resolves it against modelIds
+      mockDb.limit.mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
       await expect(
         createProvider(
-          { kind: "workspace", ctx: workspaceCtx },
+          orgScope,
           {
             ...baseFields(),
             modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
@@ -154,49 +169,55 @@ describe("provider-write module", () => {
   });
 
   describe("updateProvider", () => {
-    it("updates a workspace-scoped provider, checking it exists before touching embeddings", async () => {
-      mockDb.limit.mockResolvedValueOnce([
-        {
-          id: "p1",
-          workspaceId: "ws-1",
-          memoryExtractionModelId: "gpt-4",
-          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-        },
-      ]);
-      const updated = { id: "p1", workspaceId: "ws-1", name: "Renamed" };
+    it("updates an organization provider, checking it exists before touching embeddings", async () => {
+      mockDb.limit
+        .mockResolvedValueOnce([existingProvider()])
+        .mockResolvedValueOnce([]);
+      const updated = { id: "p1", organizationId: "org-1", name: "Renamed" };
       mockDb.returning.mockResolvedValueOnce([updated]);
 
-      const result = await updateProvider(
-        { kind: "workspace", ctx: workspaceCtx },
-        "p1",
-        { ...updateFields(), name: "Renamed" },
-      );
+      const result = await updateProvider(orgScope, "p1", {
+        ...updateFields(),
+        name: "Renamed",
+      });
 
       expect(result).toEqual({ row: updated, aliasRepoints: [] });
       expect(mockDb.transaction).toHaveBeenCalledOnce();
       expect(mockDb.where).toHaveBeenLastCalledWith(
-        workspaceScopedWhere("provider", "p1", "ws-1"),
+        orgScopedWhere("provider", "p1", "org-1"),
       );
     });
 
-    it("rejects a changed pointer that is not listed in the submitted modelIds", async () => {
-      mockDb.limit.mockResolvedValueOnce([
-        {
-          id: "p1",
-          workspaceId: "ws-1",
-          memoryExtractionModelId: "gpt-4",
-          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-        },
-      ]);
+    it("rejects renaming onto another Provider's name in the Organization", async () => {
+      mockDb.limit
+        .mockResolvedValueOnce([existingProvider()])
+        .mockResolvedValueOnce([{ id: "other" }]);
 
-      const update = updateProvider(
-        { kind: "workspace", ctx: workspaceCtx },
-        "p1",
-        {
+      await expect(
+        updateProvider(orgScope, "p1", {
           ...updateFields(),
-          memoryExtractionModelId: "gpt-3.5",
-        },
-      );
+          name: "Taken",
+        }),
+      ).rejects.toMatchObject({
+        name: "ValidationError",
+        issues: [
+          {
+            path: ["name"],
+            message:
+              'A Provider named "Taken" already exists in this Organization',
+          },
+        ],
+      });
+      expect(mockDb.update).not.toHaveBeenCalled();
+    });
+
+    it("rejects a changed pointer that is not listed in the submitted modelIds", async () => {
+      mockDb.limit.mockResolvedValueOnce([existingProvider()]);
+
+      const update = updateProvider(orgScope, "p1", {
+        ...updateFields(),
+        memoryExtractionModelId: "gpt-3.5",
+      });
       await expect(update).rejects.toThrow(ValidationError);
       await expect(update).rejects.toThrow(
         'Model "gpt-3.5" is not one of this Provider\'s models.',
@@ -206,46 +227,37 @@ describe("provider-write module", () => {
 
     it("rejects when shrinking modelIds strands an unchanged pointer", async () => {
       mockDb.limit.mockResolvedValueOnce([
-        {
-          id: "p1",
-          workspaceId: "ws-1",
-          memoryExtractionModelId: "gpt-4",
+        existingProvider({
           modelIds: [
             { id: "gpt-4", passthroughFileTypes: [] },
             { id: "gpt-3.5", passthroughFileTypes: [] },
           ],
-        },
+        }),
       ]);
 
-      const update = updateProvider(
-        { kind: "workspace", ctx: workspaceCtx },
-        "p1",
-        {
-          ...updateFields(),
-          modelIds: [{ id: "gpt-3.5", passthroughFileTypes: [] }],
-        },
-      );
+      const update = updateProvider(orgScope, "p1", {
+        ...updateFields(),
+        modelIds: [{ id: "gpt-3.5", passthroughFileTypes: [] }],
+      });
       await expect(update).rejects.toThrow(ValidationError);
       await expect(update).rejects.toThrow(/Model "gpt-4"/);
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
     it("does not re-validate an unchanged pointer that is already a stale row", async () => {
-      // why: unchanged stale pointers are out of scope and must not block an unrelated edit; both stay "m" with empty modelIds
       mockDb.limit.mockResolvedValueOnce([
-        {
-          id: "p1",
-          workspaceId: "ws-1",
+        existingProvider({
           memoryExtractionModelId: "m",
           embeddingModelId: null,
           modelIds: [],
-        },
+        }),
       ]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
       await expect(
-        updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
+        updateProvider(orgScope, "p1", {
           ...updateFields(),
+          name: "OpenAI",
           modelIds: [],
           memoryExtractionModelId: "m",
         }),
@@ -253,43 +265,25 @@ describe("provider-write module", () => {
     });
 
     it("throws NotFoundError when the provider is deleted before the write", async () => {
-      mockDb.limit.mockResolvedValueOnce([
-        {
-          id: "p1",
-          workspaceId: "ws-1",
-          memoryExtractionModelId: "gpt-4",
-          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-        },
-      ]);
+      mockDb.limit.mockResolvedValueOnce([existingProvider()]);
       mockDb.returning.mockResolvedValueOnce([]);
       await expect(
-        updateProvider(
-          { kind: "workspace", ctx: workspaceCtx },
-          "p1",
-          updateFields(),
-        ),
+        updateProvider(orgScope, "p1", updateFields()),
       ).rejects.toThrow(NotFoundError);
     });
 
     it("clears incompatible stored settings when a provider changes type", async () => {
-      mockDb.limit.mockResolvedValueOnce([
-        {
-          id: "p1",
-          workspaceId: "ws-1",
-          memoryExtractionModelId: "gpt-4",
-          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-        },
-      ]);
+      mockDb.limit.mockResolvedValueOnce([existingProvider()]);
+      mockDb.where
+        .mockImplementationOnce(() => mockDb)
+        .mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
-      await updateProvider({ kind: "workspace", ctx: workspaceCtx }, "p1", {
+      await updateProvider(orgScope, "p1", {
         ...updateFields(),
         providerType: "Anthropic",
       });
 
-      const clearedEmbedding = {
-        embeddingModelId: null,
-      };
       expect(mockDb.set).toHaveBeenCalledWith(
         expect.objectContaining({
           providerType: "Anthropic",
@@ -297,88 +291,22 @@ describe("provider-write module", () => {
           region: null,
           organization: null,
           project: null,
-          ...clearedEmbedding,
+          embeddingModelId: null,
         }),
       );
     });
 
-    it("throws NotFoundError for a workspace-scoped provider not visible here, before touching embeddings", async () => {
+    it("throws NotFoundError for a provider outside this Organization, before touching embeddings", async () => {
       mockDb.limit.mockResolvedValueOnce([]);
 
       await expect(
-        updateProvider(
-          { kind: "workspace", ctx: workspaceCtx },
-          "missing",
-          updateFields(),
-        ),
-      ).rejects.toThrow(NotFoundError);
-      expect(mockDb.update).not.toHaveBeenCalled();
-    });
-
-    it("throws LockedError for an attached Shared provider on the workspace surface", async () => {
-      mockDb.limit
-        .mockResolvedValueOnce([
-          { id: "p1", organizationId: "org-1", workspaceId: null },
-        ])
-        .mockResolvedValueOnce([{ id: "att-1" }]);
-
-      await expect(
-        updateProvider(
-          { kind: "workspace", ctx: workspaceCtx },
-          "p1",
-          updateFields(),
-        ),
-      ).rejects.toThrow(LockedError);
-      expect(mockDb.update).not.toHaveBeenCalled();
-    });
-
-    it("updates an organization-scoped provider after checking it is a Shared resource here (#605)", async () => {
-      mockDb.limit.mockResolvedValueOnce([
-        {
-          id: "p1",
-          organizationId: "org-1",
-          workspaceId: null,
-          memoryExtractionModelId: "gpt-4",
-          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-        },
-      ]);
-      const updated = { id: "p1", organizationId: "org-1" };
-      mockDb.returning.mockResolvedValueOnce([updated]);
-
-      const result = await updateProvider(
-        { kind: "organization", orgId: "org-1" },
-        "p1",
-        updateFields(),
-      );
-
-      expect(result).toEqual({ row: updated, aliasRepoints: [] });
-      expect(mockDb.where).toHaveBeenLastCalledWith(
-        orgScopedWhere("provider", "p1", "org-1"),
-      );
-    });
-
-    it("throws NotFoundError for an organization-scoped provider that is not Shared here, before touching embeddings (#605)", async () => {
-      mockDb.limit.mockResolvedValueOnce([]);
-
-      await expect(
-        updateProvider(
-          { kind: "organization", orgId: "org-1" },
-          "missing",
-          updateFields(),
-        ),
+        updateProvider(orgScope, "missing", updateFields()),
       ).rejects.toThrow(NotFoundError);
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
     it("snapshots models before the write and de-migrates orphaned aliases after", async () => {
-      mockDb.limit.mockResolvedValueOnce([
-        {
-          id: "p1",
-          workspaceId: "ws-1",
-          memoryExtractionModelId: "gpt-4",
-          modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-        },
-      ]);
+      mockDb.limit.mockResolvedValueOnce([existingProvider()]);
       const previousModels = [
         { id: "gpt-4", alias: "flagship", passthroughFileTypes: [] },
       ];
@@ -390,11 +318,10 @@ describe("provider-write module", () => {
       const updated = { id: "p1" };
       mockDb.returning.mockResolvedValueOnce([updated]);
 
-      const result = await updateProvider(
-        { kind: "workspace", ctx: workspaceCtx },
-        "p1",
-        { ...updateFields(), modelIds: nextModels },
-      );
+      const result = await updateProvider(orgScope, "p1", {
+        ...updateFields(),
+        modelIds: nextModels,
+      });
 
       expect(currentProviderModels).toHaveBeenCalledWith("p1", tx);
       expect(deMigrateOrphanedAliases).toHaveBeenCalledWith(
@@ -413,9 +340,9 @@ describe("provider-write module", () => {
         provider: [
           {
             id: "p1",
-            workspaceId: null,
             organizationId: "org-1",
             providerType: "OpenAI",
+            name: "OpenAI",
             embeddingModelId: "text-embedding-3-small",
             modelIds: [],
           },
@@ -436,14 +363,10 @@ describe("provider-write module", () => {
         ],
       });
 
-      const updating = updateProvider(
-        { kind: "organization", orgId: "org-1" },
-        "p1",
-        {
-          ...updateFields(),
-          providerType: "Anthropic",
-        },
-      );
+      const updating = updateProvider(orgScope, "p1", {
+        ...updateFields(),
+        providerType: "Anthropic",
+      });
 
       await expect(updating).rejects.toThrow(ConflictError);
       await expect(updating).rejects.toThrow(
@@ -457,8 +380,7 @@ describe("provider-write module", () => {
         provider: [
           {
             id: "p1",
-            workspaceId: "ws-1",
-            organizationId: null,
+            organizationId: "org-1",
             providerType: "Anthropic",
             name: "Legacy",
             embeddingModelId: "old-embedding",
@@ -475,15 +397,11 @@ describe("provider-write module", () => {
         ],
       });
 
-      const result = await updateProvider(
-        { kind: "workspace", ctx: workspaceCtx },
-        "p1",
-        {
-          ...updateFields(),
-          providerType: "Anthropic",
-          name: "Renamed",
-        },
-      );
+      const result = await updateProvider(orgScope, "p1", {
+        ...updateFields(),
+        providerType: "Anthropic",
+        name: "Renamed",
+      });
 
       expect(result.row.name).toBe("Renamed");
     });
@@ -493,9 +411,9 @@ describe("provider-write module", () => {
         provider: [
           {
             id: "p1",
-            workspaceId: "ws-1",
-            organizationId: null,
+            organizationId: "org-1",
             providerType: "OpenAI",
+            name: "OpenAI",
             embeddingModelId: "text-embedding-3-small",
             modelIds: [],
           },
@@ -510,60 +428,40 @@ describe("provider-write module", () => {
         ],
       });
 
-      const result = await updateProvider(
-        { kind: "workspace", ctx: workspaceCtx },
-        "p1",
-        {
-          ...updateFields(),
-          providerType: "Google",
-          embeddingModelId: "gemini-embedding-001",
-        },
-      );
+      const result = await updateProvider(orgScope, "p1", {
+        ...updateFields(),
+        providerType: "Google",
+        embeddingModelId: "gemini-embedding-001",
+      });
 
       expect(result.row.providerType).toBe("Google");
     });
   });
 
   describe("deleteProvider", () => {
-    it("deletes a workspace-scoped provider without de-migrating aliases", async () => {
-      mockDb.limit.mockResolvedValueOnce([{ id: "p1", workspaceId: "ws-1" }]);
+    it("deletes an organization-scoped provider once it is confirmed deletable", async () => {
+      mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
 
-      await deleteProvider({ kind: "workspace", ctx: workspaceCtx }, "p1");
+      await deleteProvider(orgScope, "p1");
 
       expect(mockDb.transaction).toHaveBeenCalledOnce();
       expect(deMigrateOrphanedAliases).not.toHaveBeenCalled();
       expect(mockDb.where).toHaveBeenLastCalledWith(
-        workspaceScopedWhere("provider", "p1", "ws-1"),
+        orgScopedWhere("provider", "p1", "org-1"),
       );
     });
 
-    it("throws LockedError for an attached Shared provider on the workspace surface, before invalidating embeddings", async () => {
-      mockDb.limit
-        .mockResolvedValueOnce([
-          { id: "p1", organizationId: "org-1", workspaceId: null },
-        ])
-        .mockResolvedValueOnce([{ id: "att-1" }]);
-
-      await expect(
-        deleteProvider({ kind: "workspace", ctx: workspaceCtx }, "p1"),
-      ).rejects.toThrow(LockedError);
-      expect(mockDb.delete).not.toHaveBeenCalled();
-    });
-
-    it("throws ConflictError naming the Agent that still uses a workspace-scoped provider, before invalidating embeddings", async () => {
+    it("throws ConflictError naming the Agent that still uses the provider", async () => {
       const fake = seedDb({
-        provider: [{ id: "p1", workspaceId: "ws-1", organizationId: null }],
+        provider: [{ id: "p1", organizationId: "org-1" }],
         agent: [
           { id: "a1", workspaceId: "ws-1", providerId: "p1", name: "Helper" },
           { id: "a2", workspaceId: "ws-1", providerId: "p2", name: "Other" },
         ],
       });
 
-      const deleting = deleteProvider(
-        { kind: "workspace", ctx: workspaceCtx },
-        "p1",
-      );
+      const deleting = deleteProvider(orgScope, "p1");
 
       await expect(deleting).rejects.toThrow(ConflictError);
       await expect(deleting).rejects.toThrow(
@@ -574,7 +472,7 @@ describe("provider-write module", () => {
 
     it("still counts an archived Agent and marks it archived in the conflict", async () => {
       const fake = seedDb({
-        provider: [{ id: "p1", workspaceId: "ws-1", organizationId: null }],
+        provider: [{ id: "p1", organizationId: "org-1" }],
         agent: [
           {
             id: "a1",
@@ -586,10 +484,7 @@ describe("provider-write module", () => {
         ],
       });
 
-      const deleting = deleteProvider(
-        { kind: "workspace", ctx: workspaceCtx },
-        "p1",
-      );
+      const deleting = deleteProvider(orgScope, "p1");
 
       await expect(deleting).rejects.toThrow(
         'Cannot delete: this provider is used by 1 agent ("Helper (archived)"). Delete it or switch it to another provider first.',
@@ -599,7 +494,7 @@ describe("provider-write module", () => {
 
     it("refuses to delete a Provider an Agent uses as its Fallback model", async () => {
       const fake = seedDb({
-        provider: [{ id: "p1", workspaceId: "ws-1", organizationId: null }],
+        provider: [{ id: "p1", organizationId: "org-1" }],
         agent: [
           {
             id: "a1",
@@ -611,57 +506,41 @@ describe("provider-write module", () => {
         ],
       });
 
-      await expect(
-        deleteProvider({ kind: "workspace", ctx: workspaceCtx }, "p1"),
-      ).rejects.toThrow(
+      await expect(deleteProvider(orgScope, "p1")).rejects.toThrow(
         'Cannot delete: this provider is used by 1 agent ("Fallback user"). Delete it or switch it to another provider first.',
       );
       expect(fake.tables.provider).toHaveLength(1);
     });
 
-    it("throws ConflictError naming the Agents that still use an organization-scoped provider", async () => {
+    it("throws ConflictError while an Attachment still references the provider", async () => {
       const fake = seedDb({
-        provider: [{ id: "p2", workspaceId: null, organizationId: "org-1" }],
-        agent: [
-          { id: "a1", workspaceId: null, providerId: "p2", name: "Shared" },
-          { id: "a2", workspaceId: "ws-1", providerId: "p2", name: "Local" },
+        provider: [{ id: "p1", organizationId: "org-1" }],
+        attachment: [
+          {
+            id: "att-1",
+            workspaceId: "ws-1",
+            resourceType: "provider",
+            resourceId: "p1",
+          },
         ],
       });
 
-      await expect(
-        deleteProvider({ kind: "organization", orgId: "org-1" }, "p2"),
-      ).rejects.toThrow(
-        'Cannot delete: this provider is used by 2 agents ("Shared", "Local"). Delete them or switch them to another provider first.',
+      const deleting = deleteProvider(orgScope, "p1");
+
+      await expect(deleting).rejects.toThrow(ConflictError);
+      await expect(deleting).rejects.toThrow(
+        "Cannot delete: this provider is attached to one or more workspaces. Detach it first.",
       );
       expect(fake.tables.provider).toHaveLength(1);
     });
 
-    it("deletes an organization-scoped provider once it is confirmed deletable", async () => {
-      mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-      mockDb.returning.mockResolvedValueOnce([{ id: "p1" }]);
-
-      await deleteProvider({ kind: "organization", orgId: "org-1" }, "p1");
-
-      expect(mockDb.where).toHaveBeenLastCalledWith(
-        orgScopedWhere("provider", "p1", "org-1"),
-      );
-    });
-
-    it("throws ConflictError while an Attachment still references the organization-scoped provider", async () => {
-      mockDb.limit.mockResolvedValueOnce([{ id: "att-1" }]);
-
-      await expect(
-        deleteProvider({ kind: "organization", orgId: "org-1" }, "p1"),
-      ).rejects.toThrow(ConflictError);
-    });
-
-    it("throws NotFoundError when the organization-scoped delete matches no row", async () => {
+    it("throws NotFoundError when the delete matches no row", async () => {
       mockDb.limit.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
       mockDb.returning.mockResolvedValueOnce([]);
 
-      await expect(
-        deleteProvider({ kind: "organization", orgId: "org-1" }, "missing"),
-      ).rejects.toThrow(NotFoundError);
+      await expect(deleteProvider(orgScope, "missing")).rejects.toThrow(
+        NotFoundError,
+      );
     });
   });
 });

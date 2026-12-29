@@ -17,8 +17,10 @@ beforeEach(async () => {
     INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
       VALUES ('shared-p', 'org-1', 'P', 'openai', 'k', 'm', '[]'),
              ('other-p', 'org-2', 'P', 'openai', 'k', 'm', '[]');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('ws-p', 'ws-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('ws-p', 'org-1', 'Workspace P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'ws-p' || '-' || 'ws-1', 'ws-1', 'provider', 'ws-p');
     INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('shared-a', 'org-1', NULL, 'shared-p', 'Shared', 'Helps', 'm'),
              ('ws-a', NULL, 'ws-1', 'shared-p', 'Local', 'Helps', 'm'),

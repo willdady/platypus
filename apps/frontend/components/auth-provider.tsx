@@ -266,11 +266,10 @@ function AuthState({
   });
   // why: keyed on the flags, not the row — a revalidation must not change identity
   const hasWorkspace = !!workspace;
-  const providerSelfManagement = workspace?.providerSelfManagement === true;
   const mcpSelfManagement = workspace?.mcpSelfManagement === true;
   const workspaceDelegation = useMemo<WorkspaceDelegationFlags | null>(
-    () => (hasWorkspace ? { providerSelfManagement, mcpSelfManagement } : null),
-    [hasWorkspace, providerSelfManagement, mcpSelfManagement],
+    () => (hasWorkspace ? { mcpSelfManagement } : null),
+    [hasWorkspace, mcpSelfManagement],
   );
 
   const isAuthLoading =

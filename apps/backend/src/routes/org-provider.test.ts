@@ -51,7 +51,6 @@ describe("Organization Provider Routes", () => {
     providerType: "OpenAI",
     apiKey: "sk-secret",
     organizationId: orgId,
-    workspaceId: null,
     apiMode: "responses",
     searchSource: "native",
     modelIds: [{ id: "gpt-4" }],
@@ -74,11 +73,6 @@ describe("Organization Provider Routes", () => {
         provider: [
           sharedProvider(),
           sharedProvider({ id: "p-other-org", organizationId: "org-2" }),
-          sharedProvider({
-            id: "p-ws",
-            organizationId: null,
-            workspaceId: "ws-1",
-          }),
         ],
         ...rows,
       },
@@ -88,7 +82,6 @@ describe("Organization Provider Routes", () => {
             {
               name: "unique_provider_name_org",
               columns: ["organizationId", "name"],
-              where: (row) => row.organizationId != null,
             },
           ],
         },
@@ -120,12 +113,11 @@ describe("Organization Provider Routes", () => {
         name: "New OpenAI",
         providerType: "OpenAI",
         organizationId: orgId,
-        workspaceId: null,
         scope: "organization",
         apiKey: "sk-123",
         apiKeySet: { configured: true },
       });
-      expect(fake.tables.provider).toHaveLength(4);
+      expect(fake.tables.provider).toHaveLength(3);
     });
 
     it("should fail if not org admin", async () => {
@@ -135,10 +127,10 @@ describe("Organization Provider Routes", () => {
       const res = await app.request(baseUrl, json("POST", createBody));
 
       expect(res.status).toBe(403);
-      expect(fake.tables.provider).toHaveLength(3);
+      expect(fake.tables.provider).toHaveLength(2);
     });
 
-    it("should return 409 if provider name already exists in org", async () => {
+    it("should return a Provider name error if the name already exists in the Organization", async () => {
       mockSession();
       const fake = world("admin");
 
@@ -147,11 +139,17 @@ describe("Organization Provider Routes", () => {
         json("POST", { ...createBody, name: "Org OpenAI" }),
       );
 
-      expect(res.status).toBe(409);
+      expect(res.status).toBe(400);
       expect(await res.json()).toEqual({
-        error: "A resource with that name already exists",
+        error: [
+          {
+            path: ["name"],
+            message:
+              'A Provider named "Org OpenAI" already exists in this Organization',
+          },
+        ],
       });
-      expect(fake.tables.provider).toHaveLength(3);
+      expect(fake.tables.provider).toHaveLength(2);
     });
   });
 
@@ -215,16 +213,16 @@ describe("Organization Provider Routes", () => {
       expect(body).not.toHaveProperty("apiKey");
     });
 
-    it.each([
-      ["another organization's Shared provider", "p-other-org"],
-      ["a Workspace-scoped provider", "p-ws"],
-    ])("returns 404 for %s", async (_label, id) => {
-      mockSession();
-      world("admin");
+    it.each([["another organization's Provider", "p-other-org"]])(
+      "returns 404 for %s",
+      async (_label, id) => {
+        mockSession();
+        world("admin");
 
-      const res = await app.request(`${baseUrl}/${id}`);
-      expect(res.status).toBe(404);
-    });
+        const res = await app.request(`${baseUrl}/${id}`);
+        expect(res.status).toBe(404);
+      },
+    );
   });
 
   describe("PUT /:providerId", () => {
@@ -261,8 +259,7 @@ describe("Organization Provider Routes", () => {
 
     it.each([
       ["missing", "missing"],
-      ["another organization's Shared provider", "p-other-org"],
-      ["a Workspace-scoped provider", "p-ws"],
+      ["another organization's Provider", "p-other-org"],
     ])("returns 404 for %s, without touching the write", async (_label, id) => {
       mockSession();
       const fake = world("admin");
@@ -300,7 +297,7 @@ describe("Organization Provider Routes", () => {
 
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ message: "Provider deleted" });
-      expect(idsOf(fake)).toEqual(["p-other-org", "p-ws"]);
+      expect(idsOf(fake)).toEqual(["p-other-org"]);
     });
 
     it("deletes the provider row without de-migrating aliases", async () => {
@@ -313,18 +310,18 @@ describe("Organization Provider Routes", () => {
       expect(idsOf(fake)).not.toContain("p1");
     });
 
-    it.each([
-      ["another organization's Shared provider", "p-other-org"],
-      ["a Workspace-scoped provider", "p-ws"],
-    ])("returns 404 for %s, leaving it in place", async (_label, id) => {
-      mockSession();
-      const fake = world("admin");
+    it.each([["another organization's Provider", "p-other-org"]])(
+      "returns 404 for %s, leaving it in place",
+      async (_label, id) => {
+        mockSession();
+        const fake = world("admin");
 
-      const res = await remove(id);
+        const res = await remove(id);
 
-      expect(res.status).toBe(404);
-      expect(idsOf(fake)).toEqual(["p1", "p-other-org", "p-ws"]);
-    });
+        expect(res.status).toBe(404);
+        expect(idsOf(fake)).toEqual(["p1", "p-other-org"]);
+      },
+    );
 
     it("returns 409 when the provider is attached to a workspace", async () => {
       mockSession();

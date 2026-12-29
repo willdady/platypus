@@ -3,7 +3,6 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   workspaceTransferSchema,
   type OrgMemberListItem,
-  type Provider,
 } from "@platypus/schemas";
 import {
   authMock,
@@ -46,18 +45,9 @@ const workspace = {
   ownerId: "u-old",
   organizationId: "org1",
 };
-const providers = [
-  { id: "p-1", name: "Team OpenAI", workspaceId: "ws-1" },
-  { id: "p-org", name: "Shared Anthropic", organizationId: "org1" },
-] as Serialized<Provider>[];
-
 function renderAction() {
   return renderList(
-    <TransferWorkspaceAction
-      orgId="org1"
-      workspaceId="ws-1"
-      providers={providers}
-    />,
+    <TransferWorkspaceAction orgId="org1" workspaceId="ws-1" />,
   );
 }
 
@@ -107,8 +97,15 @@ describe("TransferWorkspaceAction", () => {
     expect(
       screen.getByText(/Boards, cards and Sandbox files are kept/),
     ).toBeInTheDocument();
-    expect(screen.getByText("Team OpenAI")).toBeInTheDocument();
-    expect(screen.queryByText("Shared Anthropic")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Owner-managed MCP servers are switched off/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/providers keep their keys/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Owner-managed providers/),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
 

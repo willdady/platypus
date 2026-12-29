@@ -58,11 +58,14 @@ beforeAll(async () => {
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
     INSERT INTO "provider"
-      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
+      ("id", "organization_id", "name", "provider_type", "api_key",
        "modelIds", "memory_extraction_model_id", "embedding_model_id", "embedding_dimensions")
       VALUES
-        ('p-extract', 'ws-1', NULL, 'Extract', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL, NULL),
-        ('p-embed', 'ws-1', NULL, 'Embed', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small', 3);
+        ('p-extract', 'org-1', 'Extract', 'OpenAI', 'k', '[]', 'gpt-4o-mini', NULL, NULL),
+        ('p-embed', 'org-1', 'Embed', 'OpenAI', 'k', '[]', 'gpt-4o-mini', 'embed-small', 3);
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-p-extract', 'ws-1', 'provider', 'p-extract'),
+             ('att-p-embed', 'ws-1', 'provider', 'p-embed');
     UPDATE "workspace"
       SET "memory_extraction_provider_id" = 'p-extract',
           "memory_embedding_provider_id" = 'p-embed'

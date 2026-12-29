@@ -263,7 +263,6 @@ describe("McpForm read-only", () => {
   it("is read-only for an undelegated Workspace Owner", () => {
     authState.actor = "workspace-owner";
     authState.workspaceDelegation = {
-      providerSelfManagement: false,
       mcpSelfManagement: false,
     };
     setData({
@@ -298,7 +297,6 @@ describe("McpForm read-only", () => {
   it("shows a read-only create form to an undelegated Workspace Owner", () => {
     authState.actor = "workspace-owner";
     authState.workspaceDelegation = {
-      providerSelfManagement: false,
       mcpSelfManagement: false,
     };
 

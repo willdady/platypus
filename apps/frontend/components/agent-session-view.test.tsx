@@ -1442,29 +1442,15 @@ describe("composer tool row", () => {
 });
 
 describe("the Context window hint", () => {
-  const actAs = (actor: string, providerSelfManagement = false) =>
+  const actAs = (actor: string, mcpSelfManagement = false) =>
     Object.assign(harness.auth, {
       actor,
-      workspaceDelegation: { providerSelfManagement, mcpSelfManagement: false },
+      workspaceDelegation: { mcpSelfManagement },
     });
   const hintLink = () =>
     screen.queryByRole("link", { name: /Provider settings/ });
-  const renderOnWorkspaceProvider = () => {
-    harness.data.set("/providers", {
-      results: [{ ...searchProvider, workspaceId: "ws1" }],
-    });
-    harness.data.set("/agents", { results: searchAgents });
-    return render(
-      <AgentSessionView
-        orgId="org1"
-        workspaceId="ws1"
-        agentSessionId={AGENT_SESSION_ID}
-        initialAgentId="as"
-      />,
-    );
-  };
 
-  it("sends an Org Admin to Organization settings for an Organization Provider", () => {
+  it("sends an Org Admin to Organization settings for a Provider", () => {
     actAs("org-admin");
     renderWithAgent("as");
 
@@ -1472,26 +1458,16 @@ describe("the Context window hint", () => {
     expect(hintLink()).toHaveAttribute("href", "/org1/settings/providers");
   });
 
-  it("sends a delegated Workspace Owner to Workspace settings for a Workspace Provider", () => {
-    actAs("workspace-owner", true);
-    renderOnWorkspaceProvider();
-
-    expect(hintLink()).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/settings/providers",
-    );
-  });
-
   it("names who can act when the Workspace Owner cannot edit the Provider", () => {
     actAs("workspace-owner");
-    renderOnWorkspaceProvider();
+    renderWithAgent("as");
 
     expect(screen.getByText(/No Context window set/)).toBeInTheDocument();
     expect(screen.getByText(/Ask an organization admin/)).toBeInTheDocument();
     expect(hintLink()).not.toBeInTheDocument();
   });
 
-  it("offers a delegated Workspace Owner no link to an Organization Provider", () => {
+  it("offers a Workspace Owner with MCP self-management no Provider link", () => {
     actAs("workspace-owner", true);
     renderWithAgent("as");
 

@@ -475,4 +475,55 @@ describe("ScopedResource module", () => {
       );
     });
   });
+
+  describe("Organization-only Providers", () => {
+    const providerRow = (id: string, organizationId: string) => ({
+      id,
+      name: id,
+      organizationId,
+    });
+    beforeEach(() => {
+      seedDb({
+        provider: [providerRow("p1", "org-1"), providerRow("p2", "org-2")],
+        attachment: [
+          attachment("att-p1", "ws-1", "p1", "provider"),
+          { ...attachment("att-p2", "ws-2", "p1", "provider"), id: "att-p2" },
+        ],
+      });
+    });
+
+    it("resolves only a Provider of this Organization attached to this Workspace", async () => {
+      await expect(resolveScoped(db, "provider", "p1", ctx)).resolves.toEqual({
+        row: { id: "p1", name: "p1", organizationId: "org-1" },
+        scope: "organization",
+      });
+      await expect(
+        resolveScoped(db, "provider", "p1", {
+          orgId: "org-1",
+          workspaceId: "ws-3",
+        }),
+      ).resolves.toBeNull();
+      await expect(
+        resolveScoped(db, "provider", "p2", ctx),
+      ).resolves.toBeNull();
+    });
+
+    it("lists only attached Providers for a Workspace", async () => {
+      await expect(listScoped(db, "provider", ctx)).resolves.toEqual([
+        {
+          row: { id: "p1", name: "p1", organizationId: "org-1" },
+          scope: "organization",
+        },
+      ]);
+    });
+
+    it("lists every Provider in the Organization for the Organization surface", async () => {
+      await expect(listOrgScoped(db, "provider", "org-1")).resolves.toEqual([
+        { id: "p1", name: "p1", organizationId: "org-1" },
+      ]);
+      await expect(
+        resolveOrgScoped(db, "provider", "p1", "org-1"),
+      ).resolves.toEqual({ id: "p1", name: "p1", organizationId: "org-1" });
+    });
+  });
 });

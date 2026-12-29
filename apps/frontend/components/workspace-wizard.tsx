@@ -99,6 +99,9 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
   const [pickedSource, setProviderSource] = useState<"new" | "shared">();
   const [provider, setProvider] =
     useState<z.output<typeof providerStepSchema>>();
+  const [providerServerErrors, setProviderServerErrors] = useState<FormErrors>(
+    {},
+  );
   const [sharedProviderIds, setSharedProviderIds] = useState<string[]>([]);
 
   const [memoryOn, setMemoryOn] = useState(false);
@@ -203,6 +206,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
     const parsed = providerStepSchema.safeParse(payload);
     if (!parsed.success) return Promise.resolve(invalid(parsed.error.issues));
     setProvider(parsed.data);
+    setProviderServerErrors({});
     setShowNewProviderMemoryModelPicker(!parsed.data.memoryExtractionModelId);
     turnOffMemoryIfUnavailable(Boolean(parsed.data.memoryExtractionModelId));
     setStep(2);
@@ -260,6 +264,19 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
       return accepted;
     }
     if (outcome.outcome === "invalid") {
+      const providerErrors = Object.fromEntries(
+        Object.entries(outcome.fieldErrors)
+          .filter(([key]) => key.startsWith("provider."))
+          .map(([key, message]) => [key.slice("provider.".length), message]),
+      );
+      if (Object.keys(providerErrors).length > 0) {
+        setProviderSource("new");
+        setProviderServerErrors(providerErrors);
+        setStep(1);
+        return sandbox
+          ? { outcome: "error", message: outcome.message }
+          : { ...outcome, fieldErrors: providerErrors };
+      }
       // why: only the Sandbox's fields are on screen to show an error against
       const sandboxErrors = Object.fromEntries(
         Object.entries(outcome.fieldErrors)
@@ -370,7 +387,9 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
 
       <div hidden={step !== 1}>
         <p className="mb-6 text-sm text-muted-foreground">
-          Add at least one Provider to run Sessions or Agents.
+          Add at least one Provider to run Sessions or Agents. A new Provider is
+          added to your Organization, and admins can attach it to other
+          Workspaces.
         </p>
         <Tabs
           value={providerSource}
@@ -397,6 +416,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
               orgId={orgId}
               draft={{ write: stashProvider, onBack: back, submitText: "Next" }}
               draftMemoryExtractionModelId={provider?.memoryExtractionModelId}
+              draftErrors={providerServerErrors}
             />
           </TabsContent>
           <TabsContent
@@ -421,7 +441,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                 className="mb-6"
                 icon={<Unplug />}
                 title="No shared providers configured"
-                description="This organization has no shared providers yet. Create a new provider for this workspace instead."
+                description="This organization has no shared providers yet. Create a new provider for your organization instead."
               />
             ) : (
               <ul className="mb-6">

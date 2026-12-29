@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({
   auth: {
     actor: "workspace-owner",
     ownsWorkspace: true,
-    workspaceDelegation: null as { providerSelfManagement: boolean } | null,
+    workspaceDelegation: null as { mcpSelfManagement: boolean } | null,
   },
   reads: new Map<
     string,
@@ -364,11 +364,11 @@ describe("AppSidebar Agents list", () => {
     );
   });
 
-  it("shows the existing message asking for a Provider when there is none", () => {
+  it("asks an Org Admin to add a Provider when there is none", () => {
     state.auth = {
-      actor: "workspace-owner",
-      ownsWorkspace: true,
-      workspaceDelegation: { providerSelfManagement: true },
+      actor: "org-admin",
+      ownsWorkspace: false,
+      workspaceDelegation: null,
     };
     setRead("providers", { results: [] });
     setRead("agents", { results: [] });
@@ -380,11 +380,11 @@ describe("AppSidebar Agents list", () => {
     expect(screen.queryByText("No agents yet.")).not.toBeInTheDocument();
   });
 
-  it("asks an Owner without Provider management to ask an Org Admin", () => {
+  it("tells a Workspace Owner to ask an Org Admin for a Provider", () => {
     state.auth = {
       actor: "workspace-owner",
       ownsWorkspace: true,
-      workspaceDelegation: { providerSelfManagement: false },
+      workspaceDelegation: { mcpSelfManagement: true },
     };
     setRead("providers", { results: [] });
     renderSidebar();

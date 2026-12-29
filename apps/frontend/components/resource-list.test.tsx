@@ -1,12 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
-import type { ComponentType } from "react";
-import {
-  attachmentCreateSchema,
-  type MCP,
-  type Provider,
-} from "@platypus/schemas";
-import type { WorkspaceDelegationFlags } from "@/lib/authorization";
+import type { MCP, Provider } from "@platypus/schemas";
 import {
   authMock,
   authState,
@@ -15,17 +9,13 @@ import {
   resetListHarness,
   renderList,
   stubAcceptedSave,
-  stubRejectedSave,
   stubSaveSequence,
   expectEntryActionVariant,
   mutate,
   menuItemLabels,
   confirmDialog,
 } from "@/test/list-test-harness";
-import {
-  expectSentBodyToMatchSchema,
-  openDropdownMenu,
-} from "@/test/test-utils";
+import { openDropdownMenu } from "@/test/test-utils";
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
@@ -37,25 +27,18 @@ type ScopedResource = (Provider | MCP) & {
   scope?: "organization" | "workspace";
 };
 
-const orgProvider = {
+const sharedProvider = {
   id: "p1",
   name: "Shared OpenAI",
   providerType: "OpenAI",
   scope: "organization",
 } as unknown as ScopedResource;
 
-const orgMcp = {
+const sharedMcp = {
   id: "m1",
   name: "Shared MCP",
   url: "https://shared.example.com/mcp",
   scope: "organization",
-} as unknown as ScopedResource;
-
-const workspaceProvider = {
-  id: "p2",
-  name: "Local OpenAI",
-  providerType: "OpenAI",
-  scope: "workspace",
 } as unknown as ScopedResource;
 
 const workspaceMcp = {
@@ -65,494 +48,317 @@ const workspaceMcp = {
   scope: "workspace",
 } as unknown as ScopedResource;
 
-const RESOURCES: {
-  name: string;
-  List: ComponentType<{ orgId: string; workspaceId?: string }>;
-  resourceType: "provider" | "mcp";
-  entity: string;
-  settingsPath: string;
-  delegationFlag: keyof WorkspaceDelegationFlags;
-  item: ScopedResource;
-  workspaceItem: ScopedResource;
-  dialogTitle: string;
-  attachLabel: string;
-  fetchErrorNoun: string;
-  secondLine: string;
-}[] = [
-  {
-    name: "provider",
-    List: ProvidersList,
-    resourceType: "provider",
-    entity: "providers",
-    settingsPath: "settings/providers",
-    delegationFlag: "providerSelfManagement",
-    item: orgProvider,
-    workspaceItem: workspaceProvider,
-    dialogTitle: "Detach shared provider",
-    attachLabel: "Attach shared provider",
-    fetchErrorNoun: "providers",
-    secondLine: "OpenAI",
-  },
-  {
-    name: "MCP",
-    List: McpList,
-    resourceType: "mcp",
-    entity: "mcps",
-    settingsPath: "settings/mcp",
-    delegationFlag: "mcpSelfManagement",
-    item: orgMcp,
-    workspaceItem: workspaceMcp,
-    dialogTitle: "Detach shared MCP server",
-    attachLabel: "Attach shared MCP server",
-    fetchErrorNoun: "MCP servers",
-    secondLine: "https://local.example.com/mcp",
-  },
-];
-
 beforeEach(resetListHarness);
 
-describe.each(RESOURCES)(
-  "$name list",
-  ({
-    List,
-    resourceType,
-    entity,
-    settingsPath,
-    delegationFlag,
-    item,
-    workspaceItem,
-    dialogTitle,
-    attachLabel,
-    fetchErrorNoun,
-    secondLine,
-  }) => {
-    const renderRows = (rows: ScopedResource[]) => {
-      mockScopedSWR({ [`/${entity}`]: rows });
-      return renderList(<List orgId="org1" workspaceId="ws1" />);
-    };
+describe("ProvidersList on the Workspace surface", () => {
+  const renderRows = (rows: ScopedResource[]) => {
+    mockScopedSWR({ "/providers": rows });
+    return renderList(<ProvidersList orgId="org1" workspaceId="ws1" />);
+  };
 
-    it("links each workspace row to its workspace settings page", async () => {
-      await renderRows([workspaceItem]);
+  it("shows each attached Provider as a Shared row with no link", async () => {
+    await renderRows([sharedProvider]);
 
-      expect(
-        screen.getByRole("link", {
-          name: new RegExp(workspaceItem.name),
-        }),
-      ).toHaveAttribute(
-        "href",
-        `/org1/workspace/ws1/${settingsPath}/${workspaceItem.id}`,
-      );
-    });
+    expect(screen.getByText("Shared OpenAI")).toBeInTheDocument();
+    expect(screen.getByText("OpenAI")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "Shared OpenAI" })).queryByRole(
+        "link",
+      ),
+    ).not.toBeInTheDocument();
+  });
 
-    it("links the create CTA to the workspace create page", async () => {
-      await renderRows([item]);
+  it("gives an Org Admin Edit in org settings then Detach", async () => {
+    authState.actor = "org-admin";
+    await renderRows([sharedProvider]);
+    await openDropdownMenu();
 
-      expect(screen.getByRole("link", { name: /^Add/ })).toHaveAttribute(
-        "href",
-        `/org1/workspace/ws1/${settingsPath}/create`,
-      );
-    });
+    expect(menuItemLabels()).toEqual(["Edit in org settings", "Detach"]);
+    expect(
+      screen.getByRole("menuitem", { name: /Edit in org settings/ }),
+    ).toHaveAttribute("href", "/org1/settings/providers/p1");
+  });
 
-    it("offers the create CTA solid inside the empty card", async () => {
-      authState.actor = "org-admin";
-      await renderRows([]);
+  it("gives a Workspace Owner no menu and cannot add a Provider", async () => {
+    authState.actor = "workspace-owner";
+    await renderRows([sharedProvider]);
 
-      expectEntryActionVariant(
-        screen.getByRole("link", { name: /^Add/ }),
-        "empty",
-      );
-    });
+    expect(
+      screen.queryByRole("button", { name: /Actions for/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Add provider/ }),
+    ).not.toBeInTheDocument();
+  });
 
-    it("offers the create CTA outlined under a populated list", async () => {
-      await renderRows([item]);
+  it("detaches through the attachment endpoint", async () => {
+    const fetchMock = stubAcceptedSave();
+    await renderRows([sharedProvider]);
+    await openDropdownMenu();
+    fireEvent.click(screen.getByText("Detach"));
+    fireEvent.click(screen.getByRole("button", { name: /^Detach/ }));
 
-      expectEntryActionVariant(
-        screen.getByRole("link", { name: /^Add/ }),
-        "populated",
-      );
-    });
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/attachments/provider/p1",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
 
-    it("offers a delegated Workspace Owner the create page when the workspace has none", async () => {
-      authState.actor = "workspace-owner";
-      authState.workspaceDelegation = { [delegationFlag]: true };
-      await renderRows([]);
+  it("offers an Org Admin Attach and the Organization Providers link when empty", async () => {
+    authState.actor = "org-admin";
+    await renderRows([]);
 
-      expect(screen.getByText(/^No .* configured$/)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /^Add/ })).toHaveAttribute(
-        "href",
-        `/org1/workspace/ws1/${settingsPath}/create`,
-      );
-    });
+    expect(screen.getByText("No providers configured")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Attach shared provider" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Organization Providers" }),
+    ).toHaveAttribute("href", "/org1/settings/providers");
+    expect(
+      screen.queryByRole("link", { name: /Add provider/ }),
+    ).not.toBeInTheDocument();
+  });
 
-    it("offers a non-delegated Workspace Owner no create CTA when the workspace has none", async () => {
-      authState.actor = "workspace-owner";
-      authState.workspaceDelegation = { [delegationFlag]: false };
-      await renderRows([]);
+  it("tells a Workspace Owner to ask an Org Admin when empty", async () => {
+    authState.actor = "workspace-owner";
+    authState.workspaceDelegation = { mcpSelfManagement: true };
+    await renderRows([]);
 
-      expect(
-        screen.getByText(/Ask an organization admin to add one/),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole("link", { name: /^Add/ }),
-      ).not.toBeInTheDocument();
-    });
+    expect(
+      screen.getByText(/Ask an organization admin to attach one/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Attach shared provider" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Organization Providers" }),
+    ).not.toBeInTheDocument();
+  });
 
-    it("offers an Org Admin both create and attach when the workspace has none", async () => {
-      authState.actor = "org-admin";
-      await renderRows([]);
+  it("offers Attach underneath a populated list for an Org Admin", async () => {
+    authState.actor = "org-admin";
+    await renderRows([sharedProvider]);
 
-      expect(screen.getByText(/^No .* configured$/)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /^Add/ })).toHaveAttribute(
-        "href",
-        `/org1/workspace/ws1/${settingsPath}/create`,
-      );
-      expect(
-        screen.getByRole("button", { name: attachLabel }),
-      ).toBeInTheDocument();
-    });
+    expect(
+      screen.getByRole("button", { name: "Attach shared provider" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Add provider/ }),
+    ).not.toBeInTheDocument();
+  });
 
-    it("shows the Organization's empty card with its create CTA when it has none", async () => {
-      authState.actor = "org-admin";
-      mockScopedSWR({ [`/${entity}`]: [] });
-      await renderList(<List orgId="org1" />);
-
-      expect(screen.getByText(/^No .* configured$/)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /^Add/ })).toHaveAttribute(
-        "href",
-        `/org1/${settingsPath}/create`,
-      );
-      expect(
-        screen.queryByRole("button", { name: /^Attach shared/ }),
-      ).not.toBeInTheDocument();
-    });
-
-    it("renders a fetch failure rather than swallowing it", async () => {
-      mockScopedSWR({
-        [`/${entity}`]: {
-          error: {
-            message: "An error occurred while fetching the data.",
-            info: { error: "Server exploded" },
-          },
+  it("renders a fetch failure rather than swallowing it", async () => {
+    mockScopedSWR({
+      "/providers": {
+        error: {
+          message: "An error occurred while fetching the data.",
+          info: { error: "Server exploded" },
         },
-      });
-      await renderList(<List orgId="org1" workspaceId="ws1" />);
-
-      expect(
-        screen.getByText(`Failed to load ${fetchErrorNoun}. Server exploded`),
-      ).toBeInTheDocument();
+      },
     });
+    await renderList(<ProvidersList orgId="org1" workspaceId="ws1" />);
 
-    it("holds the rows and action buttons with a skeleton while loading", async () => {
-      authState.actor = "org-admin";
-      mockScopedSWR({ [`/${entity}`]: { isLoading: true } });
-      await renderList(<List orgId="org1" workspaceId="ws1" />);
+    expect(
+      screen.getByText("Failed to load providers. Server exploded"),
+    ).toBeInTheDocument();
+  });
 
-      expect(
-        screen.getByRole("status", { name: `Loading ${fetchErrorNoun}` }),
-      ).toHaveAttribute("aria-busy", "true");
-      expect(screen.queryByRole("link")).not.toBeInTheDocument();
-      expect(screen.queryByText(/configured/)).not.toBeInTheDocument();
+  it("holds rows and actions with a skeleton while loading", async () => {
+    authState.actor = "org-admin";
+    mockScopedSWR({ "/providers": { isLoading: true } });
+    await renderList(<ProvidersList orgId="org1" workspaceId="ws1" />);
+
+    expect(
+      screen.getByRole("status", { name: "Loading providers" }),
+    ).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+});
+
+describe("ProvidersList on the Organization surface", () => {
+  it("shows the create CTA solid when empty and outlined under a populated list", async () => {
+    authState.actor = "org-admin";
+    mockScopedSWR({ "/providers": [] });
+    const { unmount } = await renderList(<ProvidersList orgId="org1" />);
+    expectEntryActionVariant(
+      screen.getByRole("link", { name: /^Add provider/ }),
+      "empty",
+    );
+    unmount();
+
+    mockScopedSWR({ "/providers": [sharedProvider] });
+    await renderList(<ProvidersList orgId="org1" />);
+    expectEntryActionVariant(
+      screen.getByRole("link", { name: /^Add provider/ }),
+      "populated",
+    );
+  });
+
+  it("links the create CTA to the Organization create page", async () => {
+    mockScopedSWR({ "/providers": [] });
+    await renderList(<ProvidersList orgId="org1" />);
+
+    expect(screen.getByRole("link", { name: /^Add provider/ })).toHaveAttribute(
+      "href",
+      "/org1/settings/providers/create",
+    );
+    expect(
+      screen.queryByRole("button", { name: /Attach shared/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("gives an Org Admin Edit, Manage attachments, then Delete", async () => {
+    authState.actor = "org-admin";
+    mockScopedSWR({
+      "/providers": [sharedProvider],
+      "/attachments?": [{ workspaceId: "ws1", workspaceName: "Eng" }],
     });
+    await renderList(<ProvidersList orgId="org1" />);
+    await openDropdownMenu();
 
-    it("reserves the Organization badge and the sharing line in the Organization skeleton", async () => {
-      authState.actor = "org-admin";
-      mockScopedSWR({ [`/${entity}`]: { isLoading: true } });
-      await renderList(<List orgId="org1" />);
+    expect(menuItemLabels()).toEqual(["Edit", "Manage attachments", "Delete"]);
+    expect(screen.getByText("1 workspace")).toBeInTheDocument();
+  });
 
-      const loading = screen.getByRole("status", {
-        name: `Loading ${fetchErrorNoun}`,
-      });
-      /* eslint-disable testing-library/no-node-access */
-      expect(loading.querySelectorAll(".h-badge.rounded-full")).toHaveLength(4);
-      expect(loading.querySelectorAll(".mt-1.h-4")).toHaveLength(4);
-      /* eslint-enable testing-library/no-node-access */
+  it("warns about an unattached Provider", async () => {
+    authState.actor = "org-admin";
+    mockScopedSWR({
+      "/providers": [sharedProvider],
+      "/attachments?": [],
     });
+    await renderList(<ProvidersList orgId="org1" />);
 
-    it("shows the row's second line under its name", async () => {
-      await renderRows([workspaceItem]);
+    expect(
+      screen.getByText("Not attached to any workspaces."),
+    ).toBeInTheDocument();
+  });
 
-      expect(screen.getByText(secondLine)).toBeInTheDocument();
+  it("deletes an unattached Provider after confirmation", async () => {
+    authState.actor = "org-admin";
+    const fetchMock = stubSaveSequence(
+      { status: 200, body: { results: [] } },
+      { status: 200, body: {} },
+    );
+    mockScopedSWR({ "/providers": [sharedProvider] });
+    await renderList(<ProvidersList orgId="org1" />, "Delete");
+    await confirmDialog("Delete");
+
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/providers/p1",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("leaves a non-admin without the Manage attachments action", async () => {
+    authState.actor = "org-member";
+    mockScopedSWR({
+      "/providers": [sharedProvider],
+      "/attachments?": [{ workspaceId: "ws1", workspaceName: "Eng" }],
     });
+    await renderList(<ProvidersList orgId="org1" />);
+    await openDropdownMenu();
 
-    it("ellipsizes the row's second line, keeping the full value on hover", async () => {
-      await renderRows([workspaceItem]);
+    expect(screen.queryByText("1 workspace")).not.toBeInTheDocument();
+    expect(menuItemLabels()).toEqual(["Edit", "Delete"]);
+  });
 
-      const line = screen.getByText(secondLine);
-      expect(line).toHaveClass("line-clamp-1");
-      expect(line).toHaveAttribute("title", secondLine);
-    });
+  it("shows a Provider's second line under its name", async () => {
+    mockScopedSWR({ "/providers": [sharedProvider] });
+    await renderList(<ProvidersList orgId="org1" />);
 
-    it("gives a workspace row Edit, then Delete", async () => {
-      await renderRows([workspaceItem]);
-      await openDropdownMenu();
+    expect(screen.getByText("OpenAI")).toBeInTheDocument();
+  });
+});
 
-      expect(menuItemLabels()).toEqual(["Edit", "Delete"]);
-    });
+describe("McpList", () => {
+  const renderMcp = (rows: ScopedResource[]) => {
+    mockScopedSWR({ "/mcps": rows });
+    return renderList(<McpList orgId="org1" workspaceId="ws1" />);
+  };
 
-    it("gives a row the caller can't manage only Edit", async () => {
-      authState.actor = "workspace-owner";
-      authState.workspaceDelegation = { [delegationFlag]: false };
-      await renderRows([workspaceItem]);
-      await openDropdownMenu();
+  it("links a workspace MCP row to its workspace settings page", async () => {
+    await renderMcp([workspaceMcp]);
 
-      expect(menuItemLabels()).toEqual(["Edit"]);
-    });
+    expect(screen.getByRole("link", { name: /Local MCP/ })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/settings/mcp/m2",
+    );
+  });
 
-    it("deletes a workspace row after confirmation and revalidates", async () => {
-      const fetchMock = stubAcceptedSave();
-      await renderRows([workspaceItem]);
-      await openDropdownMenu();
-      fireEvent.click(screen.getByText("Delete"));
+  it("links the create CTA to the workspace create page", async () => {
+    await renderMcp([workspaceMcp]);
 
-      expect(fetchMock).not.toHaveBeenCalled();
-      await confirmDialog("Delete");
+    expect(
+      screen.getByRole("link", { name: /^Add MCP server/ }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/settings/mcp/create");
+  });
 
-      await waitFor(() => expect(mutate).toHaveBeenCalled());
-      expect(fetchMock).toHaveBeenCalledWith(
-        `http://test/organizations/org1/workspaces/ws1/${entity}/${workspaceItem.id}`,
-        expect.objectContaining({ method: "DELETE" }),
-      );
-    });
+  it("offers a delegated Workspace Owner the create page when empty", async () => {
+    authState.actor = "workspace-owner";
+    authState.workspaceDelegation = { mcpSelfManagement: true };
+    await renderMcp([]);
 
-    it("gives a Shared row Edit in org settings, then Detach, and no click action", async () => {
-      await renderRows([item]);
-      fireEvent.click(screen.getByText(item.name));
-      expect(screen.queryByText(dialogTitle)).not.toBeInTheDocument();
-      expect(
-        within(screen.getByRole("group", { name: item.name })).queryByRole(
-          "link",
-        ),
-      ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /^Add MCP server/ }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/settings/mcp/create");
+  });
 
-      await openDropdownMenu();
-      expect(menuItemLabels()).toEqual(["Edit in org settings", "Detach"]);
-      expect(
-        screen.getByRole("menuitem", { name: /Edit in org settings/ }),
-      ).toHaveAttribute("href", `/org1/${settingsPath}/${item.id}`);
-    });
+  it("offers a non-delegated Workspace Owner no create CTA when empty", async () => {
+    authState.actor = "workspace-owner";
+    authState.workspaceDelegation = { mcpSelfManagement: false };
+    await renderMcp([]);
 
-    it("gives a Shared row no menu when the caller can't manage Shared resources", async () => {
-      authState.actor = "workspace-owner";
-      await renderRows([item]);
+    expect(
+      screen.getByText(/Ask an organization admin to add one/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /^Add MCP server/ }),
+    ).not.toBeInTheDocument();
+  });
 
-      expect(
-        screen.queryByRole("button", { name: `Actions for ${item.name}` }),
-      ).not.toBeInTheDocument();
-    });
+  it("gives a workspace MCP row Edit, then Delete and deletes it", async () => {
+    const fetchMock = stubAcceptedSave();
+    await renderMcp([workspaceMcp]);
+    await openDropdownMenu();
+    expect(menuItemLabels()).toEqual(["Edit", "Delete"]);
+    fireEvent.click(screen.getByText("Delete"));
+    await confirmDialog("Delete");
 
-    it("points the detach dialog's Org settings link at the organization page", async () => {
-      await renderRows([item]);
-      await openDropdownMenu();
-      fireEvent.click(screen.getByText("Detach"));
+    await waitFor(() => expect(mutate).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/mcps/m2",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
 
-      expect(
-        screen.getByRole("link", { name: /Org settings/ }),
-      ).toHaveAttribute("href", `/org1/${settingsPath}/${item.id}`);
-    });
+  it("gives a Shared MCP row Edit in org settings, then Detach and no click action", async () => {
+    await renderMcp([sharedMcp]);
+    fireEvent.click(screen.getByText("Shared MCP"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "Shared MCP" })).queryByRole(
+        "link",
+      ),
+    ).not.toBeInTheDocument();
+    await openDropdownMenu();
+    expect(menuItemLabels()).toEqual(["Edit in org settings", "Detach"]);
+    expect(
+      screen.getByRole("menuitem", { name: /Edit in org settings/ }),
+    ).toHaveAttribute("href", "/org1/settings/mcp/m1");
+  });
 
-    it("detaches through the request module and revalidates on success", async () => {
-      const fetchMock = stubAcceptedSave();
+  it("offers an Org Admin create and attach when the workspace has none", async () => {
+    authState.actor = "org-admin";
+    await renderMcp([]);
 
-      await renderRows([item]);
-      await openDropdownMenu();
-      fireEvent.click(screen.getByText("Detach"));
-      fireEvent.click(screen.getByRole("button", { name: /Detach/ }));
-
-      await waitFor(() => expect(mutate).toHaveBeenCalled());
-      expect(fetchMock).toHaveBeenCalledWith(
-        `http://test/organizations/org1/workspaces/ws1/attachments/${resourceType}/${item.id}`,
-        expect.objectContaining({ method: "DELETE" }),
-      );
-      expect(screen.queryByText(dialogTitle)).not.toBeInTheDocument();
-    });
-
-    describe("on the Organization surface", () => {
-      const renderOrgRows = (rows: ScopedResource[], menuItem?: string) => {
-        mockScopedSWR({ [`/${entity}`]: rows });
-        return renderList(<List orgId="org1" />, menuItem);
-      };
-
-      it("gives an Org Admin's row Edit, Manage attachments, then Delete", async () => {
-        authState.actor = "org-admin";
-        await renderOrgRows([item]);
-        await openDropdownMenu();
-
-        expect(menuItemLabels()).toEqual([
-          "Edit",
-          "Manage attachments",
-          "Delete",
-        ]);
-      });
-
-      it("attaches the row to a Workspace from Manage attachments", async () => {
-        authState.actor = "org-admin";
-        const fetchMock = stubAcceptedSave();
-        mockScopedSWR({
-          "/attachments?": [],
-          "/workspaces": [{ id: "ws1", name: "Engineering" }],
-        });
-        await renderOrgRows([item], "Manage attachments");
-        fireEvent.click(await screen.findByText("Engineering"));
-
-        await waitFor(() =>
-          expect(fetchMock).toHaveBeenCalledWith(
-            "http://test/organizations/org1/workspaces/ws1/attachments",
-            expect.objectContaining({
-              method: "POST",
-              body: JSON.stringify({
-                resourceType,
-                resourceId: item.id,
-              }),
-            }),
-          ),
-        );
-        expect(
-          expectSentBodyToMatchSchema(fetchMock, attachmentCreateSchema),
-        ).toEqual({ resourceType, resourceId: item.id });
-      });
-
-      it("shows an Org Admin how many Workspaces each row is shared with", async () => {
-        authState.actor = "org-admin";
-        mockScopedSWR({
-          "/attachments?": [{ workspaceId: "ws1", workspaceName: "Eng" }],
-        });
-        await renderOrgRows([item]);
-
-        expect(screen.getByText("1 workspace")).toBeInTheDocument();
-      });
-
-      it("warns an Org Admin about a row attached to no Workspaces", async () => {
-        authState.actor = "org-admin";
-        mockScopedSWR({ "/attachments?": [] });
-        await renderOrgRows([item]);
-
-        expect(
-          screen.getByText("Not attached to any workspaces."),
-        ).toBeInTheDocument();
-        /* eslint-disable testing-library/no-node-access */
-        expect(
-          screen.getByText("Not attached to any workspaces.").parentElement,
-        ).toHaveClass("h-4");
-        /* eslint-enable testing-library/no-node-access */
-        expect(
-          screen.getByRole("link", { name: new RegExp(item.name) }),
-        ).toHaveClass("border-warning");
-      });
-
-      it("leaves no blank warning line when a row is attached to a Workspace", async () => {
-        authState.actor = "org-admin";
-        mockScopedSWR({
-          "/attachments?": [{ workspaceId: "ws1", workspaceName: "Eng" }],
-        });
-        await renderOrgRows([item]);
-
-        expect(screen.getByText("1 workspace")).toBeInTheDocument();
-        /* eslint-disable testing-library/no-node-access */
-        expect(
-          screen
-            .getByRole("link", { name: new RegExp(item.name) })
-            .querySelectorAll(".mt-1.h-4"),
-        ).toHaveLength(0);
-        /* eslint-enable testing-library/no-node-access */
-      });
-
-      it("doesn't warn about a row attached to a Workspace", async () => {
-        authState.actor = "org-admin";
-        mockScopedSWR({
-          "/attachments?": [{ workspaceId: "ws1", workspaceName: "Eng" }],
-        });
-        await renderOrgRows([item]);
-
-        expect(
-          screen.queryByText("Not attached to any workspaces."),
-        ).not.toBeInTheDocument();
-        expect(
-          screen.getByRole("link", { name: new RegExp(item.name) }),
-        ).not.toHaveClass("border-warning");
-      });
-
-      it("doesn't warn while the attachment read is loading", async () => {
-        authState.actor = "org-admin";
-        mockScopedSWR({ "/attachments?": { isLoading: true } });
-        await renderOrgRows([item]);
-
-        expect(
-          screen.queryByText("Not attached to any workspaces."),
-        ).not.toBeInTheDocument();
-        expect(
-          screen.getByRole("link", { name: new RegExp(item.name) }),
-        ).not.toHaveClass("border-warning");
-      });
-
-      it("shows a non-admin neither the badge nor Manage attachments", async () => {
-        authState.actor = "member";
-        mockScopedSWR({
-          "/attachments?": [{ workspaceId: "ws1", workspaceName: "Eng" }],
-        });
-        await renderOrgRows([item]);
-
-        expect(screen.queryByText("1 workspace")).not.toBeInTheDocument();
-        expect(
-          screen.queryByText("Not attached to any workspaces."),
-        ).not.toBeInTheDocument();
-        await openDropdownMenu();
-        expect(menuItemLabels()).toEqual(["Edit", "Delete"]);
-      });
-
-      it("blocks deleting a row still attached to a Workspace, sending no DELETE", async () => {
-        authState.actor = "org-admin";
-        const fetchMock = stubAcceptedSave({ results: [{ id: "att1" }] });
-        await renderOrgRows([item], "Delete");
-
-        expect(
-          await screen.findByText(/is shared with 1 workspace\./),
-        ).toBeInTheDocument();
-        expect(fetchMock).toHaveBeenCalledWith(
-          `http://test/organizations/org1/attachments?resourceType=${resourceType}&resourceId=${item.id}`,
-          expect.objectContaining({ credentials: "include" }),
-        );
-        expect(fetchMock).not.toHaveBeenCalledWith(
-          expect.anything(),
-          expect.objectContaining({ method: "DELETE" }),
-        );
-      });
-
-      it("deletes an unattached row after confirmation", async () => {
-        authState.actor = "org-admin";
-        const fetchMock = stubSaveSequence(
-          { status: 200, body: { results: [] } },
-          { status: 200, body: {} },
-        );
-        await renderOrgRows([item], "Delete");
-        await confirmDialog("Delete");
-
-        await waitFor(() => expect(mutate).toHaveBeenCalled());
-        expect(fetchMock).toHaveBeenCalledWith(
-          `http://test/organizations/org1/${entity}/${item.id}`,
-          expect.objectContaining({ method: "DELETE" }),
-        );
-      });
-    });
-
-    it("surfaces the backend's reason and keeps the dialog open when detach is refused", async () => {
-      stubRejectedSave(
-        "This resource is in use by an agent in this workspace",
-        409,
-      );
-
-      await renderRows([item]);
-      await openDropdownMenu();
-      fireEvent.click(screen.getByText("Detach"));
-      fireEvent.click(screen.getByRole("button", { name: /Detach/ }));
-
-      expect(
-        await screen.findByText(
-          "This resource is in use by an agent in this workspace",
-        ),
-      ).toBeInTheDocument();
-
-      expect(mutate).not.toHaveBeenCalled();
-      expect(screen.getByText(dialogTitle)).toBeInTheDocument();
-    });
-  },
-);
+    expect(
+      screen.getByRole("link", { name: /^Add MCP server/ }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/settings/mcp/create");
+    expect(
+      screen.getByRole("button", { name: "Attach shared MCP server" }),
+    ).toBeInTheDocument();
+  });
+});

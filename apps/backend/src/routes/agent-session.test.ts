@@ -3285,14 +3285,24 @@ describe("Session Routes", () => {
           {
             id: "p1",
             name: "Test",
-            workspaceId,
-            organizationId: null,
+            organizationId: "org-1",
             providerType: "OpenAI",
             apiKey: "sk-test",
             apiMode: "chat",
             searchSource: "native",
             modelIds: [{ id: "m1", passthroughFileTypes: [] }],
             memoryExtractionModelId: "m1",
+          },
+        ];
+        fake.tables.attachment = [
+          ...(Object.hasOwn(fake.tables, "attachment")
+            ? fake.tables.attachment
+            : []),
+          {
+            id: "att-provider-p1",
+            workspaceId,
+            resourceType: "provider",
+            resourceId: "p1",
           },
         ];
         fake.tables.agent_session_summary = [];

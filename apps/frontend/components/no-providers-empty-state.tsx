@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Plus, Unplug } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
-import { workspaceRoutes } from "@/lib/routes";
+import { useAuth } from "@/components/auth-provider";
+import { canManageOrgSharedResource } from "@/lib/authorization";
+import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 
 type NoProvidersEmptyStateProps = {
   orgId: string;
@@ -21,19 +22,26 @@ export function NoProvidersEmptyState({
   canManage,
   action,
 }: NoProvidersEmptyStateProps) {
-  const canConfigureInWorkspace = useCanConfigureWorkspaceResource("provider");
+  const { actor } = useAuth();
   const canConfigureProviders =
-    canManage ?? (workspaceId ? canConfigureInWorkspace : false);
+    canManage ?? (workspaceId ? canManageOrgSharedResource(actor) : false);
 
   const cta =
     action ??
     (canConfigureProviders && workspaceId && (
-      <Button asChild className="gap-1">
-        <Link href={workspaceRoutes(orgId, workspaceId).settings.providers}>
-          <Plus />
-          Add provider
-        </Link>
-      </Button>
+      <>
+        <Button asChild className="gap-1">
+          <Link href={workspaceRoutes(orgId, workspaceId).settings.providers}>
+            <Plus />
+            Attach a provider
+          </Link>
+        </Button>
+        <Button variant="outline" asChild>
+          <Link href={orgRoutes(orgId).settings.providers}>
+            Organization Providers
+          </Link>
+        </Button>
+      </>
     ));
 
   return (
@@ -43,9 +51,10 @@ export function NoProvidersEmptyState({
       description={
         workspaceId ? (
           <>
-            You need to configure at least one Provider to start using Agents
-            and Sessions in this Workspace.
-            {!canConfigureProviders && " Ask an organization admin to add one."}
+            This Workspace needs at least one attached Provider to use Agents
+            and Sessions.
+            {!canConfigureProviders &&
+              " Ask an organization admin to attach one."}
           </>
         ) : (
           "Add a provider here, then attach it to the workspaces that should use it."

@@ -67,8 +67,7 @@ const world = () =>
     provider: [
       {
         id: "p1",
-        workspaceId: "ws-1",
-        organizationId: null,
+        organizationId: "org-1",
         modelIds: [{ id: "m1", passthroughFileTypes: [] }],
       },
       {
@@ -86,6 +85,12 @@ const world = () =>
         workspaceId: "ws-1",
         resourceType: "agent",
         resourceId: "shared",
+      },
+      {
+        id: "att-provider-p1",
+        workspaceId: "ws-1",
+        resourceType: "provider",
+        resourceId: "p1",
       },
     ],
   });
@@ -376,7 +381,7 @@ describe("agent module", () => {
     it("blocks an update that references a workspace-private resource", async () => {
       const fake = world();
       vi.mocked(findNonSharedReferences).mockResolvedValueOnce([
-        { type: "provider", id: "p1", name: "WS Provider" },
+        { type: "skill", id: "s1", name: "WS Skill" },
       ]);
 
       const result = await updateAgent(orgScope, "loose", {
@@ -387,7 +392,7 @@ describe("agent module", () => {
       expect(result).toEqual({
         error:
           "A shared agent may only reference other shared (organization-scoped) resources",
-        blockers: [{ type: "provider", id: "p1", name: "WS Provider" }],
+        blockers: [{ type: "skill", id: "s1", name: "WS Skill" }],
       });
       expect(find(fake, "loose")?.name).toBe("loose");
     });

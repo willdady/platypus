@@ -1315,11 +1315,10 @@ describe("fireTrigger", () => {
       primaryBudget: number,
       fallbackBudget?: number,
     ) => {
-      fake.tables.provider = [
+      const providers = [
         {
           id: "prov-primary",
           organizationId: "org-1",
-          workspaceId: "ws-1",
           name: "Primary",
           providerType: "openai",
           modelIds: [
@@ -1336,7 +1335,6 @@ describe("fireTrigger", () => {
               {
                 id: "prov-fallback",
                 organizationId: "org-1",
-                workspaceId: "ws-1",
                 name: "Fallback",
                 providerType: "openai",
                 modelIds: [
@@ -1348,6 +1346,18 @@ describe("fireTrigger", () => {
                 ],
               },
             ]),
+      ];
+      fake.tables.provider = providers;
+      fake.tables.attachment = [
+        ...(Object.hasOwn(fake.tables, "attachment")
+          ? fake.tables.attachment
+          : []),
+        ...providers.map((provider) => ({
+          id: `att-${provider.id}`,
+          workspaceId: "ws-1",
+          resourceType: "provider",
+          resourceId: provider.id,
+        })),
       ];
       fake.tables.agent = [
         {

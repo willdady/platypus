@@ -125,7 +125,7 @@ describe("PromoteSharedDialog blockers", () => {
       error: null,
       blockers: [
         { type: "skill", id: "s1", name: "Private Skill" },
-        { type: "provider", id: "p1", name: "Private Provider" },
+        { type: "mcp", id: "m1", name: "Private MCP" },
       ],
       promoting: false,
       open: vi.fn(),
@@ -141,7 +141,7 @@ describe("PromoteSharedDialog blockers", () => {
       "warning",
     );
     expect(screen.getByText("Private Skill")).toBeInTheDocument();
-    expect(screen.getByText("Private Provider")).toBeInTheDocument();
+    expect(screen.getByText("Private MCP")).toBeInTheDocument();
   });
 
   it("shows Promoting... and ignores dismissal while promoting", () => {

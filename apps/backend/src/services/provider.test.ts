@@ -95,7 +95,6 @@ const baseProvider = makeProviderRow({
   id: "p1",
   name: "Test",
   organizationId: "org-1",
-  workspaceId: "ws-1",
   providerType: "OpenAI",
   modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
   apiKey: "sk-test",

@@ -80,9 +80,10 @@ beforeEach(async () => {
       VALUES ('m1', '${ORG}', '${OWNER}', 'member');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('${WORKSPACE}', '${ORG}', '${OWNER}', 'Support');
-    INSERT INTO "provider"
-      ("id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', '${WORKSPACE}', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', '${ORG}', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p1' || '-' || '${WORKSPACE}', '${WORKSPACE}', 'provider', 'p1');
     INSERT INTO "agent"
       ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('parent-agent', '${WORKSPACE}', 'p1', 'Parent', 'Helps', 'm'),

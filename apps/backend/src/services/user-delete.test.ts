@@ -44,11 +44,15 @@ beforeEach(async () => {
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support'), ('ws-2', 'org-2', 'u1', 'Sales'),
              ('ws-3', 'org-1', 'u2', 'Kept');
-    INSERT INTO "provider" ("id", "organization_id", "workspace_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
-      VALUES ('shared-p', 'org-1', NULL, 'P', 'openai', 'k', 'm', '[]'),
-             ('ws-1-p', NULL, 'ws-1', 'P', 'openai', 'k', 'm', '[]'),
-             ('ws-2-p', NULL, 'ws-2', 'P', 'openai', 'k', 'm', '[]'),
-             ('ws-3-p', NULL, 'ws-3', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('shared-p', 'org-1', 'Shared P', 'openai', 'k', 'm', '[]'),
+             ('ws-1-p', 'org-1', 'WS 1 P', 'openai', 'k', 'm', '[]'),
+             ('ws-2-p', 'org-2', 'WS 2 P', 'openai', 'k', 'm', '[]'),
+             ('ws-3-p', 'org-1', 'WS 3 P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'ws-1-p' || '-' || 'ws-1', 'ws-1', 'provider', 'ws-1-p'),
+             ('att-' || 'ws-2-p' || '-' || 'ws-2', 'ws-2', 'provider', 'ws-2-p'),
+             ('att-' || 'ws-3-p' || '-' || 'ws-3', 'ws-3', 'provider', 'ws-3-p');
     INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('ws-1-a', NULL, 'ws-1', 'ws-1-p', 'Own', 'Helps', 'm'),
              ('ws-1-shared', NULL, 'ws-1', 'shared-p', 'Shared', 'Helps', 'm'),
@@ -66,12 +70,17 @@ const ids = async (table: string) =>
   ).rows.map((r) => r.id);
 
 describe("deleteOwnedWorkspaces", () => {
-  it("deletes every Workspace the User owns, with its Providers, then runs each Workspace's cleanup", async () => {
+  it("deletes every Workspace the User owns, leaves its Providers in the Organization, then runs each Workspace's cleanup", async () => {
     await deleteOwnedWorkspaces("u1");
     await pg.exec(`DELETE FROM "user" WHERE "id" = 'u1'`);
 
     expect(await ids("workspace")).toEqual(["ws-3"]);
-    expect(await ids("provider")).toEqual(["shared-p", "ws-3-p"]);
+    expect(await ids("provider")).toEqual([
+      "shared-p",
+      "ws-1-p",
+      "ws-2-p",
+      "ws-3-p",
+    ]);
     expect(await ids("agent")).toEqual(["ws-3-a"]);
     expect(await ids("trigger")).toEqual([]);
     expect(mockPrepare.mock.calls.map(([scope]) => scope)).toEqual(

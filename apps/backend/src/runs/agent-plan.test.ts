@@ -20,7 +20,6 @@ const baseProvider = makeProviderRow({
   id: "p1",
   name: "Test",
   organizationId: "org-1",
-  workspaceId: "ws-1",
   providerType: "OpenAI",
   modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
   apiKey: "sk-test",
@@ -36,14 +35,9 @@ const scope = {
 };
 
 const queriesWith = (providers: ProviderRow[]): GenerationPlanQueries => ({
-  getProvider: (id, orgId, workspaceId) =>
+  getProvider: (id, orgId, _workspaceId) =>
     Promise.resolve(
-      providers.find(
-        (p) =>
-          p.id === id &&
-          p.organizationId === orgId &&
-          p.workspaceId === workspaceId,
-      ) ?? null,
+      providers.find((p) => p.id === id && p.organizationId === orgId) ?? null,
     ),
 });
 
@@ -62,10 +56,7 @@ describe("resolveGenerationPlan", () => {
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  it.each([
-    ["another Workspace", { workspaceId: "ws-2" }],
-    ["another Organization", { organizationId: "org-2" }],
-  ])(
+  it.each([["another Organization", { organizationId: "org-2" }]])(
     "throws NotFoundError for a Provider that belongs to %s",
     async (_label, owner) => {
       await expect(

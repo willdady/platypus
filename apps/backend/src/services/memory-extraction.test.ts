@@ -66,11 +66,10 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider"
-      ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-       "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
-      VALUES ('p-extract', 'ws-1', NULL, 'Extract', 'OpenAI', 'sk-test',
-              'responses', 'native', '[]', 'gpt-4o-mini');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
+      VALUES ('p-extract', 'org-1', 'Extract', 'OpenAI', 'sk-test', 'responses', 'native', '[]', 'gpt-4o-mini');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-extract' || '-' || 'ws-1', 'ws-1', 'provider', 'p-extract');
     UPDATE "workspace"
       SET "memory_extraction_provider_id" = 'p-extract'
       WHERE "id" = 'ws-1';
@@ -106,13 +105,14 @@ beforeEach(async () => {
       WHERE "id" = 'ws-1';
     DELETE FROM "provider" WHERE "id" <> 'p-extract';
     UPDATE "provider"
-      SET "organization_id" = NULL,
-          "workspace_id" = 'ws-1',
+      SET "organization_id" = 'org-1',
           "modelIds" = '[]'::jsonb,
           "memory_extraction_model_settings" = NULL,
           "memory_extraction_model_id" = 'gpt-4o-mini',
           "api_mode" = 'responses'
       WHERE "id" = 'p-extract';
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-extract' || '-' || 'ws-1', 'ws-1', 'provider', 'p-extract');
   `);
 });
 
@@ -2095,11 +2095,8 @@ describe("processMemoryExtractionBatch", () => {
   describe("provider visibility", () => {
     const sharedProvider = async () => {
       await pg.exec(`
-        INSERT INTO "provider"
-          ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-           "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
-          VALUES ('p-shared', NULL, 'org-1', 'Shared', 'OpenAI', 'sk-shared',
-                  'responses', 'native', '[]', 'gpt-4o-mini');
+        INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
+      VALUES ('p-shared', 'org-1', 'Shared', 'OpenAI', 'sk-shared', 'responses', 'native', '[]', 'gpt-4o-mini');
       `);
     };
     const attachShared = async () => {
@@ -2143,11 +2140,8 @@ describe("processMemoryExtractionBatch", () => {
         INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
           VALUES ('ws-2', 'org-1', 'u1', 'Sales'),
                  ('ws-3', 'org-1', 'u1', 'Detached');
-        INSERT INTO "provider"
-          ("id", "workspace_id", "organization_id", "name", "provider_type", "api_key",
-           "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
-          VALUES ('p-shared', NULL, 'org-1', 'Shared', 'OpenAI', 'sk-shared',
-                  'responses', 'native', '[]', 'gpt-4o-mini');
+        INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "api_mode", "search_source", "modelIds", "memory_extraction_model_id")
+      VALUES ('p-shared', 'org-1', 'Shared', 'OpenAI', 'sk-shared', 'responses', 'native', '[]', 'gpt-4o-mini');
         INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
           VALUES ('att-shared', 'ws-2', 'provider', 'p-shared');
         UPDATE "workspace"
@@ -2173,7 +2167,7 @@ describe("processMemoryExtractionBatch", () => {
         (query) =>
           query.includes('"provider"') || query.includes('"attachment"'),
       );
-      expect(providerQueries).toHaveLength(2);
+      expect(providerQueries).toHaveLength(1);
     });
   });
   describe("Steering", () => {

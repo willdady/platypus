@@ -65,16 +65,9 @@ describe("Organization Agent Routes", () => {
           modelIds: [{ id: "m1", passthroughFileTypes: [] }],
         },
         {
-          id: "ws-p",
-          name: "WS Provider",
-          organizationId: null,
-          workspaceId: "ws-1",
-        },
-        {
           id: "foreign-p",
           name: "Foreign Provider",
-          organizationId: null,
-          workspaceId: "ws-9",
+          organizationId: "org-2",
         },
       ],
       ...rows,
@@ -172,30 +165,21 @@ describe("Organization Agent Routes", () => {
       expect(find("agent-1")).toMatchObject({ search: true });
     });
 
-    it("blocks an update that references a workspace-private resource", async () => {
-      mockSession();
-      fake = world();
-
-      const res = await put("agent-1", { providerId: "ws-p" });
-
-      expect(res.status).toBe(404);
-      expect(await res.json()).toEqual({
-        error:
-          "A shared agent may only reference other shared (organization-scoped) resources: WS Provider (provider)",
-      });
-      expect(find("agent-1")).toMatchObject({ name: "Shared Agent" });
-    });
-
     it.each(["foreign-p", "no-such-provider"])(
-      "names %s only by id, so another org's Provider name does not leak",
+      "rejects a Shared Agent update that names unavailable Provider %s",
       async (providerId) => {
         mockSession();
         fake = world();
 
         const res = await put("agent-1", { providerId });
 
+        expect(res.status).toBe(400);
         expect(await res.json()).toEqual({
-          error: `A shared agent may only reference other shared (organization-scoped) resources: ${providerId} (provider)`,
+          error: "The Agent's Provider is not available in this Agent's scope.",
+        });
+        expect(find("agent-1")).toMatchObject({
+          name: "Shared Agent",
+          providerId: "p1",
         });
       },
     );

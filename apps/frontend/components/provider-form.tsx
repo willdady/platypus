@@ -54,7 +54,7 @@ import {
   FormSkeletonSet,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   useEntityDelete,
@@ -70,6 +70,7 @@ import {
   providerUsesOpenAISettings,
   providerUsesRegion,
   stripUnsupportedProviderFields,
+  PROVIDER_NAME_MAX_LENGTH,
   PROVIDER_SECURITY_GUARDRAILS_MAX_LENGTH,
   SEARCH_SOURCE_NATIVE,
   SEARCH_SOURCE_NONE,
@@ -92,11 +93,10 @@ import {
 } from "@/lib/model-config";
 import { CONTEXT_WINDOW_PRESETS } from "@/lib/context-window";
 import { toast } from "sonner";
-import { orgRoutes, workspaceRoutes } from "@/lib/routes";
+import { orgRoutes } from "@/lib/routes";
 import { scopedPath, type Serialized } from "@/lib/api-write";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { canManageOrgSharedResource } from "@/lib/authorization";
-import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import {
   useModelTestResults,
   type ModelTestVerdict,
@@ -380,7 +380,7 @@ function ModelCard({
 
 type ProviderFormData = Omit<
   Provider,
-  "id" | "createdAt" | "updatedAt" | "workspaceId" | "headers"
+  "id" | "organizationId" | "createdAt" | "updatedAt" | "headers"
 > & {
   extraBody?: Record<string, unknown>;
   headerRows: KeyValueRow[];
@@ -442,27 +442,24 @@ function ProviderFormSkeleton({
 function ProviderForm({
   classNames,
   orgId,
-  workspaceId,
   providerId,
   draft,
   draftMemoryExtractionModelId,
+  draftErrors,
 }: {
   classNames?: string;
   orgId: string;
-  workspaceId?: string;
   providerId?: string;
   draft?: FormDraft;
   draftMemoryExtractionModelId?: string;
+  draftErrors?: Record<string, string>;
 }) {
   type SerializedProvider = Serialized<ProviderResponse>;
 
   const router = useRouter();
   const backendUrl = useBackendUrl();
 
-  const formScope = workspaceId ? "workspace" : "organization";
-  const listHref = workspaceId
-    ? workspaceRoutes(orgId, workspaceId).settings.providers
-    : orgRoutes(orgId).settings.providers;
+  const listHref = orgRoutes(orgId).settings.providers;
 
   const [isEmbeddingChangeDialogOpen, setIsEmbeddingChangeDialogOpen] =
     useState(false);
@@ -473,13 +470,10 @@ function ProviderForm({
   const [extraBodyString, setExtraBodyString] = useState("{}");
   const [error, setError] = useState<string | null>(null);
 
-  const scope = formScope === "workspace" ? { orgId, workspaceId } : { orgId };
+  const scope = { orgId };
   const collectionUrl = scopedPath("providers", scope);
   const { actor } = useAuth();
-  const canConfigureInWorkspace = useCanConfigureWorkspaceResource("provider");
-  const canTest = workspaceId
-    ? canConfigureInWorkspace
-    : canManageOrgSharedResource(actor);
+  const canTest = canManageOrgSharedResource(actor);
   const {
     results: testResults,
     pendingKey: testingKey,
@@ -569,9 +563,14 @@ function ProviderForm({
     validationErrors,
     isSubmitting,
     clearErrors,
+    setValidationErrors,
     submit,
     runCheck,
   } = useEntityForm(formOptions);
+  useEffect(() => {
+    if (!draftErrors || Object.keys(draftErrors).length === 0) return;
+    setValidationErrors((prev) => ({ ...prev, ...draftErrors }));
+  }, [draftErrors, setValidationErrors]);
   const [syncedDraftMemoryModelId, setSyncedDraftMemoryModelId] = useState(
     draftMemoryExtractionModelId,
   );
@@ -670,7 +669,6 @@ function ProviderForm({
     guidanceOnForbidden: true,
   });
 
-  // why: org-scoped — this form serves both Provider scopes and workspaceId is optional
   const {
     data: webBackendsData,
     error: webBackendsError,
@@ -824,7 +822,7 @@ function ProviderForm({
     );
   };
 
-  // why: repointed records belong to Workspace Owners not looking at this form
+  // why: repointed records live in Workspaces not looking at this form
   const reportAliasRepoints = (repoints: unknown) => {
     if (!Array.isArray(repoints)) return;
     const count = (n: number, noun: string) =>
@@ -870,10 +868,7 @@ function ProviderForm({
     }
   };
 
-  const isSharedReadOnly =
-    formScope === "workspace" && provider?.scope === "organization";
-  const isDelegationReadOnly = !!workspaceId && !canConfigureInWorkspace;
-  const isReadOnly = isSharedReadOnly || isDelegationReadOnly;
+  const isReadOnly = !canManageOrgSharedResource(actor);
   const showBaseUrl =
     providerAllowsBaseUrl(formData.providerType, formData.apiKey) ||
     (isReadOnly && provider?.apiKeySet?.configured === true);
@@ -941,18 +936,10 @@ function ProviderForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      {isSharedReadOnly ? (
+      {isReadOnly && (
         <ReadOnlyAlert>
-          This Provider is managed at the Organization level and cannot be
-          edited from this Workspace.
+          Only an Organization admin can create, edit or test Providers.
         </ReadOnlyAlert>
-      ) : (
-        isDelegationReadOnly && (
-          <ReadOnlyAlert>
-            Owner-managed Providers are turned off for this Workspace, so only
-            an Organization admin can edit its Providers.
-          </ReadOnlyAlert>
-        )
       )}
       {nativeSelectedButUnavailable && !isReadOnly && (
         <Alert variant="warning" className="mb-6">
@@ -992,6 +979,7 @@ function ProviderForm({
             onChange={toFieldChange("name")}
             disabled={isSubmitting || isReadOnly}
             error={validationErrors.name}
+            maxLength={PROVIDER_NAME_MAX_LENGTH}
             initialFocus
           />
 

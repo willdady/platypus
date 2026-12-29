@@ -71,7 +71,7 @@ describe("canManageSharedResource — attach/detach/Promote (ADR-0007)", () => {
 });
 
 describe("canConfigureWorkspaceResource — credential delegation (ADR-0006)", () => {
-  for (const type of ["provider", "mcp"] as const) {
+  for (const type of ["mcp"] as const) {
     it(`Operator always may configure a ${type}`, () => {
       expect(canConfigureWorkspaceResource("operator", type, false)).toBe(true);
     });
@@ -104,6 +104,13 @@ describe("canConfigureWorkspaceResource — credential delegation (ADR-0006)", (
   it("a Sandbox is never delegatable, even to its Workspace Owner", () => {
     expect(
       canConfigureWorkspaceResource("workspace-owner", "sandbox", true),
+    ).toBe(false);
+  });
+
+  it("only admits the MCP resource type (Providers are Organization-only)", () => {
+    expect(
+      // @ts-expect-error Providers are no longer a delegatable resource type.
+      canConfigureWorkspaceResource("workspace-owner", "provider", true),
     ).toBe(false);
   });
 

@@ -5,10 +5,10 @@ Shared vocabulary for the Platypus codebase. Use these terms exactly when discus
 ## Language
 
 **Organization**:
-The top-level tenant. Owns Workspaces, organization-scoped Providers, and member roles.
+The top-level tenant. Owns Workspaces, Providers, and member roles.
 
 **Workspace**:
-A scoped environment inside an Organization that contains Sessions, Agents, MCPs, Skills, and workspace-scoped Providers. Owned by exactly one User within the Organization at a time; not shared between Users. The Organization, not the Owner, holds it: an Org Admin can read its Sessions and can hand it on through a **Workspace transfer**.
+A scoped environment inside an Organization that contains Sessions, Agents, MCPs, and Skills, and sees the Organization Providers an admin attaches to it. Owned by exactly one User within the Organization at a time; not shared between Users. The Organization, not the Owner, holds it: an Org Admin can read its Sessions and can hand it on through a **Workspace transfer**.
 
 **Session**:
 A persisted conversation in a Workspace, composed of its messages, which may hold **Alternatives**. It belongs to one **Agent**, set when it is created and never changed. A **Trigger run**'s Transcript is one too, bound to its run, read-only, and listed under that Agent's **Automated** tab apart from the Owner's own Sessions. Not a sign-in session, which Better Auth stores in its own table.
@@ -105,7 +105,7 @@ The single string Platypus composes per Turn and sends to the model, assembled f
 _Avoid_: prompt, preamble, prompt template.
 
 **Provider**:
-A configured connection to an AI vendor (OpenAI, OpenRouter, Bedrock, Anthropic, Google, …). Carries credentials, base URL, the enabled `modelIds`, and pointer-settings for memory extraction and embeddings. Lives at either Organization or Workspace scope.
+A configured connection to an AI vendor (OpenAI, OpenRouter, Bedrock, Anthropic, Google, …). Carries credentials, base URL, the enabled `modelIds`, and pointer-settings for memory extraction and embeddings. Always belongs to an Organization; a Workspace can use it only while an Org Admin has attached it, and only Org Admins create, edit, test, delete, attach or detach one.
 
 **Header placeholder**:
 A token in a Provider's custom header value that is replaced, on every request to the vendor, with a value from the work being done. The only one is `${SESSION_ID}`: the Session's id for anything done within a Session (its turns, Sub-Agents, Memories and **Transcript summary**), or the **Trigger run**'s id for a headless run — so a Session keeps one session upstream, and each Trigger run starts its own. Every request has one, so the header is always sent.
@@ -334,11 +334,11 @@ In the app, the Operator manages deployment-wide user accounts under **Instance 
 _Avoid_: sysadmin, root, host owner.
 
 **Org Admin**:
-A User with the `admin` role in an Organization. Configures credential- and reach-bearing resources (Providers, Sandboxes, MCPs) and may grant a Workspace Owner self-management of some of them.
+A User with the `admin` role in an Organization. Configures credential- and reach-bearing resources (Providers, Sandboxes, MCPs) and may grant a Workspace Owner self-management of MCP servers only.
 _Avoid_: organization owner.
 
 **Workspace Owner**:
-The single User who owns a Workspace. Always manages composition (Agents, Skills, Sessions); manages credential- and reach-bearing resources only where an Org Admin has delegated it. Assigned by an Org Admin at creation and changed only by a **Workspace transfer**.
+The single User who owns a Workspace. Always manages composition (Agents, Skills, Sessions); manages the credential- and reach-bearing resources an Org Admin has delegated to it — Owner-managed MCP servers — and can never add, edit or delete a Provider. Assigned by an Org Admin at creation and changed only by a **Workspace transfer**.
 _Avoid_: workspace user, member.
 
 **Workspace transfer**:
@@ -346,7 +346,7 @@ The Org-Admin action that makes another member of the Organization the **Workspa
 _Avoid_: handover, reassignment, ownership change.
 
 **Scoped resource**:
-An Agent, Skill, MCP, or Provider whose row lives at exactly one scope — a Workspace _or_ the Organization, mutually exclusive (the dual-scope shape). Resolved relative to a Workspace it yields a `(row, scope)` pair: Workspace-scoped rows are visible directly; Organization-scoped rows are visible only where an **Attachment** exists, and are locked against Workspace-surface mutation. The **Shared resource** is the Organization-scoped case of a Scoped resource.
+An Agent, Skill, or MCP whose row lives at exactly one scope — a Workspace _or_ the Organization, mutually exclusive (the dual-scope shape). Resolved relative to a Workspace it yields a `(row, scope)` pair: Workspace-scoped rows are visible directly; Organization-scoped rows are visible only where an **Attachment** exists, and are locked against Workspace-surface mutation. A **Provider** is always Organization-scoped, so it is visible in a Workspace only through an Attachment; the **Shared resource** is the Organization-scoped case of a Scoped resource.
 _Avoid_: dual-scope entity, polymorphic resource.
 
 **Shared resource**:
@@ -393,7 +393,7 @@ _Avoid_: registration, self-registration.
 - A **Turn** uses an **Agent**.
 - A **Turn** renders one **System prompt**, whose first fragment is the **Instructions** of the selected **Agent**.
 - An **Agent** references one **Provider**, zero-or-more **Tool sets** (static or **MCP**-backed), zero-or-more **Skills**, and zero-or-more **Sub-Agents**.
-- A **Provider** belongs to either an **Organization** (shared) or a **Workspace** (private).
+- A **Provider** belongs to an **Organization**, and a Workspace can use it only while attached.
 - Each model a **Provider** exposes may declare a **Context window**. A **Turn** against that model yields a **Context occupancy**, measured from the tokens the vendor reports and meaningful only where a **Context window** was declared.
 - A **Turn** also yields a **Token usage**, folded across its model calls. Both come from the same vendor-reported figures and neither substitutes for the other: occupancy answers how full the window got, usage answers how much the turn was billed.
 - A **Turn**'s **Context occupancy** and its reply's tokens together give the next turn's **Projected occupancy**, which is what a reader is shown before they send.
@@ -407,7 +407,7 @@ _Avoid_: registration, self-registration.
 - An **Inbound Trigger** is the stream's opposite direction without being part of it: an external call arrives under the Trigger's token, not as a **Webhook event**, so nothing it carries reaches a Webhook subscriber or an Event Trigger's debounce.
 - A **Trigger** is the headless shape of a **Drive**: its Agent runs unattended as a **Trigger run**, and a **Notification** is the reply it leaves behind when there was no Session anyone was watching.
 - A **Turn** may also record an **Unavailable capability** — something it was asked to run with that **Turn resolution** could not supply. Like the **Output ceiling** cutoff it is a per-turn outcome told to the User under the reply, and unlike it, it is known before the model is ever called.
-- An **Agent**, **Skill**, **MCP**, or **Provider** is a **Scoped resource**: its row carries either an `organizationId` or a `workspaceId`, never both. Resolved relative to a **Workspace**, an Organization-scoped one is a **Shared resource**, visible only through an **Attachment**; a Sandbox-backed **Tool set** instead rebinds to the invoking **Workspace**'s **Sandbox** at Turn time.
+- An **Agent**, **Skill**, or **MCP** is a **Scoped resource**: its row carries either an `organizationId` or a `workspaceId`, never both. A **Provider** is always Organization-scoped. Resolved relative to a **Workspace**, an Organization-scoped resource is a **Shared resource**, visible only through an **Attachment**; a Sandbox-backed **Tool set** instead rebinds to the invoking **Workspace**'s **Sandbox** at Turn time.
 - A **Blueprint** names a set of **Shared resources** and, applied to a **Workspace**, creates their **Attachments** in one step.
 - **Workspaces** are created only by **Org Admins** — directly, or auto-provisioned for a member when they accept an invitation. An invitation carries an ordered set of zero-or-more **Blueprints**; on accept they are applied to the new Workspace in order (Attachments union; later Blueprints win on any single-valued pointer-setting). Members do not create their own Workspaces.
 - An **Invitation** is redeemed through its **Invitation link**, which creates the account and joins the Organization in one act; a person who already holds an account instead accepts the Invitation in-app. Where the Operator requires invitations, redemption is the only way an account comes into existence — admission is the **Operator**'s to constrain, never an **Org Admin**'s to widen.

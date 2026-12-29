@@ -50,8 +50,10 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u-1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id")
-      VALUES ('p-1', 'ws-1', 'P', 'OpenAI', 'k', '[{"id":"m","passthroughFileTypes":[]}]', 'm');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "modelIds", "memory_extraction_model_id")
+      VALUES ('p-1', 'org-1', 'P', 'OpenAI', 'k', '[{"id":"m","passthroughFileTypes":[]}]', 'm');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1');
   `);
 }, 60_000);
 

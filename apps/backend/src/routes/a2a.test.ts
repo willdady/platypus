@@ -594,8 +594,7 @@ const seedConversation = (
       provider: [
         {
           id: "p-1",
-          workspaceId: "ws-1",
-          organizationId: null,
+          organizationId: "org-1",
           name: "Test",
           providerType: "OpenAI",
           apiKey: "sk-test",
@@ -603,6 +602,14 @@ const seedConversation = (
           searchSource: "native",
           modelIds: [{ id: "gpt-test", passthroughFileTypes: [] }],
           memoryExtractionModelId: "gpt-test",
+        },
+      ],
+      attachment: [
+        {
+          id: "att-p-1",
+          workspaceId: "ws-1",
+          resourceType: "provider",
+          resourceId: "p-1",
         },
       ],
       agent: [

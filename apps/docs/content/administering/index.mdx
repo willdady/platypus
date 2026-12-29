@@ -13,19 +13,19 @@ settings**.
 
 A Workspace Owner composes things: Agents, Skills, Sessions. You control what they
 have to compose with. Anything carrying a credential, external reach, or code
-execution — **Providers**, **MCP** servers, **Sandboxes** — is yours by default,
-and you can hand some of it back per Workspace.
+execution — **Providers**, **MCP** servers, **Sandboxes** — is yours. You can
+hand **Owner-managed MCP servers** back per Workspace; Providers and Sandboxes
+stay Org Admin managed.
 
 ## Providers come first
 
-A new installation has no Workspace and no **Provider**. Creating the first
-Workspace asks for one: add it there, scoped to that Workspace, or first add a
-Shared one here so the Workspace can attach it. Until a Shared Provider exists,
-the Workspace form's **Shared provider** tab has nothing to offer.
-
-Go to **Organization settings → Providers → Add provider**. A Provider created
-here is available to every Workspace it's attached to; one created inside a
-Workspace is private to it.
+A new installation has no Workspace and no **Provider**. Every Provider belongs
+to the Organization. Creating the first Workspace asks for one: **New provider**
+creates an Organization Provider and attaches it to the new Workspace in the
+same save, so it can run an Agent at once and can be attached to other
+Workspaces later. You can also create one first under **Organization settings →
+Providers → Add provider**; the Workspace form's **Shared provider** tab lists
+Organization Providers until you attach one.
 
 The Provider types, the form's fields, what each model needs declared about the
 file types it accepts, and the guardrails field are all covered once in
@@ -248,8 +248,8 @@ new token before revoking it too.
 
 - **[Shared resources](/administering/shared-resources)** — Promote, attach, and
   Blueprints, with the buttons named.
-- **[Workspace settings](/administering/workspaces)** — per-Workspace Providers,
-  the two switches that delegate work to an owner, and which Workspaces take
+- **[Workspace settings](/administering/workspaces)** — the memory Providers,
+  the switch that hands MCP servers to the owner, and which Workspaces take
   Inbound Trigger calls.
 - **[Users & access](/self-hosting/users-and-access)** — how people get accounts
   in the first place.

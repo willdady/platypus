@@ -33,6 +33,7 @@ export function AttachSharedAction<
   label,
   resources,
   onAttached,
+  variant = "outline",
 }: {
   orgId: string;
   workspaceId: string;
@@ -40,6 +41,7 @@ export function AttachSharedAction<
   label: string;
   resources: readonly T[];
   onAttached: () => void;
+  variant?: "default" | "outline";
 }) {
   const [open, setOpen] = useState(false);
   const attachedIds = resources
@@ -48,7 +50,7 @@ export function AttachSharedAction<
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant={variant} onClick={() => setOpen(true)}>
         <Link2 /> {label}
       </Button>
       <AttachSharedResourceDialog
@@ -148,7 +150,6 @@ export function DetachSharedDialog<T extends NamedResource>({
 }
 
 const BLOCKER_LABEL: Record<PromoteBlocker["type"], string> = {
-  provider: "Provider",
   skill: "Skill",
   subAgent: "Sub-Agent",
   mcp: "MCP server",

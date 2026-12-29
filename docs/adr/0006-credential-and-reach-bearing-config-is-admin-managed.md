@@ -25,3 +25,7 @@ Two independent per-Workspace flags (admin-set, default off) let an Org Admin gr
 - The stale "admin only" comment on the workspace-scoped Provider create route becomes accurate for the non-delegated path.
 - Frontend: admin-only config sections render read-only or hidden for non-admin Owners lacking the grant; an admin surface toggles the per-Workspace delegation flags.
 - Agent/Skill/Chat authorization is unchanged.
+
+## Update (2026-12-29): Providers are Organization-only
+
+The **Provider** half of this decision is superseded by [ADR-0062](0062-providers-belong-to-the-organization.md). Providers are managed only by Org Admins at Organization scope; there is no `providerSelfManagement` flag and no Workspace Provider self-management. **MCP servers** keep their delegation flag and both scopes, because they often hold a person's own login. The Sandbox rules above are unchanged.

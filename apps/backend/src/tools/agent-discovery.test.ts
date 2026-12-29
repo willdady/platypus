@@ -70,18 +70,38 @@ describe("createAgentDiscoveryTools", () => {
   });
 
   describe("listModelProviders", () => {
-    it("lists only this workspace's providers and the Shared ones attached here", async () => {
-      seedDb(
-        seedScoped("provider", () => ({
-          modelIds: [{ id: "model-a", passthroughFileTypes: [] }],
-        })),
-      );
+    it("lists only this organization's providers attached to this workspace", async () => {
+      seedDb({
+        provider: [
+          row("provider-attached", org, {
+            modelIds: [{ id: "model-a", passthroughFileTypes: [] }],
+          }),
+          row("provider-unattached", org, {
+            modelIds: [{ id: "model-a", passthroughFileTypes: [] }],
+          }),
+          row(
+            "provider-other-org",
+            { organizationId: "org-2" },
+            {
+              modelIds: [{ id: "model-a", passthroughFileTypes: [] }],
+            },
+          ),
+          row("provider-workspace", mine, {
+            modelIds: [{ id: "model-a", passthroughFileTypes: [] }],
+          }),
+        ],
+        attachment: [
+          attached("provider", "provider-attached"),
+          attached("provider", "provider-unattached", "ws-2"),
+          attached("provider", "provider-other-org"),
+          attached("provider", "provider-workspace"),
+        ],
+      });
 
       expect(await callTool(tools.listModelProviders, {})).toEqual([
-        { id: "provider-mine", name: "provider-mine", modelIds: ["model-a"] },
         {
-          id: "provider-shared",
-          name: "provider-shared",
+          id: "provider-attached",
+          name: "provider-attached",
           modelIds: ["model-a"],
         },
       ]);
@@ -90,7 +110,7 @@ describe("createAgentDiscoveryTools", () => {
     it("advertises per-model objects by id, and an aliased model by its alias reference", async () => {
       seedDb({
         provider: [
-          row("p1", mine, {
+          row("p1", org, {
             modelIds: [
               {
                 id: "gpt-4",
@@ -101,6 +121,7 @@ describe("createAgentDiscoveryTools", () => {
             ],
           }),
         ],
+        attachment: [attached("provider", "p1")],
       });
 
       expect(await callTool(tools.listModelProviders, {})).toEqual([

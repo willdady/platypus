@@ -420,7 +420,8 @@ When the backend starts against a database with **no Organizations**, it seeds:
 
 No Workspace: a Workspace cannot run a Session until it has a Provider, so you
 create the first one yourself with **Add workspace**, which asks for a Provider
-as part of creating it.
+as part of creating it. A new Provider is created in the Organization and
+attached to that Workspace.
 
 **The seeding rule, stated once:** the seed runs when the `organization` table
 is empty, and only then. It is not "when no matching admin exists". Once one
