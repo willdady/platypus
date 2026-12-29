@@ -32,10 +32,12 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { FormAdvancedSection } from "@/components/form-advanced-section";
 import {
+  Field,
   FieldError,
   FieldGroup,
   FieldLabel,
   FieldSet,
+  FieldTitle,
 } from "@/components/ui/field";
 import {
   Select,
@@ -112,16 +114,14 @@ function ModelField({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1" data-invalid={!!error}>
+    <Field data-invalid={!!error}>
       <div className="flex items-center gap-1.5">
-        <FieldLabel htmlFor={htmlFor} className="text-xs text-muted-foreground">
-          {label}
-        </FieldLabel>
+        <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
         <InfoHint label={label}>{hint}</InfoHint>
       </div>
       {children}
       {error && <FieldError>{error}</FieldError>}
-    </div>
+    </Field>
   );
 }
 
@@ -172,7 +172,9 @@ export function ModelEntryDialog({
   // why: parse the Reasoning map on submit, so half-typed JSON isn't rejected
   const [reasoningText, setReasoningText] = useState(initial.reasoningText);
 
-  // why: Custom needs its own state — a cleared window would snap back to Not set
+  // why: a new model starts with nothing picked, so leaving the window unset is a choice
+  const [contextWindowChosen, setContextWindowChosen] = useState(!!model);
+  // why: Custom needs its own state — a cleared window would snap back to Not sure
   const [customContextWindow, setCustomContextWindow] = useState(
     initial.customContextWindow,
   );
@@ -232,8 +234,19 @@ export function ModelEntryDialog({
       }
     }
     const result = modelConfigSchema.safeParse(entry);
-    if (!result.success) {
-      setFieldErrors(parseValidationErrors({ error: result.error.issues }));
+    const errors = result.success
+      ? {}
+      : parseValidationErrors({ error: result.error.issues });
+    if (!contextWindowChosen) {
+      errors.contextWindow = "Choose a size, or Not sure";
+    } else if (
+      contextWindowOption === CONTEXT_WINDOW_CUSTOM &&
+      draft.contextWindow === undefined
+    ) {
+      errors.contextWindow = "Enter the size in tokens, or choose Not sure";
+    }
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
       return;
     }
     onSubmit(entry);
@@ -269,7 +282,7 @@ export function ModelEntryDialog({
           className="flex flex-col gap-4"
         >
           <FieldSet>
-            <FieldGroup className="gap-3">
+            <FieldGroup>
               <ModelField
                 htmlFor="model-id"
                 label="Model ID"
@@ -311,19 +324,20 @@ export function ModelEntryDialog({
                 label="Context window"
                 hint={
                   <>
-                    The model&apos;s <strong>total</strong> token capacity, not
-                    a cap on the reply. Listed sizes are decimal, so{" "}
-                    <code>128k</code> is 128,000. Optional; without it a Session
-                    on this model shows a hint in place of the context meter,
-                    and long Sessions are not condensed ahead of time.
+                    The most tokens this model can handle in{" "}
+                    <strong>total</strong>, from the vendor&apos;s model page.
+                    Without it, long Sessions may be summarised too early or too
+                    late, and the context meter is hidden. If unsure, round
+                    down.
                   </>
                 }
                 error={fieldErrors.contextWindow}
               >
                 <div className="flex items-center gap-2">
                   <Select
-                    value={contextWindowOption}
+                    value={contextWindowChosen ? contextWindowOption : ""}
                     onValueChange={(value) => {
+                      setContextWindowChosen(true);
                       setCustomContextWindow(value === CONTEXT_WINDOW_CUSTOM);
                       update(
                         "contextWindow",
@@ -335,11 +349,11 @@ export function ModelEntryDialog({
                       id="model-context-window"
                       aria-invalid={!!fieldErrors.contextWindow}
                     >
-                      <SelectValue />
+                      <SelectValue placeholder="Choose a size" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={CONTEXT_WINDOW_UNSET}>
-                        Not set
+                        Not sure
                       </SelectItem>
                       {CONTEXT_WINDOW_PRESETS.map((preset) => (
                         <SelectItem
@@ -375,19 +389,14 @@ export function ModelEntryDialog({
                 </div>
               </ModelField>
 
-              <div
-                role="group"
+              <Field
                 aria-labelledby="model-passthrough-label"
-                className="flex flex-col gap-2"
                 data-invalid={!!fieldErrors.passthroughFileTypes}
               >
                 <div className="flex items-center gap-1.5">
-                  <span
-                    id="model-passthrough-label"
-                    className="text-xs text-muted-foreground"
-                  >
+                  <FieldTitle id="model-passthrough-label">
                     Native file types
-                  </span>
+                  </FieldTitle>
                   <InfoHint label="Native file types">
                     File types this model reads <strong>natively</strong>. Other
                     files are converted to text where possible, so this is a
@@ -433,7 +442,7 @@ export function ModelEntryDialog({
                 {fieldErrors.passthroughFileTypes && (
                   <FieldError>{fieldErrors.passthroughFileTypes}</FieldError>
                 )}
-              </div>
+              </Field>
 
               <FormAdvancedSection
                 // why: open when a stored value would otherwise be hidden
@@ -443,56 +452,57 @@ export function ModelEntryDialog({
                 hasError={Boolean(
                   fieldErrors.passthroughFileTypes || fieldErrors.reasoning,
                 )}
-                contentClassName="flex flex-col gap-3"
               >
-                <ModelField
-                  htmlFor="model-passthrough-other"
-                  label="Other media types"
-                  hint="Further media types this model reads natively, comma-separated."
-                >
-                  <Input
-                    id="model-passthrough-other"
-                    placeholder="e.g. application/msword"
-                    value={otherFileTypesText}
-                    aria-invalid={!!fieldErrors.passthroughFileTypes}
-                    onChange={(e) => {
-                      setOtherFileTypesText(e.target.value);
-                      setFieldErrors((prev) =>
-                        retractFieldError(prev, "passthroughFileTypes"),
-                      );
-                    }}
-                  />
-                </ModelField>
-                <ModelField
-                  htmlFor="model-reasoning"
-                  label="Reasoning map"
-                  hint={
-                    <>
-                      JSON saying which reasoning controls this model has and
-                      the request fields each one sends. Only an OpenAI provider
-                      in chat mode sends them. Leave empty for none.
-                    </>
-                  }
-                  error={fieldErrors.reasoning}
-                >
-                  <Textarea
-                    id="model-reasoning"
-                    rows={6}
-                    className="max-h-[15em] font-mono text-xs"
-                    placeholder={'{ "thinking": { "on": {}, "off": {} } }'}
-                    value={reasoningText}
-                    aria-invalid={!!fieldErrors.reasoning}
-                    onChange={(e) => {
-                      setReasoningText(e.target.value);
-                      setFieldErrors((prev) =>
-                        retractFieldError(prev, "reasoning"),
-                      );
-                    }}
-                  />
-                </ModelField>
+                <FieldGroup>
+                  <ModelField
+                    htmlFor="model-passthrough-other"
+                    label="Other media types"
+                    hint="Further media types this model reads natively, comma-separated."
+                  >
+                    <Input
+                      id="model-passthrough-other"
+                      placeholder="e.g. application/msword"
+                      value={otherFileTypesText}
+                      aria-invalid={!!fieldErrors.passthroughFileTypes}
+                      onChange={(e) => {
+                        setOtherFileTypesText(e.target.value);
+                        setFieldErrors((prev) =>
+                          retractFieldError(prev, "passthroughFileTypes"),
+                        );
+                      }}
+                    />
+                  </ModelField>
+                  <ModelField
+                    htmlFor="model-reasoning"
+                    label="Reasoning map"
+                    hint={
+                      <>
+                        JSON saying which reasoning controls this model has and
+                        the request fields each one sends. Only an OpenAI
+                        provider in chat mode sends them. Leave empty for none.
+                      </>
+                    }
+                    error={fieldErrors.reasoning}
+                  >
+                    <Textarea
+                      id="model-reasoning"
+                      rows={6}
+                      className="max-h-[15em] font-mono text-xs"
+                      placeholder={'{ "thinking": { "on": {}, "off": {} } }'}
+                      value={reasoningText}
+                      aria-invalid={!!fieldErrors.reasoning}
+                      onChange={(e) => {
+                        setReasoningText(e.target.value);
+                        setFieldErrors((prev) =>
+                          retractFieldError(prev, "reasoning"),
+                        );
+                      }}
+                    />
+                  </ModelField>
+                </FieldGroup>
               </FormAdvancedSection>
 
-              <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-x-4 gap-y-7 sm:grid-cols-2">
                 <ModelField
                   htmlFor="model-extracted-chars"
                   label="Max text characters per file"

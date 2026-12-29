@@ -92,6 +92,10 @@ function type(dialog: HTMLElement, label: string, value: string) {
   });
 }
 
+async function chooseContextWindow(dialog: HTMLElement, option: string) {
+  await selectOption(within(dialog).getByLabelText("Context window"), option);
+}
+
 function savedProviderBody(fetchMock: ReturnType<typeof vi.fn>) {
   return expectSentBodyToMatchSchema(fetchMock, providerUpdateSchema);
 }
@@ -185,6 +189,7 @@ describe("ProviderForm form submission", () => {
     });
     const dialog = openAddDialog();
     type(dialog, "Model ID", "gpt-4o");
+    await chooseContextWindow(dialog, "Not sure");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     await selectOption(
       screen.getByLabelText("Memory extraction model"),
@@ -408,6 +413,7 @@ describe("ProviderForm save feedback", () => {
     });
     const dialog = openAddDialog();
     type(dialog, "Model ID", "gpt-4o");
+    await chooseContextWindow(dialog, "Not sure");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     fireEvent.change(screen.getByLabelText("Memory extraction model"), {
       target: { value: "gpt-4o" },
@@ -536,7 +542,8 @@ describe("ProviderForm model cards", () => {
     expect(full).not.toHaveTextContent("Max text characters per file");
 
     const bare = modelCard("o3");
-    expect(bare).not.toHaveTextContent("Context window");
+    expect(full).not.toHaveTextContent("Context window not set");
+    expect(bare).toHaveTextContent("Context window not set");
     expect(bare).not.toHaveTextContent("Native file types");
     expect(bare).not.toHaveTextContent("Max output tokens");
   });
@@ -616,6 +623,7 @@ describe("ProviderForm model cards", () => {
     render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
 
     expect(modelCard("gpt-4o")).toBeInTheDocument();
+    expect(modelCard("gpt-4o")).not.toHaveTextContent("Context window not set");
     expect(
       screen.queryByRole("button", { name: "Edit model" }),
     ).not.toBeInTheDocument();
@@ -659,6 +667,7 @@ describe("ProviderForm model dialog", () => {
     ).not.toBeInTheDocument();
 
     type(dialog, "Model ID", "o3");
+    await chooseContextWindow(dialog, "128k");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -668,7 +677,7 @@ describe("ProviderForm model dialog", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(savedModelIds(fetchMock)).toEqual([
       { id: "gpt-4o", passthroughFileTypes: [] },
-      { id: "o3", passthroughFileTypes: [] },
+      { id: "o3", passthroughFileTypes: [], contextWindow: 128000 },
     ]);
   });
 
@@ -872,6 +881,41 @@ describe("ProviderForm model dialog", () => {
     expect(screen.getByText("No models yet.")).toBeInTheDocument();
   });
 
+  it("blocks Add until a Context window or Not sure is chosen", async () => {
+    renderEditForm([]);
+
+    const dialog = openAddDialog();
+    const field = within(dialog).getByLabelText("Context window");
+    expect(field).toHaveTextContent("Choose a size");
+    type(dialog, "Model ID", "o3");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    expect(screen.getByText("Choose a size, or Not sure")).toBeInTheDocument();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("No models yet.")).toBeInTheDocument();
+
+    await chooseContextWindow(dialog, "Not sure");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(modelCard("o3")).toHaveTextContent("Context window not set");
+  });
+
+  it("blocks Save on Custom with no size typed", () => {
+    renderEditForm([
+      { id: "qwen", passthroughFileTypes: [], contextWindow: 131072 },
+    ]);
+
+    const dialog = openEditDialog("qwen");
+    type(dialog, "Context window in tokens", "");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(
+      screen.getByText("Enter the size in tokens, or choose Not sure"),
+    ).toBeInTheDocument();
+    expect(modelCard("qwen")).toHaveTextContent("Context window: 131,072");
+  });
+
   it("blocks Save on an out-of-range Context window", () => {
     renderEditForm([
       { id: "qwen", passthroughFileTypes: [], contextWindow: 131072 },
@@ -1044,6 +1088,7 @@ describe("ProviderForm model dialog", () => {
 
     const dialog = openAddDialog();
     type(dialog, "Model ID", "gpt-4o");
+    await chooseContextWindow(dialog, "Not sure");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
@@ -1219,15 +1264,16 @@ describe("ProviderForm validation errors on model cards", () => {
     ],
     [
       "add",
-      () => {
+      async () => {
         const dialog = openAddDialog();
         type(dialog, "Model ID", "d");
+        await chooseContextWindow(dialog, "Not sure");
         fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
       },
     ],
   ])(
     "retracts the card errors once a change is staged (%s)",
-    async (_, stage) => {
+    async (_, stage: () => void | Promise<void>) => {
       stubRejectedSave([
         { path: ["modelIds", 1, "alias"], message: "Alias 'dup' duplicates" },
         { path: ["modelIds", 2, "alias"], message: "Alias 'DUP' duplicates" },
@@ -1237,7 +1283,7 @@ describe("ProviderForm validation errors on model cards", () => {
       save();
       await screen.findByText("Alias 'dup' duplicates");
 
-      stage();
+      await stage();
 
       expect(
         screen.queryByText("Alias 'dup' duplicates"),

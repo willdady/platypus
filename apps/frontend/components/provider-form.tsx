@@ -25,6 +25,7 @@ import { FormAdvancedSection } from "@/components/form-advanced-section";
 import { IconAction } from "@/components/icon-action";
 import { Badge } from "@/components/ui/badge";
 import { ListState } from "@/components/list-state";
+import { FieldWarning } from "@/components/field-warning";
 import { ModelEntryDialog } from "@/components/model-entry-dialog";
 import { JobModelField } from "@/components/job-model-field";
 import {
@@ -334,6 +335,11 @@ function ModelCard({
             <p className="text-xs text-muted-foreground">
               {details.join(" · ")}
             </p>
+          )}
+          {!readOnly && model.contextWindow === undefined && (
+            <FieldWarning className="text-xs">
+              Context window not set
+            </FieldWarning>
           )}
           {messages.map((message) => (
             <FieldError key={message}>{message}</FieldError>

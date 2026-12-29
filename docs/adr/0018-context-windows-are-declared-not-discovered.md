@@ -277,3 +277,12 @@ Rejected:
 - **One fixed character cap for every model.** The earlier 200,000-character
   Tool-result cap was unrelated to any model's capacity, too large for small
   models and arbitrary for large ones.
+
+## Notes: a new model asks for the window
+
+The field stays optional in the schema and API, for the reasons under
+"Making the field required". The **Add model** dialog starts with nothing
+picked and needs a size or an explicit **Not sure**, so leaving it undeclared is
+a choice rather than an oversight. Not sure is stored as no `contextWindow`, so
+existing models are never blocked from saving; their cards show a warning
+instead.

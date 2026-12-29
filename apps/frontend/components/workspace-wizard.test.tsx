@@ -328,6 +328,10 @@ describe("WorkspaceWizard", () => {
     fireEvent.change(within(dialog).getByLabelText("Model ID"), {
       target: { value: "gpt-4o" },
     });
+    await selectOption(
+      within(dialog).getByLabelText("Context window"),
+      "Not sure",
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     if (memoryModel) {
       await selectOption(

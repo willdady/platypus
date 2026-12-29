@@ -244,17 +244,19 @@ everything on it beyond the id is **declared, not guessed**:
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                    | The model id sent to the vendor.                                                                                                                                                        |
 | `alias`                 | Optional stable name an Agent selects this model by, so repointing it upgrades every Agent using it at once. See [Model aliases](/concepts/providers#model-aliases).                    |
-| `contextWindow`         | The vendor's published **total** token capacity for this model — the whole window, not a cap on the reply. 1,000–10,000,000 tokens. Empty means undeclared, which is normal.            |
+| `contextWindow`         | The vendor's published **total** token capacity for this model — the whole window, not a cap on the reply. 1,000–10,000,000 tokens. Set it on every model whose size you know.          |
 | `passthroughFileTypes`  | The media types this model ingests **natively**. Empty means none: the model receives files only as text. See [Declaring native file types](#declaring-native-file-types).              |
 | `maxExtractedTextChars` | Character cap for a single text contribution, including files, tool results, and Memory. The default is 50,000 characters. A small declared Context window can lower the effective cap. |
 | `maxOutputTokens`       | The most this model may produce in a single reply. Empty sends nothing and leaves the vendor's own default in place. See [Capping a single reply](#capping-a-single-reply).             |
 | `reasoning`             | The model's Reasoning map: which reasoning controls Agents get, and the request fields each sends. See [Declaring a Reasoning map](#declaring-a-reasoning-map).                         |
 
-Every field is optional except the id, and a Provider set up before any of them
+Every field is optional except the id, though **Add model** asks you to pick a
+**Context window** or say **Not sure**. A Provider set up before any of them
 existed keeps working with none of them set.
 
 In the form, each model shows as a card: its id, its alias as a badge, and
-whichever of the other fields are set. **Add model** and each card's pencil icon open
+whichever of the other fields are set. If you can edit the Provider, a card
+with no Context window says **Context window not set**. **Add model** and each card's pencil icon open
 a dialog holding all seven fields; every field carries an **i** you can hover or
 focus for the same explanation. The dialog checks the entry on its own, but
 nothing is stored until you save the Provider — and a rule across models, such
@@ -268,9 +270,8 @@ model](/concepts/providers#testing-a-model).
 #### Declaring a Context window
 
 Pick a size from the list, or choose **Custom** and type an exact number for a
-model behind a proxy whose capacity isn't one of the common ones. The listed
-sizes are decimal, so **128k** stores 128,000 — a model whose real window is
-131,072 forfeits 3k and nothing else.
+model behind a proxy whose capacity isn't one of the common ones. Choose **Not
+sure** to leave it undeclared.
 
 Declaring less than the vendor's real capacity is safe; declaring more is not,
 because the vendor rejects the turn outright. So when you aren't sure, round
@@ -279,8 +280,10 @@ down.
 Declaring a window makes a **context meter** appear beside the prompt input in
 every Session on that model, showing how full the conversation already is before
 the next message — see [How full the conversation
-is](/building-with-platypus/sessions#how-full-the-conversation-is). Leave it empty
-and the Session uses a text budget for automatic clearing and summarising. The
+is](/building-with-platypus/sessions#how-full-the-conversation-is). Leave it
+undeclared and the Session uses a text budget for automatic clearing and
+summarising, which can act too early on a large model and too late on a small
+one. The
 notice above the prompt input links to Provider settings for anyone who can
 edit the Provider.
 
