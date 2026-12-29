@@ -821,6 +821,28 @@ describe("kanban module", () => {
       );
     });
 
+    it("saves other fields while the card keeps an assignee that is no longer valid", async () => {
+      const gone = [{ type: "user" as const, id: "left-the-org" }];
+      const { fake, database } = seed({
+        kanban_card: [card("card-1", "col-old", { assignees: gone })],
+      });
+
+      await updateCard(database, ctx, "card-1", {
+        title: "Retitled",
+        assignees: gone,
+      });
+
+      expect(cardIn(fake, "card-1")).toMatchObject({
+        title: "Retitled",
+        assignees: gone,
+      });
+      await expect(
+        updateCard(database, ctx, "card-1", {
+          assignees: [...gone, { type: "user", id: "outsider" }],
+        }),
+      ).rejects.toThrow("Invalid user assignee");
+    });
+
     it("rejects an unknown label id and writes neither card nor history", async () => {
       const { fake, database } = seed({
         kanban_card: [card("card-1", "col-old", { labelIds: ["lbl-a"] })],

@@ -366,7 +366,14 @@ export const updateCard = async (
   if (input.labelIds !== undefined) {
     await requireKnownLabelIds(database, card.boardId, input.labelIds);
   }
-  await requireValidAssignees(database, input.assignees, ctx);
+  if (input.assignees && input.assignees.length > 0) {
+    const { assignees: current } = await currentCardRow(database, cardId);
+    // why: the dialog sends every field, so an assignee since archived or removed must not block other edits
+    const added = input.assignees.filter(
+      (a) => !current.some((c) => c.type === a.type && c.id === a.id),
+    );
+    await requireValidAssignees(database, added, ctx);
+  }
 
   const { record } = await transactionWithFollowUp(database, async (tx) => {
     const previous = await currentCardRow(tx, cardId, "update");

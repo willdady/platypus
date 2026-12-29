@@ -105,9 +105,10 @@ Click a card, or press Enter on it, to open its detail dialog, where you can edi
   description supports Markdown.
 - **Column** (shown when the Board has more than one), **Labels** (shown when
   the Board has labels), and **Priority** (None, Low, Medium, High, Urgent).
-- **Due date** and a single **Assignee** — yourself or an Agent. An assignee
-  that can no longer be resolved shows as **Unknown** and stays assigned until
-  you pick someone else.
+- **Due date** and a single **Assignee** — yourself or an Agent. An assignee who
+  has since left the Organization, or an Agent since archived or detached, stays
+  assigned until you pick someone else; one that has been deleted shows as
+  **Unknown**.
 - **Comments** — a discussion on the card (also Markdown).
 
 Changes to the card's fields apply only when you click **Save**; comments post
@@ -122,9 +123,8 @@ from a card someone else moved, which stays where they put it unless you pick a
 The dialog also offers **Copy link to card** and **Copy card as Markdown**.
 
 You can edit or delete only your own comments, unless you are an Org Admin or a
-Super Admin.
-That includes comments an Agent wrote: the **Delete** button is there, but the
-request is refused.
+Super Admin. That includes comments an Agent wrote: the **Edit** and **Delete**
+buttons are there, but the request is refused.
 
 Below the comments, **History** lists how the card got here — newest first. It
 starts collapsed; click it to open. On a phone, **Details**, **Comments** and
