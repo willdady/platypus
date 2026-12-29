@@ -1,6 +1,11 @@
 "use client";
 
-import { FieldGroup, FieldSet } from "@/components/ui/field";
+import {
+  FieldDescription,
+  FieldGroup,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { FormTextField } from "@/components/form-text-field";
@@ -22,6 +27,7 @@ import {
 } from "@/lib/authorization";
 import { TransferWorkspaceAction } from "@/components/transfer-workspace-dialog";
 import { useAuth } from "@/components/auth-provider";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import Link from "next/link";
 import {
@@ -69,14 +75,18 @@ function WorkspaceFormSkeleton({ delegation }: { delegation: boolean }) {
           <FieldSkeleton description={2} />
           <FieldSkeleton description={2} />
           <FieldSkeleton description={1} />
-          {delegation && (
-            <>
-              <SwitchRowSkeleton align="end" />
-              <SwitchRowSkeleton align="end" />
-              <SwitchRowSkeleton align="end" />
-            </>
-          )}
         </FormSkeletonGroup>
+        {delegation && (
+          <FormSkeletonGroup>
+            <div className="flex flex-col gap-1.5">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-3.5 w-56" />
+            </div>
+            <SwitchRowSkeleton align="end" />
+            <SwitchRowSkeleton align="end" />
+            <SwitchRowSkeleton align="end" />
+          </FormSkeletonGroup>
+        )}
       </FormSkeletonSet>
       <FooterSkeleton buttons={2} />
     </div>
@@ -244,91 +254,97 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               disabled={isSubmitting}
               providers={providers}
             />
-
-            {canManageDelegation && (
-              <>
-                <FormSwitchField
-                  align="end"
-                  name="providerSelfManagement"
-                  label="Owner-managed providers"
-                  description="Let the Workspace Owner create and edit Workspace Providers. Off by default (Org Admins only)."
-                  checked={formData.providerSelfManagement}
-                  disabled={isSubmitting}
-                  onCheckedChange={(checked) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      providerSelfManagement: checked,
-                    }))
-                  }
-                />
-
-                <FormSwitchField
-                  align="end"
-                  name="mcpSelfManagement"
-                  label="Owner-managed MCP servers"
-                  description="Let the Workspace Owner add and authorize their own MCP servers, e.g. for personal-credential integrations. Off by default (Org Admins only)."
-                  checked={formData.mcpSelfManagement}
-                  disabled={isSubmitting}
-                  onCheckedChange={(checked) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      mcpSelfManagement: checked,
-                    }))
-                  }
-                />
-
-                <FormSwitchField
-                  align="end"
-                  name="inboundTriggersAllowed"
-                  label="Allow Inbound Triggers"
-                  description={
-                    organizationReadFailed ? (
-                      <>
-                        Couldn&apos;t load your organization&apos;s Inbound
-                        Trigger settings, so this is disabled.{" "}
-                        <Button
-                          type="button"
-                          variant="link"
-                          className="h-auto p-0 align-baseline underline"
-                          onClick={() => void mutateOrganization()}
-                        >
-                          Retry
-                        </Button>
-                      </>
-                    ) : inboundGate === "off" || inboundGate === "all" ? (
-                      <>
-                        {inboundGate === "all"
-                          ? "Your organization allows Inbound Triggers in every workspace."
-                          : "Your organization doesn't allow Inbound Triggers."}{" "}
-                        Change this in the organization&apos;s{" "}
-                        <Link
-                          href={orgRoutes(orgId).settings.inboundTriggers}
-                          className="underline"
-                        >
-                          Inbound Triggers
-                        </Link>{" "}
-                        settings.
-                      </>
-                    ) : (
-                      <>
-                        Let this Workspace&apos;s Inbound Triggers accept
-                        outside calls. Off by default.
-                      </>
-                    )
-                  }
-                  checked={formData.inboundTriggersAllowed}
-                  disabled={isSubmitting || inboundGate !== "selected"}
-                  onCheckedChange={(checked) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      inboundTriggersAllowed: checked,
-                    }))
-                  }
-                />
-              </>
-            )}
           </FieldGroup>
         </FieldSet>
+
+        {canManageDelegation && (
+          <FieldSet className="mb-6">
+            <FieldLegend>Admin controls</FieldLegend>
+            <FieldDescription>
+              Only Org Admins can see and change these.
+            </FieldDescription>
+            <FieldGroup>
+              <FormSwitchField
+                align="end"
+                name="providerSelfManagement"
+                label="Owner-managed providers"
+                description="Let the Workspace Owner create and edit Workspace Providers. Off by default (Org Admins only)."
+                checked={formData.providerSelfManagement}
+                disabled={isSubmitting}
+                onCheckedChange={(checked) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    providerSelfManagement: checked,
+                  }))
+                }
+              />
+
+              <FormSwitchField
+                align="end"
+                name="mcpSelfManagement"
+                label="Owner-managed MCP servers"
+                description="Let the Workspace Owner add and authorize their own MCP servers, e.g. for personal-credential integrations. Off by default (Org Admins only)."
+                checked={formData.mcpSelfManagement}
+                disabled={isSubmitting}
+                onCheckedChange={(checked) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    mcpSelfManagement: checked,
+                  }))
+                }
+              />
+
+              <FormSwitchField
+                align="end"
+                name="inboundTriggersAllowed"
+                label="Allow Inbound Triggers"
+                description={
+                  organizationReadFailed ? (
+                    <>
+                      Couldn&apos;t load your organization&apos;s Inbound
+                      Trigger settings, so this is disabled.{" "}
+                      <Button
+                        type="button"
+                        variant="link"
+                        className="h-auto p-0 align-baseline underline"
+                        onClick={() => void mutateOrganization()}
+                      >
+                        Retry
+                      </Button>
+                    </>
+                  ) : inboundGate === "off" || inboundGate === "all" ? (
+                    <>
+                      {inboundGate === "all"
+                        ? "Your organization allows Inbound Triggers in every workspace."
+                        : "Your organization doesn't allow Inbound Triggers."}{" "}
+                      Change this in the organization&apos;s{" "}
+                      <Link
+                        href={orgRoutes(orgId).settings.inboundTriggers}
+                        className="underline"
+                      >
+                        Inbound Triggers
+                      </Link>{" "}
+                      settings.
+                    </>
+                  ) : (
+                    <>
+                      Let this Workspace&apos;s Inbound Triggers accept outside
+                      calls. Off by default.
+                    </>
+                  )
+                }
+                checked={formData.inboundTriggersAllowed}
+                disabled={isSubmitting || inboundGate !== "selected"}
+                onCheckedChange={(checked) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    inboundTriggersAllowed: checked,
+                  }))
+                }
+              />
+            </FieldGroup>
+          </FieldSet>
+        )}
 
         <div className="flex flex-col items-start gap-4">
           <FormFooterButtons

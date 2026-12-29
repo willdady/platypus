@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { workspaceUpdateSchema } from "@platypus/schemas";
 import { expectSentBodyToMatchSchema } from "@/test/test-utils";
 import {
@@ -274,6 +280,72 @@ describe("WorkspaceForm save", () => {
     expect(
       screen.queryByRole("switch", { name: "Owner-managed MCP servers" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("WorkspaceForm Admin controls", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    setDataFor(WORKSPACE_KEY, RESEARCH);
+    setDataFor("/organizations/org1", { inboundTriggerGate: "selected" });
+  });
+
+  it("groups all three admin switches under Admin controls for an Org Admin", () => {
+    renderForm();
+
+    const group = screen.getByRole("group", { name: "Admin controls" });
+    expect(
+      within(group).getByText("Only Org Admins can see and change these."),
+    ).toBeInTheDocument();
+    expect(
+      within(group).getByRole("switch", { name: "Owner-managed providers" }),
+    ).toBeInTheDocument();
+    expect(
+      within(group).getByRole("switch", {
+        name: "Owner-managed MCP servers",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(group).getByRole("switch", { name: "Allow Inbound Triggers" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no trace of Admin controls to a Workspace Owner who isn't one", () => {
+    authState.actor = "workspace-owner";
+    renderForm();
+
+    expect(
+      screen.queryByRole("group", { name: "Admin controls" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Admin controls")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Only Org Admins can see and change these."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: "Allow Inbound Triggers" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("saves a switch and a Workspace field together with one Save", async () => {
+    const fetchMock = stubAcceptedSave(RESEARCH);
+    renderForm();
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Renamed" },
+    });
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Owner-managed MCP servers" }),
+    );
+    save();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, workspaceUpdateSchema),
+    ).toMatchObject({
+      name: "Renamed",
+      providerSelfManagement: false,
+      mcpSelfManagement: true,
+    });
   });
 });
 

@@ -44,7 +44,7 @@ import {
   SwitchToggleSkeleton,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useConfirmFlow } from "@/hooks/use-delete-flow";
 import { useRouter } from "next/navigation";
@@ -55,6 +55,8 @@ import { copyWithToast } from "@/lib/clipboard";
 import { Eye, EyeOff, Copy, RefreshCw } from "lucide-react";
 import { workspaceRoutes } from "@/lib/routes";
 import { toggleInList } from "@/lib/toggle-in-list";
+
+const SIGNING_SECRET_SECTION_ID = "signing-secret";
 
 type WebhookFormProps = {
   orgId: string;
@@ -153,6 +155,8 @@ function WebhookFormSkeleton({ editing }: { editing: boolean }) {
 
 function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
   const router = useRouter();
+  const routes = workspaceRoutes(orgId, workspaceId).settings;
+  const signingSecretRef = useRef<HTMLDivElement>(null);
 
   const [showSecret, setShowSecret] = useState(false);
 
@@ -171,7 +175,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
     toFieldChange,
     clearErrors,
     submit,
-  } = useEntityForm<typeof INITIAL_DATA, unknown, Webhook>({
+  } = useEntityForm<typeof INITIAL_DATA, Webhook, Webhook>({
     initialData: INITIAL_DATA,
     entity: "webhooks",
     scope: { orgId, workspaceId },
@@ -194,8 +198,12 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
       headers: rowsToRecord(data.headers, null),
     }),
     successMessage: () => (isEditMode ? "Webhook updated" : "Webhook created"),
-    onSuccess: () =>
-      router.push(workspaceRoutes(orgId, workspaceId).settings.webhooks),
+    onSuccess: (saved) =>
+      router.push(
+        isEditMode
+          ? routes.webhooks
+          : `${routes.webhookDetail(saved.id)}#${SIGNING_SECRET_SECTION_ID}`,
+      ),
   });
 
   const { dialogProps, openDeleteDialog } = useEntityDelete({
@@ -203,9 +211,21 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
     scope: { orgId, workspaceId },
     id: webhookId,
     successMessage: "Webhook deleted",
-    onSuccess: () =>
-      router.push(workspaceRoutes(orgId, workspaceId).settings.webhooks),
+    onSuccess: () => router.push(routes.webhooks),
   });
+
+  const signingSecretShown = isEditMode && Boolean(webhook);
+
+  useEffect(() => {
+    if (!signingSecretShown) return;
+    if (window.location.hash !== `#${SIGNING_SECRET_SECTION_ID}`) return;
+    history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}`,
+    );
+    signingSecretRef.current?.scrollIntoView({ block: "start" });
+  }, [signingSecretShown]);
 
   const { events, headers } = formData;
 
@@ -342,7 +362,11 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
           </Field>
 
           {isEditMode && webhook && (
-            <Field>
+            <Field
+              id={SIGNING_SECRET_SECTION_ID}
+              ref={signingSecretRef}
+              className="scroll-mt-4"
+            >
               <FieldLabel htmlFor="webhook-signing-secret">
                 Signing secret
               </FieldLabel>
@@ -439,7 +463,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
       {...loadState}
       subject="webhook"
       skeleton={<WebhookFormSkeleton editing={isEditMode} />}
-      backHref={workspaceRoutes(orgId, workspaceId).settings.webhooks}
+      backHref={routes.webhooks}
       backLabel="Back to Webhooks"
     >
       {form}

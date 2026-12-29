@@ -74,15 +74,16 @@ Go to **Workspace settings → Webhooks** and click **Add webhook**.
   `Authorization` header your endpoint expects). Click **Add header** for each
   one.
 
-### Save, then reopen to get the signing secret
+### Save and get the signing secret
 
-On save, Platypus generates a **signing secret** for the Webhook. Every delivery
-is signed with it so you can verify the request really came from Platypus — see
+On save, Platypus generates a **signing secret** for the Webhook and opens the
+new Webhook's page with the **Signing secret** field in view. Every delivery is
+signed with it so you can verify the request really came from Platypus — see
 [Verifying the signature](#verifying-the-signature).
 
-The create form does **not** show it. Saving returns you to the Webhooks list;
-open the Webhook again and the **Signing secret** field appears, with buttons to
-reveal, copy, and **Regenerate** it.
+The secret starts masked. Use the field's buttons to reveal or copy it, or
+**Regenerate** it. The field stays on the Webhook's page, so you can come back
+to it whenever you need.
 
 **Regenerate** invalidates the current secret immediately, so a receiver still
 verifying with the old one rejects every delivery until you update it.
