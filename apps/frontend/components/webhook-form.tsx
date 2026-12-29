@@ -44,7 +44,7 @@ import {
   SwitchToggleSkeleton,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useConfirmFlow } from "@/hooks/use-delete-flow";
 import { useRouter } from "next/navigation";
@@ -56,7 +56,7 @@ import { Eye, EyeOff, Copy, RefreshCw } from "lucide-react";
 import { workspaceRoutes } from "@/lib/routes";
 import { toggleInList } from "@/lib/toggle-in-list";
 
-export const SIGNING_SECRET_SECTION_ID = "signing-secret";
+const SIGNING_SECRET_SECTION_ID = "signing-secret";
 
 type WebhookFormProps = {
   orgId: string;
@@ -157,28 +157,27 @@ type SigningSecretFieldProps = {
   secret: string;
   disabled: boolean;
   onRegenerate: () => void;
+  sectionRef: RefObject<HTMLDivElement | null>;
 };
 
 function SigningSecretField({
   secret,
   disabled,
   onRegenerate,
+  sectionRef,
 }: SigningSecretFieldProps) {
   const [showSecret, setShowSecret] = useState(false);
-  const fieldRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (window.location.hash !== `#${SIGNING_SECRET_SECTION_ID}`) return;
-    history.replaceState(null, "", window.location.pathname);
-    fieldRef.current?.scrollIntoView({ block: "start" });
-  }, []);
 
   const handleCopySecret = async () => {
     await copyWithToast(secret, "Signing secret copied to clipboard");
   };
 
   return (
-    <div id={SIGNING_SECRET_SECTION_ID} ref={fieldRef} className="scroll-mt-4">
+    <div
+      id={SIGNING_SECRET_SECTION_ID}
+      ref={sectionRef}
+      className="scroll-mt-4"
+    >
       <Field>
         <FieldLabel htmlFor="webhook-signing-secret">Signing secret</FieldLabel>
         <div className="flex items-center gap-2">
@@ -227,6 +226,7 @@ function SigningSecretField({
 function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
   const router = useRouter();
   const routes = workspaceRoutes(orgId, workspaceId).settings;
+  const signingSecretRef = useRef<HTMLDivElement>(null);
 
   const isEditMode = !!webhookId;
 
@@ -281,6 +281,19 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
     successMessage: "Webhook deleted",
     onSuccess: () => router.push(routes.webhooks),
   });
+
+  const signingSecretShown = isEditMode && Boolean(webhook);
+
+  useEffect(() => {
+    if (!signingSecretShown) return;
+    if (window.location.hash !== `#${SIGNING_SECRET_SECTION_ID}`) return;
+    history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}`,
+    );
+    signingSecretRef.current?.scrollIntoView({ block: "start" });
+  }, [signingSecretShown]);
 
   const { events, headers } = formData;
 
@@ -413,6 +426,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
               secret={webhook.signingSecret}
               disabled={isSubmitting}
               onRegenerate={() => regenerateSecret.request(webhook)}
+              sectionRef={signingSecretRef}
             />
           )}
 

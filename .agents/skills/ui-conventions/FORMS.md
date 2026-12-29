@@ -17,10 +17,10 @@ the two applies falls out of the entity's shape in the route tree:
 | Singleton         | one per Workspace/Org/account, so there is no list | stay       | Sandbox, Organization, Workspace, Profile                                                  |
 | Dialog or inline  | not a page at all                                  | stay       | Members, Invitations, everything in a Session                          |
 
-Read the shape off `apps/frontend/app`. `settings/webhooks/[webhookId]`
-renders the webhook edit form — a webhook has no detail page, so leaving the
-form means returning to `settings/webhooks`. A board does have a page, and its
-form lives at `boards/[boardId]/settings`, so saving keeps you there.
+Read the shape off `apps/frontend/app`. A webhook's form is its own page at
+`settings/webhooks/[webhookId]`, but saving an existing Webhook leaves for
+`settings/webhooks`. A board does have a page, and its form lives at
+`boards/[boardId]/settings`, so saving keeps you there.
 
 Staying means `mutate()` (or `router.refresh()`) plus a `successMessage`
 toast. Never `router.push` to the page you are already on.
@@ -37,8 +37,9 @@ That holds for `useDeleteFlow`, which takes no `successMessage`, and for a
 hand-built dialog like `RemoveMemberDialog`.
 
 **Creating always navigates** — to the new entity where it has a page of its
-own, otherwise to the list it now belongs to. An A2A endpoint is the one
-create that lands on its own edit form, at the Access section.
+own, otherwise to the list it now belongs to. A new A2A endpoint lands on its
+edit form at the Access section; a new Webhook lands on its own page at the
+signing secret.
 
 **Deleting navigates away** from whatever it destroyed: to the list for a
 collection member, to the parent otherwise. A singleton has nowhere else to
