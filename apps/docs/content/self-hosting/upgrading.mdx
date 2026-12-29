@@ -242,7 +242,8 @@ An Artifact it created still carries `createdByAgentName`.
 Detaching a Shared Agent is refused with `409` while it is replying in any
 Session in that Workspace, including an A2A Session, a Trigger run or a
 delegated task, or while a task it delegated there is still running; replies in
-other Workspaces and stale runs don't block it. Attaching the Shared Agent again
+other Workspaces and stale runs don't block it. It is also refused with `409`
+while a Trigger in that Workspace uses the Agent. Attaching the Shared Agent again
 brings it back to the sidebar and makes its Sessions continuable. Its pin,
 hidden mark and A2A endpoints removed at detach do not come back.
 

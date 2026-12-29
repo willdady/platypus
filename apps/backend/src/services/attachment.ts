@@ -18,6 +18,7 @@ import {
   ValidationError,
 } from "../errors.ts";
 import { isScopedResourceType, resolveOrgScoped } from "./scoped-resource.ts";
+import { requireNoTriggers } from "./agent.ts";
 import { agentPinWhere, agentHiddenWhere } from "./agent-marks.ts";
 import { liveAgentSessionRun } from "../runs/agent-session-run-heartbeat.ts";
 import { anyDelegatedTaskRunIsLive } from "./delegated-agent-sessions.ts";
@@ -198,6 +199,8 @@ async function lockAgentForDetach(
     .for("update")
     .limit(1);
   if (!agent) return;
+
+  await requireNoTriggers(tx, agentId, "detach", workspaceId);
 
   const [running] = await tx
     .select({ id: agentSessionTable.id })

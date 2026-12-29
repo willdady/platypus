@@ -657,6 +657,10 @@ Its row has no **Restore** and no ⋮ menu, and you can't see its
 Instructions, model, Tools or other settings from the Workspace.
 
 The detach confirmation says its Sessions here are kept and become read-only.
+Detaching is refused while a Trigger in that Workspace uses the Agent, naming
+the Triggers; delete them or switch them to another Agent first. Triggers in
+other Workspaces don't block a detach.
+
 Detaching is refused while the Agent is replying in any Session in that
 Workspace, including an A2A Session, a Trigger run or a delegated task, or while
 a task it delegated is still running there even if its own reply has ended; the

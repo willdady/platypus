@@ -425,15 +425,21 @@ export async function updateAgent(
   return { row };
 }
 
-async function requireNoTriggers(
+export async function requireNoTriggers(
   tx: Tx,
   agentId: string,
   action: string,
+  workspaceId?: string,
 ): Promise<void> {
   const triggers = await tx
     .select({ name: triggerTable.name })
     .from(triggerTable)
-    .where(eq(triggerTable.agentId, agentId));
+    .where(
+      and(
+        eq(triggerTable.agentId, agentId),
+        workspaceId ? eq(triggerTable.workspaceId, workspaceId) : undefined,
+      ),
+    );
   if (triggers.length > 0) {
     throw inUseConflict(
       "agent",

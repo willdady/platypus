@@ -115,6 +115,40 @@ describe("detaching a Shared Agent", () => {
     expect(fake.tables.attachment).toEqual([]);
   });
 
+  it("is refused with 409 while a Trigger here uses it", async () => {
+    mockSession();
+    const fake = world({
+      trigger: [{ id: "t1", workspaceId, agentId: "agent-1", name: "Digest" }],
+    });
+
+    const res = await app.request(`${baseUrl}/agent/agent-1`, {
+      method: "DELETE",
+    });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error:
+        'Cannot detach: this agent is used by 1 trigger ("Digest"). Delete it or switch it to another agent first.',
+    });
+    expect(fake.tables.attachment).toHaveLength(1);
+  });
+
+  it("is allowed while only another Workspace's Trigger uses it", async () => {
+    mockSession();
+    const fake = world({
+      trigger: [
+        { id: "t1", workspaceId: "ws-2", agentId: "agent-1", name: "Digest" },
+      ],
+    });
+
+    const res = await app.request(`${baseUrl}/agent/agent-1`, {
+      method: "DELETE",
+    });
+
+    expect(res.status).toBe(200);
+    expect(fake.tables.attachment).toEqual([]);
+  });
+
   it("still removes the Agent's endpoints and pin when detach succeeds", async () => {
     mockSession();
     const fake = world({
