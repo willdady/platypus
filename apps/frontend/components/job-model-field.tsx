@@ -68,7 +68,6 @@ export function JobModelField({
   onSettingsChange,
   error,
   disabled,
-  readOnly,
 }: {
   label: string;
   name: string;
@@ -81,7 +80,6 @@ export function JobModelField({
   onSettingsChange: (settings: JobSettings | null) => void;
   error?: string | null;
   disabled?: boolean;
-  readOnly?: boolean;
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const entry = models.find((model) => model.id === value);
@@ -98,7 +96,7 @@ export function JobModelField({
         <Select
           value={value || NO_MODEL}
           onValueChange={(next) => onChange(next === NO_MODEL ? "" : next)}
-          disabled={disabled || readOnly}
+          disabled={disabled}
         >
           <SelectTrigger
             id={name}
@@ -126,7 +124,7 @@ export function JobModelField({
           type="button"
           variant="outline"
           onClick={() => setSettingsOpen(true)}
-          disabled={value === "" || (disabled && !readOnly)}
+          disabled={value === "" || disabled}
           aria-label={`${label} settings`}
         >
           <Settings2 />
@@ -144,7 +142,6 @@ export function JobModelField({
           modelId={value}
           map={reasoningControlsFor(provider, entry)}
           settings={settings}
-          readOnly={readOnly}
           onSubmit={(next) => {
             onSettingsChange(next);
             setSettingsOpen(false);
@@ -161,7 +158,6 @@ function JobSettingsDialog({
   modelId,
   map,
   settings,
-  readOnly,
   onSubmit,
   onClose,
 }: {
@@ -169,7 +165,6 @@ function JobSettingsDialog({
   modelId: string;
   map: ReturnType<typeof reasoningControlsFor>;
   settings: JobSettings | null;
-  readOnly?: boolean;
   onSubmit: (settings: JobSettings | null) => void;
   onClose: () => void;
 }) {
@@ -227,19 +222,13 @@ function JobSettingsDialog({
                 map={map}
                 value={draft}
                 onChange={patch}
-                disabled={readOnly}
                 budgetError={errors.thinkingBudget}
               />
             </FieldSet>
           )}
           <FieldSet>
             <FieldLegend variant="label">Sampling</FieldLegend>
-            <SamplingControls
-              value={draft}
-              onChange={patch}
-              errors={errors}
-              disabled={readOnly}
-            />
+            <SamplingControls value={draft} onChange={patch} errors={errors} />
           </FieldSet>
           <DialogFooter>
             <Button
@@ -247,9 +236,9 @@ function JobSettingsDialog({
               variant="outline"
               onClick={() => confirmDiscard(onClose)}
             >
-              {readOnly ? "Close" : "Cancel"}
+              Cancel
             </Button>
-            {!readOnly && <Button type="submit">Save</Button>}
+            <Button type="submit">Save</Button>
           </DialogFooter>
         </form>
       </DialogContent>

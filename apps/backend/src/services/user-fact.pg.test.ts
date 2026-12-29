@@ -59,6 +59,8 @@ afterAll(async () => {
 beforeEach(async () => {
   await client.query(`
     DELETE FROM "user_fact";
+    DELETE FROM "trigger";
+    DELETE FROM "agent";
     DELETE FROM "organization";
     DELETE FROM "user";
     INSERT INTO "user" ("id", "name", "email") VALUES
