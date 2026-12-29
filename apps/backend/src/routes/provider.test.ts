@@ -46,6 +46,10 @@ describe("Provider Routes", () => {
   const orgId = "org-1";
   const workspaceId = "ws-1";
   const baseUrl = `/organizations/${orgId}/workspaces/${workspaceId}/providers`;
+  const rejectedEmbeddingDimensions = {
+    code: "unrecognized_keys",
+    keys: ["embeddingDimensions"],
+  };
 
   const world = (
     options: {
@@ -311,12 +315,7 @@ describe("Provider Routes", () => {
 
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({
-        error: [
-          expect.objectContaining({
-            code: "unrecognized_keys",
-            keys: ["embeddingDimensions"],
-          }),
-        ],
+        error: [rejectedEmbeddingDimensions],
       });
       expect(fake.tables.provider).toHaveLength(0);
     });
@@ -600,12 +599,7 @@ describe("Provider Routes", () => {
 
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({
-        error: [
-          expect.objectContaining({
-            code: "unrecognized_keys",
-            keys: ["embeddingDimensions"],
-          }),
-        ],
+        error: [rejectedEmbeddingDimensions],
       });
       expect(fake.tables.provider[0]).toMatchObject({ name: "WS OpenAI" });
     });
@@ -1194,12 +1188,7 @@ describe("Provider Routes", () => {
 
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({
-        error: [
-          expect.objectContaining({
-            code: "unrecognized_keys",
-            keys: ["embeddingDimensions"],
-          }),
-        ],
+        error: [rejectedEmbeddingDimensions],
       });
       expect(mockEmbed).not.toHaveBeenCalled();
     });

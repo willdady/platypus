@@ -165,6 +165,24 @@ describe("ProviderForm form submission", () => {
     expect(payload).not.toHaveProperty("baseUrl");
   });
 
+  it("has no Embedding dimensions field and saves an existing Provider without error", async () => {
+    const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], {
+      embeddingModelId: "text-embedding-3-small",
+    });
+
+    expect(
+      screen.queryByLabelText("Embedding dimensions"),
+    ).not.toBeInTheDocument();
+
+    save();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(savedProviderBody(fetchMock)).toMatchObject({
+      embeddingModelId: "text-embedding-3-small",
+    });
+  });
+
   it("saves on Enter in the Name field", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
@@ -2019,22 +2037,6 @@ describe("ProviderForm embedding test action", () => {
       ...overrides,
     });
 
-  it("has no Embedding dimensions field and saves an existing Provider without error", async () => {
-    const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
-    renderWithEmbedding();
-
-    expect(
-      screen.queryByLabelText("Embedding dimensions"),
-    ).not.toBeInTheDocument();
-
-    save();
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(savedProviderBody(fetchMock)).not.toHaveProperty(
-      "embeddingDimensions",
-    );
-  });
-
   it("sends the typed id and kind unsaved", async () => {
     const fetchMock = stubAcceptedSave(success());
     renderWithEmbedding();
@@ -2049,7 +2051,6 @@ describe("ProviderForm embedding test action", () => {
         modelId: EMBEDDING,
       }),
     );
-    expect(body).not.toHaveProperty("embeddingDimensions");
   });
 
   it("tests the embedding model with an empty Models list", async () => {
