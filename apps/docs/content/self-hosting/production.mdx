@@ -222,7 +222,7 @@ behind in the bucket.
   `ALLOWED_ORIGINS` if you set it.
 - `BETTER_AUTH_SECRET` a real random value, not the placeholder.
 - The first admin's password changed in the app. Editing `ADMIN_PASSWORD` after
-  first boot does nothing, and the original is in the backend's first-boot log.
+  first boot does nothing, and the original stays readable in `.env`.
 - Sign-up left at its default, invitation-only, unless you mean for anyone who
   can reach the frontend to be able to register.
 - A rate limit at the proxy on sign-in, password changes and invitation links.

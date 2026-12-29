@@ -85,6 +85,22 @@ describe("seedFirstBoot", () => {
     });
   });
 
+  it("logs the admin's email but never the password", async () => {
+    const logged = (["info", "warn", "error"] as const).map((level) =>
+      vi.spyOn(logger, level),
+    );
+    const fake = createFakeDb();
+
+    await seedFirstBoot(asSeedDb(fake), {
+      createUser: createUserApi(fake.tables),
+      env: VALID_ENV,
+    });
+
+    const output = JSON.stringify(logged.flatMap((spy) => spy.mock.calls));
+    expect(output).toContain(VALID_ENV.ADMIN_EMAIL);
+    expect(output).not.toContain(VALID_ENV.ADMIN_PASSWORD);
+  });
+
   it("writes nothing and names the missing variable when ADMIN_EMAIL is unset", async () => {
     const fake = createFakeDb();
     const createUser = createUserApi(fake.tables);

@@ -139,8 +139,9 @@ export const seedFirstBoot = async (
       },
       "Seeded Default Organization, admin user and membership",
     );
-    logger.info(`- Default credentials: ${email} / ${password}`);
-    logger.info("⚠️  Please change the default password after first login!");
+    logger.info(
+      `Sign in as ${email} with the ADMIN_PASSWORD you set, and change it after first login.`,
+    );
 
     return result;
   } catch (error) {
