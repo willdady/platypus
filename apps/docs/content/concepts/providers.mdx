@@ -54,8 +54,8 @@ can select its models, but opens it read-only with **API key** and **Headers**
 empty. A Shared Provider's credentials are hidden inside every Workspace, Org
 Admins included; an Org Admin reads them from the Organization.
 
-**Why this matters to you:** the models you can pick on a Session or an Agent come
-from the Providers available in your Workspace. If a model you expect isn't
+**Why this matters to you:** the models you can pick on an Agent come from the
+Providers available in your Workspace. If a model you expect isn't
 there, it's because no available Provider has it enabled — whoever manages that
 Provider controls the list.
 
@@ -96,13 +96,13 @@ using it runs on the new model, and nothing pins an in-progress
 conversation to the model it started on.
 
 <Callout type="warning">
-  Aliases work on the **Agent model only**. A Provider's own **Memory extraction
-  model** and **Embedding model ID** name a real model id and don't resolve
-  aliases. The **Memory extraction model** offers the model ids from the
-  **Models** list, never an alias. **Embedding model ID** is typed: typing
-  `flagship` there saves, is sent to the vendor as if it were a model id, and
-  the job fails. Use the plug icon beside the field to test the id before you
-  save.
+  Aliases work only on an Agent's model and its **Fallback model**. A Provider's
+  own **Memory extraction model** and **Embedding model ID** name a real model
+  id and don't resolve aliases. The **Memory extraction model** offers the model
+  ids from the **Models** list, never an alias. **Embedding model ID** is typed:
+  typing `flagship` there saves, is sent to the vendor as if it were a model id,
+  and the job fails. Use the plug icon beside the field to test the id before
+  you save.
 </Callout>
 
 Once a model has an alias, the picker offers the alias and not the underlying
@@ -165,7 +165,9 @@ doesn't offer it, and does nothing there. Switch back, and it applies again.
 
 A **Memory extraction model** saved before it was chosen from a list may name a
 model that is not on it. It keeps working, and the form marks it **not in the
-model list** until you add that model or choose another.
+model list** until you add that model or choose another. Once you add or remove
+any model, the Provider won't save until the **Memory extraction model** is on
+the list or set to **None**. The same applies if you remove the model it uses.
 
 ## Testing a model
 
@@ -190,16 +192,15 @@ request the API refuses before it reaches the Provider — typically a field the
 form has not filled in yet — is reported as **Could not run the test**, with the
 reason; it says nothing about the connection.
 
-| The test says                            | What it means                                                                                                                                             |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Connection successful**                | The Provider answered on that model.                                                                                                                      |
-| **API key rejected**                     | The key in the form was refused. Check it, and any custom header the vendor needs for authentication.                                                     |
-| **Model not available on this Provider** | The model id is not one this Provider serves.                                                                                                             |
-| **API mode wrong for this server**       | The server does not fully support the selected **API mode**. OpenAI-compatible servers such as vLLM or Ollama usually need **Chat Completions**.          |
-| **Base URL unreachable**                 | Platypus could not reach the server: a wrong URL, a DNS failure, a TLS certificate problem, a refused connection, or no answer before the test's timeout. |
-| **Reachable but rate limited**           | The connection works; the Provider is refusing requests for now. This is a warning, not a configuration error — try again later.                          |
-| **Embeddings not supported**             | The Provider type has no embedding model, so no request was sent. Choose a Provider type that supports text embeddings.                                   |
-| **Unknown error**                        | The Provider rejected the request for a reason Platypus does not recognise. The Provider's own message is shown with it.                                  |
+| The test says                            | What it means                                                                                                                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Connection successful**                | The Provider answered on that model.                                                                                                                                                              |
+| **API key rejected**                     | The key in the form was refused. Check it, and any custom header the vendor needs for authentication.                                                                                             |
+| **Model not available on this Provider** | The Provider answered that it has no such model or no such address. Check the model id, then the path in **Base URL**, then try **API mode** **Chat Completions** on an OpenAI-compatible server. |
+| **API mode wrong for this server**       | The server refused the Responses API by name. Set **API mode** to **Chat Completions**, which OpenAI-compatible servers such as vLLM or Ollama usually need.                                      |
+| **Base URL unreachable**                 | Platypus could not reach the server: a wrong URL, a DNS failure, a TLS certificate problem, a refused connection, or no answer before the test's timeout.                                         |
+| **Reachable but rate limited**           | The connection works; the Provider is refusing requests for now. This is a warning, not a configuration error — try again later.                                                                  |
+| **Unknown error**                        | The Provider rejected the request for a reason Platypus does not recognise. The Provider's own message is shown with it.                                                                          |
 
 Every Provider failure shows the Provider's own message verbatim, so a proxy's
 or a vendor's explanation is not lost.
@@ -216,7 +217,7 @@ Workspace Owner where an Org Admin has turned on **Owner-managed providers**. It
 is absent from a read-only Provider, such as a Shared Provider opened from a
 Workspace.
 
-### Testing the Embedding Model
+### Testing the embedding model
 
 **Embedding model ID** has the same plug icon beside it. It asks the Provider for
 one embedding of a short fixed string, using the form as it currently stands and
@@ -225,13 +226,12 @@ not have to appear in the **Models** list. The test needs the API key, not a
 Name or a memory extraction model.
 
 The embedding test waits **30 seconds** before giving up. A Provider type with
-no embedding model, such as Anthropic, reports **Embeddings not supported**
-without sending a request.
+no embedding model, such as Anthropic, has no **Embedding model ID** field.
 
 Use the result before you save. A success names the model and the number of
 dimensions the Provider returned. That number is the vendor's, not the form's:
-if it differs from **Embedding dimensions**, the test warns with both numbers,
-because saving a mismatched count breaks memory embeddings.
+if it differs from **Embedding dimensions**, the test warns with both numbers.
+Set the field to the number the test returned.
 
 The verdict appears beneath the field and follows the same rules as a model
 card's: changing any Provider field clears it, and the **×** in its corner closes
@@ -286,18 +286,19 @@ vLLM or LiteLLM endpoint, or Bedrock. An Agent's **Web search** switch is
 disabled when its Provider's field resolves to no search.
 
 <Callout type="warning">
-  **Selecting a backend that reads pages lets the model fetch any URL your
-  deployment can reach, short of what the egress guard blocks.** A backend
-  supplies its own search, and optionally a page reader; where it supplies both,
-  every searching turn on that Provider can fetch pages by URL from your
-  deployment. The vendors' built-in search runs on the vendor's side — some open
-  pages as part of searching, but nothing is fetched from your deployment. There
-  is no separate setting for it: the reader comes with the backend, so the
-  decision is which backend you select. What a fetch may reach is bounded by
-  [the egress guard](/self-hosting/configuration#the-egress-guard). Platypus
-  does not check `robots.txt` for a backend's reader, though the backend itself
-  may; the **Web Fetch** Tool set honours it unless an Operator has turned that
-  off.
+  **Selecting a backend that reads pages lets the model open any URL the egress
+  guard allows.** A backend supplies its own search, and optionally a page
+  reader; where it supplies both, every searching turn on that Provider can open
+  pages by URL. Where the fetch runs depends on the backend: Exa reads pages
+  from its own servers, while another Plugin may fetch from your deployment and
+  reach whatever it can reach. The vendors' built-in search runs on the vendor's
+  side — some open pages as part of searching, but nothing is fetched from your
+  deployment. There is no separate setting for it: the reader comes with the
+  backend, so the decision is which backend you select. What a fetch may reach
+  is bounded by [the egress
+  guard](/self-hosting/configuration#the-egress-guard). Platypus does not check
+  `robots.txt` for a backend's reader, though the backend itself may; the **Web
+  Fetch** Tool set honours it unless an Operator has turned that off.
 </Callout>
 
 Three things the field tells you about a selection:

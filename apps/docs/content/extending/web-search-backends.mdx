@@ -41,13 +41,15 @@ it existed keeps working. What it carries is worth taking, though — see
 [the signal](#the-signal-your-executors-get).
 
 Supplying `read_url` is a bigger decision than it looks: it means an Agent with
-**Web search** on gets page fetching **from your deployment** on every Provider
-pointed at your backend. A vendor's built-in search runs on the vendor's side — OpenAI's
-opens pages as part of searching — but fetches nothing from your deployment.
-`read_url` also does **not** check
-`robots.txt`, whereas the `fetchUrl` tool in `@platypus/web-fetch` honours it
-unless an Operator turns that off — if your upstream should honour it, that is
-your executor's job, and your Plugin's config is where the switch for it belongs.
+**Web search** on can open pages by URL on every Provider pointed at your
+backend. If your executor fetches the page itself, that happens **from your
+deployment**; if it hands the URL to a hosted API, as `@platypus/exa` does, that
+service fetches it. A vendor's built-in search runs on the vendor's side —
+OpenAI's opens pages as part of searching — but fetches nothing from your
+deployment. `read_url` also does **not** check `robots.txt`, whereas the
+`fetchUrl` tool in `@platypus/web-fetch` honours it unless an Operator turns
+that off — if your upstream should honour it, that is your executor's job, and
+your Plugin's config is where the switch for it belongs.
 
 What core owns, and you therefore cannot change: the tool names the model sees,
 their input schemas, their descriptions, the caps below, pagination, the per-call

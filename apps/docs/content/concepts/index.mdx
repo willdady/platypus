@@ -50,9 +50,10 @@ though: they can open any Workspace in the Organization.
 
 ### Session
 
-A **Session** is a saved conversation. It's a sequence of messages plus the
-configuration used to produce the assistant's replies. Every back-and-forth you
-have lives in a Session, and Sessions persist so you can return to them later.
+A **Session** is a saved conversation with one **Agent**. It holds the messages;
+the model, Instructions and tools come from the Agent, so editing the Agent
+changes how its existing Sessions continue. Every back-and-forth you have lives
+in a Session, and Sessions persist so you can return to them later.
 
 Each round of the conversation — you send a message, the assistant streams a
 reply — is a **Turn**. A turn runs against an **Agent**.
@@ -62,10 +63,10 @@ A Turn runs on the server, so it keeps going if you close the tab.
 
 ### Agent
 
-An **Agent** is a reusable preset for how the assistant should behave. Instead of
-picking a model and writing instructions every time, you configure an Agent
-once — its **Provider** and model, its **Instructions**, its tools, its
-**Skills**, and any **Sub-Agents** — and then select it on a Session.
+An **Agent** is a reusable preset for how the assistant should behave. You
+configure it once — its **Provider** and model, its **Instructions**, its tools,
+its **Skills**, and any **Sub-Agents** — then open it to start a Session. A
+Session keeps the Agent it started with.
 
 The [Agents & Sub-Agents](/concepts/agents) page goes deeper.
 

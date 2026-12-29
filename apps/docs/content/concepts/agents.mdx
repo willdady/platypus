@@ -7,10 +7,9 @@ description: Agents are reusable presets that pin a model, Instructions, tools, 
 
 ## Agent
 
-An **Agent** is a saved configuration for how the assistant should behave. Rather
-than choosing a model and writing instructions every time you start a
-conversation, you set it all up once on an Agent and then pick that Agent on a
-Session.
+An **Agent** is a saved configuration for how the assistant should behave. You
+set it up once, then open it to start a Session. Every Session belongs to one
+Agent, and that never changes.
 
 An Agent pins together:
 
@@ -19,7 +18,7 @@ An Agent pins together:
 - a **Model** to run on, picked from one of the Workspace's Providers,
 - **Instructions** that shape its personality and behaviour,
 - **generation parameters** (such as temperature), and **Max steps**, which caps
-  how many tool-calling steps a turn can take,
+  how many model calls a Turn or run can make, including the final answer,
 - the **tools** it's allowed to use (see [Tools, tool sets & MCP](/concepts/tools)),
 - any **[Skills](/concepts/skills)** it can draw on,
 - and any **Sub-Agents** it can delegate to.
@@ -37,12 +36,14 @@ tweak them in one place.
 
 An Agent can be **archived** instead of deleted. It stops being offered — it
 leaves the sidebar, pickers and command menu — and sits in a collapsed
-**Archived** list until someone with the right role restores it. Its Sessions,
-Provider, model, Instructions, tools, Skills, pins, A2A endpoints and Sub-Agent
-links are kept, so restoring it brings all of that back; while archived it can't
-be used, and its Sessions are read-only. Archiving is refused while a Trigger
-uses it or it is replying in any Session, including while it works on a
-delegated task. See [Archive and restore an
+**Archived** list until someone with the right role restores it. Its Sessions
+and settings are kept; while archived it can't be used, and its Sessions are
+read-only. Restoring a Workspace Agent also brings back its pin, A2A endpoints
+and Sub-Agent links. A Shared Agent has to be detached before it is archived, so
+after a restore it must be attached to each Workspace again, and its pins and
+A2A endpoints don't return. Archiving is refused while a Trigger uses it or it
+is replying in any Session, including while it works on a delegated task. See
+[Archive and restore an
 Agent](/building-with-platypus/agents#archive-and-restore-an-agent).
 
 ## Sub-Agent

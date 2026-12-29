@@ -35,11 +35,12 @@ at once. No drift, no copy-paste.
 
 ### Nothing is shared on your behalf
 
-That rule bites when you Promote an Agent: it's **refused** while
-its Provider, any of its Skills or Sub-Agents, or any MCP it's granted is still
-Workspace-scoped. Promote the Skills and Sub-Agents first. A Provider or MCP
-can't be promoted; recreate it at Organization scope (see [Promote](#promote)).
-Nothing reaches Organization scope unless an Org Admin chose it.
+That rule bites when you Promote an Agent: it's **refused** while its Provider,
+its Fallback model's Provider, any of its Skills or Sub-Agents, or any MCP it's
+granted is still Workspace-scoped. Promote the Skills and Sub-Agents first. A
+Provider or MCP can't be promoted; recreate it at Organization scope (see
+[Promote](#promote)). Nothing reaches Organization scope unless an Org Admin
+chose it.
 
 ### The Sandbox is the exception, and deliberately so
 
@@ -55,7 +56,8 @@ Workspace's files are reachable from another's.
 
 The corollary: the same Shared Agent behaves differently per Workspace. Attached
 to a Workspace with no Sandbox configured, its shell and filesystem tools aren't
-there for that turn — and nothing says so; see [Two switches, both
+there for that turn, and the Session doesn't say so. The **Sandbox** item on the
+Agent's form in that Workspace carries a warning. See [Two switches, both
 required](/concepts/sandboxes#two-switches-both-required).
 
 ## Attachment
@@ -78,22 +80,23 @@ Agent is missing something in a Workspace, **Manage attachments** marks that
 Workspace and offers **Attach missing**.
 
 Detaching a Shared Agent removes it from that Workspace's lists and deletes its
-A2A endpoints and pin there, but its Sessions stay. When it has an interactive
-or A2A Session in the Workspace it moves to the Workspace's **Archived** list
-badged **Detached**, and those Sessions can still be read, stopped and deleted —
-only their other changes are refused. Attaching the Agent again brings it and
-its Sessions back; the pin and A2A endpoints do not return.
+A2A endpoints and pin there, but its Sessions stay. When it has an interactive,
+A2A or delegated Session in the Workspace it moves to the Workspace's
+**Archived** list badged **Detached**, and those Sessions can still be read,
+stopped and deleted — only their other changes are refused. Attaching the Agent
+again brings it and its Sessions back; the pin and A2A endpoints do not return.
 
 ## Archive
 
 Archiving a Shared Agent hides it from Workspace lists, pickers and the command
 menu while keeping its configuration and Sessions. An Org Admin archives it from
 **Organization settings → Agents**, which requires detaching it from every
-Workspace and removing it from every Blueprint first; detaching already deletes
-the Workspace's pins and A2A endpoints for it and keeps its Sessions there
-read-only. Archived Shared Agents wait in the **Archived** section of that page
-until an Org Admin restores them; a Shared Agent that is only detached from a
-Workspace waits in that Workspace's **Archived** section instead.
+Workspace and removing it from every Blueprint first. Any Trigger that still
+uses it must be deleted or switched to another Agent too. Detaching already
+deletes the Workspace's pins and A2A endpoints for it and keeps its Sessions
+there read-only. Archived Shared Agents wait in the **Archived** section of that
+page until an Org Admin restores them; a Shared Agent that is only detached from
+a Workspace waits in that Workspace's **Archived** section instead.
 
 ## Promote
 
@@ -151,9 +154,10 @@ person accepts is fitted out automatically.
 
 Nothing in the Blueprint screen reports the skip. After applying it, open
 **Workspace settings** and check **Memory extraction Provider** and **Memory
-embedding Provider**. If either is empty, choose a Provider with the model
-configured — **OpenAI**, **OpenRouter**, **Bedrock** or **Google** with an
-embedding model for memory embeddings — or fix the named Provider, then save.
-See [the two Provider dropdowns](/administering/workspaces#the-two-provider-dropdowns).
+embedding Provider**. If either is empty, or still shows a Provider other than
+the one the Blueprint names, choose a Provider with the model configured —
+**OpenAI**, **OpenRouter**, **Bedrock** or **Google** with an embedding model
+for memory embeddings — or fix the named Provider, then save. See [the two
+Provider dropdowns](/administering/workspaces#the-two-provider-dropdowns).
 
 </Callout>
