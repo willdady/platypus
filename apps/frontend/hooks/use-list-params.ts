@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { pageOf, type Page } from "@/components/list-pagination";
+import { pageBounds, pageOf, type Page } from "@/components/list-pagination";
 import { replaceSearchParam } from "@/lib/search-params";
 
 export function useListParams(pageParam?: string) {
@@ -17,6 +17,34 @@ export function useListParams(pageParam?: string) {
     pageOf(pageParam ? searchParams.get(pageParam) : null, items, pageSize);
 
   return { get, set, page };
+}
+
+export function useRequestedPage(pageParam: string): number {
+  const requested = useSearchParams().get(pageParam);
+  return Math.max(Number.parseInt(requested ?? "", 10) || 1, 1);
+}
+
+export function useServerPageBounds(
+  pageParam: string,
+  requestedPage: number,
+  totalCount: number | undefined,
+  pageSize: number,
+): { page: number; pageCount: number; pastEnd: boolean } {
+  const { page, pageCount } = pageBounds(
+    requestedPage,
+    totalCount ?? 0,
+    pageSize,
+  );
+  const pastEnd = totalCount !== undefined && requestedPage > pageCount;
+
+  // why: clamping the request during render loops when two cached pages disagree on the total
+  useEffect(() => {
+    if (pastEnd) {
+      replaceSearchParam(pageParam, page > 1 ? String(page) : null);
+    }
+  }, [pastEnd, page, pageParam]);
+
+  return { page, pageCount, pastEnd };
 }
 
 export function useSearchParamInput(key: string, pageParam?: string) {

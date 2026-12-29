@@ -11,21 +11,19 @@ import {
 import { formatDate } from "@/lib/format-date";
 import { Badge } from "@/components/ui/badge";
 import { Users, Shield, KeyRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth, type User } from "@/components/auth-provider";
-import { replaceSearchParam } from "@/lib/search-params";
 import { joinUrl } from "@/lib/utils";
 import { writeAt, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
-import { useListParams } from "@/hooks/use-list-params";
+import { useRequestedPage, useServerPageBounds } from "@/hooks/use-list-params";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { EmptyCard } from "@/components/empty-card";
 import {
   ListFooter,
   ListPagination,
-  pageBounds,
   serverPage,
 } from "@/components/list-pagination";
 import {
@@ -55,11 +53,7 @@ export function UsersList() {
   const [changingPasswordUser, setChangingPasswordUser] =
     useState<ListedUser | null>(null);
 
-  const { get } = useListParams(PAGE_PARAM);
-  const requestedPage = Math.max(
-    Number.parseInt(get(PAGE_PARAM) ?? "", 10) || 1,
-    1,
-  );
+  const requestedPage = useRequestedPage(PAGE_PARAM);
   const query = new URLSearchParams({
     limit: String(PAGE_SIZE),
     offset: String((requestedPage - 1) * PAGE_SIZE),
@@ -70,22 +64,16 @@ export function UsersList() {
   const { data, error, isLoading, mutate } = useScopedSWR<ListUsersResponse>(
     `auth/admin/list-users?${query.toString()}`,
     {},
-    { keepPreviousData: true },
+    // why: a page revisited within SWR's dedupe window would keep its old total
+    { keepPreviousData: true, dedupingInterval: 0 },
   );
 
-  const { page, pageCount } = pageBounds(
+  const { page, pageCount, pastEnd } = useServerPageBounds(
+    PAGE_PARAM,
     requestedPage,
-    data?.total ?? 0,
+    data?.total,
     PAGE_SIZE,
   );
-  const pastEnd = !!data && requestedPage > pageCount;
-
-  // why: clamping the request during render loops when two cached pages disagree on the total
-  useEffect(() => {
-    if (pastEnd) {
-      replaceSearchParam(PAGE_PARAM, page > 1 ? String(page) : null);
-    }
-  }, [pastEnd, page]);
 
   const deleteFlow = useDeleteFlow<ListedUser>({
     mutate,

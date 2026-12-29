@@ -259,6 +259,21 @@ describe("ArtifactsList", () => {
     expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
   });
 
+  it("falls back a page when the last one empties while the page before still caches the old total", async () => {
+    window.history.replaceState(null, "", "?artifactsPage=2");
+    mockScopedSWR(
+      {
+        "offset=12": list([], 12),
+        "offset=0": list([artifact()], 13),
+      },
+      { strict: true },
+    );
+    renderArtifacts();
+
+    expect(await screen.findByText("Release notes")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+
   it("offers no Rename or Delete to a member who does not own the workspace", async () => {
     authState.ownsWorkspace = false;
     mockScopedSWR({ "/artifacts": list([artifact()]) }, { strict: true });

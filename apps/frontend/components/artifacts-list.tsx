@@ -15,7 +15,6 @@ import { CardGridSkeleton, SkeletonLine } from "@/components/list-skeletons";
 import {
   ListFooter,
   ListPagination,
-  pageBounds,
   serverPage,
 } from "@/components/list-pagination";
 import { ListToolbar } from "@/components/list-toolbar";
@@ -29,7 +28,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
-import { useListParams, useSearchParamInput } from "@/hooks/use-list-params";
+import {
+  useListParams,
+  useRequestedPage,
+  useSearchParamInput,
+  useServerPageBounds,
+} from "@/hooks/use-list-params";
 import { useMutation } from "@/hooks/use-mutation";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { readArtifact } from "@/hooks/use-artifact";
@@ -78,15 +82,10 @@ export function ArtifactsList({
   const { get, set } = useListParams(PAGE_PARAM);
   const type = typeFromParam(get(TYPE_PARAM));
 
-  const requestedPage = Math.max(
-    Number.parseInt(get(PAGE_PARAM) ?? "", 10) || 1,
-    1,
-  );
-  const [knownTotal, setKnownTotal] = useState(0);
-  const bounds = pageBounds(requestedPage, knownTotal, PAGE_SIZE);
+  const requestedPage = useRequestedPage(PAGE_PARAM);
   const query = new URLSearchParams({
     limit: String(PAGE_SIZE),
-    offset: String((bounds.page - 1) * PAGE_SIZE),
+    offset: String((requestedPage - 1) * PAGE_SIZE),
   });
   const term = search.trim();
   if (term) query.set("search", term);
@@ -96,17 +95,20 @@ export function ArtifactsList({
   const { data, error, isLoading, mutate } = useScopedSWR<ArtifactList>(
     `artifacts?${query.toString()}`,
     scope,
-    { keepPreviousData: true },
+    // why: a page revisited within SWR's dedupe window would keep its old total
+    { keepPreviousData: true, dedupingInterval: 0 },
   );
 
-  // why: derived during render — an effect would paint the unclamped page first
-  if (data && data.totalCount !== knownTotal) {
-    setKnownTotal(data.totalCount);
-  }
+  const { page, pageCount, pastEnd } = useServerPageBounds(
+    PAGE_PARAM,
+    requestedPage,
+    data?.totalCount,
+    PAGE_SIZE,
+  );
 
   const rows = data?.results ?? [];
   const totalCount = data?.totalCount ?? 0;
-  const pageWindow = serverPage(rows, bounds.page, bounds.pageCount, PAGE_SIZE);
+  const pageWindow = serverPage(rows, page, pageCount, PAGE_SIZE);
   const isFiltered = term !== "" || type !== undefined;
   const hasRows = totalCount > 0;
 
@@ -173,7 +175,7 @@ export function ArtifactsList({
       <EntityCardList
         items={cards}
         ghosts={pageWindow}
-        isLoading={isLoading && !data}
+        isLoading={(isLoading && !data) || pastEnd}
         error={error}
         data={data}
         subject="artifacts"
