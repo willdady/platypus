@@ -4133,17 +4133,14 @@ describe("a new Session with no Agents", () => {
     );
   }
 
-  it("offers the first-Agent form and no direct-model shortcut", () => {
+  it("links to the Agent form in place of the composer", () => {
     renderNewAgentSession();
 
-    expect(screen.getByText("Create your first agent")).toBeInTheDocument();
-    expect(screen.getByLabelText("Name")).toHaveValue("My Assistant");
-    expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent(
-      "m1",
+    expect(screen.getByText("No agents yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create agent" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/create",
     );
-    expect(
-      screen.queryByRole("button", { name: /Talk directly with a model/i }),
-    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("textbox", { name: "Message" }),
     ).not.toBeInTheDocument();
@@ -4155,9 +4152,7 @@ describe("a new Session with no Agents", () => {
 
     renderWithAgent("as");
 
-    expect(
-      screen.queryByText("Create your first agent"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
     expect(
       screen.getByPlaceholderText("What would you like to know?"),
     ).toBeInTheDocument();
@@ -4171,9 +4166,7 @@ describe("a new Session with no Agents", () => {
     });
     renderNewAgentSession();
 
-    expect(
-      screen.queryByText("Create your first agent"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
   });
 
   it("stays away for a User who cannot create Agents", () => {
@@ -4183,34 +4176,15 @@ describe("a new Session with no Agents", () => {
     };
     renderNewAgentSession();
 
-    expect(
-      screen.queryByText("Create your first agent"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
     expect(screen.getByText(/Read-only mode/)).toBeInTheDocument();
   });
 
-  it("offers no Create agent button when no Provider lists a model", () => {
-    harness.data.set("/providers", {
-      results: [{ ...provider, modelIds: [] }],
-    });
-    renderNewAgentSession();
-
-    expect(screen.getByText("No model available")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Create agent" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Talk directly with a model" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("does not offer the form when there is no Provider", () => {
+  it("asks for a Provider first when there is none", () => {
     harness.data.set("/providers", { results: [] });
     renderNewAgentSession();
 
-    expect(
-      screen.queryByText("Create your first agent"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
   });
 });
 

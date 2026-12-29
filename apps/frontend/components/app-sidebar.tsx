@@ -341,7 +341,7 @@ export function AppSidebar() {
                   action={
                     ownsWorkspace && (
                       <Button variant="outline" size="sm" asChild>
-                        <Link href={routes.root} onClick={closeSheet}>
+                        <Link href={routes.agents.create} onClick={closeSheet}>
                           Create your first agent
                         </Link>
                       </Button>

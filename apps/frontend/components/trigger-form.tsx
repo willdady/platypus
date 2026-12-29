@@ -10,6 +10,7 @@ import { FormAdvancedSection } from "@/components/form-advanced-section";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
+import { NoAgentsEmptyState } from "@/components/no-agents-empty-state";
 import { ReadErrorAlert } from "@/components/read-error-alert";
 import {
   CollapsibleSkeleton,
@@ -550,7 +551,15 @@ function TriggerForm({
       backHref={workspaceRoutes(orgId, workspaceId).root}
       backLabel="Back to Workspace"
     >
-      {form}
+      {!triggerId && !readOnly && agentsData && agents.length === 0 ? (
+        <NoAgentsEmptyState
+          orgId={orgId}
+          workspaceId={workspaceId}
+          description="A trigger runs an agent automatically, so create an agent first."
+        />
+      ) : (
+        form
+      )}
     </DetailFormState>
   );
 }

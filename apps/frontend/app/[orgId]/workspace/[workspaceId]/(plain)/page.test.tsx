@@ -56,7 +56,7 @@ describe("Workspace home", () => {
     expect(screen.getByText("No providers configured")).toBeInTheDocument();
   });
 
-  it("offers the first-Agent form when a Provider is configured and there are no Agents", async () => {
+  it("links to the Agent form when a Provider is configured and there are no Agents", async () => {
     authState.ownsWorkspace = true;
     mockScopedSWR({
       "/providers": [
@@ -71,8 +71,11 @@ describe("Workspace home", () => {
     });
     await renderList(<Workspace />);
 
-    expect(screen.getByText("Create your first agent")).toBeInTheDocument();
-    expect(screen.getByLabelText("Name")).toHaveValue("My Assistant");
+    expect(screen.getByText("No agents yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create agent" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/create",
+    );
   });
 
   it("shows a failed providers read as an error with a retry, not as no providers", async () => {

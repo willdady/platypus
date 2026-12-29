@@ -34,7 +34,6 @@ import {
   type Agent,
   type AgentResponse,
   type ArchivedAgent,
-  type Provider,
   type ToolSet,
   type Skill,
 } from "@platypus/schemas";
@@ -61,9 +60,7 @@ import { pinAgent } from "@/lib/pin";
 import { parseCloneBody } from "@/lib/parse-write-body";
 import { splitPinned } from "@/lib/pinned-agents";
 import { pickKeys, sortByName } from "@/lib/utils";
-import { FirstAgentForm } from "@/components/first-agent-form";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
-import { shouldOfferFirstAgent } from "@/lib/first-agent";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import {
   agentListPollIntervalMs,
@@ -157,11 +154,6 @@ export function AgentsList({
   } = useScopedList<ToolSet>("tools", scope);
   const toolSetsFailed = Boolean(toolSetsError && !toolSetsData);
 
-  const { results: providers, data: providersData } = useScopedList<Provider>(
-    "providers",
-    scope,
-  );
-
   const {
     data: skillsData,
     results: skills,
@@ -211,15 +203,6 @@ export function AgentsList({
   const canPin = canPinAgent(ownsWorkspace);
   const canCreate = canCreateAgent(ownsWorkspace);
   const canClone = canCreate;
-  const offerFirstAgent = shouldOfferFirstAgent({
-    canCreate,
-    isLoading,
-    agentsData,
-    agents: allAgents,
-    agentsError,
-    providersData,
-    providers,
-  });
 
   const getToolSetNames = (toolSetIds: string[]) => {
     if (toolSetIds.length === 0) return [];
@@ -478,12 +461,6 @@ export function AgentsList({
         empty={
           agents.length > 0 ? (
             <ListState variant="empty">No agents match your search.</ListState>
-          ) : offerFirstAgent ? (
-            <FirstAgentForm
-              orgId={orgId}
-              workspaceId={workspaceId}
-              providers={providers}
-            />
           ) : (
             <EmptyCard
               icon={<Bot />}

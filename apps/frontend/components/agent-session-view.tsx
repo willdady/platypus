@@ -99,8 +99,7 @@ import {
   canSendAgentSessionMessages,
 } from "@/lib/authorization";
 import { NoProvidersEmptyState } from "./no-providers-empty-state";
-import { FirstAgentForm } from "./first-agent-form";
-import { shouldOfferFirstAgent } from "@/lib/first-agent";
+import { NoAgentsEmptyState } from "./no-agents-empty-state";
 import { AgentInfoDialog } from "./agent-info-dialog";
 import { AgentSessionErrorDialog } from "./agent-session-error-dialog";
 import {
@@ -1027,28 +1026,19 @@ export function AgentSessionView({
     );
   }
 
-  const offerFirstAgent =
+  if (
     agentSessionData === null &&
-    shouldOfferFirstAgent({
-      canCreate: canCreateAgents,
-      isLoading: agentsLoading,
-      agentsData,
-      agents,
-      agentsError,
-      providersData,
-      providers,
-    });
-
-  if (offerFirstAgent) {
+    canCreateAgents &&
+    agentsData &&
+    agents.length === 0
+  ) {
     return (
       <AgentSessionNotice>
-        <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
-          <FirstAgentForm
-            orgId={orgId}
-            workspaceId={workspaceId}
-            providers={providers}
-          />
-        </div>
+        <NoAgentsEmptyState
+          orgId={orgId}
+          workspaceId={workspaceId}
+          description="Create an agent to start talking to it in this workspace."
+        />
       </AgentSessionNotice>
     );
   }

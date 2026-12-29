@@ -908,6 +908,31 @@ describe("TriggerForm — default agent", () => {
   });
 });
 
+describe("TriggerForm — no Agents", () => {
+  beforeEach(() => setDataFor("/agents", { results: [] }));
+
+  it("asks for an Agent instead of showing a create form that can't be saved", async () => {
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+
+    expect(await screen.findByText("No agents yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create agent" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/create",
+    );
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  });
+
+  it("offers a non-Owner no Create agent link", async () => {
+    authState.ownsWorkspace = false;
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+
+    expect(await screen.findByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Create agent" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("TriggerForm loading gate", () => {
   it("holds the form back until the boards land, so a saved filter isn't blank", () => {
     setLoading("/boards");

@@ -402,7 +402,7 @@ describe("AppSidebar Agents list", () => {
     expect(screen.getByText("No agents yet.")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Create your first agent" }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1");
+    ).toHaveAttribute("href", "/org1/workspace/ws1/agents/create");
   });
 
   it("shows the list to an Org Admin who does not own the Workspace, with no Create link and only Settings in a row menu", () => {
