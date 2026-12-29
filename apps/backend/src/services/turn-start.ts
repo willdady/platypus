@@ -1,4 +1,6 @@
 import { AGENT_REQUIRED_MESSAGE, type TurnSubmitData } from "@platypus/schemas";
+import { randomUUID } from "node:crypto";
+import { createIdGenerator } from "ai";
 import { eq } from "drizzle-orm";
 import { ConflictError, ValidationError } from "../errors.ts";
 import { resolveScoped } from "./scoped-resource.ts";
@@ -10,12 +12,12 @@ import {
 } from "../db/schema.ts";
 import { ownedWhere } from "./workspace-resource.ts";
 import { agentRunner } from "../runs/agent-runner.ts";
-import { frontendBaseUrl } from "../base-urls.ts";
+import { backendBaseUrl, frontendBaseUrl } from "../base-urls.ts";
 import {
   AgentSessionSink,
   type AgentSessionSinkParams,
 } from "../runs/sinks/agent-session-sink.ts";
-import type { RunInput } from "../runs/types.ts";
+import type { RunInput, StartDelegatedTurn } from "../runs/types.ts";
 import { turnTimeouts } from "../runs/turn-timeouts.ts";
 import { actorUserId, rootPrincipalOf, type WorkspaceScope } from "../scope.ts";
 import {
@@ -25,6 +27,7 @@ import {
   resolveMemoryPin,
   retrieveMemorySnapshot,
   retrieveSessionRecapExcerpt,
+  retrieveUserFacts,
   serializeMemorySnapshot,
   type MemorySnapshot,
 } from "./memory-retrieval.ts";
@@ -35,8 +38,17 @@ import { loadAgentSessionSummaries } from "./agent-session-summary.ts";
 import { deletedMessageIds, resolveTurn } from "./agent-session-messages.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
 import { isA2aAgentSession } from "./a2a-task-state.ts";
-import { endDeadRun } from "./agent-session-run-lifecycle.ts";
-import { withRunSource } from "../event-causation.ts";
+import {
+  endDeadRun,
+  WORKSPACE_TRANSFERRED_MESSAGE,
+} from "./agent-session-run-lifecycle.ts";
+import {
+  withCausation,
+  withOriginatingTrigger,
+  withRunSource,
+  type RunSource,
+} from "../event-causation.ts";
+import { delegatedAuthority } from "./delegated-authority.ts";
 import {
   refuseAgentSessionAgentState,
   refuseUnwritableAgentSession,
@@ -61,8 +73,15 @@ type StartTurnParams = {
   caller: AgentSessionCaller;
   newAgentSession?: Extract<
     AgentSessionSinkParams["newAgentSession"],
-    { a2aEndpointId: string }
+    { a2aEndpointId: string } | { parentAgentSessionId: string }
   >;
+  // why: only a parent Agent asks with these
+  delegatedBy?: {
+    parentTurnId?: string;
+    parentToolCallId: string;
+    runSource: RunSource;
+    onStarted: () => void;
+  };
   onRelease?: () => void;
   onClaimed?: AgentSessionSinkParams["onClaimed"];
   flushIntervalMs?: number;
@@ -80,6 +99,7 @@ const startTurnInner = async (
     origin,
     caller,
     newAgentSession,
+    delegatedBy,
     onRelease,
     onClaimed,
     flushIntervalMs,
@@ -203,6 +223,11 @@ const startTurnInner = async (
         })
       : { reuse: false as const };
     if (pin.reuse && parseMemorySnapshot(pin.snapshot)) return pin.snapshot;
+    // why: a delegated task gets the User facts, never recaps of other Sessions
+    if (delegatedBy) {
+      const facts = await retrieveUserFacts(scope.workspaceId);
+      return serializeMemorySnapshot({ facts, recaps: [] });
+    }
     const previous = await resolvePreviousSession();
     checkCancelled();
     let snapshot: MemorySnapshot = await retrieveMemorySnapshot({
@@ -231,18 +256,20 @@ const startTurnInner = async (
   checkCancelled();
 
   // why: seeded into RunInput so the pair persists; model messages would re-seed every turn
-  const messages = await seedUserInvokedSkill({
-    messages: turn.messages,
-    orgId: scope.orgId,
-    workspaceId: scope.workspaceId,
-    agentId,
-  });
+  const messages = delegatedBy
+    ? turn.messages
+    : await seedUserInvokedSkill({
+        messages: turn.messages,
+        orgId: scope.orgId,
+        workspaceId: scope.workspaceId,
+        agentId,
+      });
 
   const agentSessionSummaries = await loadAgentSessionSummaries(agentSessionId);
   checkCancelled();
 
   const turnId = turn.turnId;
-  // why: a new Session is only ever created as an A2A one; anything else is own
+  // why: a new Session is only ever created as an A2A or delegated one; anything else is own
   const ownsInbox =
     existingAgentSession[0] !== undefined
       ? isOwnInboxSession(existingAgentSession[0])
@@ -260,7 +287,6 @@ const startTurnInner = async (
     agentSessionSummaries,
     memorySnapshot,
     includeMemories,
-    ownSession: ownsInbox,
   };
   const sink = new AgentSessionSink({
     orgId: scope.orgId,
@@ -275,7 +301,10 @@ const startTurnInner = async (
     turnOrigin: {
       automatic: request.trigger === "automatic",
       messageId: answersNoMessage ? null : (turnId ?? null),
+      parentTurnId: delegatedBy?.parentTurnId,
+      parentToolCallId: delegatedBy?.parentToolCallId,
     },
+    onStarted: delegatedBy?.onStarted,
     onClaimed: async (tx, claimed) => {
       // why: the history was read before the claim; from here the Session's lock refuses deletes
       const deleted = await deletedMessageIds(tx, agentSessionId);
@@ -296,7 +325,11 @@ const startTurnInner = async (
     flushIntervalMs,
   });
 
-  return await withRunSource({ kind: "agentSession", agentSessionId }, () =>
+  const source: RunSource = delegatedBy?.runSource ?? {
+    kind: "agentSession",
+    agentSessionId,
+  };
+  return await withRunSource(source, () =>
     agentRunner.stream({
       scope,
       input,
@@ -305,7 +338,18 @@ const startTurnInner = async (
         origin,
         frontendUrl: frontendBaseUrl(),
         timeouts: turnTimeouts(),
-        ...(ownsInbox ? { steering: { claimToken: sink.claimToken } } : {}),
+        ...(ownsInbox
+          ? {
+              steering: { claimToken: sink.claimToken },
+              startDelegatedTurn: (task) =>
+                startDelegatedTurn({
+                  ...task,
+                  parentAgentSessionId: agentSessionId,
+                  parentTurnId: sink.claimToken,
+                  ownerId: actorUserId(scope.principal),
+                }),
+            }
+          : {}),
         assertNotCancelled: checkCancelled,
       },
     }),
@@ -327,6 +371,62 @@ export const startTurn = async (params: StartTurnParams): Promise<Response> => {
   } finally {
     release();
   }
+};
+
+const generateMessageId = createIdGenerator({ prefix: "msg", size: 16 });
+
+const startDelegatedTurn = async ({
+  agentId,
+  text,
+  toolCallId,
+  parentAgentSessionId,
+  parentTurnId,
+  ownerId,
+}: Parameters<StartDelegatedTurn>[0] & {
+  parentAgentSessionId: string;
+  parentTurnId: string;
+  ownerId: string;
+}): Promise<string> => {
+  const { scope, includeMemories, runSource, ...chain } =
+    await delegatedAuthority(parentAgentSessionId, parentTurnId);
+  // why: the claim checks the current Owner, so a parent Turn that outlived a transfer must be refused here
+  if (actorUserId(scope.principal) !== ownerId) {
+    throw new ConflictError(WORKSPACE_TRANSFERRED_MESSAGE);
+  }
+  const agentSessionId = randomUUID();
+  const started = Promise.withResolvers<void>();
+  const response = withCausation(chain.causingAgentIds, () =>
+    withOriginatingTrigger(chain.originatingTriggerId, () =>
+      startTurn({
+        scope,
+        agentSessionId,
+        request: {
+          trigger: "submit",
+          agentId,
+          message: {
+            id: generateMessageId(),
+            role: "user",
+            parts: [{ type: "text", text }],
+          },
+          parentId: null,
+        },
+        includeMemories,
+        origin: backendBaseUrl(),
+        caller: "parent",
+        newAgentSession: { agentId, parentAgentSessionId },
+        delegatedBy: {
+          parentTurnId,
+          parentToolCallId: toolCallId,
+          runSource,
+          onStarted: started.resolve,
+        },
+      }),
+    ),
+  );
+  // why: a failure after the claim ends the Session, which tells the parent; only an earlier one rejects here
+  void response.then(({ body }) => body?.cancel()).catch(started.reject);
+  await started.promise;
+  return agentSessionId;
 };
 
 const workspaceAllowsMemories = async (

@@ -1667,12 +1667,7 @@ describe("createSubAgentDelegate", () => {
   });
 
   describe("a Task's own lifetime", () => {
-    const startOptions = {
-      cancelWithParent: false,
-      closeToolsWithParentSession: false,
-    } as const;
-
-    it("closes its own Tool session exactly once when it succeeds", async () => {
+    it("closes its Tools exactly once when it succeeds", async () => {
       const dispose = vi.fn().mockResolvedValue(undefined);
       const delegate = createSubAgentDelegate(
         buildOptions({
@@ -1687,7 +1682,7 @@ describe("createSubAgentDelegate", () => {
         }),
       );
 
-      const task = delegate.start("Do it", startOptions);
+      const task = delegate.start("Do it", {});
       await expect(task.outcome).resolves.toEqual({
         status: "succeeded",
         text: "Done.",
@@ -1695,7 +1690,7 @@ describe("createSubAgentDelegate", () => {
       expect(dispose).toHaveBeenCalledTimes(1);
     });
 
-    it("closes its own Tool session exactly once when it fails", async () => {
+    it("closes its Tools exactly once when it fails", async () => {
       const dispose = vi.fn().mockResolvedValue(undefined);
       const delegate = createSubAgentDelegate(
         buildOptions({
@@ -1714,14 +1709,14 @@ describe("createSubAgentDelegate", () => {
         }),
       );
 
-      const task = delegate.start("Fail", startOptions);
+      const task = delegate.start("Fail", {});
       const outcome = await task.outcome;
       expect(outcome.status).toBe("failed");
       expect(outcome.failure).toContain("Model exploded");
       expect(dispose).toHaveBeenCalledTimes(1);
     });
 
-    it("closes its own Tool session exactly once when it is stopped", async () => {
+    it("closes its Tools exactly once when it is stopped", async () => {
       const entered = Promise.withResolvers<void>();
       const dispose = vi.fn().mockResolvedValue(undefined);
       const delegate = createSubAgentDelegate(
@@ -1755,7 +1750,7 @@ describe("createSubAgentDelegate", () => {
         }),
       );
 
-      const task = delegate.start("Stop me", startOptions);
+      const task = delegate.start("Stop me", {});
       await entered.promise;
       expect(runRegistry.cancel(task.sessionId)).toBe(true);
       const outcome = await task.outcome;
@@ -1770,7 +1765,7 @@ describe("createSubAgentDelegate", () => {
         }),
       );
 
-      const task = delegate.start("No tools", startOptions);
+      const task = delegate.start("No tools", {});
       const outcome = await task.outcome;
       expect(outcome.status).toBe("failed");
       expect(outcome.failure).toContain("Tools unavailable");
@@ -2457,6 +2452,7 @@ describe("createDelegateTools", () => {
       "sa-1",
       ["ts1"],
       expect.any(String),
+      undefined,
     );
 
     await runTool(result.tools, "Research");

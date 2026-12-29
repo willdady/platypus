@@ -25,7 +25,10 @@ export const AGENT_SESSION_AGENT_DETACHED_MESSAGE =
 export const AGENT_SESSION_AGENT_ARCHIVED_MESSAGE =
   "This Session's Agent is archived";
 
-export type AgentSessionCaller = "owner" | "a2a";
+export const PARENT_AGENT_SESSION_GONE_MESSAGE =
+  "The Session that delegated this task no longer exists";
+
+export type AgentSessionCaller = "owner" | "a2a" | "parent";
 
 export const refuseTriggerRunAgentSession = (
   agentSession: { triggerRunId: string | null } | undefined,
@@ -58,7 +61,7 @@ export const refuseUnwritableAgentSession = (
 ): void => {
   refuseTriggerRunAgentSession(agentSession);
   refuseDelegatedAgentSession(agentSession);
-  if (caller === "owner") refuseA2aAgentSession(agentSession);
+  if (caller !== "a2a") refuseA2aAgentSession(agentSession);
 };
 
 export const requireAgentSessionAgent = (agentSession: {

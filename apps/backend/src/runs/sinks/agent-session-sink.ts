@@ -46,6 +46,8 @@ export type AgentSessionSinkParams = {
     tx: Tx,
     claimed: { activeLeafId: string | null },
   ) => Promise<void>;
+  // why: onClaimed runs inside the claim's transaction; this runs once it has committed
+  onStarted?: () => void;
   turnId?: string;
   turnOrigin?: TurnOrigin;
   // why: resource release (e.g. the in-process A2A slot) is independent of the terminal status report and must run on every exit, including a lost claim
@@ -103,6 +105,7 @@ export class AgentSessionSink implements RunSink {
       },
       onLost: () => this.releaseHeld(),
     });
+    this.params.onStarted?.();
   }
 
   private async writeAnsweredMessages(

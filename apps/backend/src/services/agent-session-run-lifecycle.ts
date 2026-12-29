@@ -23,6 +23,7 @@ import {
   runHeartbeatCutoff,
 } from "../runs/agent-session-run-heartbeat.ts";
 import { runRegistry } from "../runs/run-registry.ts";
+import { describeSdkError } from "../runs/stream-error.ts";
 import type { RunStats, RunStatus } from "../runs/types.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { errorMessage } from "../utils/error-message.ts";
@@ -39,6 +40,7 @@ import {
   AGENT_SESSION_AGENT_ARCHIVED_MESSAGE,
   AGENT_SESSION_AGENT_DETACHED_MESSAGE,
   agentSessionAgentState,
+  PARENT_AGENT_SESSION_GONE_MESSAGE,
 } from "./agent-session-write-guard.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
 import { resolveScoped } from "./scoped-resource.ts";
@@ -49,6 +51,9 @@ import {
 
 // why: rolls back the write it is thrown in, the reply message with it
 class LostClaimError extends Error {}
+
+export const WORKSPACE_TRANSFERRED_MESSAGE =
+  "This Workspace has been transferred";
 
 export type NewAgentSession =
   | {
@@ -370,7 +375,7 @@ class SessionRun {
       reply: ending.messages.findLast(
         (message) => message.role === "assistant",
       ),
-      failure: ending.error?.message,
+      failure: ending.error && describeSdkError(ending.error),
       truncatedByTokenLimit: ending.stats?.truncatedByTokenLimit === true,
       stoppedAtStepLimit: ending.stats?.stoppedAtStepLimit === true,
       agentName: parent.agentName,
@@ -475,9 +480,7 @@ const lockTaskParent = async (
     .for("share")
     .limit(1);
   if (!parentSession) {
-    throw new ConflictError(
-      "The Session that delegated this task no longer exists",
-    );
+    throw new ConflictError(PARENT_AGENT_SESSION_GONE_MESSAGE);
   }
   // why: archive and detach take FOR UPDATE on the parent Agent, matching a Turn's claim lock
   await tx
@@ -518,7 +521,7 @@ export const claimSessionRun = async (
       )
       .for("share");
     if (!owned) {
-      throw new ConflictError("This Workspace has been transferred");
+      throw new ConflictError(WORKSPACE_TRANSFERRED_MESSAGE);
     }
     const parentAgentSessionId =
       newAgentSession && "parentAgentSessionId" in newAgentSession

@@ -839,7 +839,7 @@ describe("AgentRunner.generate", () => {
           name: "Owner",
         },
       },
-      { id: "owner-1", name: "Sub-agent" },
+      { id: "owner-1", name: "Owner" },
       "headless",
     ],
   ] as const)(
