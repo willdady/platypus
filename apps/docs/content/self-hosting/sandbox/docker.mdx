@@ -70,10 +70,9 @@ services:
 
 ## Limits and timeouts
 
-Each container is spawned with fixed resource and security limits — a process
-cap (`PidsLimit`), a memory ceiling, and `no-new-privileges` — to contain
-runaway or hostile workloads. These are hardcoded in the adapter, not
-configurable per Sandbox.
+Each container runs `debian:stable-slim` as root, limited to 256 processes, 2
+GiB of memory and 2 CPUs, with `no-new-privileges` set. The image and limits are
+fixed, not configurable per Sandbox.
 
 A command that hits its timeout, or whose Session is stopped, is killed in the
 container along with the processes it started, including ones it sent to the
@@ -82,43 +81,40 @@ killed the same way after **30 seconds**, or as soon as its Session is stopped. 
 process that clears its own environment (for
 example with `env -i`) is not tracked and keeps running.
 
-<Callout type="warning">
-  A container created by an earlier release has no init process to clean up
-  after a killed command, so its process cap still fills over time and commands
-  start failing. Delete the Sandbox and create it again to get a container with
-  one, the same way as [applying changed
-  reachability](#applying-changed-reachability). Deleting the Sandbox also
-  removes its files.
-</Callout>
-
 Horizontally-scaled deployments **cannot** use this adapter: sandbox state lives
 on a single host's Docker daemon, so each backend replica would have its own.
 Pick a remote backend such as the [SSH adapter](/self-hosting/sandbox/ssh)
 instead.
 
-## Host reachability: default-deny + admin-curated allowlists
+## Host reachability
 
-A new Sandbox can reach **no host service** until reachability is explicitly
-granted — the safe, default-deny posture. Reachability is expressed as two
-per-Sandbox fields on the Docker adapter, both defaulting to empty. An Org Admin
+<Callout type="warning">
+  **A new Sandbox is not cut off from the network.** It sits on Docker's default
+  bridge, so it has outbound internet access and can reach any host port
+  published on all interfaces, unless your firewall blocks it. The Compose stack
+  publishes its own ports `3000` and `4000` that way. Bind host services to
+  `127.0.0.1`, or firewall the bridge, to close that off.
+</Callout>
+
+Two fields on the Sandbox change that reach, both empty by default. An Org Admin
 finds them under **Advanced settings** on the Sandbox form:
 
-- **Extra hosts** (`extraHosts`) — host-gateway aliases (reaches
-  non-containerized _host_ processes, e.g. a bare-metal Ollama or internal
-  proxy).
+- **Extra hosts** (`extraHosts`) — hostnames pointing at `host-gateway` or an IP
+  address (reaches non-containerized _host_ processes, e.g. a bare-metal Ollama
+  or internal proxy).
 - **Networks** (`networks`) — Docker networks the sandbox container attaches to
   (reaches other _containers_).
 
-The authority chain is honest and runs top-down:
+Who decides:
 
-- The **Operator** declares the eligible set at deployment time via
-  `config.allowedNetworks` in `PLATYPUS_PLUGIN_CONFIG_DOCKER` — a
-  JSON array set at the deployment layer, _not_ an in-app screen.
-- An **Org Admin** selects a per-Sandbox subset of that allowlist. Submissions
-  are validated server-side against the allowlist; out-of-allowlist entries are
-  rejected.
-- A **Workspace Owner** cannot change reachability at all (a non-admin Owner gets
-  a 403).
+- The **Operator** declares which **Networks** are eligible at deployment time
+  via `config.allowedNetworks` in `PLATYPUS_PLUGIN_CONFIG_DOCKER` — a JSON array
+  set at the deployment layer, _not_ an in-app screen.
+- An **Org Admin** picks from that list per Sandbox, and anything outside it is
+  rejected. **Extra hosts** has no Operator allowlist: an Org Admin can add any
+  hostname.
+- A **Workspace Owner** cannot change reachability; the fields aren't shown to
+  them.
 
 ## Applying changed reachability
 
@@ -138,14 +134,15 @@ Two ways to make a change take:
    destroy-then-update.
 2. **Remove the container out of band**, leaving the row alone:
    `docker rm -f platypus-sandbox-<workspaceId>`. The named volume
-   `platypus-sandbox-vol-<workspaceId>` survives, so the sandbox filesystem
-   comes back with the container.
+   `platypus-sandbox-vol-<workspaceId>` survives, so everything under
+   `/workspace` comes back. Anything outside it, including installed packages,
+   is lost.
 
 <Callout type="error">
   **Deleting a Sandbox destroys its data.** The Docker adapter's `destroy()`
   removes the container *and* the named volume backing `/workspace`. Everything
   an Agent built in that sandbox is gone, and there is no undo. If you only need
-  new reachability, prefer option 2 above, which preserves the volume.
+  new reachability, prefer option 2 above, which keeps `/workspace`.
 </Callout>
 
 <Callout type="warning">
@@ -157,7 +154,8 @@ Two ways to make a change take:
 
 ## Where to next
 
-- [Sandbox infrastructure](/self-hosting/sandbox#workspace-default-environment-variables)
+- [Sandbox
+  infrastructure](/self-hosting/sandbox#workspace-default-environment-variables)
   — the environment variables every Sandbox carries, and who can change them.
-- [Configuration → Plugins](/self-hosting/configuration#plugins) — the complete
-  `PLATYPUS_PLUGINS` list the overlay replaces.
+- [Configuration → Plugins](/self-hosting/configuration#plugins) — every core
+  Plugin, and what goes in the `PLATYPUS_PLUGINS` list the overlay adds to.

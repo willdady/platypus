@@ -14,9 +14,10 @@ docker compose pull
 docker compose up -d
 ```
 
-Everything else on this page is what to do around those two commands. Read the
-section for the version you are **coming from** — the requirements accumulate, so
-a 1.x deployment moving to the current release needs every section below it.
+Everything else on this page is what to do around those two commands. Sections
+run newest first. Read the section for the version you are **coming from** and
+every section above it, up to [Upgrading to 5.0](#upgrading-to-50): the
+requirements accumulate.
 
 ## What every upgrade does
 
@@ -45,14 +46,14 @@ Two more things worth doing every time:
 
 ## Upgrading to 5.0
 
-**Sessions are no longer run against a bare model.** A Turn runs only against
-an Agent, and the composer offers Agents only. A new Session's first Turn sent to
-`POST …/sessions/<agent-session-id>/turns` must carry an `agentId`; a request that names a
-`providerId` and `modelId` instead is refused with a `400` saying an Agent is
-required. The per-Chat model settings are gone too — their dialog, their fields
-in the API and their stored columns — so set Instructions, sampling parameters,
-Reasoning controls and **Max steps** on the Agent. To try another model, clone
-the Agent and edit the copy.
+**Sessions are no longer run against a bare model.** A Turn runs only against an
+Agent, and the message box no longer has a model or Agent picker. A new
+Session's first Turn sent to `POST …/sessions/<agent-session-id>/turns` must
+carry an `agentId`; without one, or with a `providerId` or `modelId`, it is
+refused with a `400`. The per-Chat model settings are gone too — their dialog,
+their fields in the API and their stored columns — so set Instructions, sampling
+parameters, Reasoning controls and **Max steps** on the Agent. To try another
+model, clone the Agent and edit the copy.
 
 **Each Session belongs to one Agent, set when it is created and never changed.**
 Existing conversations keep the Agent they last used — the one recorded by their
@@ -64,12 +65,11 @@ own.
 
 **5.0 permanently deletes every Chat that has no Agent** — one from before this
 change, or one whose Agent was deleted. The upgrade deletes the Chat with its
-messages and Transcript summaries, and cannot be undone. The deleted Chats'
-stored files go too, including files attached to their messages and files
-uploaded to the Sandbox through them. The backend removes those files after it
-starts, and catches up if storage was unreachable at the time. Back up the
-database and stored files before upgrading, and keep anything you need from
-affected Chats while you are still on 4.x.
+messages and Transcript summaries, and cannot be undone. Files attached to the
+deleted Chats' messages go too: the backend removes them after it starts, and
+catches up if storage was unreachable at the time. Files uploaded to the Sandbox
+stay in the Sandbox. Back up the database and stored files before upgrading, and
+keep anything you need from affected Chats while you are still on 4.x.
 
 A Shared Agent that still exists but is only detached from the Workspace still
 counts as the Chat's Agent, so that Chat is kept. A Trigger run whose Chat is
@@ -86,10 +86,11 @@ edited, Sessions cannot be searched or pinned; Agents are pinned instead.
 screen, and the upgrade migration deletes every User's per-Workspace context.
 Global contexts survive unchanged and move to **My settings → Profile**, as
 **About me**. Before upgrading, copy any per-Workspace context you want to keep
-into the Workspace's **About this Workspace** field (Org Admins can read it) or
-your **About me**. To keep one as a User fact, save the text elsewhere first and
-add it after upgrading: User facts are new in 5.0. There is no export, and
-deleted notes cannot be recovered.
+into the Workspace's **Context** field (**About this Workspace** in 5.0; Org
+Admins can read it) or your **Global Context** (**About me** in 5.0). To keep
+one as a User fact, save the text elsewhere first and add it after upgrading:
+User facts are new in 5.0. There is no export, and deleted notes cannot be
+recovered.
 
 **The sidebar lists Agents, not Sessions,** and shows only beside a Session. Opening an Agent shows its most
 recently active Session, or an empty one. The Agent picker in the message box is
@@ -115,9 +116,9 @@ must be detached from every Workspace and removed from every Blueprint first,
 and a Shared Agent still attached or listed is refused with `409`. Archiving is
 also refused with `409` while a Trigger uses the Agent (the message names each
 Trigger) or while the Agent is replying in any Session, including while it works
-on a delegated task. Archiving an already archived Agent succeeds and keeps the
-first `archived_at` date; restoring an active Agent succeeds and changes
-nothing.
+on a delegated task, or while a task it delegated is still running. Archiving an
+already archived Agent succeeds and keeps the first `archived_at` date;
+restoring an active Agent succeeds and changes nothing.
 
 **API changes** on both `/organizations/:orgId/workspaces/:workspaceId/agents`
 and `/organizations/:orgId/agents`:
@@ -131,18 +132,14 @@ and `/organizations/:orgId/agents`:
 | `GET …/agents?archived=true`        | Archived Agents by name, each as `{ id, name, avatarUrl, reason }` and nothing else, with `reason: "archived"`. A Workspace path also lists detached Shared Agents that have an interactive, A2A or delegated Session there, with `reason: "detached"`; the Organization path lists archived Shared Agents only. |
 
 An archived Agent is absent from every shared resolver, so reading, editing,
-changing its avatar, pinning, promoting or attaching it, assigning it to a
-Board card, creating or editing a Trigger or A2A endpoint for it, editing a
-parent to add it as a Sub-Agent, or listing it in Agent discovery all answer as
-for an unknown Agent. Starting a new Session with it is refused as for an
-unknown Agent. A Session it already owns can still be read, stopped and deleted,
-but every other write is refused with `409` because the Session's Agent is
-archived; `GET …/sessions/<agentSessionId>` now carries
-`readOnlyReason: "a2a_client"` for an A2A Session, `"trigger_run"` for a
-Trigger run's Session, `"agent_detached"` while its Agent is detached from the
-Workspace, and otherwise `"agent_archived"` while its Agent is archived. When
-more than one applies the order is `"a2a_client"`, `"trigger_run"`,
-`"agent_detached"`, `"agent_archived"`.
+changing its avatar, pinning, promoting or attaching it, assigning it to a Board
+card, creating or editing a Trigger or A2A endpoint for it, editing a parent to
+add it as a Sub-Agent, or listing it in Agent discovery all answer as for an
+unknown Agent. Starting a new Session with it is refused as for an unknown
+Agent. A Session it already owns can still be read, stopped and deleted, but
+every other write is refused with `409` because the Session's Agent is archived;
+`GET …/sessions/<agentSessionId>` now carries a `readOnlyReason` when the
+Session can't be changed from the app.
 
 **Behavior changes in existing responses:**
 
@@ -172,6 +169,9 @@ Session with no Agent or whose Agent no longer exists, queues its stored files
 for cleanup, and keeps the rest. Deleting a Workspace or Organization removes
 its active and archived Agents, their Sessions, Triggers and Trigger runs.
 
+**Attaching a Shared Agent also attaches what it needs**: any missing Provider,
+Skills, MCP servers and Sub-Agents.
+
 ### Detached Shared Agents keep their Sessions
 
 **Detaching a Shared Agent no longer makes its Sessions unreachable.** A Shared
@@ -188,10 +188,10 @@ An Artifact it created still carries `createdByAgentName`.
 
 Detaching a Shared Agent is refused with `409` while it is replying in any
 Session in that Workspace, including an A2A Session, a Trigger run or a
-delegated task; replies in other Workspaces and stale runs don't block it.
-Attaching the Shared Agent again brings it back to the sidebar and makes its
-Sessions continuable. Its pin, hidden mark and A2A endpoints removed at detach
-do not come back.
+delegated task, or while a task it delegated there is still running; replies in
+other Workspaces and stale runs don't block it. Attaching the Shared Agent again
+brings it back to the sidebar and makes its Sessions continuable. Its pin,
+hidden mark and A2A endpoints removed at detach do not come back.
 
 ### A2A Sessions are read-only to the Owner
 
@@ -233,12 +233,14 @@ Memory off, in a delegated Sub-Agent task, or with **Include memories** off.
 Session recaps. Stored Memory snapshots are cleared too, so each existing
 Session takes a fresh snapshot on its next Turn.
 
-The extraction job now builds Memory in the background from at most five
-Sessions per Agent, active in the last **30 days**. Once a Session has been quiet
-for an hour, it writes a **Session recap** for that Session; pressing **New
-session** to leave one starts its recap at once, and the first message of the
-new Session waits up to five seconds for it, falling back to the last recap or
-an excerpt from the end of the old Session. See [What Memory is
+The extraction job now builds Memory in the background. Of the Sessions you had
+before the upgrade, it reads at most five per Agent, counting only your own
+Sessions active in the last **30 days**; existing Trigger runs and A2A Sessions
+are left out. Messages sent after the upgrade are read as normal. Once a Session
+has been quiet for an hour, it writes a **Session recap** for that Session;
+pressing **New session** to leave one starts its recap at once, and the first
+message of the new Session waits up to five seconds for it, falling back to the
+last recap or an excerpt from the end of the old Session. See [What Memory is
 built from](/concepts/memory-and-context#what-memory-is-built-from) for the
 limit and what is left out. Agents can search those recaps and open the Session
 behind a match.
@@ -693,45 +695,38 @@ v4](/extending/plugin-api-and-config#moving-to-api-v4).
 Anything that drives the backend API directly — a script, an integration, or a
 custom client — must now send exactly the fields each endpoint accepts:
 
-- An unknown query or body key is refused with a `400` and an issues list,
-  where it used to be silently dropped. Remove fields the API no longer
-  describes rather than leaving them in the payload.
-- A Chat turn is addressed in the path, as `POST …/chat/<chat-id>/turns`, and
-  its body names the Chat no longer. The body also carries `trigger`: `submit`,
-  `regenerate-message` or `respond-to-approvals`.
+- An unknown query or body key is refused with a `400` and an issues list, where
+  it used to be silently dropped. Remove fields the API no longer describes
+  rather than leaving them in the payload.
+- A Session turn is addressed in the path, as
+  `POST …/sessions/<agent-session-id>/turns`, and its body no longer names the
+  Session. The body also carries `trigger`: `submit`, `regenerate-message` or
+  `respond-to-approvals`.
 - Creating an Agent, Skill, MCP or Provider names no scope. The Organization or
   Workspace in the URL is the only scope; sending `organizationId` or
   `workspaceId` in one of those create bodies is a `400`.
 - Creating a Context sends only `content`; a `workspaceId` is a `400`. The
   get-one and delete Context endpoints are removed.
-- Saving an Organization gate requires `allowedWorkspaceIds`: an array turns
-  the listed Workspaces on and the rest off, while `null` leaves every switch
-  as it is.
-- A Provider's `modelIds` holds model objects only, such as
-  `{"id": "gpt-4"}`. A bare string entry is a `400`.
-- Partial updates use `PATCH`; full replacements keep `PUT`. The endpoints
-  that changed from `PUT` to `PATCH` are Chats, Triggers, Kanban cards and
-  comments, Webhooks, and A2A endpoints.
-- Removing a member now requires a `workspaces` array. Send `[]` when the
-  member owns none.
+- Saving an Organization gate requires `allowedWorkspaceIds`: an array turns the
+  listed Workspaces on and the rest off, while `null` leaves every switch as it
+  is.
+- A Provider's `modelIds` holds model objects only, such as `{"id": "gpt-4"}`. A
+  bare string entry is a `400`.
+- Partial updates use `PATCH`; full replacements keep `PUT`. The endpoints that
+  changed from `PUT` to `PATCH` are Chats, Triggers, Kanban cards and comments,
+  Webhooks, and A2A endpoints.
+- Removing a member now requires a `workspaces` array. Send `[]` when the member
+  owns none.
 - MCP connection testing of a stored server is addressed by its id, as
-  `POST …/mcps/<mcp-id>/test`; the unsaved test at `POST …/mcps/test` requires
-  `name`.
+  `POST …/mcps/<mcp-id>/test`; the unsaved test at `POST …/mcps/test` requires `name`.
 - `searchSource` and `apiMode` are required on Provider create and update.
 
 Attachments are managed through the Workspace's own endpoint only:
-`POST …/workspaces/<workspace-id>/attachments` with a `resourceType` and
-`resourceId`, and `DELETE …/workspaces/<workspace-id>/attachments/<resource-type>/<resource-id>`.
-Attaching a Shared Agent also attaches what it needs: without `includeNeeds: true`
-the `POST` is refused with a `409` naming the missing Provider, Skills, MCP
-servers and Sub-Agents. Send `includeNeeds: true` to attach them with the Agent
-in one transaction.
-`GET …/workspaces/<workspace-id>/attachments/missing?resourceType=…&resourceId=…`
-lists what is missing. The Organization attachment list still reads
-`GET …/attachments?resourceType=…&resourceId=…`, and adds each attached
-Workspace's `missing` needs when it also carries `includeMissing=true`.
-`GET …/blueprints/needs?items=<type:id>,…` lists the extra Shared resources a
-Blueprint's selected Agents need.
+`POST …/workspaces/<workspace-id>/attachments` with a `resourceType` and `resourceId`,
+and
+`DELETE …/workspaces/<workspace-id>/attachments/<resource-type>/<resource-id>`. The
+Organization attachment list still reads
+`GET …/attachments?resourceType=…&resourceId=…`.
 
 ### The Docker Sandbox overlay is renamed
 
@@ -813,6 +808,13 @@ existing deployment:
 See [Backend configuration](/reference/backend-configuration) for what each
 variable accepts.
 
+## Coming from 3.13
+
+A Docker Sandbox container created before 3.14 does not clean up after a killed
+command, so its process cap fills over time and commands start failing. Delete
+the Sandbox and create it again to get a new container. Deleting the Sandbox
+also removes its files.
+
 ## Coming from 2.x
 
 Configuration is stable across 2.x, and the migrations that run at container
@@ -823,9 +825,10 @@ carried your Memory summaries. 3.0 added **Include memories** to the Trigger
 form, and every existing Trigger has it **off**. A Trigger whose Instruction
 quietly relied on a summary, such as "the project I mentioned" or "my usual
 format", now has nothing to read it from. The run doesn't fail; it answers
-differently. Turn **Include memories** back on for those Triggers under
-**Advanced settings**, or write the fact into the Instruction. See [Memories in
-a run](/building-with-platypus/triggers#memories-in-a-run).
+differently. Write the fact into the Instruction, or add it as a User fact and
+turn **Include memories** on for that Trigger under **Advanced settings**. 5.0
+deletes the old summaries themselves. See [Memories in a
+run](/building-with-platypus/triggers#memories-in-a-run).
 
 <Callout type="info">
   New **gate-able** core Plugins introduced in a later release are **not**
@@ -914,9 +917,9 @@ can carry a Plugin's `credentials` block. Inject it from your secret manager; ne
 
 ### Also new in 2.0
 
-The **SSH** Sandbox backend, `@platypus/ssh` — the one Sandbox option viable in
-horizontally-scaled deployments, where Docker cannot run. See
-[SSH adapter](/self-hosting/sandbox/ssh).
+The **SSH** Sandbox backend, `@platypus/ssh`. It works in horizontally-scaled
+deployments, where the Docker backend cannot run. See [SSH
+adapter](/self-hosting/sandbox/ssh).
 
 ## Where to next
 

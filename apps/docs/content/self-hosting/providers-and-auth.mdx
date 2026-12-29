@@ -34,9 +34,9 @@ API is reached through the **OpenAI** type with `baseUrl` pointed at it:
 | LiteLLM / a proxy | OpenAI        | `baseUrl` → the gateway (see [Fronting a Provider with a proxy](#fronting-a-provider-with-a-proxy))                                                                                                |
 
 <Callout type="warning">
-  **Ollama and vLLM must accept requests that carry tools.** Every run now sends
-  the two time tools `getCurrentTime` and `convertTimezone`, even when the Agent
-  has no Tool sets. vLLM enables tool calling only when started with
+  **Ollama and vLLM must accept requests that carry tools.** Every run sends the
+  two time tools `getCurrentTime` and `convertTimezone`, even when the Agent has
+  no Tool sets. vLLM enables tool calling only when started with
   `--enable-auto-tool-choice` and a matching `--tool-call-parser`; without
   automatic tool choice, it rejects a tool-bearing request. Ollama accepts tools
   only for models that support tool calling, so check the model's capabilities
@@ -112,9 +112,9 @@ correct the URL is.
   This is the **backend** reaching a Provider, which the per-Sandbox
   `extraHosts` allowlist has no bearing on. That allowlist governs what an
   agent's own execution container can reach — see [Docker
-  adapter](/self-hosting/sandbox/docker#host-reachability-default-deny--admin-curated-allowlists).
-  Granting a Sandbox a host alias does not make a Provider reachable, and a
-  Provider that works needs nothing from it.
+  adapter](/self-hosting/sandbox/docker#host-reachability). Granting a Sandbox a
+  host alias does not make a Provider reachable, and a Provider that works needs
+  nothing from it.
 </Callout>
 
 ### What a Provider holds
@@ -163,18 +163,8 @@ settings](/concepts/providers#job-settings) for the memory extraction model:
 `topP`, `topK`, `presencePenalty` and `frequencyPenalty`. Each field is
 optional, and `null` or an absent field sends nothing.
 
-### Header placeholders
-
-A custom header's **value** can carry a placeholder, replaced on every request
-with a value from the work being done. The only one is `${SESSION_ID}`:
-
-| Placeholder     | Replaced with                                                                                                                                                                                                                                                                      |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `${SESSION_ID}` | The **Session**'s id, for anything done in that Session — its turns, the Sub-Agents they delegate to, its Memories and its Transcript summary. For a headless **Trigger** run, that run's id instead, so a Session keeps one session upstream and each Trigger run starts its own. |
-
-A value may contain the placeholder more than once, and header _names_ are never
-substituted. A `$` not followed by `{` is sent as written. Any other `${…}` token
-is rejected when the Provider is saved.
+A custom header's value can carry the `${SESSION_ID}` placeholder. See [Header
+placeholders](/concepts/providers#header-placeholders).
 
 <Callout type="info">
   The distinction between a **Turn** (running the selected Agent/model to reply
@@ -255,13 +245,14 @@ Every field is optional except the id, though **Add model** asks you to pick a
 existed keeps working with none of them set.
 
 In the form, each model shows as a card: its id, its alias as a badge, and
-whichever of the other fields are set. If you can edit the Provider, a card
-with no Context window says **Context window not set**. **Add model** and each card's pencil icon open
-a dialog holding all seven fields; every field carries an **i** you can hover or
-focus for the same explanation. The dialog checks the entry on its own, but
-nothing is stored until you save the Provider — and a rule across models, such
-as an alias clashing with another model's, is only checked then. A card the
-save rejects is marked with the reason, and its dialog shows it on the field.
+whichever of the other fields are set. If you can edit the Provider, a card with
+no Context window says **Context window not set**. **Add model** and each card's
+pencil icon open a dialog holding all of them; every field carries an **i** you
+can hover or focus for the same explanation. The dialog checks the entry on its
+own, but nothing is stored until you save the Provider — and a rule across
+models, such as an alias clashing with another model's, is only checked then. A
+card the save rejects is marked with the reason, and its dialog shows it on the
+field.
 
 Each card also has a plug icon that tests that model against the form's current
 settings and reports the result on the card. See [Testing a
@@ -283,16 +274,15 @@ the next message — see [How full the conversation
 is](/building-with-platypus/sessions#how-full-the-conversation-is). Leave it
 undeclared and the Session uses a text budget for automatic clearing and
 summarising, which can act too early on a large model and too late on a small
-one. The
-notice above the prompt input links to Provider settings for anyone who can
-edit the Provider.
+one. The notice above the prompt input links to Provider settings for anyone who
+can edit the Provider.
 
-The window on a Provider's memory-extraction model also sizes Memory
-extraction: each pass sends at most **half** of it, and always leaves room for
-the reply it asks for, or about **32k tokens** of input when none is declared. A
-Session with more new messages than that is read over several passes, one part each
-run. A window no bigger than the reply leaves nothing to send, so that model
-can't run Memory extraction — pick one with room for both.
+The window on a Provider's memory-extraction model also sizes Memory extraction:
+each pass sends at most **half** of it, and always leaves room for the reply it
+asks for, or about **32k tokens** of input when none is declared. A Session with
+more new messages than that is read in several passes, one after another in the
+same run. A window no bigger than the reply leaves nothing to send, so that
+model can't run Memory extraction — pick one with room for both.
 
 <Callout type="warning">
   For a Turn, a Context window is a **statement of capacity**, not a cap
@@ -313,8 +303,8 @@ Leave it empty and Platypus sends no ceiling at all, so whatever the vendor does
 by default applies. Set it to the model's published output maximum when you want
 long answers, or lower to hold replies (and spend) down. The same ceiling
 applies when that model runs as a Sub-Agent, writes a Transcript summary, or
-pulls out memories: none asks for more than it. Empty, those jobs send what they
-sent before.
+pulls out memories: none asks for more than it. Left empty, summaries and Memory
+extraction use Platypus's own caps.
 
 When the Agent's own model writes a Transcript summary, a summary cut off at the
 ceiling is thrown away. Set it too low and a long Session stops condensing.
@@ -347,7 +337,8 @@ and is sent nothing.
   is shown on every Provider type, but a map on any other Provider type, or on
   OpenAI in Responses mode, is stored and not sent. Those Providers need no map:
   every model on them offers **Thinking** and every **Effort** step, which the
-  vendor translates itself, and no **Thinking budget**.
+  vendor translates itself, and no **Thinking budget**. On **OpenRouter**,
+  **Max** is sent as `xhigh`.
 </Callout>
 
 Every key is optional. A key you leave out hides that control:
@@ -466,15 +457,15 @@ The usual ways a map goes wrong:
 
 #### Declaring native file types
 
-**Native file types** has a switch for each common type: **Images**
-(`image/*`), **Video** (`video/*`), **Audio** (`audio/*`) and **PDF**
-(`application/pdf`). Turn on the ones the model reads. For anything else, open
-**Advanced settings** and list more media types in **Other media types**, separated by
-commas. A wildcard covers a whole type (`image/*`) or everything (`*/*`). A
-partial one such as `application/vnd.*` matches nothing. Leave text types out:
-text files are already sent as text, and declaring them sends the raw file
-instead, which many vendors reject. Advanced opens by
-itself when a model already declares a type the switches don't cover.
+**Native file types** has a switch for each common type: **Images** (`image/*`),
+**Video** (`video/*`), **Audio** (`audio/*`) and **PDF** (`application/pdf`).
+Turn on the ones the model reads. For anything else, open **Advanced settings**
+and list more media types in **Other media types**, separated by commas. A
+wildcard covers a whole type (`image/*`) or everything (`*/*`). A partial one
+such as `application/vnd.*` matches nothing. Leave text types out: text files
+are already sent as text, and declaring them sends the raw file instead, which
+many vendors reject. **Advanced settings** opens by itself when a model already
+declares a type the switches don't cover.
 
 Nothing is assumed from the Provider type, because two models behind the same
 Provider can read different things. A model with nothing turned on receives
@@ -489,12 +480,12 @@ above are how you declare it.
 
 On every Turn, each attached file takes exactly one of these routes:
 
-| Route                  | When                                                      | What the model receives                                                                        |
-| ---------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| **Native passthrough** | The file's type matches `passthroughFileTypes`            | The real file, byte-for-byte — except an image over the fixed image cap, which is downscaled   |
-| **Inlined as text**    | The file is genuinely textual (code, Markdown, CSV, JSON) | Its contents in a fenced block, labelled with the filename, capped and truncated with a notice |
-| **Extracted**          | A PDF or DOCX the model can't take natively               | Annotated text pulled out of the document, capped and truncated with a notice                  |
-| **Refused**            | Anything else — or a document with no readable text       | Nothing: the turn is rejected up front, naming the file, and nothing is persisted              |
+| Route                  | When                                                                    | What the model receives                                                                        |
+| ---------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **Native passthrough** | The file's type matches `passthroughFileTypes`                          | The real file, byte-for-byte — except an image over the fixed image cap, which is downscaled   |
+| **Inlined as text**    | The file is genuinely textual (code, Markdown, CSV, JSON)               | Its contents in a fenced block, labelled with the filename, capped and truncated with a notice |
+| **Extracted**          | A PDF or DOCX the model can't take natively                             | Annotated text pulled out of the document, capped and truncated with a notice                  |
+| **Refused**            | Anything else — or a document with no readable text, or over **25 MiB** | Nothing: the turn is rejected up front, naming the file, and nothing is persisted              |
 
 An image kept within a **2000 px** long edge and a **4.5 MB** base64-encoded
 length is sent untouched. One over either limit is scaled, aspect ratio kept and
@@ -575,14 +566,17 @@ strongest last:
    cooperating at all: allowlisted tools, egress filtering, per-key rate and
    spend caps, blocked destinations.
 
-Platypus ships layer 1 (the in-prompt field). Layers 2 and 3 are not rebuilt
-inside Platypus — that's a proxy's job.
+Layer 1 is always there to fill in. Platypus also covers part of the other two:
+a [Tool gate](/self-hosting/configuration#tool-gates), off by default, checks
+tool calls and their results before they go through, and [the egress
+guard](/self-hosting/configuration#the-egress-guard) refuses blocked addresses.
+Input moderation, spend caps and key vaulting are a proxy's job.
 
 ### Starter snippets
 
-Layer 1 is plain prose in the Provider's **security guardrails** field, and there
-is no fixed catalog. The wordings below each target a distinct injection class;
-paste them in as-is and trim to taste.
+Layer 1 is plain prose in the Provider's **Security guardrails** field, under
+**Advanced settings**, and there is no fixed catalog. The wordings below each
+target a distinct injection class; paste them in as-is and trim to taste.
 
 **Untrusted data boundary**
 
@@ -675,15 +669,16 @@ it:
 
 - **Operator** — controls the deployment itself: process environment, compose
   files, infrastructure. Equivalent to the platform super-admin (the
-  `admin`-role user), who bypasses all in-app authorization. The Operator
-  declares deployment-time allowlists (such as the eligible sandbox networks)
-  that _bound_ what an Org Admin may configure in-app.
+  `admin`-role user), who has Org Admin rights in every Organization, but can't
+  chat or create Agents in a Workspace someone else owns. The Operator declares
+  deployment-time allowlists (such as the eligible sandbox networks) that
+  _bound_ what an Org Admin may configure in-app.
 - **Org Admin** — a User with the `admin` role in an Organization. Configures
   the credential- and reach-bearing resources — **Providers, Sandboxes, MCPs** —
   and may delegate self-management of some of them to a Workspace Owner.
 - **Workspace Owner** — the single User who owns a Workspace. Always manages
-  _composition_ (Agents, Skills, Sessions); manages credential- and reach-bearing
-  resources only where an Org Admin has delegated it.
+  _composition_ (Agents, Skills, Sessions); manages credential- and
+  reach-bearing resources only where an Org Admin has delegated it.
 
 The split is deliberate: resources that introduce credentials, external reach,
 or code execution default to admin-managed, while resources that merely compose

@@ -77,10 +77,10 @@ released as a pair and are only tested against each other.
 
 <Callout type="warning">
   A major-line pin is not a record of what you deployed. Two hosts that pulled
-  `:2` a month apart run different builds from identical compose files, so
-  "we're both on 2" is not a statement anyone can act on during an incident.
-  Read `docker compose images` for the digest a host actually has, and pin exact
-  versions where that matters.
+  the same major-line tag a month apart run different builds from identical
+  compose files, so "we're both on the same major" is not a statement anyone can
+  act on during an incident. Read `docker compose images` for the digest a host
+  actually has, and pin exact versions where that matters.
 </Callout>
 
 ### Ports
@@ -139,8 +139,9 @@ Two cases do need you:
   export with root squash, or an SMB share. Ownership there is decided by the
   mount, not by the container, so set it at mount time.
 
-Uploads failing with a permission error, on a stack that is otherwise healthy,
-is the symptom of both.
+In the first case, uploads fail with a permission error on a stack that is
+otherwise healthy. In the second, the backend may exit at startup instead, with
+the refused `chown` in its log.
 
 ## Install
 
@@ -164,21 +165,22 @@ admin password.
 <Callout type="warning">
   **The printed credentials are temporary.** The password is generated fresh for
   each install, but it has been printed to your terminal and is saved in `.env`.
-  Change it from the in-app account settings after you first sign in.
+  Change it under **Account menu → My settings → Security** after you first sign
+  in.
 </Callout>
 
 ### Installer settings
 
 Set these as environment variables on the `bash` side of the pipe:
 
-| Variable           | Default                     | What it does                                                                                                                                                                                                                                |
-| ------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PLATYPUS_VERSION` | the latest release          | The release to install, e.g. `3.13.0`.                                                                                                                                                                                                      |
-| `PLATYPUS_DIR`     | `./platypus`                | The directory to install into.                                                                                                                                                                                                              |
-| `PLATYPUS_HOST`    | `localhost`                 | The host the browser reaches Platypus on — a host name or IP address, with no scheme or port. Sets `FRONTEND_URL` and `BACKEND_URL`; `ALLOWED_ORIGINS` follows the frontend origin unless the example file sets it.                         |
-| `PLATYPUS_DOMAIN`  | _(unset)_                   | The domain to serve HTTPS on — a host name such as `chat.example.com`, not an IP address. Writes the Caddy block into `compose.override.yaml` and points all three URLs at `https://<domain>`. Cannot be set together with `PLATYPUS_HOST`. |
-| `ADMIN_EMAIL`      | `admin@example.com`         | The initial admin's email.                                                                                                                                                                                                                  |
-| `ADMIN_PASSWORD`   | a random 24-character value | The initial admin's password. At least 8 characters.                                                                                                                                                                                        |
+| Variable           | Default                     | What it does                                                                                                                                                                                                                                                                          |
+| ------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PLATYPUS_VERSION` | the latest release          | The release to install, e.g. `3.13.0`.                                                                                                                                                                                                                                                |
+| `PLATYPUS_DIR`     | `./platypus`                | The directory to install into.                                                                                                                                                                                                                                                        |
+| `PLATYPUS_HOST`    | `localhost`                 | The host the browser reaches Platypus on — a host name or IP address, with no scheme or port. Sets `FRONTEND_URL` and `BACKEND_URL`; `ALLOWED_ORIGINS` follows the frontend origin unless the example file sets it.                                                                   |
+| `PLATYPUS_DOMAIN`  | _(unset)_                   | The domain to serve HTTPS on — a host name such as `chat.example.com`, not an IP address. Writes the Caddy block into `compose.override.yaml` and sets `FRONTEND_URL` to `https://<domain>` and `BACKEND_URL` to `https://<domain>/api`. Cannot be set together with `PLATYPUS_HOST`. |
+| `ADMIN_EMAIL`      | `admin@example.com`         | The initial admin's email.                                                                                                                                                                                                                                                            |
+| `ADMIN_PASSWORD`   | a random 24-character value | The initial admin's password. At least 8 characters.                                                                                                                                                                                                                                  |
 
 For example, on a server you reach as `platypus.internal`:
 
@@ -206,13 +208,13 @@ changes nothing there: that file holds the secret your sign-in sessions are sign
 and can't be regenerated. To move an existing install to a new release, see
 [Upgrading](#upgrading).
 
-It also refuses when port `3000` or `4000` is already in use on the host, and
-when a database from an earlier install into a directory of the
-same name is still on the host, such as `platypus_postgres_data` after you
-deleted `./platypus`. The new admin password would never sign in to that
-database, because first boot doesn't run twice. Remove the volume with
-`docker volume rm platypus_postgres_data` if you mean to start over, or keep it
-and install into a directory with another name, such as
+It also refuses when port `3000` or `4000` (`80` or `443` when `PLATYPUS_DOMAIN`
+is set) is already in use on the host, and when a database from an earlier
+install into a directory of the same name is still on the host, such as
+`platypus_postgres_data` after you deleted `./platypus`. The new admin password
+would never sign in to that database, because first boot doesn't run twice.
+Remove the volume with `docker volume rm platypus_postgres_data` if you mean to
+start over, or keep it and install into a directory with another name, such as
 `PLATYPUS_DIR=./platypus2`.
 
 ## Serve HTTPS with Caddy
@@ -286,9 +288,7 @@ It needs:
   challenge on port 80 and serves HTTPS on 443. A firewall or NAT that blocks
   either stops the certificate from issuing.
 
-Then change the URL variables in `.env` in one edit (a partial edit signs you
-out straight after sign-in; see the warning under
-[Clone and configure](#clone-and-configure)), and bring the stack up:
+Then change the URL variables in `.env` in one edit, and bring the stack up:
 
 ```dotenv
 FRONTEND_URL=https://chat.example.com
@@ -309,9 +309,9 @@ cookie covers both.
 
 <Callout type="warning">
   **Change the URLs together**, as [Configuration &
-  environment](/self-hosting/configuration#service-urls) warns. Updating only
-  some of them gives you a sign-in that appears to succeed and then silently
-  signs you out.
+  environment](/self-hosting/configuration#service-urls) warns. Move only one of
+  them to the domain and the backend refuses to start, naming both hostnames. A
+  leftover `ALLOWED_ORIGINS` lets it start but blocks sign-in with an error.
 </Callout>
 
 Two proxy details the backend depends on are already in the block: the real
@@ -439,25 +439,25 @@ nothing. Manage users from the app after first boot.
   start from that file (Kubernetes, a hand-rolled env) must set both.
 </Callout>
 
-Nothing partial survives a failed seed. Configuration is checked before
-anything is written; the Organization, membership and Workspace go in one
-transaction; and the admin user — which better-auth writes outside that
-transaction — is deleted again if the transaction fails. So a failed first boot
-leaves an empty database, and fixing the cause and restarting is the whole
-recovery.
+Nothing partial survives a failed seed. Configuration is checked before anything
+is written; the Organization and membership go in one transaction; and the admin
+user — which better-auth writes outside that transaction — is deleted again if
+the transaction fails. So a failed first boot leaves an empty database, and
+fixing the cause and restarting is the whole recovery.
 
 ### Recovering from a failed first boot
 
 If the backend exits at startup, read `docker compose logs backend` — the fatal
-line names the cause. Two of them need more than a restart:
+line names the cause. Two cases need more than a restart:
 
 - **"A user already exists for … in a database with no organizations"** — an
   earlier attempt left the admin user behind and compensation couldn't remove
   it. The seed refuses to promote an existing account to admin. Delete that one
   user, or point `ADMIN_EMAIL` at a different address, then restart.
-- **"This database has an organization but no organization members"** — a
-  deployment seeded by a release from before seeding was atomic. Nobody can
-  sign in and the seed will never run again, because an Organization exists.
+- **"This database has an organization but no organization members"** — logged
+  as an error while the backend keeps running, so look for it when the stack is
+  healthy but nobody can sign in. The seed will never run again, because an
+  Organization exists.
 
 The escape hatch for both is to throw the database away and seed again:
 
@@ -468,20 +468,23 @@ docker compose up -d
 
 <Callout type="error">
   `docker compose down -v` **destroys the `postgres_data` volume and every byte
-  of data in it** — Sessions, Agents, Providers, uploaded files. On a first boot
-  that never completed there is nothing to lose, which is the only situation
-  this page recommends it in. On any other deployment, back up first.
+  of data in it** — Sessions, Agents, Providers, accounts. Uploaded files stay
+  in `./data`, but nothing refers to them any more. With Caddy on, it also
+  deletes the certificates. On a first boot that never completed there is
+  nothing to lose, which is the only situation this page recommends it in. On
+  any other deployment, back up first.
 </Callout>
 
 ### The default admin
 
-The installer generates a random password for `admin@example.com` unless you
-set `ADMIN_EMAIL` / `ADMIN_PASSWORD`. A manual install starts from the shipped
-`.example.env`, which leaves `ADMIN_PASSWORD` empty: **set it** in `.env`
-before first boot. The old `admin@example.com` / `admin123` pair is refused in
+The installer generates a random password for `admin@example.com` unless you set
+`ADMIN_EMAIL` / `ADMIN_PASSWORD`. A manual install starts from the shipped
+`.example.env`, which leaves `ADMIN_PASSWORD` empty: **set it** in `.env` before
+first boot. The old `admin@example.com` / `admin123` pair is refused in
 production, and any password under 8 characters is refused everywhere. Either
 way, the values in place at seed time are the ones that stick. Change the
-password from the in-app account settings after you first sign in.
+password under **Account menu → My settings → Security** after you first sign
+in.
 
 ## Health checks
 
@@ -498,11 +501,10 @@ docker compose logs -f backend
 without asking the database, so an orchestrator can restart a pod that is alive
 but stuck. `GET /ready` is **readiness**: it answers `200` only when the backend
 could actually serve a request — a `SELECT 1` against Postgres answered within
-two seconds and the process is not shutting down. Once a stop signal has
-started the shutdown drain, `/ready` answers `503` (new runs are refused), while
-`/health` keeps answering `ok`; a load balancer should route traffic by
-`/ready`, and remove the instance the moment it turns `503`, so in-flight work
-finishes instead of arriving at a drain.
+two seconds and the process is not shutting down. On a stop signal the backend
+stops accepting connections and cancels running replies, so probes fail to
+connect. Route traffic by `/ready`, and treat both a `503` and a refused
+connection as not ready.
 
 A backend stuck in `starting`/`unhealthy` is almost always a database connection
 or a missing required env var — check `docker compose logs backend`. A backend
@@ -535,8 +537,8 @@ version.
 
 Edit the pinned tags in your `compose.override.yaml` back to the version you
 were on, and bring the stack up again. Use exact versions here even if you
-normally pin the major line — `:2` has no way to express "the release before
-this one":
+normally pin the major line — a major-line tag has no way to express "the
+release before this one":
 
 ```bash
 docker compose up -d

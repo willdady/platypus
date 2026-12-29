@@ -54,7 +54,7 @@ proxy's password:
 | `snapshot`         | Daytona's default | Snapshot new sandboxes are created from. Use one with your toolchain baked in. |
 | `autoStopInterval` | `15`              | Minutes idle before Daytona stops a sandbox. `0` never stops it.               |
 | `networkBlockAll`  | `false`           | Block all network access from the sandbox.                                     |
-| `networkAllowList` | Unrestricted      | CIDR ranges the sandbox may reach, as a JSON array.                            |
+| `networkAllowList` | Unrestricted      | IPv4 CIDR ranges the sandbox may reach, as a JSON array.                       |
 | `domainAllowList`  | Unrestricted      | Domains the sandbox may reach, as a JSON array.                                |
 | `outboundProxyUrl` | None              | HTTP(S) proxy for the sandbox's web traffic. Set in `credentials`.             |
 
@@ -63,8 +63,11 @@ PLATYPUS_PLUGIN_CONFIG_DAYTONA={"config":{"target":"eu","snapshot":"my-toolchain
 ```
 
 Every field except `apiUrl` applies only to sandboxes created after the change.
-An existing Sandbox keeps its region, image and network policy until you delete
-it and let the next tool call create it again.
+An existing Sandbox keeps its region, image and network policy. To apply new
+ones, delete the Sandbox and configure it again under **Workspace settings →
+Sandbox**; its files and environment variables are lost. Or delete
+`platypus-<organization id>-<workspace id>` in Daytona, and the next Turn that
+uses it creates a new one: only the files are lost.
 
 <Callout type="warning">
   `outboundProxyUrl` on its own is routing, not a boundary: a process inside the
@@ -72,8 +75,12 @@ it and let the next tool call create it again.
   force web traffic through the proxy, set `domainAllowList` too.
 </Callout>
 
-`networkBlockAll`, `networkAllowList` and `domainAllowList` depend on your
-[Daytona tier](https://www.daytona.io/docs/en/network-limits/):
+Set at most one of `networkBlockAll`, `networkAllowList` and `domainAllowList`.
+Daytona rejects a combination, and the backend still starts, so the failure
+appears at the first tool call.
+
+What the three do depends on your [Daytona
+tier](https://www.daytona.io/docs/en/network-limits/):
 
 - **Tier 1 and 2** — your Daytona organization's network restrictions apply and
   can't be overridden per sandbox, so these fields don't loosen or tighten
@@ -93,6 +100,8 @@ it and let the next tool call create it again.
   `autoStopInterval` minutes without activity; files survive the stop, and the
   next tool call starts it again. Expect the first call after a stop to take a
   few seconds longer.
+- **Timed-out commands lose their output.** A command that times out returns
+  exit code `124` and nothing it printed; have long commands write to a file.
 - **Deleted with the Sandbox.** Deleting the Sandbox in Platypus deletes the
   Daytona sandbox and every file in it.
 

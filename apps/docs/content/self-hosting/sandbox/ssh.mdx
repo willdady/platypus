@@ -10,7 +10,10 @@ import { Callout } from "nextra/components";
 The SSH adapter (`backend: "ssh"`) attaches to a host you already run: Platypus
 connects, ensures a workspace directory exists, and runs tools over the
 connection. The host must let the login user open a shell and expose the SFTP
-subsystem — both are on by default in a stock OpenSSH `sshd`.
+subsystem — both are on by default in a stock OpenSSH `sshd`. It also needs GNU
+`find` and a POSIX login shell such as bash. macOS, BSD and Alpine hosts
+connect, but listing, uploading and downloading files fail until GNU findutils
+is the default `find`.
 
 Unlike the Docker adapter, the SSH adapter **works in horizontally-scaled
 deployments**. Because the target host is external and shared, any backend replica
@@ -43,15 +46,22 @@ row, set in the app under **Workspace settings → Sandbox** by an Org Admin (li
 every credential-bearing Sandbox field, it is **not** delegatable to a Workspace
 Owner). It is _not_ deployment env or Plugin config.
 
-| Field              | Required | Meaning                                                                                                                                                                                                                           |
-| ------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Host**           | Yes      | Hostname or IP of the operator-owned host to attach to.                                                                                                                                                                           |
-| **Port**           | No       | SSH port. Defaults to `22`.                                                                                                                                                                                                       |
-| **User**           | Yes      | SSH login user. Public-key auth only.                                                                                                                                                                                             |
-| **Workspace root** | No       | Directory the sandbox works in. Absolute, or resolved against the login `$HOME`. Defaults to `$HOME/platypus-workspace`, `mkdir -p`'d on first connect.                                                                           |
-| **Host key**       | No       | Optional host-key pin (see [below](#host-key-verification)). Blank ⇒ connect unverified with a logged warning.                                                                                                                    |
-| **Private key**    | Yes      | PEM or OpenSSH private key for the login user. Kept server-side, never sent to the model. Once saved, the field shows **Key stored**; click **Replace key** to enter a new one. Saving without replacing it keeps the stored key. |
-| **Key passphrase** | No       | Passphrase decrypting the private key, when it is encrypted. Enabled only while you're entering a key. A new key replaces the stored passphrase, so re-enter it with an encrypted key.                                            |
+| Field              | Required | Meaning                                                                                                                                                                                                                                                       |
+| ------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Host**           | Yes      | Hostname or IP of the operator-owned host to attach to.                                                                                                                                                                                                       |
+| **Port**           | No       | SSH port. Defaults to `22`.                                                                                                                                                                                                                                   |
+| **User**           | Yes      | SSH login user. Public-key auth only.                                                                                                                                                                                                                         |
+| **Workspace root** | No       | Directory the sandbox works in. Absolute, or relative to the login user's home: write `projects/agent`, not `$HOME/projects/agent` or `~/projects/agent`, because neither is expanded. Defaults to `$HOME/platypus-workspace`, `mkdir -p`'d on first connect. |
+| **Host key**       | No       | Optional host-key pin (see [below](#host-key-verification)). Blank ⇒ connect unverified with a logged warning.                                                                                                                                                |
+| **Private key**    | Yes      | PEM or OpenSSH private key for the login user. Kept server-side, never sent to the model. Once saved, the field shows **Key stored**; click **Replace key** to enter a new one. Saving without replacing it keeps the stored key.                             |
+| **Key passphrase** | No       | Passphrase decrypting the private key, when it is encrypted. Enabled only while you're entering a key. A new key replaces the stored passphrase, so re-enter it with an encrypted key.                                                                        |
+
+<Callout type="warning">
+  Two Workspaces with the same **Host** and **User** share one directory unless
+  you give each its own **Workspace root**, so they read and overwrite each
+  other's files. A separate root only stops them colliding; use a separate login
+  user to keep their files private.
+</Callout>
 
 ## Public-key setup
 
@@ -82,9 +92,11 @@ impersonate the host. Fetch it with `ssh-keyscan` and paste the output in:
 ssh-keyscan -t ed25519 ssh.example.com
 ```
 
-The field accepts full `ssh-keyscan` / `known_hosts` output or a bare base64 key
-blob. When set, the presented host key is strictly verified on every connect and a
-mismatch aborts the connection with a clear error.
+Paste one line of `ssh-keyscan` / `known_hosts` output or a bare base64 key;
+only the first key is used. Use the ed25519 key if the host has one, because
+that is the key Platypus asks for first. When set, the presented host key is
+strictly verified on every connect and a mismatch aborts the connection with a
+clear error.
 
 <Callout type="warning">
   Leaving **Host key** blank connects **without** host-key verification — the
@@ -97,15 +109,18 @@ mismatch aborts the connection with a clear error.
 
 ## Connections to the host
 
-Each Turn that uses the Sandbox opens **one** SSH connection, runs every
-tool call in that turn over it, and closes it when the turn ends. Concurrent
-Sessions and Sub-Agents each hold their own connection while their turn runs. If
-many turns start at once, raise sshd's `MaxStartups` so their handshakes are not
-refused.
+Tool calls in a Turn share one SSH connection, closed when the turn ends.
+Concurrent Sessions and Sub-Agents each hold their own, and file transfers and
+copying a Skill's files open their own too. If many turns start at once, raise
+sshd's `MaxStartups` so their handshakes are not refused.
 
 A command runs until it finishes or hits its own timeout, up to 600 seconds. An
 idle connection is closed after 60 seconds, but never while a command or file
 transfer is still running on it.
+
+A command that times out reports exit code `124`. Platypus closes its channel
+but doesn't kill the process, so it, or anything it started, can keep running on
+the host after a timeout or **Stop**.
 
 If the connection drops mid-command — sshd restarts, the network resets — the
 command's outcome is unknown, and the tool reports **exit code 255** with
@@ -118,17 +133,16 @@ is **not** a hostile-tenant isolation boundary. But its guarantees differ from
 Docker's in ways you must plan around:
 
 - **No Platypus-layer resource limits.** Docker's process, memory, and CPU caps
-  (`PidsLimit` / memory ceiling / `no-new-privileges`) have **no** SSH
-  equivalent. A runaway or hostile workload — a fork bomb, a memory hog — is
-  bounded only by the host itself. Protecting the host (via `ulimit`,
-  `systemd-run`, cgroups, a dedicated user, or a throwaway VM) is the
+  have **no** SSH equivalent. A runaway or hostile workload — a fork bomb, a
+  memory hog — is bounded only by the host itself. Protecting the host (via
+  `ulimit`, `systemd-run`, cgroups, a dedicated user, or a throwaway VM) is the
   **operator's** responsibility.
 - **No `networks` / `extraHosts` model, and the "database is unreachable"
-  property does _not_ hold.** The [default-deny reachability
-  allowlist](/self-hosting/sandbox/docker#host-reachability-default-deny--admin-curated-allowlists)
-  is Docker-only. The sandbox reaches **whatever the host can route to** —
-  including the Platypus database if the network permits it. Reachability is
-  entirely your host and network posture; isolate the host accordingly.
+  property does _not_ hold.** The [Networks
+  allowlist](/self-hosting/sandbox/docker#host-reachability) is Docker-only. The
+  sandbox reaches **whatever the host can route to** — including the Platypus
+  database if the network permits it. Reachability is entirely your host and
+  network posture; isolate the host accordingly.
 - **Deleting a Sandbox leaves the host untouched.** `destroy()` is a deliberate
   no-op on this backend: it closes the connection and stops there. Nothing under
   **Workspace root** is removed, and no remote process is killed. The asymmetry

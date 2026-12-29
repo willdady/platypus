@@ -38,9 +38,6 @@ frontend reaches the backend by two different paths:
 - **`FRONTEND_URL`** — used by the backend to build links back into the web app
   (e.g. resource links in tool output and MCP OAuth redirects).
 
-These have to agree. If the browser loads the app from one origin but
-`BETTER_AUTH_URL` points somewhere else, sign-in cookies won't stick.
-
 `BETTER_AUTH_URL` and `FRONTEND_URL` are required: the backend refuses to start
 when either is unset or malformed, naming the variable, rather than falling back
 to localhost and serving a deployment whose links and auth redirects are wrong.
@@ -49,17 +46,15 @@ to localhost and serving a deployment whose links and auth redirects are wrong.
   **Treat `FRONTEND_URL` and `BACKEND_URL` as one set that changes together**
   (plus `BETTER_AUTH_URL`, which compose derives from `BACKEND_URL`).
   `ALLOWED_ORIGINS` follows the origin of `FRONTEND_URL` automatically unless
-  you set it; if you do set it, keep it in step with `FRONTEND_URL` too.
-  Moving a deployment off `localhost` and updating only some of them gives you
-  a sign-in that appears to succeed and then immediately signs you out — the
-  cookie was issued against an origin the browser isn't on, so the next request
-  arrives unauthenticated. There is no error message for this; change them in
-  one edit.
+  you set it; if you do set it, keep it in step with `FRONTEND_URL` too. Move
+  only one of them off `localhost` and the backend refuses to start, naming both
+  hostnames. A leftover `ALLOWED_ORIGINS` lets it start but blocks sign-in with
+  an error.
 
 Getting the URLs right is **necessary but not sufficient**. If the two origins
 end up on different hosts they must also share a parent domain named by
-`AUTH_COOKIE_DOMAIN`, or server-rendered pages stay signed out. See
-[Supported topologies](#supported-topologies) below.
+`AUTH_COOKIE_DOMAIN`, or the backend refuses to start. See [Supported
+topologies](#supported-topologies) below.
 
 </Callout>
 
@@ -68,7 +63,7 @@ end up on different hosts they must also share a parent domain named by
 The session cookie is issued by the backend and has to be sent back to it on requests a page served from the frontend makes. Only two layouts let that happen:
 
 - **One origin behind a reverse proxy** — the frontend at `/` and the backend under a path such as `/api` on the same host. Set `BACKEND_URL` to include the path (`https://chat.example.com/api`), and have the proxy strip that path before forwarding to the backend, so a request for `/api/auth/sign-in/email` reaches the backend as `/auth/sign-in/email`. The browser holds one cookie covering both, so no extra configuration is needed.
-- **Two subdomains of one parent domain** — e.g. `app.example.com` and `api.example.com`. Set `AUTH_COOKIE_DOMAIN` to the shared parent (`example.com`) so the session cookie is issued for it and every subdomain sends it. Without the variable the cookie is host-only and server-rendered requests arrive unauthenticated.
+- **Two subdomains of one parent domain** — e.g. `app.example.com` and `api.example.com`. Set `AUTH_COOKIE_DOMAIN` to the shared parent (`example.com`) so the session cookie is issued for it and every subdomain sends it. Without the variable the backend refuses to start.
 
 Two hosts with **different parent domains** — e.g. `app.example.com` and `api.example.net` — are **not supported**. No cookie can cover both, and there is no service-to-service credential for internal calls. The backend refuses to start on that topology, naming both hostnames and `AUTH_COOKIE_DOMAIN`; a malformed `AUTH_COOKIE_DOMAIN` stops it the same way.
 
@@ -136,14 +131,11 @@ Plugins come in two tiers:
 
 - **Always-on core** — `@platypus/tools-platform` (kanban, triggers, sessions,
   notifications, agent discovery/management, skill management, artifacts). It
-  loads **unconditionally**; you neither list it nor can you disable it. It
-  carries Platypus's essential tools — no tool is something an Operator would
-  plausibly deny in isolation — so gating it behind a list would only risk
-  silently tool-stripping every Agent.
-- **Gate-able** — everything the Operator turns on and off via `PLATYPUS_PLUGINS`:
-  the deny-worthy core Plugins plus any third-party packages. `PLATYPUS_PLUGINS`
-  is the single, auditable statement of what _optional_ Plugins run — a
-  comma-separated list of Plugin names.
+  loads **unconditionally**; you neither list it nor can you disable it.
+- **Gate-able** — everything the Operator turns on and off via
+  `PLATYPUS_PLUGINS`: the deny-worthy core Plugins plus any third-party
+  packages. `PLATYPUS_PLUGINS` is the single, auditable statement of what
+  _optional_ Plugins run — a comma-separated list of Plugin names.
 
 **The core Plugins.** This page owns the list; other pages link here rather than
 repeat it.
@@ -159,9 +151,8 @@ repeat it.
 | `@platypus/decision-gate`  | Gate-able | The decision-model Tool gate — asks a decision model whether each tool call is destructive, and, when configured, whether a tool's result carries instructions aimed at the assistant. See [Tool gates](#tool-gates). |
 
 The one always-on Plugin loads unconditionally and must not be listed. The six
-gate-able ones load only when named in `PLATYPUS_PLUGINS`. All seven are internal
-backend modules — their `@platypus/*` names are logical ids, not npm packages, so
-there is nothing to install. A third-party Plugin is an npm package that does
+gate-able ones load only when named in `PLATYPUS_PLUGINS`. There is nothing to
+install for any of the seven. A third-party Plugin is an npm package that does
 need installing — see [Installing Plugins](/extending/installing-plugins).
 
 **The default:** `PLATYPUS_PLUGINS` has **no default in code**. Unset or empty
@@ -179,10 +170,10 @@ from `.example.env` gets that list. A deployment that builds its environment
 some other way — Kubernetes, a secret manager, a hand-written `.env` — gets an
 empty list unless it says otherwise, and silently runs without web-fetch.
 
-- **For a gate-able Plugin, list membership both loads and enables it.** There is
-  no separate enable switch — adding a name turns a Plugin on, removing it turns
-  it off. Both take effect on the next backend restart (this is a deploy-time
-  trust boundary — there is no in-app install button).
+- **For a gate-able Plugin, list membership both loads and enables it.** There
+  is no separate enable switch — adding a name turns a Plugin on, removing it
+  turns it off. Both take effect on the next backend restart (this is a
+  deploy-time trust boundary — there is no in-app install button).
 - **Listing an always-on Plugin is a fail-loud misconfiguration.** It is not an
   enable switch; put `@platypus/tools-platform` in `PLATYPUS_PLUGINS` and boot
   aborts with a Plugin-named error telling you to remove it.
@@ -196,25 +187,24 @@ empty list unless it says otherwise, and silently runs without web-fetch.
   Plugin never silently drops or invents tools. Two Plugins whose Tool set ids
   collide also abort startup, as do two Plugins declaring the same manifest
   `name` — the error names both package specifiers, and the fix is to rename one
-  of them in its manifest. So does a third-party manifest `name`, or a Tool set's
-  tool name, over its length cap; the error names the Plugin, what was too long,
-  the cap and the actual length, and the fix belongs to whoever wrote the Plugin.
+  of them in its manifest. So does a third-party manifest `name`, or the name of
+  a tool a Tool set declares statically, over its length cap; the error names
+  the Plugin, what was too long, the cap and the actual length, and the fix
+  belongs to whoever wrote the Plugin.
 - **New gate-able core Plugins in a later release are not auto-enabled** — add
   them to your pinned list to opt in.
 - **After boot, a failing Plugin is a warning, not an outage.** A Tool set whose
-  factory throws or takes longer than 20 seconds during a Turn contributes
-  no tools to that turn and logs a `warn` naming the Plugin and the tool set. An
+  factory throws or takes longer than 20 seconds during a Turn contributes no
+  tools to that turn and logs a `warn` naming the Plugin and the tool set. An
   MCP server that is unreachable or doesn't answer within 20 seconds logs a
   `warn` naming the MCP; if it answered within the last day its tools are still
-  offered and fail as unreachable when called, otherwise it contributes no
-  tools to that turn. Either way the Session still runs — with tools missing or
-  failing, which reads to a user as an Agent that suddenly can't do something.
-  That warning is the only signal, so it is worth alerting on.
-- **Tool results respect the model's text budget.** Core passes the resolved
-  model's per-contribution text budget (`textBudgetChars`) into Tool set
-  factories — used by `@platypus/tools-platform` tools such as **Sessions** and
-  **Memory** to page and bound long output — and truncates oversized tool
-  results before sending them to the model.
+  offered and fail as unreachable when called, otherwise it contributes no tools
+  to that turn. Either way the Session still runs — with tools missing or
+  failing, which reads to a user as an Agent that suddenly can't do something. A
+  Trigger run lists the Tool sets that loaded nothing among its warnings. In a
+  Session the log line is the only signal, so it is worth alerting on.
+- **Long tool results are cut to fit the model's text budget** before the model
+  sees them.
 - **A Plugin logs into your stream, under your `LOG_LEVEL`.** Lines a Plugin
   writes carry `"plugin":"<name>"` and are formatted and filtered exactly like
   core's own, so raising `LOG_LEVEL` to `debug` while diagnosing one Plugin
@@ -245,10 +235,8 @@ it provides. That last part ties a contribution back to the Plugin it came from.
 
 The view is **strictly read-only**: there is no enable / disable / install
 control, because enablement is the deploy-time `PLATYPUS_PLUGINS` list above — a
-trust boundary owned by the operator, not an in-app action. It simply reflects
-the current `GET /plugins` response, so it changes only when you edit the list
-and restart the backend. To add or remove a Plugin, edit `PLATYPUS_PLUGINS` and
-restart.
+trust boundary owned by the operator, not an in-app action. To add or remove a
+Plugin, edit `PLATYPUS_PLUGINS` and restart.
 
 ### Plugin config & credentials
 
@@ -272,6 +260,7 @@ turn each `-` into `_`.
 | `@platypus/daytona`                    | `PLATYPUS_PLUGIN_CONFIG_DAYTONA`       |
 | `@platypus/web-fetch`                  | `PLATYPUS_PLUGIN_CONFIG_WEB_FETCH`     |
 | `@platypus/exa`                        | `PLATYPUS_PLUGIN_CONFIG_EXA`           |
+| `@platypus/decision-gate`              | `PLATYPUS_PLUGIN_CONFIG_DECISION_GATE` |
 | `cloud-sandbox` (a third-party Plugin) | `PLATYPUS_PLUGIN_CONFIG_CLOUD_SANDBOX` |
 
 A third-party Plugin's manifest name is the name its line in the boot log and
@@ -282,10 +271,10 @@ A third-party Plugin's manifest name is the name its line in the boot log and
   startup with a Plugin-named error, the same posture as the Plugin list. A
   variable that is not a valid JSON object, or a `PLATYPUS_PLUGIN_CONFIG_<NAME>`
   that matches no loaded Plugin, also aborts startup, with an error naming the
-  variable — a typo never silently drops a credential. If
-  two loaded Plugins map to the same variable (a core Plugin and a third-party
-  one whose names differ only by the `@platypus/` scope), boot aborts naming
-  both, and so does a manifest name two loaded Plugins share.
+  variable — a typo never silently drops a credential. If two loaded Plugins map
+  to the same variable (a core Plugin and a third-party one whose names differ
+  only by the `@platypus/` scope), boot aborts naming both, and so does a
+  manifest name two loaded Plugins share.
 - **The credential block is shared, deployment-wide.** The one block is injected
   into _every_ one of that Plugin's contributions and serves _all_ tenants — a
   Plugin's Sandbox backend and its management Tool set read the same token. This
@@ -296,12 +285,12 @@ A third-party Plugin's manifest name is the name its line in the boot log and
   [Sandbox](#sandbox) below) and are unchanged. Plugin config is a _deployment_
   layer **above** per-Workspace _resource_ config; the two layer, they do not
   merge.
-- **Only Plugins that declare schemas consume it.** A Plugin with no
-  Plugin-level `configSchema` / `credentialsSchema` (e.g.
-  `@platypus/tools-platform`) ignores its block. `@platypus/docker` **does** take
-  one — its Operator network allowlist lives here as `config.allowedNetworks`
-  (see the Docker bullet under [Sandbox](#sandbox) below); its genuinely
-  per-Workspace settings still live on the Sandbox row.
+- **Only Plugins that declare schemas have it checked.** For any other Plugin
+  the block is passed on unvalidated; `@platypus/tools-platform` does not use
+  it. `@platypus/docker` **does** take one — its Operator network allowlist
+  lives here as `config.allowedNetworks` (see the Docker bullet under
+  [Sandbox](#sandbox) below); its genuinely per-Workspace settings still live on
+  the Sandbox row.
 
 Treat every `PLATYPUS_PLUGIN_CONFIG_<NAME>` like any secret-bearing env var:
 inject it from your secret manager, never commit it.
@@ -367,8 +356,9 @@ one:
   ```
 
   Without the key, boot aborts with an error naming the Plugin. Once it loads,
-  pick **Exa** in a Provider's **Web search** field. Exa fetches pages from its
-  own servers, not from your deployment.
+  pick **Exa** in a Provider's **Web search** field, under **Advanced
+  settings**, then turn on **Web search** on each Agent that should use it. Exa
+  fetches pages from its own servers, not from your deployment.
 
 ## Tool gates
 
@@ -443,8 +433,9 @@ gates](/extending/tool-gates).
 ## Tool egress
 
 Some tools fetch a URL the **model** chose rather than one a person typed — the
-`fetchUrl` tool is the one that ships. That is a different risk from an outbound
-call your code makes, because a prompt-injected model can pick the target.
+`fetchUrl` tool, and the page reader that comes with a Web-search backend such
+as Exa. That is a different risk from an outbound call your code makes, because
+a prompt-injected model can pick the target.
 
 [Webhook](/building-with-platypus/webhooks) URLs go through the same guard, since
 any Workspace Owner can set one. For Webhooks the guard is checked when the URL
@@ -452,8 +443,9 @@ is saved and again on every delivery, and redirects are never followed.
 
 MCP server URLs go through it too. The URL is checked when an MCP is saved, when
 it is tested, before an OAuth sign-in starts, and again every time a turn
-connects to it. An MCP that fails the check at turn time drops out of the turn
-the same way an unreachable one does, and the Session carries on without its tools.
+connects to it. An MCP that fails the check at turn time is treated like an
+unreachable one: tools it listed in the last day are still offered and fail when
+called; otherwise it contributes none.
 
 ### The egress guard
 
@@ -479,6 +471,7 @@ targets them:
 | `100.64.0.0/10`                                             | Home to Alibaba Cloud's metadata service                     |
 | `224.0.0.0/4`, `ff00::/8`                                   | Multicast                                                    |
 | `240.0.0.0/4`, `192.0.0.0/24`, `198.18.0.0/15`, `fec0::/10` | Reserved, broadcast and benchmarking ranges                  |
+| `::`, `::/96`                                               | Unspecified and deprecated IPv4-compatible addresses         |
 | `64:ff9b:1::/48`                                            | Local-use NAT64                                              |
 
 An IPv6 address that carries an IPv4 address inside it — NAT64

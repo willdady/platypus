@@ -60,7 +60,7 @@ see [Put a rate limiter in front](/self-hosting/production#put-a-rate-limiter-in
 Set `REQUIRE_INVITATION_TO_SIGN_UP=false` (or `0`) on the backend and restart
 it. Self-serve sign-up is then **open**: the sign-in page links to **Sign up**,
 the form takes a name, an email and a password, and the account exists
-immediately — **email verification is off**, so no address is ever confirmed.
+immediately — **email verification is off**, so the address is not checked.
 
 <Callout type="warning">
   Put Platypus on the public internet with sign-up open and strangers will be
@@ -89,14 +89,16 @@ worth closing rather than shrugging at.
 
 **Organization settings → Invitations**. Fill in:
 
-- **Email** — the address of the person joining. Whoever redeems the link
-  gets an account on this exact address; capitalisation does not matter:
+- **Email** — the address of the person joining. Whoever redeems the link gets
+  an account on this exact address; capitalisation does not matter:
   `Bob@Example.com` and `bob@example.com` are the same person here.
 - **Workspace name** _(optional)_ — a Workspace provisioned for them on
   acceptance. Left blank, it is named after them.
 - **Blueprints** _(optional)_ — one or more
-  [Blueprints](/administering/shared-resources) to apply to that Workspace, in the
-  order you arrange them.
+  [Blueprints](/administering/shared-resources) to apply to that Workspace, in
+  the order you arrange them. Include one that attaches a Shared Provider.
+  Without it the new Workspace has no Provider, and its owner can't run a
+  Session until an Org Admin adds one.
 
 Click **Create invitation**. A dialog then shows the invitation link with a
 copy button.
@@ -131,7 +133,7 @@ What they see depends on whether they're signed in, and as whom:
   **Sign out** button. The invitation is untouched and still pending; they
   can sign out and sign in with the invited account on the same page.
 
-Either of the first two provisions the Workspace, with any Blueprints applied.
+Each of the first three provisions the Workspace, with any Blueprints applied.
 
 Redeeming a link also confirms the account's address. From then on, later
 invitations to that address appear under **Account menu → My settings → My
@@ -151,8 +153,9 @@ them in the app. For a recipient with an unverified address, send the link.
 ### Expiry
 
 An invitation is valid for `INVITATION_EXPIRY_DAYS` days, **7** by default. The
-Invitations table shows each one's **Status** and **Expires** date, and an expired
-invitation cannot be accepted or declined — send a new one.
+Invitations table shows each one's **Status** and **Expires** date, and an
+expired invitation cannot be accepted or declined — send a new one. A lapsed
+invitation can still read **Pending**, so go by the **Expires** date.
 
 An address can hold one pending invitation per Organization at a time. Once
 that invitation is declined or past its expiry date, you can invite the same
@@ -165,11 +168,11 @@ them back.
 Three levels of authority, each bounded by the one above. The app shows the
 Operator's role as **Super Admin**.
 
-| Role                | Is                                                        | Gets it by                                                 |
-| ------------------- | --------------------------------------------------------- | ---------------------------------------------------------- |
-| **Operator**        | The platform account. Bypasses all in-app authorization   | Seeded on first boot from `ADMIN_EMAIL` / `ADMIN_PASSWORD` |
-| **Org Admin**       | Holds the Organization's credentials and Shared resources | An existing Org Admin sets their **Org role** to `admin`   |
-| **Workspace Owner** | Owns one Workspace and everything composed inside it      | Assigned when the Workspace is created, or by a transfer   |
+| Role                | Is                                                                                                                                 | Gets it by                                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| **Operator**        | The platform account. Has Org Admin rights in every Organization, but can't chat or create Agents in a Workspace someone else owns | Seeded on first boot from `ADMIN_EMAIL` / `ADMIN_PASSWORD`                                                                                |
+| **Org Admin**       | Holds the Organization's credentials and Shared resources                                                                          | An Org Admin or Super Admin sets their **Org role** to **Admin**. In a new Organization, a Super Admin invites and promotes the first one |
+| **Workspace Owner** | Owns one Workspace and everything composed inside it                                                                               | Assigned when the Workspace is created, or by a transfer                                                                                  |
 
 An Org Admin changes roles from **Organization settings → Members**, using a
 row's **Edit org role**, and can remove somebody with **Remove from org**. A
@@ -181,6 +184,9 @@ transfer it to another member, or delete it. The removal waits until every one
 has a choice, and goes through all at once or not at all. A deleted Workspace
 stops any Session reply, Trigger run or A2A task still running in it before it is
 removed.
+
+Demoting or removing an Org Admin, or deleting their account, also deletes the
+pending invitations they created. Those links stop working, so send new ones.
 
 ### Whose Workspace it is
 
@@ -200,13 +206,19 @@ lists every account on the deployment with its role
 (**Super Admin** or **User**), its status (**Verified**, **Unverified** or
 **Banned**), and when it was created.
 
-Expect almost everyone to read **Unverified**. Only the admin seeded on first boot
-is marked verified; because email verification is off there is no flow that ever
-verifies anybody else. It is not a problem to fix — nothing is gated on it.
+**Verified** means the account redeemed an invitation link, or is the admin
+seeded on first boot. A self-registered account reads **Unverified** until it
+redeems one. Until then, invitations don't appear in the app for that person, so
+send the link.
 
 A row's **⋮** menu offers **Change password** and **Delete**. Deleting a User
 also deletes any Workspace they own, stopping any running Session reply, Trigger
 run or A2A task in it first.
+
+**Change password** here does not sign the person out: anyone already signed in
+to the account stays signed in. The person's own **Change password**, under
+**Account menu → My settings → Security**, signs out their other sign-in
+sessions.
 
 This is the screen to use when somebody has locked themselves out, or when a
 self-registered account should not exist. It is also the recovery path referred to

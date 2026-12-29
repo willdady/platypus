@@ -21,9 +21,9 @@ publishes, and Platypus ships no certificate handling of any kind. A reverse pro
 in front — nginx, Caddy, Traefik, a cloud load balancer — is not an optimisation;
 it is the missing half of the deployment.
 
-Compose ships one option: a Caddy block that terminates TLS on one domain,
-redirects HTTP to HTTPS, and routes `/api` to the backend. The installer writes
-it when `PLATYPUS_DOMAIN` is set, and you can paste it into
+The installer offers one option: a Caddy block that terminates TLS on one
+domain, redirects HTTP to HTTPS, and routes `/api` to the backend. It writes the
+block when `PLATYPUS_DOMAIN` is set, and you can paste it into
 `compose.override.yaml` on an existing install. See [Serve HTTPS with
 Caddy](/self-hosting/docker-compose#serve-https-with-caddy). It does **not**
 rate-limit, so the next section applies either way.
@@ -47,32 +47,39 @@ sign-up. If you do open it, the proxy is also where you put an IP allowlist, a
 VPN requirement, or SSO-aware auth if the set of people who may hold an account
 is narrower than "anyone who can route to it".
 
+Raise the proxy's limit on request size too. A Sandbox upload can be up to **25
+MiB**, and a file attached to a message travels inside the request, so allow at
+least 40 MB. nginx allows 1 MB by default, which refuses most file uploads.
+
 ## Put a rate limiter in front
 
 The backend's own rate limiting is thin, and it depends on your proxy. The
 authentication library throttles `/auth/` per client address:
 
-- `/auth/sign-in/*`, `/auth/sign-up/*`, `/auth/change-password` and
-  `/auth/change-email` — **3 requests per 10 seconds**.
-- `/auth/request-password-reset`, `/auth/forget-password/*`,
-  `/auth/send-verification-email`, `/auth/email-otp/send-verification-otp` and
-  `/auth/email-otp/request-password-reset` — **3 requests per 60 seconds**.
+- `/auth/sign-in/*`, `/auth/sign-up/*` and `/auth/change-password` — **3
+  requests per 10 seconds**.
 - `/auth/get-session` — **300 reads per rolling 60 seconds**. It is read on
   every page load and again whenever a tab regains focus, so its bound is far
   above what a person produces; it exists so a runaway client cannot poll
   forever.
 - The rest of `/auth/` — **100 requests per 10 seconds**.
 
-It reads the client address from a single-value `X-Forwarded-For` header. If
-your proxy does not set that header, every client shares one bucket, and two
-people signing in within the same ten seconds is enough to turn one of them
-away. Nothing throttles invitation-link guesses or the admin password-change
-endpoint beyond the 100-per-10-seconds ceiling.
+It reads the client address from a single-value `X-Forwarded-For` header. If the
+header is missing or holds more than one address, all clients share one bucket
+per path, so the fourth sign-in within ten seconds is refused, whoever makes it.
+Have the proxy overwrite the header, not append to it.
+
+`/auth/admin/set-user-password` gets only the 100-per-10-seconds ceiling, and
+`/invitation-links/` is outside `/auth/`, so the backend does not limit it at
+all.
 
 Put the real limit in the reverse proxy. On a deployment anyone hostile can
 reach, that is not optional.
 
-Limit the credential-bearing paths, per client address:
+Limit the credential-bearing paths, per client address. These are the paths as
+the backend sees them. If your proxy serves the backend under a prefix, match
+the prefix too, or the rule never applies: with
+`BACKEND_URL=https://chat.example.com/api`, limit `/api/auth/sign-in/email`.
 
 - `/auth/sign-in/email` — sign-in.
 - `/auth/sign-up/email` — sign-up, while it is open.
@@ -81,8 +88,8 @@ Limit the credential-bearing paths, per client address:
 
 Ten requests a minute per address, with a small burst, is a reasonable starting
 point: a person signing in never approaches it, and a script does in its first
-second. nginx's `limit_req`, Caddy's rate-limit handler, Traefik's `RateLimit`
-middleware and every cloud load balancer can express it.
+second. nginx's `limit_req`, Caddy with a rate-limit module added, Traefik's
+`RateLimit` middleware and every cloud load balancer can express it.
 
 <Callout type="warning">
   Do not put that limit on all of `/auth/`. The app reads the sign-in session
@@ -114,17 +121,8 @@ both origins share, so only these layouts actually work:
 
 <Callout type="warning">
   Two subdomains of one parent domain only work when `AUTH_COOKIE_DOMAIN` names
-  that parent. Without it the cookie is host-only and server-rendered requests
-  arrive unauthenticated. The backend refuses to start on that topology,
-  naming both hostnames and `AUTH_COOKIE_DOMAIN`, rather than signing you in
-  and then silently serving degraded pages.
-
-A partial edit of the URL variables is a different failure: the browser's own
-requests break, so **sign-in appears to succeed and then silently fails**.
-The credentials are accepted, the cookie is issued, and the very next request
-arrives unauthenticated, so you land back on the sign-in page with no error
-message anywhere. It reads exactly like a wrong password.
-
+  that parent. Without it the backend refuses to start, naming both hostnames
+  and `AUTH_COOKIE_DOMAIN`.
 </Callout>
 
 Whichever layout you pick, the URL variables have to agree with it —
@@ -164,9 +162,21 @@ docker compose up -d
 
 ### Restoring, if you need to
 
+Restore into an empty database. Restoring over an upgraded one leaves the newer
+tables in place, and the next upgrade then fails on them.
+
+Put both image tags back to the version you dumped from, then replace the
+database with the dump. **This deletes everything written since the dump:**
+
 ```bash
+docker compose stop backend frontend
 docker compose exec -T database \
-  pg_restore -U postgres -d postgres --clean --if-exists < platypus-2026-07-30.dump
+  dropdb -U postgres --maintenance-db=template1 --force postgres
+docker compose exec -T database \
+  createdb -U postgres --maintenance-db=template1 postgres
+docker compose exec -T database \
+  pg_restore -U postgres -d postgres < platypus-2026-07-30.dump
+docker compose up -d
 ```
 
 </Steps>
@@ -208,11 +218,13 @@ behind in the bucket.
 - TLS terminated at a proxy, with an HTTP → HTTPS redirect.
 - Frontend and backend on one origin, or two subdomains of one parent domain
   with `AUTH_COOKIE_DOMAIN` set to that parent.
-- `BACKEND_URL` and `FRONTEND_URL` matching those hostnames, plus `ALLOWED_ORIGINS` if you set it.
+- `BACKEND_URL` and `FRONTEND_URL` matching those hostnames, plus
+  `ALLOWED_ORIGINS` if you set it.
 - `BETTER_AUTH_SECRET` a real random value, not the placeholder.
-- `ADMIN_PASSWORD` changed from whatever seeded the first admin.
-- Sign-up left at its default, invitation-only, unless you mean for anyone
-  who can reach the frontend to be able to register.
+- The first admin's password changed in the app. Editing `ADMIN_PASSWORD` after
+  first boot does nothing, and the original is in the backend's first-boot log.
+- Sign-up left at its default, invitation-only, unless you mean for anyone who
+  can reach the frontend to be able to register.
 - A rate limit at the proxy on sign-in, password changes and invitation links.
   The backend's own limits above are thin and depend on your proxy.
 - `pg_dump` on a schedule, and once more immediately before any upgrade.

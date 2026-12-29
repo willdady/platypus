@@ -2166,7 +2166,7 @@ const BACKEND_CONSTANTS = [
     source: "apps/backend/src/services/file-extraction.ts",
     name: "MAX_EXTRACTION_INPUT_BYTES",
     phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,
-    files: ["concepts/providers.mdx"],
+    files: ["concepts/providers.mdx", "self-hosting/providers-and-auth.mdx"],
     cost: "A reader attaching a large PDF is refused at a size the page never warned of.",
   },
   {
@@ -2275,7 +2275,11 @@ const BACKEND_CONSTANTS = [
     source: "packages/plugin-sdk/index.ts",
     name: "SANDBOX_TRANSFER_MAX_BYTES",
     phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,
-    files: ["concepts/sandboxes.mdx", "building-with-platypus/sessions.mdx"],
+    files: [
+      "concepts/sandboxes.mdx",
+      "building-with-platypus/sessions.mdx",
+      "self-hosting/production.mdx",
+    ],
     cost: "A User uploading a large file is refused at a size the page never warned of.",
   },
   {
@@ -2945,8 +2949,13 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
   },
   {
     file: "self-hosting/production.mdx",
-    phrase: "60 seconds",
-    reason: "better-auth's default rate-limit window, not ours",
+    phrase: "40 MB",
+    reason: "suggested proxy setting, not a limit of ours",
+  },
+  {
+    file: "self-hosting/production.mdx",
+    phrase: "1 MB",
+    reason: "nginx's default request-body limit, not ours",
   },
   {
     file: "self-hosting/production.mdx",
@@ -2962,6 +2971,11 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     file: "self-hosting/sandbox/docker.mdx",
     phrase: "30 seconds",
     reason: "the Docker sandbox's READ_TIMEOUT_MS; accurate, not yet pinned",
+  },
+  {
+    file: "self-hosting/sandbox/docker.mdx",
+    phrase: "2 GiB",
+    reason: "the Docker sandbox's MEMORY_BYTES; accurate, not yet pinned",
   },
   {
     file: "self-hosting/sandbox/ssh.mdx",

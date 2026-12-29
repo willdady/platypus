@@ -28,9 +28,10 @@ settings, save. Docker and SSH get a form tailored to them; any other backend's
 form is generated from the settings fields its Plugin declares, with credentials
 masked and never shown once saved.
 
-Files and environment variables **persist between Turns**. That is what makes
-the Sandbox worth having — an Agent can install something in one turn and use it
-in the next, so build-and-test work survives longer than a single reply.
+**Files persist between Turns.** That is what makes the Sandbox worth having —
+an Agent can build something in one turn and use it in the next. Each command
+starts a fresh shell, so an `export` doesn't carry over; set lasting variables
+on the Sandbox.
 
 Adding a new backend (Modal, E2B, a custom VM) means implementing the
 fixed Sandbox contract; see
@@ -40,8 +41,8 @@ custom backends.
 ## Choosing a backend
 
 - **[Docker adapter](/self-hosting/sandbox/docker)** — one container per
-  Workspace on the local Docker daemon, with default-deny network allowlists.
-  Single-node, single-operator deployments only.
+  Workspace on the local Docker daemon, with an allowlist for the Docker
+  networks it can join. Single-node, single-operator deployments only.
 - **[SSH adapter](/self-hosting/sandbox/ssh)** — attaches to a host you already
   run. Works in horizontally-scaled deployments.
 - **[Daytona adapter](/self-hosting/sandbox/daytona)** — one hosted Daytona
@@ -53,29 +54,42 @@ custom backends.
 A Sandbox carries workspace-default environment variables that are merged into
 every shell execution **on the server, without transiting the model**. The
 motivating case is API keys (`OPENAI_API_KEY`, `GITHUB_TOKEN`, …): agent-written
-code can call third-party services without the secret values ever appearing in
-the prompt, tool-call transcripts, or logs. The model is shown the key _names_
-only.
+code can call third-party services without the values being sent to the model.
+
+<Callout type="warning">
+  The model is shown the variable _names_ and asked not to print the values, but
+  a command that prints one (`echo $API_KEY`, a debug dump) puts it in the
+  conversation.
+</Callout>
 
 The env is split into two tiers to match the authorization model:
 
-- **`adminEnv`** — Org-Admin-managed. Secrets the Workspace Owner can read the
-  names of but cannot change or override.
-- **`userEnv`** — Workspace-Owner-managed. The Owner's own secrets, set without
-  an admin round-trip.
+- **Admin environment variables** — Org-Admin-managed. Secrets the Workspace
+  Owner can read the names of but cannot change or override.
+- **Environment variables** — Workspace-Owner-managed. The Owner's own secrets,
+  set without an admin round-trip.
 
-At execution time, precedence is `adminEnv` ▸ `userEnv` ▸ the model's per-call
-`env` (highest wins) — so an Owner can never override an admin-pinned key, and
-the model's values stay lowest. Changing env takes effect on the next shell
-execution; the container is not recreated.
+At execution time, **Admin environment variables** win over **Environment
+variables**, which win over anything the model sets for one command — so an
+Owner can never override an admin-pinned key, and the model's values stay
+lowest. A change takes effect from the next Turn; a reply already running keeps
+the old values.
 
 ## Who can configure what
 
 Sandboxes are credential- and reach-bearing, so configuration is **Org
-Admin-managed and never delegatable** to a Workspace Owner. Within a Sandbox the
-gate is field-level: `backend`, `config` (a Plugin backend's generated fields
-included), `credentials`, `networks`, `extraHosts`, `adminEnv`, and creation are
-admin-only, while `name` and `userEnv` stay Owner-editable.
+Admin-managed and never delegatable** to a Workspace Owner. Only an Org Admin
+can create or delete a Sandbox, or change its backend, settings, credentials and
+**Admin environment variables**. The Workspace Owner can change **Name** and
+**Environment variables**.
+
+## When the old environment can't be removed
+
+Deleting a Sandbox, or switching its backend, removes the old environment first.
+If that fails, Platypus keeps the Sandbox and offers **Delete anyway** or
+**Switch anyway**. Choosing it leaves the old environment for you to clean up.
+Docker is the exception: a container or volume it can't remove is only reported
+in the backend log.
 
 ## Next steps
 

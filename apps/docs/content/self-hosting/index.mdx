@@ -16,9 +16,10 @@ Platypus runs as two services — a backend API and a frontend web app — backe
 PostgreSQL 17 with the `pgvector` extension. The published Docker images stand the
 whole stack up with a single `docker compose up`.
 
-Neither service terminates TLS, and self-serve sign-up is open until you
-require invitations, so read
-[Running in production](/self-hosting/production) before anyone else uses it.
+Neither service terminates TLS, so read [Running in
+production](/self-hosting/production) before anyone else uses it. New accounts
+need an invitation link unless you [open
+sign-up](/self-hosting/users-and-access#open-sign-up-opt-in).
 
 <Cards>
   <Cards.Card
@@ -39,8 +40,8 @@ require invitations, so read
   <Cards.Card title="Upgrading" href="/self-hosting/upgrading" />
 </Cards>
 
-Arriving from 1.x? [Upgrading](/self-hosting/upgrading) covers the Plugin-system
-change that hop needs, and what every upgrade needs regardless of version.
+Already running Platypus? Read [Upgrading](/self-hosting/upgrading) before you
+pull: 5.0 permanently deletes some Chats.
 
 Once you can sign in and reach a Workspace, head to
 [Administering](/administering) to hand resources out, or
