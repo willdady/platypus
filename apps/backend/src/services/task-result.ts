@@ -22,16 +22,16 @@ export const SUB_AGENT_STEP_LIMIT_NOTE =
 export const SUB_AGENT_STOPPED_NOTE =
   "[Stopped: the user stopped this task before it finished, so anything above is partial. Do not delegate it again unless the user asks. Carry on with the rest of the work.]";
 
-export const SUB_AGENT_RESTARTED_FAILURE =
+const SUB_AGENT_RESTARTED_FAILURE =
   "The task was cut off because Platypus restarted. Delegate it again if it is still needed.";
 
 export const SUB_AGENT_STARTED_NOTE =
   "The task has started and runs in the background. Its result will arrive later as a message from Platypus. Do not guess it, start the same task again or keep checking on it. Carry on with other work, and if there is nothing else to do, tell the User and end the reply.";
 
-export const appendSubAgentNote = (text: string, note: string): string =>
+const appendSubAgentNote = (text: string, note: string): string =>
   text.length === 0 ? note : `${text}\n\n${note}`;
 
-export const stepTexts = (message: PlatypusUIMessage | undefined): string[] => {
+const stepTexts = (message: PlatypusUIMessage | undefined): string[] => {
   const steps: Array<{ step: number; text: string }> = [];
   let step = 0;
   for (const part of message?.parts ?? []) {
@@ -46,9 +46,9 @@ export const stepTexts = (message: PlatypusUIMessage | undefined): string[] => {
   return steps.map((entry) => entry.text);
 };
 
-export type SubAgentToolResultSummary = { toolName?: string; output: unknown };
+type SubAgentToolResultSummary = { toolName?: string; output: unknown };
 
-export const summarizeToolResult = (
+const summarizeToolResult = (
   toolResult: SubAgentToolResultSummary | undefined,
 ): string => {
   if (!toolResult) return "";
@@ -65,7 +65,7 @@ const isToolResultPart = (
   { state: "output-available" }
 > => "state" in part && part.state === "output-available";
 
-export const finalToolResult = (
+const finalToolResult = (
   message: PlatypusUIMessage | undefined,
 ): SubAgentToolResultSummary | undefined => {
   const parts = message?.parts ?? [];
@@ -82,7 +82,7 @@ export const finalToolResult = (
   return undefined;
 };
 
-export const subAgentFailureText = ({
+const subAgentFailureText = ({
   name,
   failure,
   partialText,
@@ -100,16 +100,7 @@ export const subAgentFailureText = ({
   );
 };
 
-export const taskResultForSessionEnd = ({
-  status,
-  reply,
-  failure,
-  truncatedByTokenLimit,
-  stoppedAtStepLimit,
-  agentName,
-  stopping = false,
-  restarted = false,
-}: {
+type TaskEnd = {
   status: "succeeded" | "failed" | "cancelled" | "running";
   reply: PlatypusUIMessage | undefined;
   failure?: string;
@@ -118,7 +109,18 @@ export const taskResultForSessionEnd = ({
   agentName: string;
   stopping?: boolean;
   restarted?: boolean;
-}): { outcome: TaskResultOutcome; text: string } => {
+};
+
+export const describeTaskEnd = ({
+  status,
+  reply,
+  failure,
+  truncatedByTokenLimit,
+  stoppedAtStepLimit,
+  agentName,
+  stopping = false,
+  restarted = false,
+}: TaskEnd): { outcome: TaskResultOutcome; text: string; note?: string } => {
   const written = stepTexts(reply);
   const allText = written.join("\n\n");
 
@@ -136,7 +138,8 @@ export const taskResultForSessionEnd = ({
   if (status === "cancelled") {
     return {
       outcome: "stopped",
-      text: appendSubAgentNote(allText, SUB_AGENT_STOPPED_NOTE),
+      text: allText,
+      note: SUB_AGENT_STOPPED_NOTE,
     };
   }
 
@@ -160,10 +163,14 @@ export const taskResultForSessionEnd = ({
     : stoppedAtStepLimit
       ? SUB_AGENT_STEP_LIMIT_NOTE
       : undefined;
-  return {
-    outcome: "succeeded",
-    text: note ? appendSubAgentNote(text, note) : text,
-  };
+  return { outcome: "succeeded", text, note };
+};
+
+export const taskResultForSessionEnd = (
+  end: TaskEnd,
+): { outcome: TaskResultOutcome; text: string } => {
+  const { outcome, text, note } = describeTaskEnd(end);
+  return { outcome, text: note ? appendSubAgentNote(text, note) : text };
 };
 
 export const taskResultModelLine = (data: TaskResultData): string => {

@@ -268,32 +268,31 @@ describe("createArtifactTools", () => {
         contribution: {
           name: toolSetId,
           category: "Test",
-          description: "Artifacts in a nested session",
+          description: "Artifacts in a delegated Session",
           tools: ({ workspaceId: id, sessionId, agentId }) =>
             createArtifactTools(id, sessionId, agentId),
         },
         plugin: makePluginContext(),
       }),
     );
-    const parent = await openToolSession(
+    const delegatedSessionId = "delegated-1";
+    const child = await openToolSession(
       {
         orgId: "org-1",
         workspaceId,
         userId: "user-1",
         frontendUrl: "http://localhost:3000",
         timezone: "UTC",
-        sessionId: agentSessionId,
+        sessionId: delegatedSessionId,
       },
-      undefined,
+      { id: "sub-agent-1", toolSetIds: [toolSetId] },
       {
         getMcp: vi.fn(),
         saveMcpToolListing: vi.fn(),
         setMcpFetchFailedAt: vi.fn(),
       },
-      { interactive: true },
+      { interactive: false },
     );
-
-    const delegatedSessionId = "delegated-1";
     fake.tables.agent_session = [
       {
         id: delegatedSessionId,
@@ -303,13 +302,6 @@ describe("createArtifactTools", () => {
     ];
 
     try {
-      const child = await parent.nest(
-        {
-          id: "sub-agent-1",
-          toolSetIds: [toolSetId],
-        },
-        delegatedSessionId,
-      );
       const created = (await callOkTool(child.tools.createArtifact, {
         title: "Delegated notes",
         type: "markdown",
@@ -337,7 +329,7 @@ describe("createArtifactTools", () => {
       );
       expect(otherAgentSession.results).toEqual([]);
     } finally {
-      await parent.dispose();
+      await child.dispose();
     }
   });
 

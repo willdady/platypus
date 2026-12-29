@@ -1066,20 +1066,6 @@ describe("openToolSession", () => {
 
       expect(session.unloadedToolSets).toEqual([]);
     });
-
-    it("keeps a delegate's unloaded Tool sets out of the parent's list", async () => {
-      const parent = await openSession(scope, grantedAgent(), noMcps());
-      const child = await parent.nest(
-        {
-          id: "agent-2",
-          toolSetIds: ["deleted-set"],
-        },
-        "sub-session-1",
-      );
-
-      expect(child.unloadedToolSets).toHaveLength(1);
-      expect(parent.unloadedToolSets).toEqual([]);
-    });
   });
 
   describe("MCP read-only hints (issue #626)", () => {
@@ -1181,21 +1167,6 @@ describe("openToolSession", () => {
           ["test_mcp__readTool", "read-only"],
           ["test_mcp__writeTool", "writes"],
         ]),
-      });
-    });
-
-    it("marks a delegate's session unattended under its own Agent, even from an attended turn", async () => {
-      const parent = await openSession(scope, grantedAgent(), noMcps(), {
-        interactive: true,
-      });
-      const child = await parent.nest(
-        { id: "sub-agent-1", toolSetIds: [] },
-        "sub-session-1",
-      );
-
-      expect(child.gateScope).toMatchObject({
-        agentId: "sub-agent-1",
-        attended: false,
       });
     });
 
@@ -1406,163 +1377,6 @@ describe("openToolSession", () => {
       deferCloserRegistrar(failed)(close);
 
       await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-    });
-  });
-
-  describe("nested sessions", () => {
-    it("keeps a delegate's tools to itself and closes them with the parent", async () => {
-      register("set.parent", { parentTool: toolNamed("parentTool") });
-      const parent = await openSession(
-        scope,
-        grantedAgent("set.parent"),
-        queriesFor([mcpRow()]),
-      );
-
-      const close = connected({ delegateTool: toolNamed("delegateTool") });
-      const child = await parent.nest(
-        {
-          id: "sub-agent-1",
-          toolSetIds: ["mcp-1"],
-        },
-        "sub-session-1",
-      );
-
-      expect(child.tools).toHaveProperty("test_mcp__delegateTool");
-      expect(parent.tools).not.toHaveProperty("test_mcp__delegateTool");
-
-      await parent.dispose();
-      expect(close).toHaveBeenCalledTimes(1);
-    });
-
-    it("namespaces a Sub-Agent's third-party Tool set by the same rule", async () => {
-      register(
-        "acme.sub-664",
-        { createIssue: toolNamed("createIssue") },
-        { pluginName: "acme", isCore: false },
-      );
-      const parent = await openSession(scope, undefined, noMcps());
-
-      const child = await parent.nest(
-        {
-          id: "sub-agent-1",
-          toolSetIds: ["acme.sub-664"],
-        },
-        "sub-session-1",
-      );
-
-      expect(Object.keys(withoutTimeTools(child.tools))).toEqual([
-        "acme__createIssue",
-      ]);
-      await parent.dispose();
-    });
-
-    it("resolves a delegate's read-only hints independently of the parent's", async () => {
-      register("set.parent.readOnlyHints", {
-        parentTool: toolNamed("parentTool"),
-      });
-      const parent = await openSession(
-        scope,
-        grantedAgent("set.parent.readOnlyHints"),
-        queriesFor([mcpRow()]),
-      );
-      expect(parent.readOnlyToolNames.size).toBe(0);
-
-      connected(
-        { delegateTool: toolNamed("delegateTool") },
-        { delegateTool: true },
-      );
-      const child = await parent.nest(
-        {
-          id: "sub-agent-1",
-          toolSetIds: ["mcp-1"],
-        },
-        "sub-session-1",
-      );
-
-      expect(child.readOnlyToolNames.has("test_mcp__delegateTool")).toBe(true);
-      expect(parent.readOnlyToolNames.size).toBe(0);
-    });
-
-    it("resolves the delegate's Tool sets under its own Agent id", async () => {
-      const factory = vi.fn().mockResolvedValue({});
-      register("set.delegate", factory);
-
-      const parent = await openSession(scope, grantedAgent(), noMcps());
-      await parent.nest(
-        { id: "sub-agent-1", toolSetIds: ["set.delegate"] },
-        "sub-session-1",
-      );
-
-      expect(factory).toHaveBeenCalledWith(
-        expect.objectContaining({
-          agentId: "sub-agent-1",
-          workspaceId: "ws-1",
-          userId: "user-1",
-          timezone: "Australia/Melbourne",
-          sessionId: "sub-session-1",
-        }),
-        PLUGIN,
-      );
-    });
-
-    it("gives a delegate the time tools even when it has no Tool sets", async () => {
-      const parent = await openSession(scope, undefined, noMcps());
-      const child = await parent.nest(
-        { id: "sub-agent-1", toolSetIds: [] },
-        "sub-session-1",
-      );
-
-      expect(Object.keys(child.tools).sort()).toEqual(
-        [...TIME_TOOL_NAMES].sort(),
-      );
-      expect(await callTool(child.tools.getCurrentTime, {})).toMatchObject({
-        timezone: "Australia/Melbourne",
-      });
-      await parent.dispose();
-    });
-
-    it.each([
-      ["an interactive turn", true],
-      ["a Trigger run", false],
-    ])(
-      "withholds fsDownload, but not fsView, from a delegate of %s",
-      async (_, interactive) => {
-        const { toolSetIds } = grantDownloads(
-          `set.download-nested-${interactive}`,
-        );
-        const parent = await openSession(scope, undefined, noMcps(), {
-          interactive,
-        });
-
-        const child = await parent.nest(
-          { id: "sub-agent-1", toolSetIds },
-          "sub-session-1",
-        );
-
-        expect(Object.keys(withoutTimeTools(child.tools))).toEqual(["fsView"]);
-        await parent.dispose();
-      },
-    );
-
-    it("closes a session opened after the parent was already disposed", async () => {
-      const parent = await openSession(
-        scope,
-        grantedAgent(),
-        queriesFor([mcpRow()]),
-      );
-      await parent.dispose();
-
-      const close = connected({ late: toolNamed("late") });
-      const child = await parent.nest(
-        {
-          id: "sub-agent-1",
-          toolSetIds: ["mcp-1"],
-        },
-        "sub-session-1",
-      );
-
-      expect(close).toHaveBeenCalledTimes(1);
-      expect(child.tools).toEqual({});
     });
   });
 });

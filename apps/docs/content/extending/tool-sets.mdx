@@ -83,8 +83,9 @@ from API v4, and core fills it on every turn, so read it directly.
 
 Read `sessionId` to tell which Session or Trigger run the turn belongs to: the
 Session's id, or the Trigger run's id on a headless run. It stays the same for
-every turn of a Session and every delegate that Session starts, and changes on each
-Trigger run. It is required from API v4 and core fills it on every turn.
+every turn of a Session and changes on each Trigger run. A task delegated to a
+Sub-Agent has its own Session, and so its own id. It is required from API v4 and
+core fills it on every turn.
 
 Read `textBudgetChars` when a tool wants to size or paginate its output to fit
 the resolved model's per-contribution text budget. Core resolves it from the

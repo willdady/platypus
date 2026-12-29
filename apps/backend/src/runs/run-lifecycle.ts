@@ -43,13 +43,11 @@ export type RunLifecycle = {
   trackStart: (start: Promise<void>) => Promise<void>;
   adoptOrDispose: (dispose: () => Promise<void>) => Promise<boolean>;
   statusFromSignal: () => { status: RunStatus; error?: Error };
-  abortReason: () => string | undefined;
 };
 
 export const startRun = (params: {
   runId: RunId;
   turnId?: string;
-  log?: Record<string, unknown>;
   timeouts?: RunTimeouts;
   registry?: RunRegistry;
   onTerminate: (ctx: {
@@ -62,7 +60,6 @@ export const startRun = (params: {
 }): RunLifecycle => {
   const { runId, onTerminate } = params;
   const registry = params.registry ?? runRegistry;
-  const logFields = { runId, ...params.log };
   let stats: RunStats = {};
   // why: a run can terminate before its model loop starts, so none is known yet
   let usageModel: UsageModel | undefined;
@@ -91,7 +88,7 @@ export const startRun = (params: {
     try {
       await dispose();
     } catch (err) {
-      logger.error({ err, ...logFields }, "Error disposing turn");
+      logger.error({ err, runId }, "Error disposing turn");
     }
   };
 
@@ -110,7 +107,7 @@ export const startRun = (params: {
         stoppedByShutdown: stoppedByShutdown && status === "cancelled",
       });
     } catch (err) {
-      logger.error({ err, ...logFields }, "Error terminating run");
+      logger.error({ err, runId }, "Error terminating run");
     }
     registry.unregister(runId);
   };
@@ -138,7 +135,7 @@ export const startRun = (params: {
     onTimeout: (error) => {
       logger.error(
         {
-          ...logFields,
+          runId,
           kind: error.kind,
           message: error.message,
           stats: reported(),
@@ -164,7 +161,7 @@ export const startRun = (params: {
     }
     logger.info(
       {
-        ...logFields,
+        runId,
         step: stats.steps,
         toolCalls: step.toolCalls?.map((tc) => tc.toolName) ?? [],
         finishReason: step.finishReason,
@@ -176,7 +173,7 @@ export const startRun = (params: {
     if (isTruncatedByTokenLimit(step.finishReason)) {
       logger.warn(
         {
-          ...logFields,
+          runId,
           step: stats.steps,
           rawFinishReason: step.rawFinishReason,
         },
@@ -185,7 +182,7 @@ export const startRun = (params: {
     }
     for (const rejected of rejectedToolInputs(step.content)) {
       logger.debug(
-        { ...logFields, step: stats.steps, ...rejected },
+        { runId, step: stats.steps, ...rejected },
         "Tool call failed",
       );
     }
@@ -195,15 +192,12 @@ export const startRun = (params: {
   const onActivity = (event: ToolActivityEvent): void => {
     if (event.phase === "start") {
       handle.holdStep();
-      logger.debug(
-        { ...logFields, toolName: event.toolName },
-        "Tool call started",
-      );
+      logger.debug({ runId, toolName: event.toolName }, "Tool call started");
       return;
     }
     handle.releaseStep();
     logger.info(
-      { ...logFields, toolName: event.toolName, durationMs: event.durationMs },
+      { runId, toolName: event.toolName, durationMs: event.durationMs },
       "Tool call finished",
     );
   };
@@ -220,12 +214,6 @@ export const startRun = (params: {
   const finishFromSignal = (): Promise<void> => {
     const { status, error } = statusFromSignal();
     return finish(status, error);
-  };
-
-  const abortReason = (): string | undefined => {
-    if (!handle.signal.aborted) return undefined;
-    const reason: unknown = handle.signal.reason;
-    return reason instanceof Error ? reason.message : undefined;
   };
 
   handle.signal.addEventListener(
@@ -272,6 +260,5 @@ export const startRun = (params: {
     trackStart,
     adoptOrDispose,
     statusFromSignal,
-    abortReason,
   };
 };

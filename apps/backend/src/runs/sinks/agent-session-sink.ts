@@ -24,13 +24,23 @@ import { FlushScheduler } from "../flush-scheduler.ts";
 import type {
   ResolvedRunPlan,
   RunId,
+  RunProgress,
   RunSink,
   RunStats,
   RunStatus,
+  TurnEnding,
 } from "../types.ts";
 
 // why: re-exported so existing importers keep using the sink module as the busy-message source
 export { AGENT_SESSION_BUSY_MESSAGE };
+
+export type AgentSessionWatcher = {
+  // why: runs once the claim has committed
+  onStarted: () => void;
+  onProgress?: (progress: RunProgress) => void;
+  // why: runs once the end is saved
+  onEnded: (ending: TurnEnding) => void;
+};
 
 export type AgentSessionSinkParams = {
   orgId: string;
@@ -46,8 +56,7 @@ export type AgentSessionSinkParams = {
     tx: Tx,
     claimed: { activeLeafId: string | null },
   ) => Promise<void>;
-  // why: onClaimed runs inside the claim's transaction; this runs once it has committed
-  onStarted?: () => void;
+  watcher?: AgentSessionWatcher;
   turnId?: string;
   turnOrigin?: TurnOrigin;
   // why: resource release (e.g. the in-process A2A slot) is independent of the terminal status report and must run on every exit, including a lost claim
@@ -105,7 +114,7 @@ export class AgentSessionSink implements RunSink {
       },
       onLost: () => this.releaseHeld(),
     });
-    this.params.onStarted?.();
+    this.params.watcher?.onStarted();
   }
 
   private async writeAnsweredMessages(
@@ -171,12 +180,10 @@ export class AgentSessionSink implements RunSink {
     return Promise.resolve();
   }
 
-  onProgress(ctx: {
-    runId: RunId;
-    messages: PlatypusUIMessage[];
-    stats: RunStats;
-  }): Promise<void> {
+  onProgress(ctx: RunProgress): Promise<void> {
     this.latestMessages = ctx.messages;
+    // why: a run ended by a stop can still hand over output, after its watcher was told the end
+    if (!this.released) this.params.watcher?.onProgress?.(ctx);
     this.flusher?.bump();
     return Promise.resolve();
   }
@@ -215,13 +222,7 @@ export class AgentSessionSink implements RunSink {
 
       if (this.plan) this.latestMessages = ctx.messages;
       const ended = await this.run.end(
-        {
-          status: ctx.status,
-          messages: ctx.messages,
-          error: ctx.error,
-          stats: ctx.stats,
-          stoppedByShutdown: ctx.stoppedByShutdown,
-        },
+        ctx,
         this.plan ? () => this.prepareReply(ctx.messages) : undefined,
       );
 
@@ -230,6 +231,7 @@ export class AgentSessionSink implements RunSink {
       }
     } finally {
       this.releaseHeld();
+      this.params.watcher?.onEnded(ctx);
     }
   }
 

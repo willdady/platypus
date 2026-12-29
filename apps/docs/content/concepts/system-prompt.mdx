@@ -52,15 +52,15 @@ Workspace produces a short prompt — only fragments 1, 2, 4 and 5 are always pr
   tells it to complete the task it is given — and Agent identity, the **About
   this Organization** and **About this Workspace**, the User line saying who the
   run is for (the unattended wording, or the A2A client wording when the
-  delegating run belongs to an A2A client), and the same **About me** text and
-  User timezone the delegating run was given. It gets its own Skills catalogue
-  and Skill Tools. Its Memories are only the User facts the delegating run was
-  given, when it was given Memory — no recaps and no fact or past-Session Tools.
-  It never gets the Sub-Agents fragment or a `delegate` Tool, gets the Sandbox
-  fragment only when it has the Sandbox Tools, and always ends with the Handover
-  line straight before its Provider's guardrails. It still sees only the
-  parent's task text, never the parent's messages. Write a Sub-Agent's
-  Instructions so they stand on their own.
+  delegating run belongs to an A2A client), and the same User's **About me**
+  text and timezone. It gets its own Skills catalogue and Skill Tools. Its
+  Memories are only the Workspace's User facts as they are when the task starts,
+  when the delegating run was given Memory — no recaps and no fact or
+  past-Session Tools. It never gets the Sub-Agents fragment or a `delegate`
+  Tool, gets the Sandbox fragment only when it has the Sandbox Tools, and always
+  ends with the Handover line straight before its Provider's guardrails. It
+  still sees only the parent's task text, never the parent's messages. Write a
+  Sub-Agent's Instructions so they stand on their own.
 </Callout>
 
 ## Why the order matters

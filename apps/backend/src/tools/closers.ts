@@ -55,10 +55,6 @@ export const guardedCloser = (
   attribution?: Record<string, unknown>,
 ): NonRejectingCloser => markNonRejecting(() => runCloser(close, attribution));
 
-export const guardedSessionDispose = (session: {
-  dispose: () => Promise<void>;
-}): NonRejectingCloser => markNonRejecting(() => session.dispose());
-
 export type CoreCloserRegistrar = (
   close: Closer,
   attribution?: Record<string, unknown>,

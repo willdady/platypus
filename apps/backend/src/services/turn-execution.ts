@@ -15,7 +15,6 @@ import {
 import {
   deferCloserRegistrar,
   openToolSession,
-  type ToolSession,
   type ToolSessionQueries,
   type ToolSessionScope,
 } from "../tools/tool-session.ts";
@@ -36,7 +35,6 @@ import type { MemorySearchCaller } from "./memory-search.ts";
 import { rootPrincipalOf, type Principal } from "../scope.ts";
 import {
   createDelegateTools,
-  type DelegatedPromptContext,
   type SubAgentCatalogueEntry,
   type SubAgentFailure,
 } from "../tools/sub-agent.ts";
@@ -105,7 +103,6 @@ import type {
 import {
   resolveFallbackGeneration,
   resolveGenerationPlan,
-  type FallbackAgentSource,
   type GenerationPlan,
   type GenerationSource,
 } from "../runs/agent-plan.ts";
@@ -526,7 +523,7 @@ export const prepareTurn = async (
     // why: Tools need a zone; the prompt states only the profile's
     timezone: profileTimezone ?? env().TIMEZONE,
   };
-  // why: opened here, before Promise.all; delegates built in it take the promise, not the session
+  // why: opened here, before Promise.all; the search backend built in it takes the promise, not the session
   const sessionPromise = openToolSession(scope, agent, queries, {
     signal,
     interactive: runMode === "interactive",
@@ -576,34 +573,8 @@ export const prepareTurn = async (
       ),
     ]);
 
-    const delegatedPromptContext: DelegatedPromptContext = {
-      orgId,
-      workspace: { id: workspaceId, context: workspace.context ?? undefined },
-      user: {
-        id: user.id,
-        name: user.name,
-        globalContext: userContexts.global,
-        timezone: profileTimezone ?? undefined,
-      },
-      organizationIdentityContext: organization?.identityContext,
-      sandboxEnvKeys,
-      ...(a2aClientName !== undefined ? { a2aClientName } : {}),
-    };
-
     const { subAgents, unavailableSubAgents, subAgentTools } =
-      await loadSubAgents({
-        queries,
-        // why: a delegated task can't delegate, whatever Sub-Agents its Agent has
-        agent: delegatedTask ? undefined : agent,
-        scope,
-        session,
-        run,
-        fallbackAllowed,
-        userFacts,
-        promptContext: delegatedPromptContext,
-        signal,
-        searchAllowedByRun: a2aEndpointAllowsSearch,
-      });
+      await loadSubAgents(queries, agent, scope, run);
 
     // why: a cancelled turn serves none because it is torn down, not because search was unavailable
     const searchUnavailable =
@@ -701,7 +672,7 @@ export const prepareTurn = async (
       sandboxEnvKeys,
       runMode,
       a2aClientName,
-      backgroundDelegation: run?.startDelegatedTurn !== undefined,
+      backgroundDelegation: run?.delegation?.waits === false,
       delegatedTask,
       securityGuardrails: context.guardrails,
       organizationIdentityContext: organization?.identityContext,
@@ -881,28 +852,6 @@ const resolveMemories = async (
   };
 };
 
-const resolveFallbackOrLog = async (
-  agent: FallbackAgentSource & { id: string },
-  scope: { orgId: string; workspaceId: string; sessionId: string },
-  queries: TurnQueries,
-  message: string,
-): Promise<GenerationPlan | undefined> => {
-  try {
-    return await resolveFallbackGeneration(agent, scope, queries);
-  } catch (error) {
-    logger.warn(
-      {
-        agentId: agent.id,
-        fallbackProviderId: agent.fallbackProviderId,
-        fallbackModelId: agent.fallbackModelId,
-        error,
-      },
-      message,
-    );
-    return undefined;
-  }
-};
-
 const resolveTurnContext = async (
   queries: TurnQueries,
   data: TurnRequest,
@@ -945,12 +894,24 @@ const resolveTurnContext = async (
 
   let fallback: GenerationPlan | undefined;
   if (fallbackAllowed) {
-    fallback = await resolveFallbackOrLog(
-      base.agent,
-      { orgId, workspaceId, sessionId },
-      queries,
-      "Fallback model did not resolve; the run will use the primary only",
-    );
+    const { agent } = base;
+    try {
+      fallback = await resolveFallbackGeneration(
+        agent,
+        { orgId, workspaceId, sessionId },
+        queries,
+      );
+    } catch (error) {
+      logger.warn(
+        {
+          agentId: agent.id,
+          fallbackProviderId: agent.fallbackProviderId,
+          fallbackModelId: agent.fallbackModelId,
+          error,
+        },
+        "Fallback model did not resolve; the run will use the primary only",
+      );
+    }
   }
 
   return {
@@ -961,14 +922,14 @@ const resolveTurnContext = async (
 
 const loadSkills = async (
   queries: TurnQueries,
-  agent: AgentRow | undefined,
+  agent: AgentRow,
   orgId: string,
   workspaceId: string,
 ): Promise<{
   skills: Array<Pick<Skill, "name" | "description">>;
   permittedSkillIds: string[];
 }> => {
-  if (!agent || agent.skillIds.length === 0) {
+  if (agent.skillIds.length === 0) {
     return { skills: [], permittedSkillIds: [] };
   }
   return queries.getSkillsByIds(agent.skillIds, orgId, workspaceId);
@@ -977,34 +938,17 @@ const loadSkills = async (
 const UNRESOLVED_SUB_AGENT_REASON =
   "not available in this workspace — it is a shared agent that is not attached here";
 
-const loadSubAgents = async ({
-  queries,
-  agent,
-  scope,
-  session,
-  run,
-  fallbackAllowed,
-  userFacts,
-  promptContext,
-  signal,
-  searchAllowedByRun = true,
-}: {
-  queries: TurnQueries;
-  agent: AgentRow | undefined;
-  scope: ToolSessionScope;
-  session: ToolSession;
-  run: ParentRunContext | undefined;
-  fallbackAllowed: boolean;
-  userFacts: MemoryFact[];
-  promptContext: DelegatedPromptContext;
-  signal?: AbortSignal;
-  searchAllowedByRun?: boolean;
-}): Promise<{
+const loadSubAgents = async (
+  queries: TurnQueries,
+  agent: AgentRow,
+  scope: ToolSessionScope,
+  run: ParentRunContext | undefined,
+): Promise<{
   subAgents: SubAgentCatalogueEntry[];
   unavailableSubAgents: SubAgentFailure[];
   subAgentTools: Record<string, Tool>;
 }> => {
-  if (!agent || agent.subAgentIds.length === 0) {
+  if (!run?.delegation || agent.subAgentIds.length === 0) {
     return {
       subAgents: [],
       unavailableSubAgents: [],
@@ -1032,76 +976,22 @@ const loadSubAgents = async ({
     .filter((id) => !archivedIds.has(id))
     .map((id) => ({ id, reason: UNRESOLVED_SUB_AGENT_REASON }));
 
-  const subAgentLookup = new Map<
-    string,
-    { search: boolean; provider: ProviderRow }
-  >();
   const {
     tools: subAgentTools,
     catalogue,
     failures,
   } = await createDelegateTools(
     subAgentRecords,
-    async (subAgent) => {
-      const resolved = await resolveGenerationPlan(
+    (subAgent) =>
+      resolveGenerationPlan(
         { agent: subAgent },
         { orgId, workspaceId, sessionId },
         queries,
-      );
-      subAgentLookup.set(subAgent.id, {
-        search: subAgent.search === true,
-        provider: resolved.provider,
-      });
-      if (!fallbackAllowed) return resolved;
-      const fallback = await resolveFallbackOrLog(
-        subAgent,
-        { orgId, workspaceId, sessionId },
-        queries,
-        "Sub-Agent fallback model did not resolve; its run will use the primary only",
-      );
-      return fallback ? { ...resolved, fallback } : resolved;
-    },
-    async (
-      subAgentId: string,
-      toolSetIds: string[],
-      sessionId: string,
-      nestedBudget?: number,
-    ) => {
-      const opened = await session.nest(
-        { id: subAgentId, toolSetIds },
-        sessionId,
-        nestedBudget,
-      );
-      const subAgent = subAgentLookup.get(subAgentId);
-      let searchTools: Record<string, Tool> = {};
-      if (subAgent?.search && searchAllowedByRun) {
-        ({ tools: searchTools } = await buildSearchTools(
-          true,
-          subAgent.provider,
-          openProvider(subAgent.provider, { sessionId }),
-          {
-            orgId,
-            workspaceId,
-            userId: scope.userId,
-            registerCloser: opened.registerCloser,
-          },
-          signal,
-        ));
-      }
-      return {
-        tools: { ...opened.tools, ...searchTools },
-        readOnlyToolNames: opened.readOnlyToolNames,
-        gateScope: opened.gateScope,
-        dispose: opened.dispose,
-        unloadedToolSets: opened.unloadedToolSets,
-      };
-    },
-    promptContext,
-    (subAgent) => loadSkills(queries, subAgent, orgId, workspaceId),
+      ),
+    run.delegation,
     run,
     unresolved,
     scope.textBudgetChars,
-    userFacts,
   );
 
   return {

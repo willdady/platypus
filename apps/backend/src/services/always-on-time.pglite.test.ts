@@ -103,6 +103,7 @@ useTempDiskStorage();
 
 const { agentRunner } = await import("../runs/agent-runner.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
+const { startTurn } = await import("./turn-start.ts");
 const { workspaceScopeForA2a, workspaceScopeForTrigger } =
   await import("../scope.ts");
 
@@ -350,24 +351,32 @@ describe("every run gets the time tools", () => {
     );
     providerState.models.set(CHILD_MODEL, dateModel(childSeen));
     await pg.query(
-      `INSERT INTO "agent_session"
-         ("id", "workspace_id", "agent_id", "status", "run_heartbeat_at")
-       VALUES ('delegation-run', $1, $2, 'succeeded', now())`,
+      `INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
+       VALUES ('delegation-run', $1, $2)`,
       [WORKSPACE, PARENT_AGENT],
     );
-    const sink = new MemorySink();
 
-    const response = await agentRunner.stream({
+    const response = await startTurn({
       scope: userScope,
-      input: inputFor("delegation-run", PARENT_AGENT),
-      sink,
-      options: {
-        origin: "http://localhost:4000",
-        frontendUrl: "http://localhost:3000",
+      agentSessionId: "delegation-run",
+      request: {
+        trigger: "submit",
+        agentId: PARENT_AGENT,
+        message: {
+          id: "u-delegation-run",
+          role: "user",
+          parts: [{ type: "text", text: "What's today's date?" }],
+        },
+        parentId: null,
       },
+      includeMemories: false,
+      origin: "http://localhost:4000",
+      caller: "owner",
     });
     await response.text();
-    await vi.waitFor(() => expect(sink.status).toBe("succeeded"));
+    await vi.waitFor(() =>
+      expect(childSeen.toolNames.length).toBeGreaterThanOrEqual(2),
+    );
 
     expect(parentSeen.toolNames[0]).toEqual(
       expect.arrayContaining(["delegate", "getCurrentTime", "convertTimezone"]),

@@ -80,7 +80,7 @@ const sequence = (
   const recorder = new RunEventRecorder({ runId: run.handle.runId });
   const attempts = attemptSequence({
     plan: opts.plan ?? primaryPlan(),
-    conversation: { prompt: "hi" },
+    conversation: { modelMessages: [{ role: "user", content: "hi" }] },
     fallback: opts.fallback === null ? undefined : fallbackTurn(),
     run,
     events: { recorder, parentEventId: null },
