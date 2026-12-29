@@ -722,25 +722,21 @@ function AgentForm({
             ) : undefined
           }
         >
-          <FieldSet>
-            <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormSwitchField
-                name="search"
-                label="Web search"
-                description={searchDescription}
-                checked={formData.search}
-                onCheckedChange={(checked) =>
-                  setFormData((prevData) => ({
-                    ...prevData,
-                    search: checked,
-                  }))
-                }
-                disabled={
-                  isSubmitting || readOnly || (!canSearch && !formData.search)
-                }
-              />
-            </FieldGroup>
-          </FieldSet>
+          <FormSwitchField
+            name="search"
+            label="Web search"
+            description={searchDescription}
+            checked={formData.search}
+            onCheckedChange={(checked) =>
+              setFormData((prevData) => ({
+                ...prevData,
+                search: checked,
+              }))
+            }
+            disabled={
+              isSubmitting || readOnly || (!canSearch && !formData.search)
+            }
+          />
         </ReferenceSection>
 
         <ReferenceSection

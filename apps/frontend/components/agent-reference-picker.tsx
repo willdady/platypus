@@ -129,7 +129,7 @@ function ReferencePickerBody({
                       <input
                         id={checkboxId}
                         type="checkbox"
-                        className="mt-0.5 size-4 shrink-0"
+                        className="mt-1 size-4 shrink-0"
                         checked={selected.has(option.id)}
                         onChange={(event) =>
                           toggle(option.id, event.target.checked)
