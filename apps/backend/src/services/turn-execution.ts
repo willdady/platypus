@@ -14,7 +14,6 @@ import {
 } from "../db/schema.ts";
 import {
   deferCloserRegistrar,
-  openSubAgentToolSession,
   openToolSession,
   type ToolSession,
   type ToolSessionQueries,
@@ -40,7 +39,6 @@ import {
   type DelegatedPromptContext,
   type SubAgentCatalogueEntry,
   type SubAgentFailure,
-  type SubAgentToolLoad,
 } from "../tools/sub-agent.ts";
 import {
   renderSystemPrompt,
@@ -165,7 +163,6 @@ export type PrepareTurnInput = TurnInput & {
   run?: ParentRunContext;
   signal?: AbortSignal;
   fallbackAllowed?: boolean;
-  ownSession?: boolean;
   // why: attachment validation already read the Agent and Provider; reuse them instead of resolving twice
   resolvedContext?: TurnContext;
 };
@@ -476,7 +473,6 @@ export const prepareTurn = async (
     run,
     signal,
     fallbackAllowed = false,
-    ownSession = false,
     resolvedContext,
   } = input;
 
@@ -501,6 +497,7 @@ export const prepareTurn = async (
     resolvedContext,
   );
   const { provider, agent, resolvedModelId } = context;
+  const delegatedTask = principal?.kind === "subAgent";
   const rootPrincipal = principal ? rootPrincipalOf(principal) : undefined;
   const a2aEndpointId =
     rootPrincipal?.kind === "a2a" ? rootPrincipal.endpointId : undefined;
@@ -596,14 +593,14 @@ export const prepareTurn = async (
     const { subAgents, unavailableSubAgents, subAgentTools } =
       await loadSubAgents({
         queries,
-        agent,
+        // why: a delegated task can't delegate, whatever Sub-Agents its Agent has
+        agent: delegatedTask ? undefined : agent,
         scope,
         session,
         run,
         fallbackAllowed,
         userFacts,
         promptContext: delegatedPromptContext,
-        backgroundDelegation: ownSession,
         signal,
         searchAllowedByRun: a2aEndpointAllowsSearch,
       });
@@ -704,7 +701,8 @@ export const prepareTurn = async (
       sandboxEnvKeys,
       runMode,
       a2aClientName,
-      backgroundDelegation: ownSession,
+      backgroundDelegation: run?.startDelegatedTurn !== undefined,
+      delegatedTask,
       securityGuardrails: context.guardrails,
       organizationIdentityContext: organization?.identityContext,
     };
@@ -988,7 +986,6 @@ const loadSubAgents = async ({
   fallbackAllowed,
   userFacts,
   promptContext,
-  backgroundDelegation = false,
   signal,
   searchAllowedByRun = true,
 }: {
@@ -1000,7 +997,6 @@ const loadSubAgents = async ({
   fallbackAllowed: boolean;
   userFacts: MemoryFact[];
   promptContext: DelegatedPromptContext;
-  backgroundDelegation?: boolean;
   signal?: AbortSignal;
   searchAllowedByRun?: boolean;
 }): Promise<{
@@ -1070,16 +1066,11 @@ const loadSubAgents = async ({
       toolSetIds: string[],
       sessionId: string,
       nestedBudget?: number,
-      toolLoad?: SubAgentToolLoad,
     ) => {
-      const opened = await openSubAgentToolSession(
-        session,
-        scope,
+      const opened = await session.nest(
         { id: subAgentId, toolSetIds },
         sessionId,
         nestedBudget,
-        queries,
-        toolLoad ?? { closeWithParentSession: true },
       );
       const subAgent = subAgentLookup.get(subAgentId);
       let searchTools: Record<string, Tool> = {};
@@ -1094,7 +1085,7 @@ const loadSubAgents = async ({
             userId: scope.userId,
             registerCloser: opened.registerCloser,
           },
-          toolLoad?.signal ?? signal,
+          signal,
         ));
       }
       return {
@@ -1111,7 +1102,6 @@ const loadSubAgents = async ({
     unresolved,
     scope.textBudgetChars,
     userFacts,
-    backgroundDelegation,
   );
 
   return {

@@ -20,10 +20,17 @@ export type TurnRequest = {
   automatic?: true;
 };
 
+// why: resolves with the delegated Session's id once its Turn is claimed, before its Tools load
+export type StartDelegatedTurn = (task: {
+  agentId: string;
+  text: string;
+  toolCallId: string;
+}) => Promise<string>;
+
 export type ParentRunContext = {
   runId: RunId;
-  // why: absent for a Trigger run or A2A Session, which keep no Turn record
-  turnRecordId?: string;
+  // why: absent for a Trigger run or A2A Session, whose Agent waits for each task instead
+  startDelegatedTurn?: StartDelegatedTurn;
   scope: WorkspaceScope;
   timeouts?: RunTimeouts;
   setDelegateUsage: (delegateRunId: RunId, stats: RunStats) => void;
@@ -60,8 +67,6 @@ export type TurnInput = {
 export type RunInput = {
   runId: RunId;
   turnId?: string;
-  // why: only the User's own Session delegates in the background and reads an Inbox
-  ownSession?: boolean;
 } & TurnInput;
 
 export type TurnFacts = {

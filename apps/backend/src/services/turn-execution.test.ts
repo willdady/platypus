@@ -2256,7 +2256,6 @@ describe("session-execution", () => {
         toolSetIds: string[],
         sessionId: string,
         textBudgetChars?: number,
-        load?: { closeWithParentSession: boolean },
       ) => Promise<{ tools: Record<string, unknown> }>;
 
       const loadToolsFor = async ({
@@ -2295,15 +2294,7 @@ describe("session-execution", () => {
           }),
         );
         const loadToolsFn = delegateToolsCalls.at(-1)![2] as LoadSubAgentTools;
-        const loaded = await loadToolsFn(
-          subAgent.id,
-          [],
-          "sub-session",
-          undefined,
-          {
-            closeWithParentSession: true,
-          },
-        );
+        const loaded = await loadToolsFn(subAgent.id, [], "sub-session");
         return { turn, tools: loaded.tools };
       };
 

@@ -16,7 +16,7 @@ import { ConflictError } from "../errors.ts";
 import { toError } from "../utils/error-message.ts";
 import { logger } from "../logger.ts";
 import { convertDataPart } from "../sandbox/upload-note.ts";
-import { actorUserId, type WorkspaceScope } from "../scope.ts";
+import { actorUserId, rootPrincipalOf, type WorkspaceScope } from "../scope.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import type { RunTimeouts } from "./run-registry.ts";
 import { startRun, type RunLifecycle } from "./run-lifecycle.ts";
@@ -34,6 +34,7 @@ import type {
   RunInput,
   RunSink,
   RunStats,
+  StartDelegatedTurn,
   TurnFacts,
 } from "./types.ts";
 
@@ -43,6 +44,7 @@ export type StreamOptions = {
   timeouts?: RunTimeouts;
   // why: only a Session that owns an Inbox passes this; other streams never read one
   steering?: { claimToken: string };
+  startDelegatedTurn?: StartDelegatedTurn;
   assertNotCancelled?: () => void;
 };
 
@@ -57,12 +59,10 @@ export type GenerateResult = {
 };
 
 const userFromScope = (scope: WorkspaceScope): { id: string; name: string } => {
-  const p = scope.principal;
-  if (p.kind === "user") return { id: p.userId, name: p.name };
-  if (p.kind === "trigger" || p.kind === "a2a") {
-    return { id: p.onBehalfOfUserId, name: p.name };
-  }
-  return { id: actorUserId(scope.principal), name: "Sub-agent" };
+  return {
+    id: actorUserId(scope.principal),
+    name: rootPrincipalOf(scope.principal).name,
+  };
 };
 
 type RunState = {
@@ -113,9 +113,10 @@ export class AgentRunner {
     setDelegatedSession: ParentRunContext["setDelegatedSession"],
     fallbackAllowed: boolean,
     resolvedContext: TurnContext | undefined,
-    turnRecordId: string | undefined,
+    startDelegatedTurn: StartDelegatedTurn | undefined,
   ): Promise<Turn> {
     const { runId, ...turnRequest } = input;
+    const root = rootPrincipalOf(scope.principal);
     return prepareTurn(
       {
         ...turnRequest,
@@ -127,20 +128,18 @@ export class AgentRunner {
         frontendUrl,
         runMode: scope.principal.kind === "user" ? "interactive" : "headless",
         fallbackAllowed,
-        a2aClientName:
-          scope.principal.kind === "a2a" ? scope.principal.name : undefined,
+        a2aClientName: root.kind === "a2a" ? root.name : undefined,
         principal: scope.principal,
         onActivity,
         run: {
           runId,
-          ...(turnRecordId ? { turnRecordId } : {}),
+          ...(startDelegatedTurn ? { startDelegatedTurn } : {}),
           scope,
           timeouts,
           setDelegateUsage,
           setDelegatedSession,
         },
         signal,
-        ownSession: input.ownSession === true,
         ...(resolvedContext ? { resolvedContext } : {}),
       },
       drizzleTurnQueries,
@@ -156,7 +155,7 @@ export class AgentRunner {
     timeouts?: RunTimeouts;
     events?: RunEventRecorder;
     fallbackAllowed?: boolean;
-    turnRecordId?: string;
+    startDelegatedTurn?: StartDelegatedTurn;
     assertNotCancelled?: () => void;
   }): Promise<{
     state: RunState;
@@ -245,7 +244,7 @@ export class AgentRunner {
           run.setDelegatedSession,
           params.fallbackAllowed ?? false,
           resolvedContext,
-          params.turnRecordId,
+          params.startDelegatedTurn,
         ),
     );
 
@@ -319,8 +318,7 @@ export class AgentRunner {
         origin: options.origin,
         frontendUrl: options.frontendUrl,
         timeouts: options.timeouts,
-        // why: a Session with an Inbox keeps Turn records, each under its run's claim token
-        turnRecordId: options.steering?.claimToken,
+        startDelegatedTurn: options.startDelegatedTurn,
         assertNotCancelled: options.assertNotCancelled,
       });
 
@@ -329,6 +327,7 @@ export class AgentRunner {
       "System prompt for Session",
     );
 
+    const delegated = params.scope.principal.kind === "subAgent";
     const toolDurations = new Map<string, number>();
     const steering = options.steering
       ? createInboxSteering({
@@ -354,7 +353,9 @@ export class AgentRunner {
           modelMessages,
           run,
           originalMessages: input.messages,
-          facts,
+          // why: a delegated reply shows no preparation time or search warning
+          facts: delegated ? { agentId: facts.agentId } : facts,
+          delegated,
           generateMessageId: createIdGenerator({ prefix: "msg", size: 16 }),
           toolDurations,
           ...(steering ? { steering } : {}),

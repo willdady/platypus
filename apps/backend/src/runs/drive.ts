@@ -214,6 +214,8 @@ export type AgentSessionDriveOptions = DriveBase &
     events?: RunEventScope;
     fallback?: FallbackTurn;
     steering?: DriveSteering;
+    // why: nobody watches a delegated task, so its Drive must stop and fail on its own
+    delegated?: boolean;
   };
 
 export type DelegateDriveOptions = AgentSessionDriveOptions & {
@@ -998,15 +1000,16 @@ export type AgentSessionDrive = StreamedCore & {
   response: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
 };
 
-export const driveAgentSession = (
-  opts: AgentSessionDriveOptions,
-): AgentSessionDrive => {
+export const driveAgentSession = ({
+  delegated = false,
+  ...opts
+}: AgentSessionDriveOptions): AgentSessionDrive => {
   let response!: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
   const core = runStreamedDrive(
     opts,
     {
-      unattended: false,
-      failOnStreamError: false,
+      unattended: delegated,
+      failOnStreamError: delegated,
       stopSnapshotsAfterFinal: true,
     },
     (ui) => {
@@ -1014,7 +1017,7 @@ export const driveAgentSession = (
       response = client.pipeThrough(withAbortNotice(opts.run));
       return serverSide;
     },
-    { agentId: opts.facts?.agentId, child: false },
+    { agentId: opts.facts?.agentId, child: delegated },
   );
   return { ...core, response };
 };
