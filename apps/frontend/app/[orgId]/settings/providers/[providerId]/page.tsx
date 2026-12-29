@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ProviderForm } from "@/components/provider-form";
 import { ResourcePage } from "@/components/resource-page";
 
-export const metadata: Metadata = { title: "Edit Organization Provider" };
+export const metadata: Metadata = { title: "Edit Provider" };
 
 async function EditOrgProviderPage({
   params,
@@ -12,7 +12,7 @@ async function EditOrgProviderPage({
   const { orgId, providerId } = await params;
 
   return (
-    <ResourcePage title="Edit Organization Provider">
+    <ResourcePage title="Edit Provider">
       <ProviderForm orgId={orgId} providerId={providerId} />
     </ResourcePage>
   );

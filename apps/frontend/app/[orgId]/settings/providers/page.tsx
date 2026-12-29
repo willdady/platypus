@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ProvidersList } from "@/components/providers-list";
 import { PageHeader } from "@/components/page-header";
 
-export const metadata: Metadata = { title: "Organization Providers" };
+export const metadata: Metadata = { title: "Providers" };
 
 async function OrgProvidersPage({
   params,
@@ -14,7 +14,7 @@ async function OrgProvidersPage({
   return (
     <div>
       <PageHeader
-        title="Organization Providers"
+        title="Providers"
         description="Providers defined here are shared resources. They appear in a workspace only where an admin attaches them, and are edited only here."
       />
       <ProvidersList orgId={orgId} />

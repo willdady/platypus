@@ -72,7 +72,7 @@ describe("a list keeps its chrome when a refresh fails with rows held", () => {
       screen.getByRole("button", { name: /Attach shared provider/ }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Organization Providers/ }),
+      screen.getByRole("link", { name: /Manage providers/ }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /^Add/ }),

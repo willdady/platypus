@@ -38,7 +38,7 @@ export function NoProvidersEmptyState({
         </Button>
         <Button variant="outline" asChild>
           <Link href={orgRoutes(orgId).settings.providers}>
-            Organization Providers
+            Manage providers
           </Link>
         </Button>
       </>

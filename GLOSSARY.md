@@ -8,7 +8,7 @@ Shared vocabulary for the Platypus codebase. Use these terms exactly when discus
 The top-level tenant. Owns Workspaces, Providers, and member roles.
 
 **Workspace**:
-A scoped environment inside an Organization that contains Sessions, Agents, MCPs, and Skills, and sees the Organization Providers an admin attaches to it. Owned by exactly one User within the Organization at a time; not shared between Users. The Organization, not the Owner, holds it: an Org Admin can read its Sessions and can hand it on through a **Workspace transfer**.
+A scoped environment inside an Organization that contains Sessions, Agents, MCPs, and Skills, and sees the Providers an admin attaches to it. Owned by exactly one User within the Organization at a time; not shared between Users. The Organization, not the Owner, holds it: an Org Admin can read its Sessions and can hand it on through a **Workspace transfer**.
 
 **Session**:
 A persisted conversation in a Workspace, composed of its messages, which may hold **Alternatives**. It belongs to one **Agent**, set when it is created and never changed. A **Trigger run**'s Transcript is one too, bound to its run, read-only, and listed under that Agent's **Automated** tab apart from the Owner's own Sessions. Not a sign-in session, which Better Auth stores in its own table.

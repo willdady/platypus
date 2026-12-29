@@ -154,7 +154,7 @@ export function ResourceList({
       )}
       {config.resourceType === "provider" && canAttach && workspaceId && (
         <Button variant="outline" asChild>
-          <Link href={orgSettingsRoot}>Organization Providers</Link>
+          <Link href={orgSettingsRoot}>Manage providers</Link>
         </Button>
       )}
     </>
@@ -184,7 +184,7 @@ export function ResourceList({
           <>
             <CardGridSkeleton
               singleColumn
-              titleBadges={["w-24"]}
+              titleBadges={config.resourceType === "mcp" ? ["w-24"] : []}
               descriptionLines={1}
               extra={
                 canManageAttachments && (
@@ -210,10 +210,11 @@ export function ResourceList({
           />
         }
         descriptionLines={1}
-        href={(resource) => settingsHref(resource.id)}
-        isShared={isShared}
+        href={(resource) =>
+          isShared(resource) ? undefined : settingsHref(resource.id)
+        }
         badges={(resource) =>
-          !workspaceId &&
+          config.resourceType === "mcp" &&
           resource.scope === "organization" && <OrganizationBadge />
         }
         meta={(resource) =>

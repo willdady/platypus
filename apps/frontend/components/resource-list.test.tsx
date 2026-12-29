@@ -56,11 +56,12 @@ describe("ProvidersList on the Workspace surface", () => {
     return renderList(<ProvidersList orgId="org1" workspaceId="ws1" />);
   };
 
-  it("shows each attached Provider as a Shared row with no link", async () => {
+  it("shows each attached Provider with no link or Organization badge", async () => {
     await renderRows([sharedProvider]);
 
     expect(screen.getByText("Shared OpenAI")).toBeInTheDocument();
     expect(screen.getByText("OpenAI")).toBeInTheDocument();
+    expect(screen.queryByText("Organization")).not.toBeInTheDocument();
     expect(
       within(screen.getByRole("group", { name: "Shared OpenAI" })).queryByRole(
         "link",
@@ -105,7 +106,7 @@ describe("ProvidersList on the Workspace surface", () => {
     );
   });
 
-  it("offers an Org Admin Attach and the Organization Providers link when empty", async () => {
+  it("offers an Org Admin Attach and the Manage providers link when empty", async () => {
     authState.actor = "org-admin";
     await renderRows([]);
 
@@ -114,7 +115,7 @@ describe("ProvidersList on the Workspace surface", () => {
       screen.getByRole("button", { name: "Attach shared provider" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Organization Providers" }),
+      screen.getByRole("link", { name: "Manage providers" }),
     ).toHaveAttribute("href", "/org1/settings/providers");
     expect(
       screen.queryByRole("link", { name: /Add provider/ }),
@@ -133,7 +134,7 @@ describe("ProvidersList on the Workspace surface", () => {
       screen.queryByRole("button", { name: "Attach shared provider" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Organization Providers" }),
+      screen.queryByRole("link", { name: "Manage providers" }),
     ).not.toBeInTheDocument();
   });
 
@@ -270,6 +271,7 @@ describe("ProvidersList on the Organization surface", () => {
     await renderList(<ProvidersList orgId="org1" />);
 
     expect(screen.getByText("OpenAI")).toBeInTheDocument();
+    expect(screen.queryByText("Organization")).not.toBeInTheDocument();
   });
 });
 
@@ -336,6 +338,7 @@ describe("McpList", () => {
 
   it("gives a Shared MCP row Edit in org settings, then Detach and no click action", async () => {
     await renderMcp([sharedMcp]);
+    expect(screen.getByText("Organization")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Shared MCP"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(

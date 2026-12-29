@@ -22,8 +22,8 @@ function attachButton() {
   return screen.queryByRole("link", { name: "Attach a provider" });
 }
 
-function orgProvidersLink() {
-  return screen.queryByRole("link", { name: "Organization Providers" });
+function manageProvidersLink() {
+  return screen.queryByRole("link", { name: "Manage providers" });
 }
 
 function adminHint() {
@@ -31,7 +31,7 @@ function adminHint() {
 }
 
 describe("NoProvidersEmptyState", () => {
-  it("offers an Org Admin attaching a provider and a link to Organization Providers", () => {
+  it("offers an Org Admin attaching a provider and a link to manage Providers", () => {
     authState.actor = "org-admin";
     authState.workspaceDelegation = null;
 
@@ -41,7 +41,7 @@ describe("NoProvidersEmptyState", () => {
       "href",
       "/org1/workspace/ws1/settings/providers",
     );
-    expect(orgProvidersLink()).toHaveAttribute(
+    expect(manageProvidersLink()).toHaveAttribute(
       "href",
       "/org1/settings/providers",
     );
@@ -57,7 +57,7 @@ describe("NoProvidersEmptyState", () => {
     renderWorkspaceEmptyState();
 
     expect(attachButton()).not.toBeInTheDocument();
-    expect(orgProvidersLink()).not.toBeInTheDocument();
+    expect(manageProvidersLink()).not.toBeInTheDocument();
     expect(adminHint()).toBeInTheDocument();
   });
 
@@ -90,7 +90,7 @@ describe("NoProvidersEmptyState", () => {
     renderWorkspaceEmptyState(true);
 
     expect(attachButton()).toBeInTheDocument();
-    expect(orgProvidersLink()).toBeInTheDocument();
+    expect(manageProvidersLink()).toBeInTheDocument();
     expect(adminHint()).not.toBeInTheDocument();
   });
 
