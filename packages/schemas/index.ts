@@ -33,6 +33,14 @@ export const strictRequest = <Shape extends z.ZodRawShape>(
   schema: z.ZodObject<Shape>,
 ): z.ZodObject<Shape> => schema.strict();
 
+// Zod's own wording ("expected string to have >=3 characters") reaches the form.
+const tooShort = (label: string) => ({
+  error: ({ minimum }: { minimum?: number | bigint }) =>
+    minimum === 1
+      ? `${label} cannot be empty`
+      : `${label} must be at least ${minimum} characters`,
+});
+
 // Scoped-resource responses (ADR-0007). A Provider, MCP, Agent or Skill lives at
 // exactly one scope; every response that returns one says which, so a caller
 // never has to infer it from the endpoint it called.
@@ -97,7 +105,7 @@ const organizationIdentityContextSchema = z
 
 export const organizationSchema = z.object({
   id: z.string(),
-  name: z.string().min(3).max(30),
+  name: z.string().min(3, tooShort("Name")).max(30),
   identityContext: organizationIdentityContextSchema.optional(),
   // Which Workspaces may take calls on an Inbound Trigger (ADR-0030). `off`
   // by default; `selected` defers to each Workspace's
@@ -179,10 +187,7 @@ export const workspaceSchema = z.object({
   ownerId: z.string(),
   name: z
     .string()
-    .min(
-      WORKSPACE_NAME_MIN_LENGTH,
-      `Name must be at least ${WORKSPACE_NAME_MIN_LENGTH} characters`,
-    )
+    .min(WORKSPACE_NAME_MIN_LENGTH, tooShort("Name"))
     .max(WORKSPACE_NAME_MAX_LENGTH),
   context: z.string().max(CONTEXT_MAX_LENGTH).nullable().optional(),
   memoryExtractionProviderId: z.string().nullable().optional(),
@@ -672,7 +677,10 @@ export const agentBaseSchema = z.object({
   organizationId: z.string().optional(),
   workspaceId: z.string().optional(),
   providerId: z.string(),
-  name: z.string().min(AGENT_NAME_MIN_LENGTH).max(AGENT_NAME_MAX_LENGTH),
+  name: z
+    .string()
+    .min(AGENT_NAME_MIN_LENGTH, tooShort("Name"))
+    .max(AGENT_NAME_MAX_LENGTH),
   description: z
     .string()
     .min(AGENT_DESCRIPTION_MIN_LENGTH)
@@ -937,7 +945,7 @@ export const skillBaseSchema = z.object({
   workspaceId: z.string().optional(),
   name: z
     .string()
-    .min(SKILL_NAME_MIN_LENGTH)
+    .min(SKILL_NAME_MIN_LENGTH, tooShort("Name"))
     .max(SKILL_NAME_MAX_LENGTH)
     .regex(skillNameRegex, "Skill name must be kebab-case")
     .refine(
@@ -1370,7 +1378,7 @@ const mcpBaseSchema = z.object({
   id: z.string(),
   organizationId: z.string().optional(),
   workspaceId: z.string().optional(),
-  name: z.string().min(3).max(30),
+  name: z.string().min(3, tooShort("Name")).max(30),
   slug: z.string(),
   url: z.url(),
   headers: z.record(z.string(), z.string()).optional(),
@@ -1514,7 +1522,7 @@ const mcpTestBaseSchema = mcpBaseSchema
  */
 export const mcpTestSchema = strictRequest(
   mcpTestBaseSchema
-    .extend({ name: z.string().min(1) })
+    .extend({ name: z.string().min(1, tooShort("Name")) })
     .refine((data) => data.authType !== "OAuth", {
       message: "OAuth requires a saved MCP",
       path: ["authType"],
@@ -1631,7 +1639,7 @@ const blueprintBaseSchema = z.object({
   organizationId: z.string(),
   name: z
     .string()
-    .min(BLUEPRINT_NAME_MIN_LENGTH)
+    .min(BLUEPRINT_NAME_MIN_LENGTH, tooShort("Name"))
     .max(BLUEPRINT_NAME_MAX_LENGTH),
   description: z
     .string()
@@ -2682,7 +2690,7 @@ const providerBaseSchema = z.object({
   id: z.string(),
   organizationId: z.string().optional(),
   workspaceId: z.string().optional(),
-  name: z.string().min(3).max(32),
+  name: z.string().min(3, tooShort("Name")).max(32),
   providerType: z.enum([
     "OpenAI",
     "OpenRouter",
@@ -3407,7 +3415,7 @@ export const sandboxEnvSchema = z
 const sandboxBaseSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  name: z.string().min(3).max(30),
+  name: z.string().min(3, tooShort("Name")).max(30),
   backend: z.string().min(1),
   config: z.record(z.string(), z.unknown()).optional(),
   credentials: z.record(z.string(), z.unknown()).optional(),
@@ -3534,7 +3542,7 @@ export const invitationSchema = z.object({
   // "<member name>'s Workspace".
   workspaceName: z
     .string()
-    .min(WORKSPACE_NAME_MIN_LENGTH)
+    .min(WORKSPACE_NAME_MIN_LENGTH, tooShort("Workspace name"))
     .max(WORKSPACE_NAME_MAX_LENGTH)
     .nullable()
     .optional(),
@@ -3583,7 +3591,7 @@ export type InvitationLinkResolution = z.infer<
 // (#549, ADR-0019). The email is deliberately absent: it comes only from
 // the token server-side, matching the frontend's non-editable email field.
 export const invitationRedemptionRegisterSchema = z.strictObject({
-  name: z.string().min(1),
+  name: z.string().min(1, tooShort("Name")),
   password: z.string().min(8),
 });
 
@@ -3940,7 +3948,10 @@ export const triggerBaseSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
   agentId: z.string(),
-  name: z.string().min(TRIGGER_NAME_MIN_LENGTH).max(TRIGGER_NAME_MAX_LENGTH),
+  name: z
+    .string()
+    .min(TRIGGER_NAME_MIN_LENGTH, tooShort("Name"))
+    .max(TRIGGER_NAME_MAX_LENGTH),
   description: z
     .string()
     .max(TRIGGER_DESCRIPTION_MAX_LENGTH)
@@ -4444,7 +4455,7 @@ export const KANBAN_LABEL_COLORS = [
 
 export const kanbanLabelSchema = z.object({
   id: z.string(),
-  name: z.string().min(1).max(50),
+  name: z.string().min(1, tooShort("Name")).max(50),
   color: z.enum(
     KANBAN_LABEL_COLORS.map((c) => c.value) as [string, ...string[]],
   ),
@@ -4459,7 +4470,7 @@ const kanbanBoardDescriptionSchema = z.string().max(500).nullable();
 export const kanbanBoardSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  name: z.string().min(1).max(100),
+  name: z.string().min(1, tooShort("Name")).max(100),
   description: kanbanBoardDescriptionSchema.optional(),
   labels: z.array(kanbanLabelSchema).default([]),
   createdAt: z.date(),
@@ -4497,7 +4508,7 @@ export const kanbanBoardUpdateSchema = strictRequest(
 export const kanbanColumnSchema = z.object({
   id: z.string(),
   boardId: z.string(),
-  name: z.string().min(1).max(100),
+  name: z.string().min(1, tooShort("Name")).max(100),
   position: z.number(),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -4763,7 +4774,7 @@ export const WEBHOOK_NAME_MAX_LENGTH = 100;
 export const webhookSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  name: z.string().min(1).max(WEBHOOK_NAME_MAX_LENGTH),
+  name: z.string().min(1, tooShort("Name")).max(WEBHOOK_NAME_MAX_LENGTH),
   url: z.url().refine((url) => url.startsWith("https://"), {
     message: "Webhook URL must use HTTPS",
   }),
@@ -4781,7 +4792,7 @@ export type Webhook = z.infer<typeof webhookSchema>;
 // handler has no fallback of its own; an update is the same shape with every
 // key optional, so a PATCH touches exactly what it sends.
 const webhookWriteSchema = z.object({
-  name: z.string().min(1).max(WEBHOOK_NAME_MAX_LENGTH),
+  name: z.string().min(1, tooShort("Name")).max(WEBHOOK_NAME_MAX_LENGTH),
   url: z.url().refine((url) => url.startsWith("https://"), {
     message: "Webhook URL must use HTTPS",
   }),
@@ -4818,7 +4829,7 @@ export const a2aEndpointSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
   agentId: z.string(),
-  name: z.string().min(1).max(A2A_ENDPOINT_NAME_MAX_LENGTH),
+  name: z.string().min(1, tooShort("Name")).max(A2A_ENDPOINT_NAME_MAX_LENGTH),
   description: z.string().min(1).max(A2A_ENDPOINT_DESCRIPTION_MAX_LENGTH),
   enabled: z.boolean(),
   // Off by default: an outside caller cannot turn search on for an Agent it
@@ -4887,7 +4898,7 @@ export type A2aEndpointUpdate = z.infer<typeof a2aEndpointUpdateSchema>;
 export const a2aTokenSchema = z.object({
   id: z.string(),
   endpointId: z.string(),
-  name: z.string().min(1).max(A2A_TOKEN_NAME_MAX_LENGTH),
+  name: z.string().min(1, tooShort("Name")).max(A2A_TOKEN_NAME_MAX_LENGTH),
   tokenStatus: bearerTokenStatusSchema,
   tokenCreatedAt: z.date(),
   tokenExpiresAt: z.date(),

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
+import * as schemas from "./index.ts";
 import {
   webhookEventSchema,
   timezoneSchema,
@@ -3190,5 +3191,43 @@ describe("A2A endpoint description", () => {
         description: "x".repeat(AGENT_DESCRIPTION_MAX_LENGTH),
       }).success,
     ).toBe(true);
+  });
+});
+
+describe("short name messages", () => {
+  const nameOf = (schema: z.ZodType) => {
+    const result = schema.safeParse("");
+    return result.success ? undefined : result.error.issues[0].message;
+  };
+
+  it.each([
+    ["Organization", organizationSchema.shape.name],
+    ["Workspace", workspaceSchema.shape.name],
+    ["Agent", schemas.agentBaseSchema.shape.name],
+    ["MCP server", mcpCreateSchema.shape.name],
+    ["Blueprint", schemas.blueprintCreateSchema.shape.name],
+    ["Provider", schemas.providerCreateSchema.shape.name],
+    ["Sandbox", schemas.sandboxCreateSchema.shape.name],
+  ])("%s: says how long the name must be", (_form, schema) => {
+    expect(nameOf(schema)).toBe("Name must be at least 3 characters");
+  });
+
+  it("names the Workspace name on an invitation", () => {
+    expect(nameOf(schemas.invitationSchema.shape.workspaceName)).toBe(
+      "Workspace name must be at least 3 characters",
+    );
+  });
+
+  it.each([
+    ["Skill", schemas.skillBaseSchema.shape.name],
+    ["Trigger", schemas.triggerBaseSchema.shape.name],
+    ["Webhook", schemas.webhookSchema.shape.name],
+    ["A2A endpoint", schemas.a2aEndpointSchema.shape.name],
+    ["A2A token", schemas.a2aTokenSchema.shape.name],
+    ["Board", schemas.kanbanBoardSchema.shape.name],
+    ["Column", schemas.kanbanColumnSchema.shape.name],
+    ["Label", schemas.kanbanLabelSchema.shape.name],
+  ])("%s: says the name cannot be empty", (_form, schema) => {
+    expect(nameOf(schema)).toBe("Name cannot be empty");
   });
 });
