@@ -14,7 +14,6 @@ export default async function WorkspaceSettingsLayout({
     <div className="flex justify-center">
       <SettingsColumns
         menu={<WorkspaceSettingsMenu orgId={orgId} workspaceId={workspaceId} />}
-        columnWidth="narrow"
         contentClassName="p-2 pb-8"
       >
         {children}

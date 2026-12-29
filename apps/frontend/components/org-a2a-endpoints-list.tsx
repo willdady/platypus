@@ -18,7 +18,7 @@ import { useScopedList } from "@/hooks/use-scoped-list";
 import type { Serialized } from "@/lib/api-write";
 import type { OrgA2aEndpoint } from "@platypus/schemas";
 import { formatDate } from "@/lib/format-date";
-import { TokenCells, TokenTime } from "@/components/bearer-token";
+import { TokenCells, TokenDate } from "@/components/bearer-token";
 import { TableList } from "@/components/table-list";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import {
@@ -89,14 +89,22 @@ export function OrgA2aEndpointsList({ orgId }: { orgId: string }) {
                 <TableRow>
                   <TableCell>
                     <div className="flex flex-col">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{endpoint.name}</span>
+                      <div className="flex max-w-52 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span
+                          className="truncate font-medium"
+                          title={endpoint.name}
+                        >
+                          {endpoint.name}
+                        </span>
                         {!endpoint.enabled && <DisabledBadge />}
                         {endpoint.agentArchived && (
                           <ArchivedBadge label="Agent archived" />
                         )}
                       </div>
-                      <span className="text-xs text-muted-foreground">
+                      <span
+                        className="max-w-52 truncate text-xs text-muted-foreground"
+                        title={endpoint.agentName}
+                      >
                         Agent: {endpoint.agentName}
                       </span>
                     </div>
@@ -120,12 +128,14 @@ export function OrgA2aEndpointsList({ orgId }: { orgId: string }) {
                 {endpoint.tokens.map((token) => (
                   <TableRow key={token.id}>
                     <TableCell className="pl-8">
-                      <span className="text-muted-foreground">Token: </span>
-                      {token.name}
+                      <div className="max-w-48 truncate" title={token.name}>
+                        <span className="text-muted-foreground">Token: </span>
+                        {token.name}
+                      </div>
                     </TableCell>
                     <TableCell />
                     <TableCell>
-                      <TokenTime value={token.createdAt} />
+                      <TokenDate value={token.createdAt} />
                     </TableCell>
                     <TokenCells token={token} />
                     <TableCell className="text-right">

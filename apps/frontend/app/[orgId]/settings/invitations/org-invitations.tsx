@@ -44,6 +44,14 @@ import { OrganizationName } from "@/components/organization-name";
 import { PageHeader } from "@/components/page-header";
 import { SettingsSectionHeading } from "@/components/settings-section-heading";
 
+function BlueprintNames({ names }: { names: string }) {
+  return (
+    <div className="max-w-48 truncate" title={names}>
+      {names}
+    </div>
+  );
+}
+
 function OrgInvitationsPage() {
   const { orgId } = useParams<{ orgId: string }>();
   const [createdInvitation, setCreatedInvitation] =
@@ -163,17 +171,30 @@ function OrgInvitationsPage() {
             <TableBody>
               {invitations.map((invite) => (
                 <TableRow key={invite.id}>
-                  <TableCell>{invite.email}</TableCell>
+                  <TableCell>
+                    <div className="max-w-64 truncate" title={invite.email}>
+                      {invite.email}
+                    </div>
+                  </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {invite.workspaceName || (
+                    {invite.workspaceName ? (
+                      <div
+                        className="max-w-48 truncate"
+                        title={invite.workspaceName}
+                      >
+                        {invite.workspaceName}
+                      </div>
+                    ) : (
                       <span className="italic">Member&apos;s name</span>
                     )}
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {invite.blueprintIds && invite.blueprintIds.length > 0 ? (
-                      invite.blueprintIds
-                        .map((id) => blueprintNameById.get(id) ?? id)
-                        .join(", ")
+                      <BlueprintNames
+                        names={invite.blueprintIds
+                          .map((id) => blueprintNameById.get(id) ?? id)
+                          .join(", ")}
+                      />
                     ) : (
                       <span className="italic">None</span>
                     )}

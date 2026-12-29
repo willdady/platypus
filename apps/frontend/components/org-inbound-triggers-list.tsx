@@ -93,8 +93,10 @@ export function OrgInboundTriggersList({ orgId }: { orgId: string }) {
             {triggers.map((trigger) => (
               <TableRow key={trigger.id}>
                 <TableCell>
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{trigger.name}</span>
+                  <div className="flex max-w-52 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="truncate font-medium" title={trigger.name}>
+                      {trigger.name}
+                    </span>
                     {!trigger.enabled && <DisabledBadge />}
                   </div>
                 </TableCell>

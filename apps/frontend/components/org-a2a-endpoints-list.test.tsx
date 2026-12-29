@@ -19,7 +19,7 @@ import {
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
 
-import { formatDateTime } from "@/lib/format-date";
+import { formatDate, formatDateTime } from "@/lib/format-date";
 import { OrgA2aEndpointsList } from "./org-a2a-endpoints-list";
 
 function endpoint(over: Record<string, unknown> = {}) {
@@ -93,7 +93,7 @@ describe("OrgA2aEndpointsList", () => {
     expect(within(endpointRow).getByText("Agent archived")).toBeInTheDocument();
   });
 
-  it("shows each token time with its time of day, as the endpoint's own page does", async () => {
+  it("shows each token time as a date, with its time of day on hover", async () => {
     mockScopedSWR({ "/a2a/endpoints": [endpoint()] }, { strict: true });
     await renderList(<OrgA2aEndpointsList orgId="org1" />);
 
@@ -103,10 +103,9 @@ describe("OrgA2aEndpointsList", () => {
       "2026-10-15T10:00:00.000Z",
       "2026-09-28T10:00:00.000Z",
     ]) {
-      expect(within(tokenRow).getByText(formatDateTime(at))).toHaveAttribute(
-        "datetime",
-        at,
-      );
+      const time = within(tokenRow).getByText(formatDate(at));
+      expect(time).toHaveAttribute("datetime", at);
+      expect(time).toHaveAttribute("title", formatDateTime(at));
     }
   });
 
