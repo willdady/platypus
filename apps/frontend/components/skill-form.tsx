@@ -259,7 +259,7 @@ function SkillForm({
             onChange={toFieldChange("argumentHint")}
             disabled={isSubmitting || readOnly}
             error={validationErrors.argumentHint}
-            description="Text shown after the command name when a person invokes this Skill."
+            description="Text shown after the command when someone invokes this Skill."
             placeholder="What should follow the command?"
             maxLength={SKILL_ARGUMENT_HINT_MAX_LENGTH}
             trailing={
@@ -271,7 +271,7 @@ function SkillForm({
           <FormSwitchField
             name="disableModelInvocation"
             label="User-invocable only"
-            description="Keep this Skill out of the model catalogue. People can still invoke it directly."
+            description="Agents aren't told about this Skill. People can still invoke it directly."
             checked={formData.disableModelInvocation}
             onCheckedChange={(checked) =>
               setFormData((previous) => ({
@@ -300,7 +300,7 @@ function SkillForm({
             </CardHeader>
             <CardContent>
               <FieldDescription className="mb-4">
-                Select which agents this skill is enabled for.
+                Agents this Skill is enabled for.
               </FieldDescription>
               <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {assignableAgents.map((agent) => (

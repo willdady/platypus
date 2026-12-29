@@ -65,9 +65,8 @@ function SandboxDockerFields({
       >
         <FieldTitle id="sandbox-networks-label">Networks</FieldTitle>
         <FieldDescription>
-          Docker networks this sandbox may attach to. The list is declared by
-          the operator in the deployment&apos;s plugin configuration. Off by
-          default.
+          Docker networks this sandbox can attach to. Set by the Operator in the
+          plugin config. Off by default.
         </FieldDescription>
         {networksLoading ? (
           <LoadingRegion

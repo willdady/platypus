@@ -6,7 +6,7 @@ describe("ModelCapabilityNotice", () => {
   it("warns when the model accepts no file types natively", () => {
     render(<ModelCapabilityNotice passthroughFileTypes={[]} />);
     expect(
-      screen.getByText(/doesn't natively accept file attachments/i),
+      screen.getByText(/reads no file types natively/i),
     ).toBeInTheDocument();
   });
 

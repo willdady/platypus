@@ -41,7 +41,7 @@ function SandboxSshFields({
         onChange={(value) => setConfigField("sshHost", value)}
         disabled={disabled}
         inputClassName="font-mono"
-        description="Hostname or IP of the operator-owned host to attach to."
+        description="Hostname or IP of the host to attach to."
       />
 
       <FormTextField
@@ -79,9 +79,10 @@ function SandboxSshFields({
         inputClassName="font-mono"
         description={
           <>
-            Absolute or $HOME-relative directory the sandbox works in. Defaults
-            to <span className="font-mono">$HOME/platypus-workspace</span>,
-            created on first connect.
+            Directory the sandbox works in, absolute or relative to{" "}
+            <span className="font-mono">$HOME</span>. Defaults to{" "}
+            <span className="font-mono">$HOME/platypus-workspace</span>, created
+            on first connect.
           </>
         }
       />
@@ -100,12 +101,12 @@ function SandboxSshFields({
         textareaClassName="font-mono"
         description={
           <>
-            Pin the host&apos;s public key to reject a man-in-the-middle. Obtain
-            it with{" "}
+            Pins the host&apos;s public key to prevent man-in-the-middle
+            attacks. Get it with{" "}
             <span className="font-mono">
               ssh-keyscan -t ed25519 {formData.sshHost || "<host>"}
             </span>
-            . Leave blank to connect unverified (a warning is logged).
+            . Leave blank to connect unverified (warns in logs).
           </>
         }
       />
@@ -129,8 +130,7 @@ function SandboxSshFields({
             </Button>
           </div>
           <FieldDescription>
-            PEM or OpenSSH private key. Kept server-side, never sent to the
-            model.
+            PEM or OpenSSH key. Kept server-side, never sent to the model.
           </FieldDescription>
           {errors["credentials.privateKey"] && (
             <FieldError>{errors["credentials.privateKey"]}</FieldError>
@@ -154,8 +154,7 @@ function SandboxSshFields({
           textareaClassName="font-mono"
           description={
             <>
-              PEM or OpenSSH private key. Kept server-side, never sent to the
-              model.
+              PEM or OpenSSH key. Kept server-side, never sent to the model.
               {keyState === "replacing" &&
                 " Leave blank to keep the stored key."}
             </>
@@ -174,7 +173,7 @@ function SandboxSshFields({
         disabled={disabled || !formData.sshPrivateKey.trim()}
         autoComplete="off"
         inputClassName="font-mono"
-        description="Enter a private key first. A new key replaces the stored passphrase too, so re-enter it here if the key is encrypted."
+        description="Enter a private key first. A new key replaces the stored passphrase too; re-enter it if the key is encrypted."
       />
     </>
   );

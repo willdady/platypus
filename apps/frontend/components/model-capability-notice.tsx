@@ -11,9 +11,8 @@ export function ModelCapabilityNotice({
   return (
     <FieldDescription>
       <FieldWarning>
-        This model doesn&apos;t natively accept file attachments. Non-text files
-        sent to this Agent in a Session will be rejected — PDFs and DOCX are
-        still readable, sent as extracted text.
+        This model reads no file types natively. Text files, PDFs and DOCX are
+        sent as text; other files are rejected.
       </FieldWarning>
     </FieldDescription>
   );

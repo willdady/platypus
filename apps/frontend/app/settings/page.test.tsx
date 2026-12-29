@@ -163,10 +163,10 @@ describe("Profile Settings About me", () => {
 
     expect(aboutMeField()).toHaveValue("saved global context");
     expect(
-      screen.getByText(/Applies across all workspaces and sessions/),
+      screen.getByText(/Applies across all Workspaces and Sessions/),
     ).toBeInTheDocument();
     expect(aboutMeField()).toHaveAccessibleDescription(
-      /Applies across all workspaces and sessions/,
+      /Applies across all Workspaces and Sessions/,
     );
     expect(screen.getByText("20/1000")).toBeInTheDocument();
   });

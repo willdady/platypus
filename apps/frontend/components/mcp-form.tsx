@@ -535,7 +535,7 @@ function McpForm({
             onChange={toFieldChange("url")}
             disabled={isSubmitting || readOnly}
             error={validationErrors.url}
-            description="The URL endpoint for the MCP integration."
+            description="MCP server URL."
           />
 
           <FieldGroup className="grid grid-cols-3 gap-4">
@@ -613,7 +613,7 @@ function McpForm({
                   onChange={toFieldChange("oauthIssuer")}
                   disabled={isSubmitting || readOnly}
                   error={validationErrors.oauthIssuer}
-                  description="The authorization server that issued the client ID and secret. The secret is sent only to this issuer."
+                  description="Authorization server that issued the client ID and secret. The secret is sent only here."
                 />
               )}
 
@@ -643,7 +643,7 @@ function McpForm({
                 error={validationErrors.oauthClientSecret}
                 description={
                   isClientCredentials
-                    ? "Issued to the service account by the server's provider. Changing the URL, client ID or issuer needs it again."
+                    ? "Issued to the service account by the server's provider. Re-enter it if you change the URL, client ID or issuer."
                     : "Leave blank if the server supports dynamic client registration."
                 }
                 autoComplete="new-password"
@@ -662,8 +662,8 @@ function McpForm({
                 error={validationErrors.oauthRequestedScope}
                 description={
                   isClientCredentials
-                    ? "Space-separated list of OAuth scopes to request. Leave empty to get the scopes the provider granted the client."
-                    : "Space-separated list of OAuth scopes to request. Required by some providers (e.g. Google) that reject authorize requests without an explicit scope parameter."
+                    ? "Space-separated scopes to request. Leave empty to use the scopes granted to the client."
+                    : "Space-separated scopes to request. Some providers (e.g. Google) require an explicit scope."
                 }
               />
             </FieldGroup>
@@ -682,8 +682,7 @@ function McpForm({
               <div className="flex flex-col gap-1">
                 <FieldTitle id="mcp-headers-label">Custom headers</FieldTitle>
                 <FieldDescription>
-                  Optional HTTP headers sent with every request to the MCP
-                  server.
+                  Optional headers sent with every request.
                 </FieldDescription>
               </div>
               <KeyValueRowsEditor

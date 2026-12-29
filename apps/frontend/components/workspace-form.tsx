@@ -208,7 +208,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               className="!font-mono"
               maxLength={CONTEXT_MAX_LENGTH}
               error={validationErrors.context}
-              description="Additional context about this Workspace, included in every Session, Trigger run and A2A conversation in it"
+              description="Context included in every Session, Trigger run and A2A conversation in this Workspace."
             />
 
             {providersFailed && (
@@ -223,7 +223,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               kind="memoryExtraction"
               label="Memory extraction Provider"
               noneLabel="Disabled"
-              description="Provider used to extract memories from conversations. Only Providers with a Memory extraction model configured are listed."
+              description="Extracts memories from conversations. Only Providers with a Memory extraction model are listed."
               value={formData.memoryExtractionProviderId}
               onChange={(value) =>
                 setField("memoryExtractionProviderId", value)
@@ -237,7 +237,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
               kind="embedding"
               label="Memory embedding Provider"
               noneLabel="Disabled"
-              description="Provider used to generate memory embeddings. Only Providers with a Memory embedding model configured are listed."
+              description="Generates memory embeddings. Only Providers with a Memory embedding model are listed."
               value={formData.memoryEmbeddingProviderId}
               onChange={(value) => setField("memoryEmbeddingProviderId", value)}
               error={validationErrors.memoryEmbeddingProviderId}
@@ -251,7 +251,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
                   align="end"
                   name="providerSelfManagement"
                   label="Owner-managed providers"
-                  description="Let the workspace owner create and edit workspace-scoped providers. Off by default (org admins only)."
+                  description="Let the Workspace Owner create and edit Workspace Providers. Off by default (Org Admins only)."
                   checked={formData.providerSelfManagement}
                   disabled={isSubmitting}
                   onCheckedChange={(checked) =>
@@ -266,7 +266,7 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
                   align="end"
                   name="mcpSelfManagement"
                   label="Owner-managed MCP servers"
-                  description="Let the workspace owner register and authorize their own MCP servers (e.g. personal-credential integrations). Off by default (org admins only)."
+                  description="Let the Workspace Owner add and authorize their own MCP servers, e.g. for personal-credential integrations. Off by default (Org Admins only)."
                   checked={formData.mcpSelfManagement}
                   disabled={isSubmitting}
                   onCheckedChange={(checked) =>
@@ -311,8 +311,8 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
                       </>
                     ) : (
                       <>
-                        Let this workspace&apos;s Inbound Triggers accept calls
-                        from outside Platypus. Off by default.
+                        Let this Workspace&apos;s Inbound Triggers accept
+                        outside calls. Off by default.
                       </>
                     )
                   }

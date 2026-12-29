@@ -25,7 +25,7 @@ import { PageHeader } from "@/components/page-header";
 import { TimezoneCombobox } from "@/components/timezone-combobox";
 
 const GLOBAL_CONTEXT_HELP =
-  "Applies across all workspaces and sessions. Use it to provide personal information, preferences, or instructions that should always be available to the AI.";
+  "Applies across all Workspaces and Sessions. Add personal info, preferences or instructions the AI should always know.";
 
 type ProfileForm = { name: string; timezone: string | null; content: string };
 
@@ -136,8 +136,8 @@ function UserSettingsPage() {
             disabled={isSubmitting}
           />
           <p className="text-sm text-muted-foreground">
-            Agents use this to read times like &apos;tomorrow at 9&apos;. If
-            it&apos;s not set, Agents aren&apos;t told your timezone.
+            Used to understand times like &apos;tomorrow at 9&apos;. If unset,
+            Agents aren&apos;t told your timezone.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button

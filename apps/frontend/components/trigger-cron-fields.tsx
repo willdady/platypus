@@ -317,8 +317,8 @@ function TriggerCronFields({
           }
           description={
             <>
-              Format: minute hour day-of-month month day-of-week. Example:
-              &quot;0 9 * * *&quot; runs daily at 9:00 AM.
+              <code>minute hour day-of-month month day-of-week</code>.{" "}
+              <code>0 9 * * *</code> = daily at 9:00 AM.
             </>
           }
         />

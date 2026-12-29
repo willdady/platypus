@@ -389,8 +389,7 @@ function BlueprintForm({
 
       <h2 className="text-lg font-semibold mb-1">Shared resources</h2>
       <p className="text-sm text-muted-foreground mb-4">
-        Pick the shared resources this blueprint provisions. Applying it to a
-        workspace attaches each of these in one step.
+        Shared resources this Blueprint attaches when applied.
       </p>
 
       {RESOURCE_GROUPS.map((group) => (
@@ -412,8 +411,7 @@ function BlueprintForm({
         <section className="mb-6">
           <h2 className="text-lg font-semibold mb-1">Also attaches</h2>
           <p className="text-sm text-muted-foreground mb-3">
-            Applying this blueprint also attaches these resources because the
-            agents it includes need them.
+            Needed by the Agents this Blueprint includes.
           </p>
           {needsFailed ? (
             <ListError
@@ -433,9 +431,8 @@ function BlueprintForm({
 
       <h2 className="text-lg font-semibold mb-1">Workspace settings</h2>
       <p className="text-sm text-muted-foreground mb-4">
-        Optional settings applied to the workspace when this blueprint is
-        applied. Leave a setting unset to keep the workspace&apos;s existing
-        value.
+        Applied to the Workspace when this Blueprint is applied. Unset settings
+        keep their current value.
       </p>
 
       <FieldSet className="mb-6">
@@ -450,7 +447,7 @@ function BlueprintForm({
             className="!font-mono"
             maxLength={CONTEXT_MAX_LENGTH}
             error={validationErrors.context}
-            description="Fills in the Workspace's About this Workspace field when the Blueprint is applied."
+            description="Sets the Workspace's About this Workspace field when applied."
           />
 
           <ProviderPointerSelect
@@ -463,7 +460,7 @@ function BlueprintForm({
             disableWhenEmpty
             error={validationErrors.memoryExtractionProviderId}
             providers={attachedProviders}
-            description="Provider used to extract memories from conversations. Must be attached by this blueprint and expose a memory-extraction model."
+            description="Extracts memories from conversations. Must be attached by this Blueprint and have a memory extraction model."
           />
 
           <ProviderPointerSelect
@@ -476,7 +473,7 @@ function BlueprintForm({
             disableWhenEmpty
             error={validationErrors.memoryEmbeddingProviderId}
             providers={attachedProviders}
-            description="Provider used for memory embeddings. Must be attached by this blueprint and expose an embedding model."
+            description="Creates memory embeddings. Must be attached by this Blueprint and have an embedding model."
           />
         </FieldGroup>
       </FieldSet>

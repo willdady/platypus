@@ -309,7 +309,7 @@ describe("WorkspaceWizard", () => {
     expect(toggle).toBeDisabled();
     expect(
       screen.getByText(
-        /None of the chosen shared providers has a Memory extraction model/,
+        /None of the chosen Shared Providers has a Memory extraction model/,
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();

@@ -329,7 +329,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
               value={ownerId || user?.id || ""}
               onValueChange={setOwnerId}
               placeholder="Select an owner"
-              description="The member who will own this workspace. Defaults to you."
+              description="Who will own this Workspace. Defaults to you."
             >
               {ownerOptions.map((m) => (
                 <SelectItem key={m.userId} value={m.userId}>
@@ -359,7 +359,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                 setContext(e.target.value);
               }}
               error={workspaceErrors.context}
-              description="Additional context about this Workspace, included in every Session, Trigger run and A2A conversation in it"
+              description="Context included in every Session, Trigger run and A2A conversation in this Workspace."
               className="!font-mono"
               maxLength={CONTEXT_MAX_LENGTH}
             />
@@ -370,8 +370,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
 
       <div hidden={step !== 1}>
         <p className="mb-6 text-sm text-muted-foreground">
-          A workspace needs at least one provider before it can run sessions or
-          agents.
+          Add at least one Provider to run Sessions or Agents.
         </p>
         <Tabs
           value={providerSource}
@@ -482,18 +481,18 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
             label="Turn on Memory (Recommended)"
             description={
               <>
-                Agents remember past sessions, and what they learn about you. A
-                model reads your conversations in the background, which uses
-                your provider and costs tokens. You can change this later in the
-                workspace settings.
+                Agents remember past Sessions and what they learn about you. A
+                model reads your conversations in the background, which costs
+                tokens on your Provider. You can change this later in Workspace
+                settings.
                 {!memoryAvailable && (
                   <>
                     {" "}
                     {providerSource === "new"
                       ? "Choose a Memory extraction model below to turn on Memory."
                       : sharedProviderIds.length === 0
-                        ? "Choose at least one Shared Provider in the Provider step to turn on Memory."
-                        : "None of the chosen shared providers has a Memory extraction model. Go back to the Provider step and choose one that has."}
+                        ? "Choose a Shared Provider in the Provider step to turn on Memory."
+                        : "None of the chosen Shared Providers has a Memory extraction model. Pick one that does in the Provider step."}
                   </>
                 )}
               </>
@@ -513,7 +512,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                 value={provider.memoryExtractionModelId}
                 onValueChange={pickNewProviderMemoryModel}
                 placeholder="Select a model"
-                description="Choose a model from this Provider to extract memories in the background."
+                description="Model used to extract memories in the background."
               >
                 {Array.from(
                   new Set(provider.modelIds.map((model) => model.id)),
@@ -533,7 +532,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                 name="memorySharedProviderId"
                 value={memorySharedProviderId}
                 onValueChange={setPickedMemorySharedProviderId}
-                description="Which chosen shared provider extracts memories in the background."
+                description="Shared Provider for background memory extraction."
               >
                 {sharedMemoryProviders.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
@@ -561,7 +560,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
               isLoadingBackends ? (
                 <InlineSkeleton className="w-80 max-w-full" />
               ) : backendsFailed ? undefined : hasSandboxBackends ? (
-                "Gives agents shell and filesystem tools in an isolated environment. You can add one later in the workspace settings."
+                "Adds shell and filesystem tools in an isolated environment. You can add one later in Workspace settings."
               ) : (
                 "No sandbox backends are installed on this server."
               )

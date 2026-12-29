@@ -648,7 +648,7 @@ function SandboxSettings({
             placeholder="Select a backend"
             description={
               <>
-                The runtime that hosts the sandbox environment.
+                Runtime that hosts the sandbox.
                 {!canConfigure && " Managed by an organization admin."}
               </>
             }
@@ -711,9 +711,9 @@ function SandboxSettings({
                 Admin environment variables
               </FieldTitle>
               <FieldDescription>
-                Org-admin-managed. Merged into every shell command and take
-                precedence over workspace-owner variables. Kept server-side,
-                never sent to the model.
+                Managed by Org Admins. Added to every shell command, overriding
+                the Workspace Owner&apos;s variables. Values are never sent to
+                the model.
               </FieldDescription>
               <KeyValueRowsEditor
                 rows={formData.adminEnv}
@@ -739,9 +739,8 @@ function SandboxSettings({
               Environment variables
             </FieldTitle>
             <FieldDescription>
-              Merged into every shell command the agent runs in this sandbox.
-              Values are kept server-side and never sent to the model. Cannot
-              override an admin-managed key.
+              Added to every shell command in this sandbox. Values are never
+              sent to the model. Can&apos;t override admin-managed keys.
             </FieldDescription>
             {!canConfigure && formData.adminEnv.length > 0 && (
               <div className="mb-2">

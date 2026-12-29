@@ -147,9 +147,8 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
               Blueprints (optional)
             </FieldTitle>
             <FieldDescription id="invitation-blueprints-description">
-              Provision the member&apos;s new workspace from one or more
-              blueprints. They apply top to bottom — when two set the same
-              workspace setting, the later one wins.
+              One or more Blueprints for the member&apos;s new Workspace.
+              Applied top to bottom; the last one wins on conflicts.
             </FieldDescription>
 
             {blueprintsLoading ? (

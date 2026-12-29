@@ -134,9 +134,8 @@ export function A2aTokens({
       <Field aria-labelledby="a2a-tokens-label">
         <FieldTitle id="a2a-tokens-label">Tokens</FieldTitle>
         <FieldDescription>
-          Give each client its own token, so you can delete one without breaking
-          the others. You get a notification 30 and 7 days before a token
-          expires.
+          Use one token per client so deleting one won&apos;t break the others.
+          You&apos;ll be notified 30 and 7 days before a token expires.
         </FieldDescription>
         {endpoint.tokens.length === 0 ? (
           <ListState variant="empty">No tokens yet.</ListState>

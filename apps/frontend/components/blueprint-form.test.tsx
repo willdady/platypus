@@ -73,7 +73,7 @@ describe("BlueprintForm Workspace settings", () => {
     expect(
       screen.getByLabelText("About this Workspace"),
     ).toHaveAccessibleDescription(
-      "Fills in the Workspace's About this Workspace field when the Blueprint is applied.",
+      "Sets the Workspace's About this Workspace field when applied.",
     );
   });
 });

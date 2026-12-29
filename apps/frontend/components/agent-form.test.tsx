@@ -201,7 +201,7 @@ describe("AgentForm description guidance", () => {
     );
     expect(screen.getByText("0/1024")).toBeInTheDocument();
     expect(
-      screen.getByText(/goes into the system prompt of every Agent/),
+      screen.getByText(/Added to the system prompt of every Agent/),
     ).toBeInTheDocument();
   });
 
@@ -1251,7 +1251,7 @@ describe("AgentForm Fallback model", () => {
     expect(await screen.findByText("Fallback model")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Used by Trigger runs when this Agent's primary Provider is unavailable. Turns never switch models.",
+        "Used by Trigger runs when the primary Provider is unavailable. Turns never switch models.",
       ),
     ).toBeInTheDocument();
 
@@ -1398,7 +1398,7 @@ describe("AgentForm Web search switch", () => {
       const search = await screen.findByRole("switch", { name: "Web search" });
       expect(search).toBeDisabled();
       expect(
-        screen.getByText(/The chosen Provider can't search the web/),
+        screen.getByText(/This Provider can't search the web/),
       ).toBeInTheDocument();
     },
   );
@@ -1446,7 +1446,7 @@ describe("AgentForm Web search switch", () => {
     expect(search).toBeChecked();
     expect(search).toBeEnabled();
     expect(
-      screen.getByText(/The chosen Provider can't search the web/),
+      screen.getByText(/This Provider can't search the web/),
     ).toBeInTheDocument();
     const unload = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(unload);

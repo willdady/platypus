@@ -286,7 +286,7 @@ export function ModelEntryDialog({
               <ModelField
                 htmlFor="model-id"
                 label="Model ID"
-                hint="The model id sent to the vendor, exactly as the vendor names it."
+                hint="The vendor's exact model ID."
                 error={fieldErrors.id}
               >
                 <Input
@@ -302,7 +302,7 @@ export function ModelEntryDialog({
               <ModelField
                 htmlFor="model-alias"
                 label="Alias"
-                hint="Optional stable name Agents and Sessions can select instead of the model ID. Pointing the alias at a newer model upgrades all of them at once."
+                hint="Optional stable name Agents and Sessions can select. Repoint it to upgrade all of them at once."
                 error={fieldErrors.alias}
               >
                 <Input
@@ -324,11 +324,10 @@ export function ModelEntryDialog({
                 label="Context window"
                 hint={
                   <>
-                    The most tokens this model can handle in{" "}
-                    <strong>total</strong>, from the vendor&apos;s model page.
-                    Without it, long Sessions may be summarised too early or too
-                    late, and the context meter is hidden. If unsure, round
-                    down.
+                    <strong>Total</strong> tokens this model can handle, from
+                    the vendor&apos;s model page. If unset, long Sessions may be
+                    summarised too early or too late, and the context meter is
+                    hidden. If unsure, round down.
                   </>
                 }
                 error={fieldErrors.contextWindow}
@@ -398,9 +397,9 @@ export function ModelEntryDialog({
                     Native file types
                   </FieldTitle>
                   <InfoHint label="Native file types">
-                    File types this model reads <strong>natively</strong>. Other
-                    files are converted to text where possible, so this is a
-                    capability setting, <strong>not a security filter</strong>.
+                    File types this model reads <strong>natively</strong>.
+                    Others are converted to text where possible. A capability
+                    setting, <strong>not a security filter</strong>.
                   </InfoHint>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -457,7 +456,7 @@ export function ModelEntryDialog({
                   <ModelField
                     htmlFor="model-passthrough-other"
                     label="Other media types"
-                    hint="Further media types this model reads natively, comma-separated."
+                    hint="More media types this model reads natively, comma-separated."
                   >
                     <Input
                       id="model-passthrough-other"
@@ -477,9 +476,9 @@ export function ModelEntryDialog({
                     label="Reasoning map"
                     hint={
                       <>
-                        JSON saying which reasoning controls this model has and
-                        the request fields each one sends. Only an OpenAI
-                        provider in chat mode sends them. Leave empty for none.
+                        JSON describing this model&apos;s reasoning controls and
+                        the request fields each sends. Only OpenAI Providers in
+                        chat mode use it. Leave empty for none.
                       </>
                     }
                     error={fieldErrors.reasoning}
@@ -506,7 +505,7 @@ export function ModelEntryDialog({
                 <ModelField
                   htmlFor="model-extracted-chars"
                   label="Max text characters per file"
-                  hint="How much text a single file may add to a turn — inlined text files and extracted document text alike. Protects a small context window. Leave empty for the default."
+                  hint="Max text one file can add to a turn, including inline and extracted document text. Protects small context windows. Leave empty for the default."
                   error={fieldErrors.maxExtractedTextChars}
                 >
                   <Input
@@ -530,10 +529,9 @@ export function ModelEntryDialog({
                   label="Max output tokens"
                   hint={
                     <>
-                      The most this model may produce in a{" "}
-                      <strong>single reply</strong> — a cap on the answer, not
-                      the window. Leave empty to use the vendor’s own default,
-                      which may be well below what the model can actually write.
+                      Max tokens in a <strong>single reply</strong>, not the
+                      context window. Leave empty for the vendor default, which
+                      may be well below the model&apos;s limit.
                     </>
                   }
                   error={fieldErrors.maxOutputTokens}
