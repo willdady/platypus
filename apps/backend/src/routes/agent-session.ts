@@ -19,6 +19,8 @@ import {
   agentSessionInboxListSchema,
   agentSessionInboxUpdateSchema,
   agentSessionListQuerySchema,
+  agentSessionListSchema,
+  agentSessionSchema,
   turnSubmitSchema,
   type AgentSessionDelegatedBy,
 } from "@platypus/schemas";
@@ -294,7 +296,7 @@ agentSession.get(
         .where(whereClause),
     );
 
-    return c.json({
+    return respond(c, agentSessionListSchema, {
       results: records.map(
         ({
           a2aClientName,
@@ -386,7 +388,7 @@ agentSession.get(
         ? automaticRepliesPaused({ session: agentSessionRow, messages })
         : null,
     ]);
-    return c.json({
+    return respond(c, agentSessionSchema, {
       ...agentSessionResponse(agentSessionRow, label, agentState, delegatedBy),
       automaticRepliesPaused: repliesPaused,
       messages: servedMessages(messages, backendBaseUrl()),

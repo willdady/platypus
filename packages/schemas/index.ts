@@ -677,6 +677,12 @@ export const agentSessionListItemSchema = agentSessionSchema
 
 export type AgentSessionListItem = z.infer<typeof agentSessionListItemSchema>;
 
+/** A server-side page of Sessions, plus the count the page was cut from. */
+export const agentSessionListSchema = z.object({
+  results: z.array(agentSessionListItemSchema),
+  totalCount: z.number().int().nonnegative(),
+});
+
 // Agent
 
 /**
