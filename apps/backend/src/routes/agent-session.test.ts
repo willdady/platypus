@@ -154,11 +154,12 @@ const stored = (
 
 const DEFAULT_CREATED_AT = new Date("2026-01-01T00:00:00.000Z");
 
-const withAgentSessionTimestamps = (rows: Store): Store =>
+const withAgentSessionDefaults = (rows: Store): Store =>
   Object.hasOwn(rows, "agent_session")
     ? {
         ...rows,
         agent_session: rows.agent_session.map((row) => ({
+          status: "succeeded",
           createdAt: DEFAULT_CREATED_AT,
           updatedAt: DEFAULT_CREATED_AT,
           ...row,
@@ -195,7 +196,7 @@ const seedTenant = (
           modelId: "m1",
         },
       ],
-      ...withAgentSessionTimestamps(rows),
+      ...withAgentSessionDefaults(rows),
     },
     {
       unique: {
@@ -273,6 +274,7 @@ describe("Session Routes", () => {
           {
             id: "chat-1",
             labelText: "First line",
+            status: "succeeded",
             createdAt: DEFAULT_CREATED_AT.toISOString(),
             updatedAt: DEFAULT_CREATED_AT.toISOString(),
             lastActiveAt: DEFAULT_CREATED_AT.toISOString(),
@@ -596,6 +598,7 @@ describe("Session Routes", () => {
             id: "shared-in-ws1",
             workspaceId: "ws-1",
             agentId: "shared-agent",
+            status: "succeeded",
             createdAt: DEFAULT_CREATED_AT,
             updatedAt: DEFAULT_CREATED_AT,
           },
@@ -603,6 +606,7 @@ describe("Session Routes", () => {
             id: "shared-in-ws2",
             workspaceId: "ws-2",
             agentId: "shared-agent",
+            status: "succeeded",
             createdAt: DEFAULT_CREATED_AT,
             updatedAt: DEFAULT_CREATED_AT,
           },
@@ -2887,7 +2891,7 @@ describe("Session Routes", () => {
 
         expect(res.status).toBe(400);
         expect(fake.tables.agent_session_message).toHaveLength(4);
-        expect(fake.tables.agent_session[0].status).toBeUndefined();
+        expect(fake.tables.agent_session[0].status).toBe("succeeded");
         expect(mockPrepareTurn).not.toHaveBeenCalled();
       });
 

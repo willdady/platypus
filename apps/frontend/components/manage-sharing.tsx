@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, FolderClosed, Loader2, TriangleAlert, X } from "lucide-react";
+import { FolderClosed, Loader2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -46,6 +46,7 @@ import { ListError } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { AttachmentNeedsReview } from "@/components/attachment-needs-review";
 import type { AttachmentNeed, AttachmentResourceType } from "@platypus/schemas";
 
@@ -527,6 +528,7 @@ function ManageAttachmentsContent({
                     {workspaces.map((ws) => {
                       // why: append the id so equal-named workspaces stay distinct; search matches name
                       const isAtt = attachedIds.has(ws.id);
+                      // why: the row is the control; a focusable Switch inside an option would nest controls
                       return (
                         <CommandItem
                           key={ws.id}
@@ -535,12 +537,11 @@ function ManageAttachmentsContent({
                           aria-checked={isAtt}
                           onSelect={() => void toggle(ws.id, isAtt)}
                         >
-                          <Check
+                          <Switch
                             aria-hidden="true"
-                            className={cn(
-                              "mr-2 size-4",
-                              isAtt ? "opacity-100" : "opacity-0",
-                            )}
+                            tabIndex={-1}
+                            checked={isAtt}
+                            className="pointer-events-none mr-2"
                           />
                           {ws.name}
                         </CommandItem>
