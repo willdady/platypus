@@ -12,6 +12,11 @@ implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/miles
 > An Agent's last five recaps are those of its five most recently active Sessions
 > with the User, leaving out the current one.
 
+> **Update (2026-12-30): User facts start empty after the upgrade.** Facts are
+> learned only from messages sent after it; recaps are still written for the old
+> Sessions the consequences describe. A 4.x transfer left no reliable record, so
+> older messages could be a previous Owner's words, saved as facts about the new one.
+
 > **In the code today.** None of this is built. **Memory** is one merged summary
 > per User, per Workspace, per day, with no record of the Chat or Agent a detail
 > came from. The last two days go into every Agent's System prompt, searching

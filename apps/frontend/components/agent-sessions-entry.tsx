@@ -55,8 +55,13 @@ export function AgentSessionsEntry({
     fetcher: optionalFetcher,
   });
 
-  const { results: archivedAgents, isLoading: archivedLoading } =
-    useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
+  const {
+    results: archivedAgents,
+    data: archivedData,
+    error: archivedError,
+    isLoading: archivedLoading,
+    mutate: mutateArchived,
+  } = useScopedList<ArchivedAgent>(ARCHIVED_AGENTS_ENTITY, scope);
   const isArchived =
     agent === null && archivedAgents.some((row) => row.id === agentId);
   const canStartSession = ownsWorkspace && !isArchived;
@@ -105,6 +110,21 @@ export function AgentSessionsEntry({
     routes,
     agentId,
   ]);
+
+  // why: without the archived list, an archived Agent can't be told from a deleted one
+  if (agent === null && archivedError && !archivedData) {
+    return (
+      <div className="px-4 md:px-8 py-8 max-w-4xl mx-auto">
+        <FetchErrorNotice
+          error={archivedError}
+          subject="agent"
+          backHref={routes.root}
+          backLabel="Back to Workspace"
+          onRetry={() => void mutateArchived()}
+        />
+      </div>
+    );
+  }
 
   if (agent === null && !isArchived && !archivedLoading) {
     return <AgentNotFound />;

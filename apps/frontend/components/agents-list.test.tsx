@@ -240,6 +240,21 @@ describe("AgentsList archive", () => {
     expect(screen.getByText(/Support endpoint/)).toBeInTheDocument();
   });
 
+  it("says so when the A2A endpoints couldn't be loaded", async () => {
+    authState.ownsWorkspace = true;
+    mockScopedSWR({
+      "/agents": [workspaceAgent],
+      "/a2a-endpoints": { error: { status: 500, message: "Server error" } },
+    });
+    render(<AgentsList orgId="org1" workspaceId="ws1" />);
+    await openDropdownMenu();
+    await setupUser().click(screen.getByRole("menuitem", { name: /Archive/ }));
+
+    expect(
+      await screen.findByText(/A2A endpoints couldn't be loaded/),
+    ).toBeInTheDocument();
+  });
+
   it("refreshes the scope's Session keys after archiving", async () => {
     authState.ownsWorkspace = true;
     stubAcceptedSave();

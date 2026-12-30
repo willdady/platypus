@@ -47,7 +47,7 @@ const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Layers,
     title: "Multi-tenant",
-    body: "Organizations contain workspaces; workspaces contain sessions, agents, MCPs, and providers. Scope resources tightly or share them across an org.",
+    body: "Organizations contain workspaces; workspaces contain sessions, agents, and MCPs. Scope resources tightly or share them across an org.",
   },
   {
     icon: Brain,
@@ -268,7 +268,7 @@ export default function HomePage() {
               },
               {
                 name: "Workspace",
-                body: "A scoped environment holding sessions, agents, tools, skills, and providers.",
+                body: "A scoped environment holding sessions, agents, tools, and skills.",
               },
               {
                 name: "Agent",

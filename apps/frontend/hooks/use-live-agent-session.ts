@@ -82,6 +82,7 @@ export function useLiveAgentSession({
 
   const {
     entries: inboxEntries,
+    loadError: inboxLoadError,
     refresh: refreshInbox,
     ...inboxWrites
   } = useAgentSessionInbox({ scope, agentSessionId, agentSessionUrl });
@@ -263,6 +264,7 @@ export function useLiveAgentSession({
       ...inboxWrites,
       waitingEntries,
       entryIds,
+      loadError: inboxLoadError,
       refresh: refreshInbox,
     },
     tasks,

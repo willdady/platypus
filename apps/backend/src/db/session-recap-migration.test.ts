@@ -91,6 +91,19 @@ describe(MIGRATION, () => {
     ]);
   });
 
+  it("counts every message from before the upgrade as read for User facts, and none after it", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "role", "parts", "created_at")
+       VALUES ('completed', 'after-upgrade', 'user', '[]', now())`,
+    );
+    const { rows } = await pg.query<{ id: string }>(
+      `SELECT "id" FROM "agent_session_message"
+         WHERE "memory_facts_read_at" IS NULL`,
+    );
+    expect(rows).toEqual([{ id: "after-upgrade" }]);
+  });
+
   it("stores one recap per Session and deletes it with the Session", async () => {
     await pg.query(
       `INSERT INTO "agent_session_recap"

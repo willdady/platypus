@@ -165,7 +165,7 @@ const seedRecapIn = async (
   await seedRecap({ sessionId: id, recap, ...recapOver });
 };
 
-const search = (
+const searchWithWarning = (
   over: Partial<Parameters<typeof searchPastSessionRecaps>[0]> = {},
 ) =>
   searchPastSessionRecaps({
@@ -178,6 +178,14 @@ const search = (
     limit: 5,
     ...over,
   });
+
+const search = async (
+  over: Partial<Parameters<typeof searchPastSessionRecaps>[0]> = {},
+) => {
+  const { results, warning } = await searchWithWarning(over);
+  expect(warning).toBeUndefined();
+  return results;
+};
 
 const tool = (
   over: Partial<Parameters<typeof createPastSessionTools>[0]> = {},
@@ -351,7 +359,7 @@ describe("searchPastSessions", () => {
     expect(await search({ query: "delegated" })).toEqual([]);
   });
 
-  it("returns keyword results and logs a warning without the query when embedding fails", async () => {
+  it("returns keyword results, warns the Agent and logs without the query when embedding fails", async () => {
     await seedRecapIn("match", "needle in a haystack");
     mockGenerateEmbedding.mockRejectedValueOnce(
       Object.assign(new Error("provider failed with needle"), {
@@ -360,9 +368,10 @@ describe("searchPastSessions", () => {
       }),
     );
 
-    const results = await search({ query: "needle" });
+    const { results, warning } = await searchWithWarning({ query: "needle" });
 
     expect(results.map((r) => r.id)).toEqual(["match"]);
+    expect(warning).toContain("may be missing");
     expect(mockLogger.warn).toHaveBeenCalledWith(
       expect.objectContaining({
         errorName: "Error",
@@ -373,6 +382,16 @@ describe("searchPastSessions", () => {
       "Memory search could not embed the query; using keyword search only",
     );
     expect(JSON.stringify(mockLogger.warn.mock.calls)).not.toContain("needle");
+  });
+
+  it("warns the Agent when the search by meaning itself fails", async () => {
+    await seedRecapIn("match", "needle in a haystack");
+    mockGenerateEmbedding.mockResolvedValueOnce([Number.NaN]);
+
+    const { results, warning } = await searchWithWarning({ query: "needle" });
+
+    expect(results.map((r) => r.id)).toEqual(["match"]);
+    expect(warning).toContain("may be missing");
   });
 
   it("returns an empty list when nothing matches", async () => {

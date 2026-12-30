@@ -440,6 +440,10 @@ export function AgentSessionView({
     filesData.offered.length;
 
   const { refresh: refreshInbox } = inbox;
+  const failedReads = [
+    ...(inbox.loadError ? ["waiting messages"] : []),
+    ...(tasks.loadError ? ["running tasks"] : []),
+  ];
   const handleInboxReturned = useCallback(
     (entries: InboxEntryView[]) => {
       refreshInbox();
@@ -1400,6 +1404,16 @@ export function AgentSessionView({
                 <TurnStatus className="mb-2 sm:mb-1">
                   {summarisingStatus ?? COMPACTING_STATUS}
                 </TurnStatus>
+              )}
+              {failedReads.length > 0 && (
+                <ListError
+                  error={inbox.loadError ?? tasks.loadError}
+                  subject={failedReads.join(" and ")}
+                  onRetry={() => {
+                    inbox.refresh();
+                    void tasks.refresh();
+                  }}
+                />
               )}
               <RunningTasks
                 key={agentSessionId}

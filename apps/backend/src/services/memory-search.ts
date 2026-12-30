@@ -13,6 +13,8 @@ import { loadAgentSessionLabels } from "./agent-session-label.ts";
 export const PAST_SESSION_SEARCH_CANDIDATES = 50;
 export const PAST_SESSION_SEARCH_MAX_TERMS = 10;
 const RRF_K = 60;
+const MEANING_SEARCH_FAILED_WARNING =
+  "Search by meaning failed, so these are keyword matches only and other relevant Sessions may be missing. Try again later, or search for exact words.";
 
 export type MemorySearchCaller =
   { kind: "user" } | { kind: "trigger" } | { kind: "a2a"; tokenId: string };
@@ -27,6 +29,11 @@ export type PastSessionSearchResult = {
   lastActiveAt: string;
   recap: string;
   source: PastSessionSource;
+};
+
+export type PastSessionSearch = {
+  results: PastSessionSearchResult[];
+  warning?: string;
 };
 
 export type PastSessionRow = {
@@ -212,10 +219,11 @@ const embeddingProviderFor = async (
   return found.row;
 };
 
+// why: null when the search failed, so the caller can say so; empty when it found nothing or isn't set up
 const semanticRows = async (
   args: SearchPastSessionsArgs,
   query: string,
-): Promise<PastSessionRow[]> => {
+): Promise<PastSessionRow[] | null> => {
   if (!query.trim()) return [];
   const provider = await embeddingProviderFor(args.orgId, args.workspaceId);
   if (!provider || !provider.embeddingModelId) return [];
@@ -238,7 +246,7 @@ const semanticRows = async (
       },
       "Memory search could not embed the query; using keyword search only",
     );
-    return [];
+    return null;
   }
   try {
     const result = await db.execute(sql`
@@ -270,7 +278,7 @@ const semanticRows = async (
       },
       "Memory search by meaning failed; using keyword search only",
     );
-    return [];
+    return null;
   }
 };
 
@@ -307,17 +315,23 @@ const formatResult = (row: PastSessionRow): PastSessionSearchResult => {
 
 export const searchPastSessionRecaps = async (
   args: SearchPastSessionsArgs,
-): Promise<PastSessionSearchResult[]> => {
+): Promise<PastSessionSearch> => {
   const { signal: _signal, ...queryArgs } = args;
   const terms = searchTermsOf(args.query);
-  if (terms.length === 0) return [];
+  if (terms.length === 0) return { results: [] };
   const [byKeyword, byMeaning] = await Promise.all([
     keywordRows(queryArgs, terms),
     semanticRows(args, args.query),
   ]);
-  return combineSearchResults(byKeyword, byMeaning, terms, args.limit).map(
-    formatResult,
-  );
+  const results = combineSearchResults(
+    byKeyword,
+    byMeaning ?? [],
+    terms,
+    args.limit,
+  ).map(formatResult);
+  return byMeaning === null
+    ? { results, warning: MEANING_SEARCH_FAILED_WARNING }
+    : { results };
 };
 
 export const searchPastSessionRecapsByKeyword = async (

@@ -112,7 +112,7 @@ before upgrading. There is no export for Chats.
 
 **What happens.** Every Workspace Provider becomes an Organization Provider
 attached only to the Workspace it came from. Agents, Fallback models, Memory
-settings and stored embeddings keep working unchanged.
+settings keep working unchanged.
 
 **Who controls it.** Only Org Admins can see or change a Provider's key. They can
 attach the Provider to other Workspaces, whose use is then billed to the same
@@ -300,7 +300,9 @@ limit and what is left out. Agents can search those recaps and open the Session
 behind a match.
 
 The extraction job also learns **User facts** from what the User wrote in their
-own Sessions, up to the Workspace's **100-fact** limit. Trigger runs and A2A
+own Sessions, up to the Workspace's **100-fact** limit. It reads only messages
+sent after the upgrade, so User facts start empty: an older conversation in a
+Workspace that changed hands may be the previous Owner's. Trigger runs and A2A
 Sessions never add, change or remove one. A fact deleted on the **Memory** page
 does not come back when its Session's recap is rebuilt. The Workspace Owner can
 also choose **Delete all** on the **Memory** page to delete every User fact and
@@ -330,8 +332,7 @@ to keywords until the background job re-embeds the recaps.
 
 **Embedding dimensions** is gone from the Provider form, the API and the
 database: a Provider create, update or test request that still sends
-`embeddingDimensions` is refused. Stored embeddings are kept — none is cleared
-or re-embedded because of this change, and no action is needed. A Provider's
+`embeddingDimensions` is refused. No action is needed. A Provider's
 **Embedding model ID** and the number of dimensions its embedding test reports
 both stay; search by meaning matches on the Provider, embedding model and a
 stored vector's actual length.
@@ -412,7 +413,7 @@ searching. Agents with no Trigger also start off, and an A2A endpoint whose
 Agent's switch is off stops searching until you turn it on.
 
 **Database:** `agent` gains `search`, default false, filled from Triggers before
-`trigger.search` and `agent_session_inbox.search` are dropped.
+`trigger.search` is dropped.
 
 ### The Agent form is shorter, and Input placeholder is gone
 

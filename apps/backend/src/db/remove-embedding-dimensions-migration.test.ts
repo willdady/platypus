@@ -125,7 +125,7 @@ describe(MIGRATION, () => {
   it("still finds the recap by meaning after the upgrade", async () => {
     mockGenerateEmbedding.mockResolvedValueOnce([1, 0, 0]);
 
-    const results = await searchPastSessionRecaps({
+    const { results } = await searchPastSessionRecaps({
       orgId: "org-1",
       workspaceId: "ws-1",
       agentId: "agent-1",

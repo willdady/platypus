@@ -118,6 +118,10 @@ export function useDelegatedTasks({
     ? (running.data?.results ?? EMPTY_ROWS)
     : EMPTY_ROWS;
 
+  const loadError: unknown =
+    (all.data ? undefined : all.error) ??
+    (needsRunningList && !running.data ? running.error : undefined);
+
   const anyRunning = allRows.some(isUnfinished) || runningRows.length > 0;
   const pollInterval = anyRunning ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0;
   useRefreshEvery(allEntity, allScope, pollInterval);
@@ -288,6 +292,7 @@ export function useDelegatedTasks({
     delegatedSessions,
     runningTasks,
     waitingResultIds,
+    loadError,
     refresh,
   };
 }

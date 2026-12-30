@@ -29,13 +29,14 @@ export async function loadMissingNeeds(
           "Could not load the resources this needs in this Workspace.",
       };
     }
-    const results =
-      body &&
-      typeof body === "object" &&
-      "results" in body &&
-      Array.isArray((body as { results?: unknown }).results)
-        ? ((body as { results: AttachmentNeed[] }).results ?? [])
-        : [];
+    const results = (body as { results?: AttachmentNeed[] } | null)?.results;
+    if (!Array.isArray(results)) {
+      return {
+        outcome: "error",
+        message:
+          "The server's answer about what this needs could not be read. Try again.",
+      };
+    }
     return { outcome: "success", needs: results };
   } catch {
     return { outcome: "error", message: "Network request failed" };

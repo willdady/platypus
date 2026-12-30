@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const { reads, requested, replace, authState } = vi.hoisted(() => ({
   reads: new Map<
@@ -84,6 +84,16 @@ beforeEach(() => {
 });
 
 describe("AgentSessionsEntry", () => {
+  it("offers a retry, not 'not found', when the archived Agents fail to load", async () => {
+    seedAgent(null);
+    setRead("agents?archived=true", { error: new Error("503") });
+    renderEntry();
+
+    expect(screen.queryByText(/not found/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(reads.get("agents?archived=true")?.mutate).toHaveBeenCalled();
+  });
+
   it("asks for the latest interactive Session and replaces itself with that Session", async () => {
     seedAgent();
     setRead(SESSIONS_KEY, {

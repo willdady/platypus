@@ -33,7 +33,11 @@ export function ArchiveAgentDialog({
   const backendUrl = useBackendUrl();
   const { mutate: mutateCache } = useSWRConfig();
   const scope: Scope = workspaceId ? { orgId, workspaceId } : { orgId };
-  const { results: endpoints } = useScopedList<A2aEndpointListItem>(
+  const {
+    results: endpoints,
+    data: endpointsData,
+    error: endpointsError,
+  } = useScopedList<A2aEndpointListItem>(
     "a2a-endpoints",
     agent && workspaceId ? scope : null,
   );
@@ -78,6 +82,9 @@ export function ArchiveAgentDialog({
               {endpointNames.join(", ")}.
             </>
           ) : null}
+          {endpointsError && !endpointsData
+            ? " Its A2A endpoints couldn't be loaded. If it has any, they stop answering until then."
+            : null}
         </>
       }
       confirmLabel="Archive"

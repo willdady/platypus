@@ -5494,6 +5494,34 @@ describe("background tasks in the Session", () => {
       agentId: "a1",
     });
 
+  it("offers one retry when waiting messages and running tasks both fail to load", () => {
+    const failed = (mutate: () => void) => ({
+      data: undefined,
+      error: new Error("503"),
+      isLoading: false,
+      mutate,
+    });
+    harness.responses.set(
+      `${AGENT_SESSION_KEY}/inbox`,
+      failed(harness.inboxMutate),
+    );
+    harness.responses.set(
+      `http://test/organizations/org1/workspaces/ws1/${LIST_SUFFIX}`,
+      failed(harness.delegatedSessionsMutate),
+    );
+    const messages = [message("a1", "Hello")];
+    harness.turn.messages = messages;
+    sessionWith(messages);
+    renderAgentSession();
+
+    expect(
+      screen.getByText(/Failed to load waiting messages and running tasks/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(harness.inboxMutate).toHaveBeenCalled();
+    expect(harness.delegatedSessionsMutate).toHaveBeenCalled();
+  });
+
   it("shows the running tasks line above the waiting list and message box", () => {
     const messages = [
       delegatedMessage("a1", "call-1", "s1", "Find the release date"),

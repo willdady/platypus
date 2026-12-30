@@ -176,7 +176,11 @@ SET "memory_extraction_status" = 'pending',
     "last_memory_processed_at" = NULL,
     "memory_cursor_id" = NULL,
     "memory_snapshot" = NULL;--> statement-breakpoint
-ALTER TABLE "agent_session_message" ADD COLUMN "memory_facts_read_at" timestamp;--> statement-breakpoint
+-- Every message from before the upgrade counts as already read for User facts. A
+-- Workspace transferred on 4.x holds the previous Owner's words and no reliable
+-- record of which, so reading any would save facts about them for the new Owner.
+ALTER TABLE "agent_session_message" ADD COLUMN "memory_facts_read_at" timestamp DEFAULT now();--> statement-breakpoint
+ALTER TABLE "agent_session_message" ALTER COLUMN "memory_facts_read_at" DROP DEFAULT;--> statement-breakpoint
 DROP TABLE "memory_daily_summary" CASCADE;--> statement-breakpoint
 ALTER TABLE "agent_session" ADD COLUMN "parent_agent_session_id" text;--> statement-breakpoint
 ALTER TABLE "agent_session" ADD CONSTRAINT "agent_session_parent_agent_session_id_agent_session_id_fk" FOREIGN KEY ("parent_agent_session_id") REFERENCES "public"."agent_session"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

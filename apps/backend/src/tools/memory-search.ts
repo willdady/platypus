@@ -41,7 +41,7 @@ export const createPastSessionTools = ({
     description:
       "Search the recaps of this Agent's earlier Sessions in this Workspace, by keyword and, when the Workspace has a Memory Embedding Provider, by meaning. Returns each matching Session's id, the date it was last active, its recap and where it came from. " +
       (caller.kind === "a2a" ? "" : "Use readPastSession to open one. ") +
-      "Returns an empty list when nothing matches.",
+      "The list is empty when nothing matches. A warning means part of the search failed, so matches may be missing.",
     inputSchema: z.object({
       query: z.string().describe("What to search for"),
       limit: z

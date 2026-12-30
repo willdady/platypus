@@ -25,7 +25,7 @@ export function useAgentSessionInbox({
   agentSessionId: string;
   agentSessionUrl: string;
 }) {
-  const { data, mutate } = useScopedSWR<InboxListWire | null>(
+  const { data, error, mutate } = useScopedSWR<InboxListWire | null>(
     `sessions/${agentSessionId}/inbox`,
     scope,
     { fetcher: optionalFetcher },
@@ -153,6 +153,8 @@ export function useAgentSessionInbox({
 
   return {
     entries,
+    // why: only when nothing was ever read; a failed refresh keeps the entries already shown
+    loadError: data === undefined ? error : undefined,
     refresh,
     saveEntry,
     updateEntry,

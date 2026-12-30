@@ -7,7 +7,6 @@ import {
   resetListHarness,
   renderList,
   mutate,
-  stubAcceptedSave,
   stubRejectedSave,
 } from "@/test/list-test-harness";
 import { fireEvent, waitFor } from "@testing-library/react";
@@ -260,7 +259,10 @@ describe("AttachSharedResourceDialog", () => {
   });
 
   it("refreshes the Workspace's Agents and Session keys after reattaching an Agent", async () => {
-    stubAcceptedSave({ id: "att-1" }, 201);
+    stubSaveSequence(
+      { status: 200, body: { results: [] } },
+      { status: 201, body: { id: "att-1" } },
+    );
     mockScopedSWR(
       { "/agents": [{ id: "a1", name: "Shared Agent" }] },
       { strict: true },

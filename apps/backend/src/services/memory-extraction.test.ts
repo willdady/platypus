@@ -2461,7 +2461,7 @@ updated recap
 
       await run();
 
-      const results = await searchPastSessionRecaps({
+      const { results } = await searchPastSessionRecaps({
         orgId: "org-1",
         workspaceId: "ws-1",
         agentId: "agent-1",

@@ -516,3 +516,18 @@ it("leaves out of the waiting list a message the reply has already read", async 
     session.view.result.current.inbox.waitingEntries.map((entry) => entry.id),
   ).toEqual(["unread"]);
 });
+
+it("reports waiting messages and running tasks that failed to load", async () => {
+  const answered = globalThis.fetch as unknown as (
+    url: string,
+  ) => Promise<Response>;
+  vi.stubGlobal("fetch", (url: string) =>
+    url === INBOX || url === TASKS
+      ? Promise.resolve(jsonResponse(500, {}))
+      : answered(url),
+  );
+  const { result } = (await open()).view;
+
+  expect(result.current.inbox.loadError).toBeTruthy();
+  expect(result.current.tasks.loadError).toBeTruthy();
+});

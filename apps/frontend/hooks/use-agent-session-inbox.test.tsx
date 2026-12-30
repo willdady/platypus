@@ -20,6 +20,7 @@ const read = vi.hoisted(() => ({
     config: Record<string, unknown> | undefined;
   }>,
   data: undefined as { results: InboxEntryView[] } | undefined,
+  error: undefined as Error | undefined,
   mutate: vi.fn(),
 }));
 
@@ -30,7 +31,12 @@ vi.mock("@/hooks/use-scoped-swr", () => ({
     config?: Record<string, unknown>,
   ) => {
     read.calls.push({ entity, scope, config });
-    return { data: read.data, isLoading: false, mutate: read.mutate };
+    return {
+      data: read.data,
+      error: read.error,
+      isLoading: false,
+      mutate: read.mutate,
+    };
   },
 }));
 
@@ -84,6 +90,7 @@ beforeEach(() => {
   resetSharedSpies();
   read.calls = [];
   read.data = { results: [] };
+  read.error = undefined;
   read.mutate.mockReset();
   read.mutate.mockResolvedValue(undefined);
 });
@@ -99,6 +106,24 @@ describe("reading the inbox", () => {
     read.data = { results: [entry("one"), entry("two")] };
 
     expect(setup().entries.map((row) => row.id)).toEqual(["one", "two"]);
+  });
+});
+
+describe("a failed read", () => {
+  it("reports a first read that failed instead of an empty inbox", () => {
+    read.data = undefined;
+    read.error = new Error("503");
+
+    expect(setup().loadError).toBe(read.error);
+  });
+
+  it("keeps the entries already read when a refresh fails", () => {
+    read.data = { results: [entry("one")] };
+    read.error = new Error("503");
+
+    const inbox = setup();
+    expect(inbox.loadError).toBeUndefined();
+    expect(inbox.entries).toHaveLength(1);
   });
 });
 

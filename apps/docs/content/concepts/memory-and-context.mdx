@@ -200,7 +200,8 @@ off in the Workspace, no run gets either tool.
   its recap, and where it came from: you, a Trigger (with its name) or an A2A
   client (with its name). Recaps from a Trigger run or an A2A Session are marked
   as untrusted data. A search that matches nothing returns an empty list, not an
-  error.
+  error. If search by meaning fails, the Agent gets the keyword matches with a
+  warning that others may be missing.
 - **`readPastSession`** opens one page of an earlier Session's Transcript, with
   the same paging and output as `readTranscript`.
 
