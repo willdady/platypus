@@ -1002,7 +1002,7 @@ describe("AgentForm Skills", () => {
 
     expect(
       await screen.findByText(
-        "1 chosen Skill isn't available here. Saving keeps it.",
+        "This Agent has 1 Skill it can't use, because it isn't available in this Workspace.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("No skills chosen.")).not.toBeInTheDocument();
@@ -1022,7 +1022,9 @@ describe("AgentForm Skills", () => {
 
     expect(await screen.findByText("Writing")).toBeInTheDocument();
     expect(
-      screen.getByText("1 chosen Skill isn't available here. Saving keeps it."),
+      screen.getByText(
+        "This Agent also has 1 Skill it can't use, because it isn't available in this Workspace.",
+      ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -1037,10 +1039,30 @@ describe("AgentForm Skills", () => {
 
     expect(
       await screen.findByText(
-        "2 chosen Skills aren't available here. Saving keeps them.",
+        "This Agent has 2 Skills it can't use, because they aren't available in this Workspace.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("No skills chosen.")).not.toBeInTheDocument();
+  });
+
+  it("removes only the unavailable Skills with Remove them", async () => {
+    setDataFor("/agents/a1", stored(["gone-1", "s2", "gone-2"]));
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
+
+    const remove = await screen.findByRole("button", { name: "Remove them" });
+    expect(remove).toHaveAccessibleDescription(
+      "This Agent also has 2 Skills it can't use, because they aren't available in this Workspace.",
+    );
+    fireEvent.click(remove);
+
+    expect(screen.queryByText(/it can't use/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add skills" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).skillIds,
+    ).toEqual(["s2"]);
   });
 
   it("shows an unavailable chosen Skill on a read-only Shared Agent", async () => {
@@ -1049,10 +1071,11 @@ describe("AgentForm Skills", () => {
 
     expect(
       await screen.findByText(
-        "1 chosen Skill isn't available here. Saving keeps it.",
+        "This Agent has 1 Skill it can't use, because it isn't available in this Workspace.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("No skills chosen.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove it" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add skills" })).toBeDisabled();
   });
 

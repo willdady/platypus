@@ -706,6 +706,7 @@ function AgentForm({
           allChosenText="Every tool is already chosen."
           noMatchesText="No tools match your search."
           unavailableNoun="tool"
+          place={readOwner}
           options={toolSetOptions}
           selectedIds={formData.toolSetIds}
           disabled={isSubmitting || readOnly}
@@ -750,6 +751,7 @@ function AgentForm({
           allChosenText="Every Skill is already chosen."
           noMatchesText="No skills match your search."
           unavailableNoun="Skill"
+          place={readOwner}
           options={skillOptions}
           selectedIds={formData.skillIds}
           disabled={isSubmitting || readOnly}
@@ -784,6 +786,7 @@ function AgentForm({
           allChosenText="Every other Agent is already chosen."
           noMatchesText="No sub-agents match your search."
           unavailableNoun="Sub-Agent"
+          place={readOwner}
           options={subAgentOptions}
           selectedIds={formData.subAgentIds}
           disabled={isSubmitting || readOnly}

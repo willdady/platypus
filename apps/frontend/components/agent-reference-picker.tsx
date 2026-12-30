@@ -216,10 +216,16 @@ function ReferencePickerDialog({
   );
 }
 
-function unavailableText(count: number, noun: string): string {
+function unavailableText(
+  count: number,
+  noun: string,
+  place: string,
+  besideOthers: boolean,
+): string {
+  const has = besideOthers ? "also has" : "has";
   return count === 1
-    ? `1 chosen ${noun} isn't available here. Saving keeps it.`
-    : `${count} chosen ${noun}s aren't available here. Saving keeps them.`;
+    ? `This Agent ${has} 1 ${noun} it can't use, because it isn't available in this ${place}.`
+    : `This Agent ${has} ${count} ${noun}s it can't use, because they aren't available in this ${place}.`;
 }
 
 export type ReferenceSectionProps = {
@@ -235,6 +241,7 @@ export type ReferenceSectionProps = {
   allChosenText: string;
   noMatchesText: string;
   unavailableNoun: string;
+  place: "Organization" | "Workspace";
   options: ReferenceOption[];
   selectedIds: string[];
   disabled?: boolean;
@@ -257,6 +264,7 @@ export function ReferenceSection({
   allChosenText,
   noMatchesText,
   unavailableNoun,
+  place,
   options,
   selectedIds,
   disabled = false,
@@ -273,12 +281,14 @@ export function ReferenceSection({
     .filter((option): option is ReferenceOption => Boolean(option));
   const chosenSet = new Set(selectedIds);
   const available = options.filter((option) => !chosenSet.has(option.id));
-  const unavailableCount = new Set(
-    selectedIds.filter((id) => !optionById.has(id)),
-  ).size;
+  const unavailableIds = [
+    ...new Set(selectedIds.filter((id) => !optionById.has(id))),
+  ];
+  const unavailableCount = unavailableIds.length;
+  const unavailableTextId = useId();
 
-  const remove = (id: string) => {
-    onRemove(id);
+  const remove = (...ids: string[]) => {
+    ids.forEach(onRemove);
     addButtonRef.current?.focus();
   };
 
@@ -325,9 +335,29 @@ export function ReferenceSection({
               </ul>
             )}
             {unavailableCount > 0 && (
-              <p className="text-sm text-muted-foreground">
-                {unavailableText(unavailableCount, unavailableNoun)}
-              </p>
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p
+                  id={unavailableTextId}
+                  className="text-sm text-muted-foreground"
+                >
+                  {unavailableText(
+                    unavailableCount,
+                    unavailableNoun,
+                    place,
+                    chosen.length > 0,
+                  )}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-describedby={unavailableTextId}
+                  disabled={disabled}
+                  onClick={() => remove(...unavailableIds)}
+                >
+                  {unavailableCount === 1 ? "Remove it" : "Remove them"}
+                </Button>
+              </div>
             )}
             <div>
               <Button
