@@ -206,7 +206,7 @@ export const createSandboxTools = (
   fileReading: () => Promise<ModelFileReading>,
 ): Record<string, Tool> => ({
   shellExec: tool({
-    description: `Run a shell command in the sandbox. Commands run in \`/bin/sh\`, which may not be bash: bash-only features such as \`$RANDOM\`, arrays and \`[[ ]]\` can fail or silently give wrong results there. Run those with \`bash -c '…'\` if bash is installed. Each call starts a fresh shell — there is no persistent shell state between calls. Pass \`cwd\` (relative to the workspace root) to choose the working directory. \`timeoutMs\` ${SHELL_TIMEOUT_RULE}. Output is capped; check the \`truncated\` flag. ${WORKSPACE_PATH_RULE}`,
+    description: `Run a shell command in the sandbox. Commands may run in a plain POSIX \`sh\` rather than bash, where bash-only features such as \`$RANDOM\`, arrays and \`[[ ]]\` can fail or silently give wrong results. Run those with \`bash -c '…'\` if bash is installed. Each call starts a fresh shell — there is no persistent shell state between calls. Pass \`cwd\` (relative to the workspace root) to choose the working directory. \`timeoutMs\` ${SHELL_TIMEOUT_RULE}. Output is capped; check the \`truncated\` flag. ${WORKSPACE_PATH_RULE}`,
     inputSchema: shellExecInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) => {
