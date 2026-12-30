@@ -1,39 +1,17 @@
 "use client";
 
-import { use, useCallback, useRef } from "react";
-import type { ReactNode } from "react";
-import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { useRevalidateOnRestore } from "@/hooks/use-revalidate-on-restore";
-import type { RunEvent, TriggerRunDetailResponse } from "@platypus/schemas";
+import { use, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { useTriggerRunDetail } from "@/hooks/use-trigger-run-detail";
 import { TriggerRunRow } from "@/components/trigger-run-row";
-import { RunTimeline } from "@/components/run-timeline";
-import {
-  Message,
-  MessageContent,
-  MessageResponse,
-} from "@/components/ai-elements/message";
 import { FetchErrorNotice } from "@/components/fetch-error-notice";
-import { Skeleton } from "@/components/ui/skeleton";
 import { TriggerRunRowSkeleton } from "@/components/trigger-run-row-skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
-import { fetcher } from "@/lib/utils";
-import { workspaceRoutes } from "@/lib/routes";
-import { mergeRunEvents, nextSinceSeq } from "@/lib/run-timeline";
-import type { Serialized } from "@/lib/api-write";
 import { PageHeader } from "@/components/page-header";
-
-export const RUN_DETAIL_POLL_MS = 5_000;
+import { workspaceRoutes } from "@/lib/routes";
 
 export const RUN_DETAIL_ERROR_NOTICE =
-  "This run could not be read. It may have been pruned by the trigger's Max Runs to Keep, or it belongs to another workspace.";
-
-function SectionHeading({ children }: { children: ReactNode }) {
-  return (
-    <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-2">
-      {children}
-    </h2>
-  );
-}
+  "This run could not be read. It may have been pruned by the trigger's Max runs to keep, or it belongs to another workspace.";
 
 function TriggerRunDetailPage({
   params,
@@ -41,45 +19,22 @@ function TriggerRunDetailPage({
   params: Promise<{ orgId: string; workspaceId: string; runId: string }>;
 }) {
   const { orgId, workspaceId, runId } = use(params);
-
-  // why: the fetcher reads this across polls; SWR's returned data is what renders
-  const heldEvents = useRef<RunEvent[]>([]);
-
-  const fetchIncrementally = useCallback(
-    async (url: string): Promise<Serialized<TriggerRunDetailResponse>> => {
-      const sinceSeq = nextSinceSeq(heldEvents.current);
-      const page = await fetcher<Serialized<TriggerRunDetailResponse>>(
-        sinceSeq === undefined ? url : `${url}?sinceSeq=${sinceSeq}`,
-      );
-      heldEvents.current = mergeRunEvents(heldEvents.current, page.events);
-      return { run: page.run, events: heldEvents.current };
-    },
-    [],
+  const scope = useMemo(() => ({ orgId, workspaceId }), [orgId, workspaceId]);
+  const router = useRouter();
+  const { data, error, mutate } = useTriggerRunDetail(scope, runId);
+  const hasSession = data?.run.hasSession === true;
+  const sessionHref = workspaceRoutes(orgId, workspaceId).sessions.detail(
+    runId,
   );
 
-  const { data, error, mutate } = useScopedSWR<TriggerRunDetailResponse>(
-    `trigger-runs/${runId}`,
-    { orgId, workspaceId },
-    {
-      fetcher: fetchIncrementally,
-      refreshInterval: (latest) =>
-        latest?.run.status === "running" || latest?.run.status === "pending"
-          ? RUN_DETAIL_POLL_MS
-          : 0,
-      refreshWhenHidden: false,
-      revalidateOnFocus: false,
-    },
-  );
-
-  useRevalidateOnRestore(() => void mutate());
+  useEffect(() => {
+    if (hasSession) router.replace(sessionHref);
+  }, [hasSession, router, sessionHref]);
 
   return (
     <div className="flex justify-center py-8">
       <div className="w-full px-4 md:px-8 xl:w-4/5 max-w-4xl">
-        <PageHeader
-          title="Trigger run"
-          description="What this run concluded, and where its time went."
-        />
+        <PageHeader title="Trigger run" />
 
         {error && !data ? (
           <FetchErrorNotice
@@ -91,7 +46,16 @@ function TriggerRunDetailPage({
             onRetry={() => void mutate()}
           />
         ) : data ? (
-          <div className="flex flex-col gap-6">
+          hasSession ? (
+            <LoadingRegion
+              label="Opening trigger run Session"
+              className="flex flex-col gap-6"
+            >
+              <div className="border rounded-lg">
+                <TriggerRunRowSkeleton />
+              </div>
+            </LoadingRegion>
+          ) : (
             <div className="border rounded-lg">
               <TriggerRunRow
                 run={data.run}
@@ -100,32 +64,7 @@ function TriggerRunDetailPage({
                 linkToDetail={false}
               />
             </div>
-
-            {data.run.finalText && (
-              <section>
-                <SectionHeading>Response</SectionHeading>
-                <div className="border rounded-lg p-4">
-                  <Message
-                    from="assistant"
-                    className="max-w-full sm:max-w-full [&>div]:flex-1"
-                  >
-                    <MessageContent className="w-full max-w-full">
-                      <MessageResponse>{data.run.finalText}</MessageResponse>
-                    </MessageContent>
-                  </Message>
-                </div>
-              </section>
-            )}
-
-            <section>
-              <SectionHeading>Timeline</SectionHeading>
-              <RunTimeline
-                events={data.events}
-                runStatus={data.run.status}
-                eventsTruncated={data.run.eventsTruncated}
-              />
-            </section>
-          </div>
+          )
         ) : (
           <LoadingRegion
             label="Loading trigger run"
@@ -134,12 +73,6 @@ function TriggerRunDetailPage({
             <div className="border rounded-lg">
               <TriggerRunRowSkeleton />
             </div>
-            <section>
-              <div className="flex h-5 items-center mb-2">
-                <Skeleton className="h-3.5 w-20" />
-              </div>
-              <Skeleton className="h-40 w-full rounded-lg" />
-            </section>
           </LoadingRegion>
         )}
       </div>

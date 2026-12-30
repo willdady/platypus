@@ -14,6 +14,19 @@ describe("AuthShell", () => {
     expect(screen.getByText("content")).toBeInTheDocument();
   });
 
+  it("scrolls on its own and keeps the card centred on tall screens", () => {
+    render(
+      <AuthShell>
+        <p>content</p>
+      </AuthShell>,
+    );
+
+    const main = screen.getByRole("main");
+    expect(main).toHaveClass("h-dvh", "overflow-y-auto");
+    /* eslint-disable-next-line testing-library/no-node-access */
+    expect(main.firstElementChild).toHaveClass("min-h-full", "items-center");
+  });
+
   it("renders a title as the page heading", () => {
     render(<AuthShell title="Sign in to Platypus" />);
 

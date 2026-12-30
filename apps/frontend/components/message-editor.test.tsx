@@ -1,13 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import type { Provider } from "@platypus/schemas";
-
-// why: the picker is stubbed — its own tests cover it; this proves the surface names it
-vi.mock("./model-selector-dialog", () => ({
-  ModelSelectorDialog: ({ modelId }: { modelId: string }) => (
-    <button type="button">{modelId || "Select model"}</button>
-  ),
-}));
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 
 import { MessageEditor } from "./message-editor";
 import type { PromptInputMessage } from "./ai-elements/prompt-input";
@@ -15,9 +13,7 @@ import {
   reportPdf,
   installSpeechRecognition,
   uninstallSpeechRecognition,
-} from "@/test/chat-test-fixtures";
-import type { Serialized } from "@/lib/api-write";
-
+} from "@/test/agent-session-test-fixtures";
 let recognition: ReturnType<typeof installSpeechRecognition>;
 
 beforeEach(() => {
@@ -28,12 +24,6 @@ afterEach(() => {
   uninstallSpeechRecognition();
 });
 
-const provider = {
-  id: "p1",
-  name: "OpenRouter",
-  modelIds: [{ id: "m1", passthroughFileTypes: [] }],
-} as unknown as Serialized<Provider>;
-
 function renderEditor(
   overrides: Partial<React.ComponentProps<typeof MessageEditor>> = {},
 ) {
@@ -43,15 +33,6 @@ function renderEditor(
     <MessageEditor
       initialText="What does this say?"
       initialAttachments={[reportPdf]}
-      modelSelection={{
-        agents: [],
-        providers: [provider],
-        agentId: "",
-        modelId: "m1",
-        providerId: "p1",
-        isResolved: true,
-        onModelChange: vi.fn(),
-      }}
       passthroughFileTypes={["application/pdf"]}
       onSubmit={onSubmit}
       onCancel={onCancel}
@@ -71,6 +52,14 @@ describe("MessageEditor", () => {
 
     expect(screen.getByRole("textbox")).toHaveValue("What does this say?");
     expect(screen.getByText("report.pdf")).toBeInTheDocument();
+  });
+
+  it("names its textarea Edit message", () => {
+    renderEditor();
+
+    expect(screen.getByRole("textbox", { name: "Edit message" })).toHaveValue(
+      "What does this say?",
+    );
   });
 
   it("saves an edited message with its original attachments intact", async () => {
@@ -143,6 +132,15 @@ describe("MessageEditor", () => {
     expect(onCancel).toHaveBeenCalled();
   });
 
+  it("names the Cancel action with a tooltip", () => {
+    renderEditor();
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+
+    act(() => cancel.focus());
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Cancel");
+  });
+
   it("saves on Enter", async () => {
     const { onSubmit } = renderEditor();
 
@@ -162,11 +160,10 @@ describe("MessageEditor", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("carries the model picker and nothing that configures the Chat", () => {
+  it("carries no Agent picker and nothing that configures the Session", () => {
     renderEditor();
 
-    expect(screen.getByRole("button", { name: "m1" })).toBeInTheDocument();
-    for (const gone of ["Settings", "Search", "Agent info"]) {
+    for (const gone of ["Select Agent", "Settings", "Search", "Agent info"]) {
       expect(
         screen.queryByRole("button", { name: gone }),
       ).not.toBeInTheDocument();

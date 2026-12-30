@@ -10,6 +10,11 @@ export const compositeSink = (...sinks: RunSink[]): RunSink => ({
   async onProgress(ctx) {
     await Promise.all(sinks.map((sink) => sink.onProgress(ctx)));
   },
+  async onSteeringDelivered(ctx) {
+    await Promise.all(
+      sinks.map((sink) => sink.onSteeringDelivered?.(ctx) ?? Promise.resolve()),
+    );
+  },
   async onFinish(ctx) {
     let failure: { error: unknown } | undefined;
     for (const sink of [...sinks].reverse()) {

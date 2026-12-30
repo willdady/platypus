@@ -31,6 +31,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 
+const theme = vi.hoisted(() => ({ theme: "system", setTheme: vi.fn() }));
+vi.mock("next-themes", () => ({ useTheme: () => theme }));
+
 import { UserMenu } from "./user-menu";
 
 beforeEach(() => {
@@ -77,10 +80,13 @@ describe("UserMenu", () => {
     render(<UserMenu />);
     openMenu();
 
-    expect(screen.getByRole("menuitem", { name: "Contexts" })).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: "Profile" })).toHaveAttribute(
       "href",
-      "/settings/contexts",
+      "/settings",
     );
+    expect(
+      screen.queryByRole("menuitem", { name: "Contexts" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "My invitations" }),
     ).toHaveAttribute("href", "/settings/invitations");
@@ -104,11 +110,34 @@ describe("UserMenu", () => {
       within(settings)
         .getAllByRole("menuitem")
         .map((item) => item.textContent?.trim()),
-    ).toEqual(["Profile", "Contexts", "Security", "My invitations"]);
+    ).toEqual(["Profile", "Security", "My invitations"]);
     const administration = screen.getByRole("menuitem", {
       name: "Instance administration",
     });
     expect(administration).toHaveAttribute("href", "/admin/users");
     expect(settings).not.toContainElement(administration);
+  });
+
+  it("picks the theme, marking the current one", () => {
+    authState.user = { id: "u1", name: "Ada", email: "ada@example.com" };
+    render(<UserMenu />);
+    openMenu();
+
+    const group = screen.getByRole("group", { name: "Theme" });
+    expect(
+      within(group)
+        .getAllByRole("menuitemradio")
+        .map((item) => [
+          item.textContent?.trim(),
+          item.getAttribute("aria-checked"),
+        ]),
+    ).toEqual([
+      ["Light", "false"],
+      ["Dark", "false"],
+      ["System", "true"],
+    ]);
+
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Dark" }));
+    expect(theme.setTheme).toHaveBeenCalledWith("dark");
   });
 });

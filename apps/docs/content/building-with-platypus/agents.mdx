@@ -9,33 +9,17 @@ import { Callout, Steps } from "nextra/components";
 
 An **Agent** is a reusable preset for how the assistant behaves: a Provider and
 model, its Instructions, generation settings, and the tools, Skills, and
-Sub-Agents it's allowed to use. Build it once, then select it on any Chat. For
-the concept, see [Agents & Sub-Agents](/concepts/agents); this page is the
-build.
+Sub-Agents it's allowed to use. Build it once, then open it from the sidebar to
+start talking. For the concept, see [Agents & Sub-Agents](/concepts/agents); this
+page is the build.
 
 ## Create an Agent
-
-When the Workspace has a Provider and no Agents yet, the Workspace home's
-**Agents** section and the new Chat page show a short **Create your first
-agent** form instead of an empty list. **Name** comes prefilled and **Model**
-comes preselected. Change either, then click **Create agent**: Platypus creates
-an ordinary Agent with default settings and opens a new Chat with it selected.
-Its **Description** starts with a short default, which you can change later in
-the full form. Click **Open the full agent form** to set Instructions, Tools or
-Skills from the start.
-
-The form stays away when the Workspace already has any Agent, including an
-attached Shared Agent, while the Agent list is loading, or for a User who cannot
-create Agents there. With no Provider, Platypus asks for one first. If no
-Provider lists a model, the form says so and offers no button that would fail.
-On the new Chat page, click **Chat directly with a model** to skip the form.
 
 <Steps>
 
 ### Open the Agent form
 
-On the Workspace home, click **Create agent** under **Agents** — or **Open the
-full agent form** if the first-Agent form is showing.
+On the Workspace home, click **Create agent** under **Agents**.
 
 ### Name and describe it
 
@@ -44,8 +28,6 @@ full agent form** if the first-Agent form is showing.
   (1–1024 characters). This is what a parent Agent sees when it decides whether
   to delegate to this one as a Sub-Agent, and it goes into that parent's system
   prompt, so a longer description costs tokens.
-- **Input Placeholder** _(optional)_ — custom placeholder text shown in the chat
-  input when this Agent is selected.
 - **Avatar** _(optional)_ — click to upload or paste an image.
 
 ### Write the Instructions
@@ -64,9 +46,8 @@ writing anything long, so you don't restate what Platypus already supplies.
 
 Open the **Model** dropdown and pick a model. Models are grouped under each
 **Provider** available in your Workspace. If a model you expect is missing, no
-available Provider has it enabled — ask whoever manages that Provider: an Org
-Admin by default, or the Workspace Owner where an Org Admin has let them manage
-their own (see [Providers & models](/concepts/providers)).
+available Provider has it enabled — ask an Org Admin, who manages the
+Organization's Providers (see [Providers & models](/concepts/providers)).
 
 A model listed under a name that isn't a vendor model id — `fast`, say — has
 been given a [Model alias](/concepts/providers#model-aliases). Pick it and the
@@ -78,20 +59,21 @@ you, before anyone sends this Agent something it can't read.
 
 ### Add a Fallback model
 
-**Fallback model** is optional. Pick a second Provider and model from the same
+**Fallback model** is optional, and lives under **Advanced settings** at the
+bottom of the Agent form. Pick a second Provider and model from the same
 dropdown, or leave it at **None**. A Trigger run switches to it when the primary
-Provider cannot serve the request — it is unreachable, it times out, it
+Provider cannot serve the request — it is unreachable, it reports a timeout, it
 rate-limits, it returns a server error, or it refuses the credentials — and
-stays on it for every remaining step of that run. Every new run tries the
+stays on it for every remaining step of that run. A model that hangs until the
+run's own time limit fails the run instead of switching. Every new run tries the
 primary first. A Sub-Agent called during a Trigger run switches to its own
 Fallback model the same way.
 
-A Chat turn never uses it, and neither does a call through an [A2A
-endpoint](/building-with-platypus/a2a-endpoints). In a Chat, someone is there to
-retry or pick another model, and
-switching mid-conversation would throw away the prompt cache and bill the
-context again. Leaving the field at **None** changes nothing about how an Agent
-runs.
+A Turn never uses it, and neither does a call through an [A2A
+endpoint](/building-with-platypus/a2a-endpoints). In a Session, someone is there
+to retry, and switching mid-conversation would throw away the prompt cache and
+bill the context again. Leaving the field at **None** changes nothing about how
+an Agent runs.
 
 The Fallback model must resolve to a model (or [Model
 alias](/concepts/providers#model-aliases)) the Agent's scope can reach, and it
@@ -107,50 +89,50 @@ button then reads **Update**.
 </Steps>
 
 A Shared Agent, badged **Organization** in the list, is read-only in a
-Workspace. To see its settings, select it on a Chat and open **Agent info**.
-Edit or delete it from **Organization settings**, or
-[clone it](#clone-an-agent) into an Agent of your own.
+Workspace. Open it from the sidebar to talk to it; **Agent info** shows what it
+brings to the conversation. If you can edit it there, **Settings** in its
+⋮ menu in the sidebar opens it in **Organization settings**. Edit it from **Organization
+settings**, or [clone it](#clone-an-agent) into an Agent of your own.
 
 <Callout type="info">
-  Selecting an Agent on a Chat replaces choosing a Provider and model by hand —
-  the Agent already carries those choices.
+  Opening an Agent is the whole choice — the Agent already carries its Provider
+  and model, Instructions, tools and Skills.
 </Callout>
 
 <Callout type="warning">
-  **An Agent's settings are the Agent's, and a Chat cannot override them.** The
-  **Chat settings** dialog — with its own Instructions and sampling parameters —
-  only exists on a Chat where you picked a Provider and model directly. Select
-  an Agent and the button is gone, because everything it would edit lives on the
-  Agent. To try a different temperature or a different prompt for one
-  conversation, either use a direct Provider and model, or **Clone** the Agent
-  and edit the copy. See
-  [Chat](/building-with-platypus/chat#per-chat-settings-and-when-they-exist).
+  **An Agent's settings are the Agent's, and a Session cannot override them.**
+  There is no per-Session settings dialog: everything a Session uses lives on
+  the Agent. To try a different model, temperature or prompt, **Clone** the
+  Agent and edit the copy, then start a Session with it. See [Trying another
+  model](/building-with-platypus/sessions#trying-another-model).
 </Callout>
 
 ## Tune generation
 
-Two levels of control over how the model generates:
+The optional generation settings sit under **Advanced settings** at the bottom
+of the Agent form: **Fallback model**, **Max steps**, **Reasoning** when the
+selected model has reasoning controls, and the sampling parameters below.
+Expand it to reach them. It opens automatically when one of them has an error.
 
-- **Max steps** — how many steps a tool-calling loop may run before it stops.
-  This lives in the main form (default `15`, and never below `1`). Raise it for
-  Agents that chain many tool calls; lower it to cap runaway loops. On the last
-  step it is allowed, the model is told the turn is ending and asked to answer
-  from what it has gathered — so a busy turn usually ends with a written answer
-  rather than in the middle of the work. The last step counts as one of the
-  steps, so the turn still makes at most **Max steps** calls. If the model calls
-  a tool again instead, the turn stops there with work outstanding: the Chat
-  reply carries a line reading
+- **Max steps** — how many steps a tool-calling loop may run before it stops
+  (default `15`, and never below `1`). Raise it for Agents that chain many tool
+  calls; lower it to cap runaway loops. On the last step it is allowed, the
+  model is told the turn is ending and asked to answer from what it has
+  gathered — so a busy turn usually ends with a written answer rather than in
+  the middle of the work. The last step counts as one of the steps, so the turn
+  still makes at most **Max steps** calls. If the model calls a tool again
+  instead, the turn stops there with work outstanding: the Session reply
+  carries a line reading
   **Response cut short at the step limit. Raise Max steps to let it finish.**,
   and a Trigger run carries **Run cut short at the step limit. Raise Max steps to
   let it finish.** in the runs view. Unattended runs (Trigger runs and
-  Sub-Agents) also stop early if the model makes no progress — repeating the same
-  tool call for the same result — so a stuck run won't burn its whole step
+  Sub-Agents) also stop early if the model makes no progress — repeating the
+  same tool call for the same result — so a stuck run won't burn its whole step
   budget; that stop is reported as a failure with its own message, not as a step
   limit.
-- **Reasoning** — appears under the model when it has reasoning controls. See
-  [Reasoning controls](#reasoning-controls).
-- **Advanced settings** — expand this section for the optional sampling
-  parameters. Leave any blank to use the Provider's default.
+- **Reasoning** — appears under **Advanced settings** when the selected model
+  has reasoning controls. See [Reasoning controls](#reasoning-controls).
+- **Sampling parameters** — leave any blank to use the Provider's default.
 
 | Parameter             | Range    | What it does                                  |
 | --------------------- | -------- | --------------------------------------------- |
@@ -158,8 +140,8 @@ Two levels of control over how the model generates:
 | **Seed**              | integer  | Fixes sampling for reproducible output        |
 | **Top-p**             | `0`–`1`  | Nucleus sampling cutoff                       |
 | **Top-k**             | from `1` | Limits sampling to the _k_ most likely tokens |
-| **Presence Penalty**  | `-2`–`2` | Discourages repeating topics already present  |
-| **Frequency Penalty** | `-2`–`2` | Discourages repeating the same tokens         |
+| **Presence penalty**  | `-2`–`2` | Discourages repeating topics already present  |
+| **Frequency penalty** | `-2`–`2` | Discourages repeating the same tokens         |
 
 <Callout type="warning">
   Not every Provider or model honours every parameter. Setting **Temperature**
@@ -174,7 +156,8 @@ Two levels of control over how the model generates:
 ### Reasoning controls
 
 A reasoning model thinks before it answers. Which controls the **Reasoning**
-section offers depends on the selected model's Provider:
+section under **Advanced settings** offers depends on the selected model's
+Provider:
 
 - **Anthropic, Google, Bedrock, OpenRouter, and OpenAI in Responses mode** —
   **Thinking** and every **Effort** step, but no **Thinking budget**. The
@@ -191,11 +174,14 @@ section offers depends on the selected model's Provider:
 | **Thinking budget** | a whole number from `1`                                                                                                     | The most reasoning tokens one reply may spend before the model answers |
 
 **Model default** (or an empty budget) sends whatever the map's own default
-says, or nothing, so the vendor's own default applies. Turning **Thinking** off
+says, or nothing, so the vendor's own default applies.
+On every Provider except OpenAI in chat mode, **Thinking** set to **On** sends
+nothing by itself, so the model does what it does by default. To ask it to
+reason, choose an **Effort** step. Turning **Thinking** off
 greys out **Effort** and **Thinking budget**: neither is sent while thinking is
 off.
 
-The controls apply wherever the Agent runs — a Chat, a Trigger run, and as a
+The controls apply wherever the Agent runs — a Session, a Trigger run, and as a
 Sub-Agent.
 
 <Callout type="info">
@@ -221,69 +207,126 @@ map](/self-hosting/providers-and-auth#declaring-a-reasoning-map).
 
 ## Grant tools and Skills
 
-Two cards on the form decide what the Agent can do beyond answering:
+Three cards on the form decide what the Agent can do beyond answering:
+**Tools**, **Skills**, and **Sub-Agents** (see [Compose
+Sub-Agents](#compose-sub-agents)). Each card lists only what is already chosen,
+with a remove button beside each item, and an **Add** button that opens a
+searchable dialog. In the dialog, search by name, description or category, turn
+on as many items as you like, then click **Add** — the button counts what you
+turned on, as in **Add 3**. Removing an item and saving the
+Agent takes it off the Agent. A chosen item that isn't available in this
+Workspace — a Skill or MCP server that was detached, a Sub-Agent that was
+detached or archived, or a Tool set whose Plugin is off — has no name to show.
+The Agent can't use it, so the card counts those choices in one line. Click
+**Remove them** (**Remove it** for just one) and save to take them off the
+Agent. Otherwise saving keeps them, and they work again once they are available.
+On a read-only
+Shared Agent, the card still lists everything chosen, with **Add** and the
+remove buttons disabled.
 
-- **Tools** — a card listing the **tool sets** available in your Workspace,
-  grouped by category. Flip a switch to grant a tool set. Both Plugin-contributed
-  tool sets and any [MCP servers](/building-with-platypus/mcp) you've registered
-  appear here — an MCP shows up under the **MCP** category. What's in the card
-  depends on which Plugins your Operator enabled, so treat the card itself as the
-  list. See [Tools, tool sets & MCP](/concepts/tools) for the model behind this.
-  If your Workspace has no Sandbox, a warning appears under the **Sandbox**
-  switch: the Agent gets no shell or file tools here until an Org Admin sets one
-  up under **Workspace settings → Sandbox**. You can still turn the switch off.
-- **Skills** — a card listing the [Skills](/building-with-platypus/skills) in
-  your Workspace, sorted by name. Flip a switch to attach one; the Agent loads
-  its full instructions on demand at run time. Type in **Search skills...** to
-  narrow the card by name. The search only changes what you see: a Skill it
-  hides stays attached when you save.
+- **Tools** — **Web search** sits at the top of the card. It is off by default
+  and lets the Agent search the web in Sessions, Trigger runs, A2A endpoints
+  (where the endpoint's switch must also be on) and delegated tasks. When the
+  chosen Provider can't search, the switch shows a short reason and is disabled
+  when off; if the Agent already has it on, turn it off there. Changing the
+  Agent to a Provider that can't search turns the switch off for you; turn it on
+  again if you change back. Choose another Provider or set up a search backend
+  on it (see [Providers & models](/concepts/providers#web-search)). Under it is
+  the list of chosen tool sets. **Add** opens the dialog of tool sets available
+  in your Workspace, grouped by category, with each one's name and description.
+  Both Plugin-contributed tool sets and any [MCP
+  servers](/building-with-platypus/mcp) you've registered appear there — an MCP
+  shows up under the **MCP** category. What's in the dialog depends on which
+  Plugins your Operator enabled, so treat the dialog itself as the list. See
+  [Tools, tool sets & MCP](/concepts/tools) for the model behind this. If your
+  Workspace has no Sandbox, a warning appears on the **Sandbox** item in the
+  Tools card and in the Add tools dialog: the Agent gets no shell or file tools
+  here until an Org Admin sets one up under **Workspace settings → Sandbox**.
+  You can still add it or keep it, and remove it when you don't want it.
+- **Skills** — the card lists the [Skills](/building-with-platypus/skills)
+  attached to this Agent, with each one's description. **Add** opens the Skills
+  in your Workspace, sorted by name; turn on as many as you like and click **Add**.
+  The Agent loads a Skill's full instructions on demand at run time.
 
 <Callout type="info">
-  The **Tools**, **Skills** and **Sub-Agents** cards only appear when there is
-  something to grant: a tool set, a Skill, or at least one other Agent.
+  All three cards — **Tools**, **Skills** and **Sub-Agents** — always appear.
+  When nothing is chosen, the card says so. If the Workspace has no Skills or no
+  other Agents yet, the Add dialog says there is nothing to add.
 </Callout>
 
 <Callout type="warning">
-  If the app couldn't read the tool sets you get **Tools couldn't be loaded** in
-  place of the **Tools** card — read that as "couldn't ask", not "there are
-  none". Save the Agent anyway and its tool sets stay as they were; the notice
+  If the app couldn't read the tool sets, the **Tools** card says **Tools
+  couldn't be loaded** in place of the tool set list — read that as "couldn't
+  ask", not "there are none". **Web search** is still there to change. The
+  **Skills** and **Sub-Agents** cards behave the same way when their list can't
+  be loaded: they show the failure with a **Retry** in place of their choices.
+  Save the Agent anyway and its existing choices stay as they were; the notice
   only means you can't change them on this visit. When it names authentication,
   sign in again — and if it comes back, your Operator has `BACKEND_URL`,
-  `BETTER_AUTH_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS` disagreeing with each
-  other.
+  `BETTER_AUTH_URL`, `FRONTEND_URL` and `ALLOWED_ORIGINS` (when set) disagreeing
+  with each other.
 </Callout>
 
 ## Compose Sub-Agents
 
 A **Sub-Agent** is another Agent that this one can hand work to. In the
-**Sub-Agents** card, flip a switch for each Agent you want this Agent to be able
-to delegate to.
+**Sub-Agents** card, click **Add**, search the other Agents in your Workspace,
+turn on each one you want this Agent to be able to delegate to, then click **Add**.
+You can choose several at once, and each chosen Sub-Agent is listed with a
+remove button.
 
 At run time the parent gets a single **`delegate` tool**, however many
-Sub-Agents you switched on, plus a list of them — name and Description — in its
+Sub-Agents you chose, plus a list of them — name and Description — in its
 instructions. It picks one by name and hands it a task; that runs the Sub-Agent
-(with its own model, Instructions, and tools) and returns the result. This lets
-a coordinator Agent stay focused while specialists do the detailed work.
+(with its own model, Instructions, and tools). In your own Session the task runs
+in the background and its result arrives later as a message from Platypus, so
+the parent can carry on with other work in the same reply. In a Trigger run or
+an A2A Session the parent waits for the result before carrying on. This lets a
+coordinator Agent stay focused while specialists do the detailed work.
+
+Each delegated task is saved as its own Session of the Agent that did it, from
+the moment it starts, also if it fails. It holds the task and the reply, and any
+[later requests](#continue-a-delegated-task) with their replies. You
+can't reply to it, and it stays out of your own Sessions and Memory; find it
+under the Agent's **Automated** tab, in **Delegated tasks**.
 
 <Callout type="info">
   The Sub-Agent's **name** is how the parent picks it, and its **Description**
   is how the parent decides when to. Both are worth writing for that reader. Two
-  Sub-Agents switched on for the same parent must not share a name — see below.
+  Sub-Agents chosen for the same parent must not share a name — see below.
 </Callout>
 
 ### What comes back
 
 The result is the Sub-Agent's **final message**: the text of the last step in
-which it wrote any. That is all the parent Agent receives, and it is what the
-**Response** shows when you expand the Sub-Agent's row in the Chat. The short
-notes it writes on the way ("File found. Now the inventory script.") appear in
-its **Activity** list as each one finishes, under its **Generating response…**
-row, and never reach the parent. A Sub-Agent that wrote no text at all hands
-back its last tool result instead. A Sub-Agent that is
+which it wrote any. That is all the parent Agent receives. In your own Session
+that final message is delivered to the parent as a result message from Platypus
+— it joins the reply if the Agent is still writing, or starts an automatic reply
+of its own when the Session is idle. Automatic replies are limited, and some results wait for your
+next message instead: see
+[Opening a delegated task](/building-with-platypus/sessions#opening-a-delegated-task). The
+parent Session draws the result in the reply where the Agent received it as a
+collapsed result block naming the Agent, how the task ended and **Open
+session**; expanding it shows the final message as Markdown. While the result
+waits to be delivered, the task's row says **The Agent will get this result with
+the next message.** The short notes it writes on the way ("File found. Now the
+inventory script.") never reach the parent and are kept in its own Session, not
+in the parent's reply. An **Open session** link opens the delegated Session,
+where the full record of every step is kept. A Sub-Agent that wrote no text at
+all hands back its last tool result instead. A Sub-Agent that is
 [cut short](#when-a-sub-agent-answer-stops-early) never wrote its final message,
 so the parent gets every note it wrote as a partial answer, marked as cut short.
-Those notes then appear once, in the **Response**, not also in its **Activity**
-list.
+Those notes then appear once, in the result.
+
+In your own Session, the task's row shows the state of its own request —
+**Running**, **Finished**, **Failed**, **Stopped** or **Deleted** — with
+**Open session** in every state except **Deleted**, and **Stop** while it runs
+for the Workspace Owner. It does not repeat the task's activity or answer; open
+the task's Session or read the result block instead. While any task runs, a
+line above the message box counts them and opens to a list of each with its
+Agent, the start of the task, **Open session** and **Stop**. A Trigger run, an
+A2A Session and an older reply show the task's **Activity** and **Response** in
+the row.
 
 <Callout type="warning">
   A Sub-Agent that states a finding in a note and then ends on "Done." hands the
@@ -292,34 +335,119 @@ list.
   restate the findings, not point back to earlier messages.
 </Callout>
 
+### Continue a delegated task
+
+A parent Agent can go back to a Sub-Agent, whether it has finished or is still
+working. For a follow-up or a correction to the same work, it sends its new
+request to the Session that does that work. The Sub-Agent still has everything it was asked and did there, so it
+doesn't start again. For anything unrelated, or work that should run at the same
+time, the parent starts a new Session instead. The parent decides; you can ask
+for one or the other in its Instructions or in a message.
+
+Continuing works after the earlier request finished, failed or was stopped, and
+after Platypus restarts. The Sub-Agent runs with its settings as they are now.
+
+While the Sub-Agent is still working, the new request is added to that work:
+
+- The Sub-Agent reads it before its next step, once the Tool call it is in the
+  middle of has finished. One result then answers both requests.
+- If the Sub-Agent finishes before it reads the request, it does the request
+  next, and the parent gets a second result.
+- If you stop the task before the Sub-Agent reads the request, the request is
+  not done. The parent is told what was left out, and that it should not ask
+  again unless you do.
+
+So asking the parent to change something in a task that is running is enough;
+you don't have to stop the task first. A waiting request is kept if Platypus
+restarts. You can't write to a Sub-Agent yourself: tell the parent Agent.
+
+The parent can't continue a Session when:
+
+- it was started from another Session of the parent, or has been deleted.
+- its Sub-Agent is archived, detached or no longer chosen for the parent.
+- you edited or regenerated the conversation so that any request made to it is
+  no longer part of what you see. Switch back to that version and it can be
+  continued again.
+
+In each case the parent is told why and what to do instead, which is often to
+start a new Session with the context it needs.
+
+### Stopping a delegated task
+
+The Workspace Owner can stop one delegated task and leave the rest of the reply
+running, from the task's row or from the running tasks line above the message
+box. Each stops only its own task. When at least two tasks are running in your
+own Session, **Stop all tasks** on the running tasks line stops all of them and
+leaves the reply running. Stopping a reply in your own Session still leaves its
+tasks running; stopping a Trigger run or an A2A Session stops every task it
+delegated. The parent Agent is told the User stopped each task, so it carries on
+with the rest of its work without starting that task again. See
+[Stopping a delegated task](/building-with-platypus/sessions#stopping-a-delegated-task)
+for the three ways to stop, what a stopped row shows, and the full result handed
+back.
+
+### Looking back at delegated tasks
+
+A parent Agent can look back at the work it delegated instead of relying on the
+answer it got at the time. While it has at least one Sub-Agent saved, its Turn
+gets two built-in tools, whether or not Memory is on and even if none of its
+Sub-Agents can be used that turn:
+
+- `listDelegatedTasks` lists the tasks it delegated, newest first, with the
+  Agent that did each one, the task's first line, its status, when it was
+  created and whether this Session started it. Only a task this Session started
+  can be [continued](#continue-a-delegated-task).
+- `readDelegatedTask` reads one delegated Session's Transcript a page at a
+  time, so the parent can check how an answer was reached.
+
+It can reach only the delegated Sessions whose parent Session belongs to it in
+the same Workspace, including tasks it delegated from earlier Sessions, Trigger
+runs and A2A Sessions. Any other Session cannot be read and is treated as not
+found. An Agent with no Sub-Agents does not get these tools, a delegated Agent
+does not get them, and an A2A Session does not get them — an A2A client cannot
+see or read delegated Sessions.
+
 ### What a Sub-Agent run does and doesn't get
 
-A Sub-Agent run is not a Chat turn, and it gets far less than the same Agent
-would get if you selected it on a Chat. What it does get is everything that
-belongs to the Agent itself: its own **model**, its own **Instructions**
-verbatim, its granted **Tool sets**, its **Max steps** and **sampling
-parameters**, and its Provider's **security guardrails**. Between the
-Instructions and the guardrails, Platypus adds one line of its own: its final
-message is all the parent sees. Plus the `task` string the parent wrote.
+A Sub-Agent run builds its system prompt from the same fragments as a Turn, for
+the Agent doing the delegated task. It gets:
+
+- its own **model**, **Instructions**, granted **Tool sets**, **Skills**,
+  **Max steps**, **sampling parameters**, and its Provider's **security
+  guardrails** last. With no Instructions, Platypus tells it to complete the task
+  it is given.
+- **About this Organization** and **About this Workspace**, its own **Agent
+  identity**, and the same User's **About me** text and timezone.
+- a **User** line saying who the run is for: for a run with nobody watching, it
+  says the run is on behalf of the Workspace Owner; when the delegating run
+  belongs to an A2A client, it names that client instead.
+- **Sandbox** orientation when it has the Sandbox Tools.
+- the **`task`** string the parent wrote, and in a
+  [continued Session](#continue-a-delegated-task) the earlier requests and
+  replies there.
+- when the delegating run was given Memory, the Workspace's **User facts**, with
+  no Session recaps, fitted to its own text budget by leaving out whole facts
+  that do not fit. It never gets `searchPastSessions`, `readPastSession`,
+  `rememberFact` or `forgetFact`.
+- one line of Platypus's own, straight before the guardrails, telling it that its
+  final message is all the parent sees.
 
 An Agent generates the same way wherever it runs. Set Temperature on an Agent
-and a delegated run uses it, exactly as a Chat turn would.
+and a delegated run uses it, exactly as a Turn would.
 
-Everything else is absent:
+What stays out:
 
-| Not passed to a Sub-Agent     | Consequence                                                                                                                                                                           |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Skills**                    | Attaching a Skill to an Agent used as a Sub-Agent does nothing in that run — no catalogue is injected and `loadSkill` isn't offered. Fold the know-how into its Instructions instead. |
-| **Memories and Context**      | No user Context, no Workspace Context, no Memory summaries.                                                                                                                           |
-| **Workspace / user identity** | No Workspace id or user name in the prompt. Tools needing one still work; the prompt won't mention it.                                                                                |
-| **Chat history**              | The Sub-Agent sees only the `task` string, never the conversation it came from.                                                                                                       |
-| **Its own Sub-Agents**        | Delegation is one level deep — see below.                                                                                                                                             |
+| Not passed to a Sub-Agent    | Consequence                                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Session history**          | The Sub-Agent sees only what the parent sent it, never the parent's conversation or its messages.                                           |
+| **Session recaps and tools** | No Session recaps, and no `searchPastSessions`, `readPastSession`, `rememberFact` or `forgetFact`. It never creates a recap or a User fact. |
+| **Its own Sub-Agents**       | Delegation is one level deep — see below. Its own Sub-Agents are not listed and it gets no `delegate` Tool.                                 |
 
 <Callout type="warning">
-  Because the parent's `task` string is the Sub-Agent's entire view of the
-  world, write Sub-Agent **Instructions so they stand alone**, and expect the
-  parent to restate context it wants carried across. A Sub-Agent that "forgets
-  what we were talking about" is working as designed.
+  What the parent sends is still the Sub-Agent's only view of the parent's
+  conversation. Write Sub-Agent **Instructions so they stand alone**, and expect
+  the parent to restate context it wants carried across. A Sub-Agent that
+  "forgets what we were talking about" is working as designed.
 </Callout>
 
 <Callout type="warning">
@@ -334,11 +462,12 @@ Selecting a Sub-Agent in the form is not a guarantee it will be there at run
 time. Each one is resolved and built fresh on every turn, and these things stop
 it:
 
-- The Sub-Agent is **not available in this Workspace** — it was deleted, or it
-  is a Shared Agent that was detached from this Workspace or never attached to
-  it. A Shared Agent is only ever visible where it is attached, so a parent
-  attached to a second Workspace loses a Sub-Agent attached only to the first.
-- Its **Provider** no longer resolves in this Workspace — a Shared Provider that
+- The Sub-Agent is **not available in this Workspace** — a Shared Agent that
+  was detached from this Workspace after the parent was attached, or one added
+  to the parent after that. Attaching a Shared Agent attaches its Sub-Agents
+  too; **Manage attachments** marks a Workspace missing anything the Agent needs
+  and offers **Attach missing**.
+- Its **Provider** no longer resolves in this Workspace — a Provider that
   was detached, say.
 - Its pinned **model** is gone from the Provider's model list.
 - **Two Sub-Agents on the same parent share a name.** The name is how the parent
@@ -349,31 +478,41 @@ it:
 
 Any of these means the parent **can't delegate to that Sub-Agent this turn**: it
 is told which ones are unavailable and why, and asking it will get you the
-reason. The switch stays flipped in the form either way: the assignment is still
-saved, it can't be honoured right now. Re-attach the Agent, rename it, or
-fix its Provider or model, and it is delegable again on the next turn.
+reason. The assignment stays saved either way. A Sub-Agent with a Provider,
+model or name problem stays listed in the card; one that isn't attached to this
+Workspace has no name in the card, which counts it as a chosen Sub-Agent that
+isn't available here until you attach it again. Re-attach the Agent, rename it,
+or fix its Provider or model, and it is delegable again on the next turn.
+
+An **archived** Sub-Agent is different: it is left out without the parent being
+told, and the card counts it as a chosen Sub-Agent that isn't available here.
+[Restore it](#archive-and-restore-an-agent) and it is delegable again on the
+next turn.
 
 <Callout type="warning">
-  "The Agent says it can't reach its Sub-Agent, but I can see the switch is on"
-  is the trap. The **Sub-Agents** card shows what you assigned, not what loaded.
-  Check the Sub-Agent is still attached to this Workspace, then open it and
-  check its Provider and model still resolve.
+  "The Agent says it can't reach its Sub-Agent, but I can see it chosen in the
+  Sub-Agents card" is the trap. The **Sub-Agents** card lists what you assigned,
+  not what loaded. Open the Sub-Agent and check its Provider and model still
+  resolve, and that no other Sub-Agent on the same parent shares its name.
 </Callout>
 
-If the Sub-Agent builds but its run then fails part-way, the delegate tool
-reports an **error** rather than a short answer. Everything the Sub-Agent had
-written before the failure, its notes included, comes back with it, so the
-parent can say what was done and what wasn't instead of passing a half-finished
-reply off as the result.
+If the Sub-Agent builds but its run then fails part-way, the result is a failure
+rather than a short answer. Everything the Sub-Agent had written before the
+failure, its notes included, comes back with it, so the parent can say what was
+done and what wasn't instead of passing a half-finished reply off as the result.
+In a Trigger run or an A2A Session the delegate tool reports that as an
+**error** immediately; in your own Session the task's result arrives later as a
+message saying the task failed.
 
 ### When a Sub-Agent answer stops early
 
 A Sub-Agent writes against its own model's output ceiling, the same one that cuts
-a Chat reply short. Hit it and the delegated answer breaks off wherever it got
+a Session reply short. Hit it and the delegated answer breaks off wherever it got
 to. That is not treated as a failure: the fragment comes back as the delegate's
-result, the parent Agent is told in the same breath that the answer is partial,
-and expanding the Sub-Agent's row in the Chat shows a muted line under the
-response reading **Sub-Agent response cut short at the model's output limit.**
+result, marked as partial, and the parent Agent is told in the same breath. In
+your own Session the result block shows that partial text; in a Trigger run or
+an A2A Session, the Sub-Agent's row also says the answer was cut short at the
+model's output limit.
 
 <Callout type="warning">
   The ceiling that applies is the Sub-Agent's own model's, not the parent's — a
@@ -386,13 +525,13 @@ A delegation can also stop early for the other reason: the Sub-Agent ran out of
 _steps_ rather than room to write. Its **Max steps** is its own, the same way its
 output ceiling is, and its last permitted step is told to answer from what it has
 gathered, just as the parent's is. If it calls a tool again instead, the
-delegation stops with work outstanding. The row then shows a muted line under the
-response reading **Sub-Agent response cut short at the step limit. Raise the
-Sub-Agent's Max steps to let it finish.**, and the parent Agent is told in the
-same breath that what came back is not a finished answer — so it reports a
-partial result rather than presenting it as the finding. Raising the parent's
-**Max steps** does not change this; the Sub-Agent's own field is the one that
-matters.
+delegation stops with work outstanding. The result is marked as partial, and the
+parent Agent is told in the same breath that what came back is not a finished
+answer — so it reports a partial result rather than presenting it as the
+finding. In your own Session the result block shows that partial text; in a
+Trigger run or an A2A Session, the Sub-Agent's row also says the answer was cut
+short at the step limit. Raising the parent's **Max steps** does not change
+this; the Sub-Agent's own field is the one that matters.
 
 ## Clone an Agent
 
@@ -412,10 +551,12 @@ Cloning a Shared Agent is how you get a version of it you can change.
 
 <Callout type="warning">
   **A clone keeps only the Sub-Agents, Skills and Tool sets visible in this
-  Workspace.** A Shared Agent can use Shared resources that were never attached
-  here; those don't run here anyway, so the clone leaves them out. Before you
-  confirm, the Clone dialog says how many of each it leaves out. To keep one,
-  ask an Org Admin to attach it to this Workspace, then add it to the clone.
+  Workspace.** A Shared Agent can be missing a Shared resource here — one
+  detached since the Agent was attached, or one added to the Agent later; those
+  don't run here anyway, so the clone leaves them out. Before you confirm, the
+  Clone dialog says how many of each it leaves out. **Manage attachments** marks
+  that gap and offers **Attach missing**; to keep one, attach it to this
+  Workspace, then add it to the clone. An archived Sub-Agent is left out too; restore it before cloning to keep it.
 
 Its Provider, and its Fallback model's Provider if it has one, must be available
 in this Workspace, or the clone is refused. Ask an Org Admin to attach them
@@ -429,18 +570,22 @@ A pinned Agent sits in its own **Pinned** group above the rest of the
 Workspace's Agents, so the ones you use most are the first you see.
 
 On the Workspace home, open the **⋮** menu on the Agent's card and click
-**Pin**. Click **Unpin** in the same menu to move it back. Any number of Agents
-can be pinned, Workspace Agents and attached Shared Agents alike. On the
-Workspace home, both groups are sorted by name.
+**Pin**. The Workspace Owner can also **Pin** or **Unpin** from the ⋮ menu on the
+Agent's row in the sidebar. Click **Unpin** in the same menu to move it back.
+Any number of Agents can be pinned, Workspace Agents and attached Shared Agents
+alike. On the Workspace home, both groups are sorted by name. In the sidebar,
+Pinned Agents are sorted by name, then the recently used Agents come newest
+first, then the rest by name.
 
-A long list of Agents on the Workspace home is split into pages: use the arrows
+To find an Agent on the Workspace home, type part of its name into **Search
+agents...** above the list. A long list is split into pages: use the arrows
 under the list to move between them. Only the unpinned Agents are
 paged. The **Pinned** group is always shown in full, on every page.
 
 Pinned Agents lead in three places:
 
 - the **Agents** section of the Workspace home, under **Pinned**;
-- the model picker in the Chat composer, under **Pinned**;
+- the sidebar, under **Pinned**;
 - the command menu (**⌘K**), under **Pinned agents**.
 
 <Callout type="info">
@@ -451,16 +596,123 @@ Pinned Agents lead in three places:
   unpinned.
 </Callout>
 
-## Delete an Agent
+## Hide an Agent
 
-Choose **Delete** from the Agent's three-dot menu on the Workspace home, or open
-the Agent and click **Delete**. Deleting an Agent that a Trigger still runs
-is refused, naming each Trigger — delete those Triggers or switch them to
-another Agent first. A deleted Agent is also removed from every other Agent's
-**Sub-Agents** card, and its [A2A endpoints](/building-with-platypus/a2a-endpoints#deleting)
-are deleted with it, tokens included — any outside client calling them stops
-working, with no warning. Every [Notification](/building-with-platypus/notifications)
-the Agent posted is deleted too.
+A hidden Agent moves out of the sidebar's main list into a collapsed **Hidden**
+section below it. Hiding only tidies the sidebar: unlike an archived Agent, a
+hidden Agent still works everywhere. It runs in its Sessions, Trigger runs,
+delegation and A2A endpoints, and it stays in Agent pickers, the command menu
+and the Agents on the Workspace home.
+
+On a row in the main list, open the **⋮** menu and click **Hide**. The row moves
+into **Hidden**, which starts collapsed on every page load. Expand **Hidden** to
+see its Agents, sorted by name, and open a row's **⋮** menu to **Unhide** it or
+**Pin** it. Pinning a hidden Agent also unhides it; hiding a pinned Agent clears
+its pin. The **Hidden** section is absent when no Agent is hidden.
+
+While **Filter agents** has text, **Hidden** is shown expanded with its matches,
+or left out when it has none. If every Agent is hidden, the main list reads
+**All agents are hidden.**
+
+<Callout type="info">
+  A hidden mark belongs to the Workspace, not to you. Only the Workspace Owner
+  can hide or unhide, and everyone who opens the Workspace sees the same
+  **Hidden** section. A Shared Agent hidden here is not hidden in any other
+  Workspace it's attached to. Detach it and the mark goes too: attach it again
+  and it comes back unhidden. Archiving keeps the mark, so a restored Agent is
+  hidden again.
+</Callout>
+
+## Archive and restore an Agent
+
+An Agent is never deleted from its own menu. **Archive** leaves it out of the
+sidebar, the Agents list, pickers and the command menu while keeping its
+configuration and its Sessions. The **Workspace Owner** archives a Workspace
+Agent from **Archive** in its card's ⋮ menu on the Workspace home; an **Org
+Admin** archives a Shared Agent from **Organization settings → Agents**. A Shared
+Agent has to be detached from every Workspace and removed from every Blueprint
+first.
+
+Archiving is refused with a message while a Trigger still uses the Agent, naming
+each Trigger to delete or switch, or while the Agent is replying in any Session,
+including an A2A Session, a Trigger run or a delegated task. It is also refused
+while a task the Agent delegated is still running, even if its own reply has
+ended; the message says the task is still running. Stop it or wait until it
+finishes, then archive it. A waiting message does not block archiving: it stays
+waiting and starts nothing until the Agent is restored. The confirmation
+says the Agent leaves the sidebar and can't be used until restored, that its
+Sessions are kept, and lists the
+[A2A endpoints](/building-with-platypus/a2a-endpoints#agent-archived) that stop
+answering until then.
+
+Archived Agents sit in a collapsed **Archived** section below the Agents on the
+Workspace home, and at the bottom of **Organization settings → Agents** for
+Shared Agents. They are never in the sidebar. The section is absent when nothing
+is archived, and starts collapsed on every page load. Click a name on the
+Workspace home to open the Agent's
+most recent Session with its list of Sessions beside it. The Workspace Owner
+can **Restore** a Workspace Agent from the row's ⋮ menu; an Org Admin restores a
+Shared Agent from the Organization's list. A detached Shared Agent with Sessions
+in the Workspace sits in the same **Archived** section, badged **Detached**; see
+[Detaching a Shared Agent](#detaching-a-shared-agent).
+
+While archived, an Agent can't be opened, edited or have its avatar changed.
+It can't be pinned, hidden or unhidden, or promoted. Attaching it, adding it as
+a [Sub-Agent](#compose-sub-agents), or linking an A2A endpoint to it is refused
+like an unknown Agent. Starting a new Session with it is refused the same way.
+Its existing Sessions can still be read, stopped and deleted, but every other
+change is refused. A Session of an archived Agent shows **Archived** beside its
+name with no **New session**, and its notice says **This agent
+is archived. Restore it to continue this session.** Someone who cannot restore
+it, such as an Org Admin who does not own the Workspace, sees only **This agent
+is archived.**
+
+Restoring a Workspace Agent brings back its settings, avatar, pins, hidden mark,
+Sub-Agent links, A2A endpoints and their tokens. A restored Shared Agent keeps
+its settings and avatar but has to be attached to each Workspace again; its pins,
+hidden marks and A2A endpoints went when it was
+[detached](#detaching-a-shared-agent).
+
+An archived Agent disappears from a parent Agent's **Sub-Agents** card, but the
+link is kept, even if you edit the parent. While archived, an Agent still counts
+as using its **Provider**, so deleting the Provider is refused and names it as
+`(archived)`. An [A2A
+endpoint](/building-with-platypus/a2a-endpoints#agent-archived) whose Agent is
+archived stays in the list badged **Agent archived** and answers as a disabled
+endpoint until the Agent is restored.
+
+## Detaching a Shared Agent
+
+Detaching a Shared Agent from a Workspace removes it from the sidebar, the
+Agents list, pickers and the command menu, and deletes its A2A endpoints there
+and clears its pin and hidden mark. Its Sessions in that Workspace are kept. If
+it has at least one interactive, A2A or delegated Session there, it stays in
+the Workspace's **Archived** section badged **Detached** and opens its
+Sessions; a Trigger run alone does not keep it there. A detached Agent that an
+Org Admin has also archived stays in the list with the **Detached** badge.
+
+A detached Agent's Sessions can be read, stopped and deleted, but every other
+change is refused. A Session of a detached Agent has no **New session**,
+and its notice explains that its Agent is no longer attached to
+this workspace and an organization admin must attach it again to continue it.
+Its row has no **Restore** and no ⋮ menu, and you can't see its
+Instructions, model, Tools or other settings from the Workspace.
+
+The detach confirmation says its Sessions here are kept and become read-only.
+Detaching is refused while a Trigger in that Workspace uses the Agent, naming
+the Triggers; delete them or switch them to another Agent first. Triggers in
+other Workspaces don't block a detach.
+
+Detaching is refused while the Agent is replying in any Session in that
+Workspace, including an A2A Session, a Trigger run or a delegated task, or while
+a task it delegated is still running there even if its own reply has ended; the
+message says the task is still running. Tasks it delegated in other Workspaces
+don't block a detach, and waiting messages don't either: they stay waiting and
+start nothing until the Shared Agent is attached again. Replies in other
+Workspaces don't block a detach. Attaching the
+Shared Agent again with **Attach shared agent** brings it back to the sidebar
+with its Sessions, which can be continued again. The pin, hidden mark and A2A
+endpoints do not come back.
 
 ## Where to next
 

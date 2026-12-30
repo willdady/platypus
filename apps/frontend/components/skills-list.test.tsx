@@ -212,14 +212,38 @@ describe("SkillsList card meta", () => {
       }),
     ).toHaveClass("truncate");
     expect(
-      screen.getByTitle("WARNING: Skill not associated with any agents."),
+      screen.getByTitle("Warning: Skill not associated with any agents."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not put a button in the agent count on a card", async () => {
+    mockScopedSWR({
+      "/skills": [workspaceSkill],
+      "/agents": [{ id: "ag1", name: "Writer", skillIds: ["s2"] }],
+    });
+    await renderList(<SkillsList orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("1 agent: Writer")).toHaveClass("sr-only");
+    expect(
+      screen.queryByRole("button", { name: /1 agent/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("warns on a shared Skill card that no Agent uses", async () => {
+    await renderSkills([orgSkill]);
+
+    expect(screen.getByRole("group", { name: "Shared Skill" })).toHaveClass(
+      "border-warning",
+    );
+    expect(
+      screen.getByTitle("Warning: Skill not associated with any agents."),
     ).toBeInTheDocument();
   });
 });
 
 describe("SkillsList agent read", () => {
   const warning = () =>
-    screen.queryByTitle("WARNING: Skill not associated with any agents.");
+    screen.queryByTitle("Warning: Skill not associated with any agents.");
 
   it("shows one read failure above the list, not a warning on every card", async () => {
     mockScopedSWR({

@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { databaseUrl, parseEnv } from "./env.ts";
+import { databaseUrl, parseEnv, stillSetRemovedEnvVars } from "./env.ts";
 
 const valid = {
-  ALLOWED_ORIGINS: "http://localhost:3001",
   DATABASE_URL: "postgres://u:p@db:5432/platypus",
   BETTER_AUTH_URL: "http://localhost:4001",
   FRONTEND_URL: "http://localhost:3001",
@@ -31,7 +30,19 @@ describe("parseEnv", () => {
   });
 
   it("refuses a missing required variable", () => {
-    expect(() => parseEnv({})).toThrow(/ALLOWED_ORIGINS/);
+    expect(() => parseEnv({})).toThrow(
+      /DATABASE_URL.*BETTER_AUTH_URL.*FRONTEND_URL/,
+    );
+  });
+
+  it("defaults ALLOWED_ORIGINS to the origin of FRONTEND_URL, dropping any path", () => {
+    expect(parseEnv(valid).ALLOWED_ORIGINS).toEqual(["http://localhost:3001"]);
+    expect(
+      parseEnv({
+        ...valid,
+        FRONTEND_URL: "https://chat.example.com/platypus/app?tab=1",
+      }).ALLOWED_ORIGINS,
+    ).toEqual(["https://chat.example.com"]);
   });
 
   it.each(["DATABASE_URL", "BETTER_AUTH_URL", "FRONTEND_URL"])(
@@ -74,8 +85,8 @@ describe("parseEnv", () => {
 
   it("refuses a non-numeric interval instead of becoming NaN", () => {
     expect(() =>
-      parseEnv({ ...valid, SCHEDULE_SCHEDULER_INTERVAL_MS: "1m" }),
-    ).toThrow(/SCHEDULE_SCHEDULER_INTERVAL_MS/);
+      parseEnv({ ...valid, CHAT_PER_STEP_TIMEOUT_MS: "1m" }),
+    ).toThrow(/CHAT_PER_STEP_TIMEOUT_MS/);
   });
 
   it("refuses zero where a positive number is required", () => {
@@ -91,10 +102,30 @@ describe("parseEnv", () => {
     ).toBe(0);
   });
 
+  it("defaults MAX_AUTOMATIC_TURNS to 10 and accepts 0 to turn it off", () => {
+    expect(parseEnv(valid).MAX_AUTOMATIC_TURNS).toBe(10);
+    expect(
+      parseEnv({ ...valid, MAX_AUTOMATIC_TURNS: "   " }).MAX_AUTOMATIC_TURNS,
+    ).toBe(10);
+    expect(
+      parseEnv({ ...valid, MAX_AUTOMATIC_TURNS: "0" }).MAX_AUTOMATIC_TURNS,
+    ).toBe(0);
+    for (const invalid of ["abc", "-1", "1.5"]) {
+      expect(() =>
+        parseEnv({ ...valid, MAX_AUTOMATIC_TURNS: invalid }),
+      ).toThrow(/MAX_AUTOMATIC_TURNS/);
+    }
+  });
+
   it("names every invalid variable at once", () => {
     expect(() =>
-      parseEnv({ PORT: "abc", STORAGE_BACKEND: "nfs", TIMEZONE: "Mars/Base" }),
-    ).toThrow(/PORT.*ALLOWED_ORIGINS.*TIMEZONE.*STORAGE_BACKEND/);
+      parseEnv({
+        ...valid,
+        PORT: "abc",
+        STORAGE_BACKEND: "nfs",
+        TIMEZONE: "Mars/Base",
+      }),
+    ).toThrow(/PORT.*TIMEZONE.*STORAGE_BACKEND/);
   });
 
   it("trims comma-list entries and refuses an empty one", () => {
@@ -220,6 +251,30 @@ describe("ARTIFACT_SCRIPT_ORIGINS", () => {
       }),
     ).toThrow(/ARTIFACT_SCRIPT_ORIGINS.*http:\/\/cdn\.jsdelivr\.net/);
   });
+});
+
+describe("removed tuning variables", () => {
+  const removed = [
+    "MEMORY_EXTRACTION_INTERVAL_MS",
+    "SCHEDULE_SCHEDULER_INTERVAL_MS",
+    "TRIGGER_BREAKER_WINDOW_SECONDS",
+    "TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP",
+    "INBOUND_TRIGGER_MAX_BODY_BYTES",
+    "A2A_MAX_BODY_BYTES",
+    "A2A_MAX_CONCURRENT_STREAMS",
+  ];
+
+  it.each(removed)(
+    "%s is ignored even when malformed, and is reported once for the boot warning",
+    (name) => {
+      const parsed = parseEnv({ ...valid, [name]: "not-a-number" });
+
+      expect(parsed).not.toHaveProperty(name);
+      expect(stillSetRemovedEnvVars({})).not.toContain(name);
+      expect(stillSetRemovedEnvVars({ [name]: "   " })).not.toContain(name);
+      expect(stillSetRemovedEnvVars({ [name]: "anything" })).toContain(name);
+    },
+  );
 });
 
 describe("databaseUrl", () => {

@@ -132,38 +132,3 @@ export const capContextText = (
   label: string,
   options?: { forceFence?: boolean },
 ): string => capContextTextResult(value, maxChars, label, options).text;
-
-// why: allow roughly four full-budget contributions before clearing or summarising when no Context window is declared (ADR-0018 / ADR-0041)
-const FALLBACK_CONTEXT_BUDGET_MULTIPLIER = 4;
-
-export const fallbackContextBudgetChars = (textBudgetChars: number): number =>
-  textBudgetChars * FALLBACK_CONTEXT_BUDGET_MULTIPLIER;
-
-export const contextTextSize = (value: unknown): number => {
-  const json: string | undefined = JSON.stringify(
-    value,
-    (_key, part: unknown) => {
-      if (typeof part !== "object" || part === null || !("type" in part))
-        return part;
-      if (
-        part.type === "file" &&
-        "data" in part &&
-        part.data &&
-        typeof part.data === "object" &&
-        "type" in part.data &&
-        part.data.type === "text"
-      )
-        return part;
-      if (
-        part.type === "file" ||
-        part.type === "image" ||
-        part.type === "file-data"
-      ) {
-        return { type: part.type };
-      }
-      return part;
-    },
-  );
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- JSON.stringify returns undefined for undefined, functions, or symbols, though typed string
-  return json === undefined ? 0 : json.length;
-};

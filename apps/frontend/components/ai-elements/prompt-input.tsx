@@ -24,8 +24,13 @@ import {
   type SpeechToTextFaultCode,
 } from "@/hooks/use-speech-to-text";
 import { isImageAttachment } from "@/lib/message-parts";
+import { isSilentSubmitError } from "@/lib/silent-submit-error";
 import { cn } from "@/lib/utils";
-import { SANDBOX_TRANSFER_MAX_BYTES, formatFileSize } from "@platypus/schemas";
+import {
+  SANDBOX_TRANSFER_MAX_BYTES,
+  formatFileSize,
+  type SandboxUpload,
+} from "@platypus/schemas";
 import type { ChatStatus, FileUIPart } from "ai";
 import {
   BoxIcon,
@@ -63,10 +68,12 @@ import {
 } from "react";
 
 export type SandboxFile = { id: string; file: File };
+export type ExistingSandboxUpload = { id: string; upload: SandboxUpload };
+
+type SandboxChip = { kind: "sandbox"; id: string; name: string; size: number };
 
 type AttachmentChip =
-  | { kind: "file"; file: FileUIPart & { id: string } }
-  | { kind: "sandbox"; file: SandboxFile };
+  { kind: "file"; file: FileUIPart & { id: string } } | SandboxChip;
 
 type AttachmentsContext = {
   files: (FileUIPart & { id: string })[];
@@ -78,6 +85,10 @@ type AttachmentsContext = {
   openFileDialog: () => void;
   openSandboxFileDialog: () => void;
   fileInputRef: RefObject<HTMLInputElement | null>;
+  queue?: () => void;
+  queuePending?: boolean;
+  steer?: () => void;
+  steerPending?: boolean;
 };
 
 const PromptInputAttachmentsContext = createContext<AttachmentsContext | null>(
@@ -92,6 +103,16 @@ export function usePromptInputAttachments() {
     );
   }
   return context;
+}
+
+function submitForm(form: HTMLFormElement | null) {
+  const submitButton = form?.querySelector(
+    'button[type="submit"]',
+  ) as HTMLButtonElement | null;
+  if (submitButton?.disabled) {
+    return;
+  }
+  form?.requestSubmit();
 }
 
 function fileMatchesAccept(file: File, accept: string): boolean {
@@ -145,7 +166,7 @@ export function PromptInputAttachment({
           {...props}
         >
           <div className="relative size-5 shrink-0">
-            <div className="absolute inset-0 flex size-5 items-center justify-center overflow-hidden rounded bg-background transition-opacity group-hover:opacity-0">
+            <div className="absolute inset-0 flex size-5 items-center justify-center overflow-hidden rounded bg-background transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 pointer-coarse:opacity-100">
               {isImage ? (
                 // why: a blob:/data:/backend URL cannot go through the Next image optimizer
                 // eslint-disable-next-line @next/next/no-img-element
@@ -163,22 +184,23 @@ export function PromptInputAttachment({
                 </div>
               )}
             </div>
-            <Button
-              aria-label="Remove attachment"
-              className="absolute inset-0 size-5 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 [&>svg]:size-2.5"
-              onClick={(e) => {
-                e.stopPropagation();
-                attachments.remove(data.id);
-              }}
-              type="button"
-              variant="ghost"
-            >
-              <XIcon />
-              <span className="sr-only">Remove</span>
-            </Button>
           </div>
 
           <span className="flex-1 truncate">{attachmentLabel}</span>
+
+          <Button
+            aria-label="Remove attachment"
+            className="absolute left-1.5 top-1/2 size-5 -translate-y-1/2 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:translate-y-0 pointer-coarse:opacity-100 [&>svg]:size-2.5"
+            onClick={(e) => {
+              e.stopPropagation();
+              attachments.remove(data.id);
+            }}
+            type="button"
+            variant="ghost"
+          >
+            <XIcon />
+            <span className="sr-only">Remove</span>
+          </Button>
         </div>
       </HoverCardTrigger>
       <HoverCardContent align="start" className="w-auto p-2">
@@ -217,35 +239,35 @@ export function PromptInputAttachment({
   );
 }
 
-export function PromptInputSandboxUpload({ data }: { data: SandboxFile }) {
+export function PromptInputSandboxUpload({ data }: { data: SandboxChip }) {
   const attachments = usePromptInputAttachments();
 
   return (
     <div
       className="group relative flex h-8 cursor-default select-none items-center gap-1.5 rounded-md border border-border px-1.5 font-medium text-sm"
-      title={`${data.file.name} (${formatFileSize(data.file.size)})`}
+      title={`${data.name} (${formatFileSize(data.size)})`}
     >
       <div className="relative size-5 shrink-0">
-        <div className="absolute inset-0 flex size-5 items-center justify-center text-muted-foreground transition-opacity group-hover:opacity-0">
+        <div className="absolute inset-0 flex size-5 items-center justify-center text-muted-foreground transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 pointer-coarse:opacity-100">
           <FileIcon className="size-3" />
         </div>
-        <Button
-          aria-label="Remove Sandbox upload"
-          className="absolute inset-0 size-5 rounded p-0 opacity-0 transition-opacity group-hover:opacity-100 [&>svg]:size-2.5"
-          onClick={(e) => {
-            e.stopPropagation();
-            attachments.remove(data.id);
-          }}
-          type="button"
-          variant="ghost"
-        >
-          <XIcon />
-        </Button>
       </div>
-      <span className="truncate">{data.file.name}</span>
+      <span className="truncate">{data.name}</span>
       <span className="rounded bg-muted px-1 text-muted-foreground text-xs">
         Sandbox
       </span>
+      <Button
+        aria-label="Remove Sandbox upload"
+        className="absolute left-1.5 top-1/2 size-5 -translate-y-1/2 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:translate-y-0 pointer-coarse:opacity-100 [&>svg]:size-2.5"
+        onClick={(e) => {
+          e.stopPropagation();
+          attachments.remove(data.id);
+        }}
+        type="button"
+        variant="ghost"
+      >
+        <XIcon />
+      </Button>
     </div>
   );
 }
@@ -277,7 +299,7 @@ export function PromptInputAttachments({
         chip.kind === "file" ? (
           <Fragment key={chip.file.id}>{children(chip.file)}</Fragment>
         ) : (
-          <PromptInputSandboxUpload data={chip.file} key={chip.file.id} />
+          <PromptInputSandboxUpload data={chip} key={chip.id} />
         ),
       )}
     </div>
@@ -333,6 +355,13 @@ export type PromptInputMessage = {
   text: string;
   files: FileUIPart[];
   sandboxFiles?: File[];
+  sandboxUploads?: SandboxUpload[];
+};
+
+export type PromptInputRestore = {
+  id: number;
+  files: FileUIPart[];
+  sandboxUploads: SandboxUpload[];
 };
 
 export type PromptInputError = {
@@ -352,6 +381,10 @@ export type PromptInputProps = Omit<
     message: PromptInputMessage,
     event: FormEvent<HTMLFormElement>,
   ) => void | Promise<void>;
+  onQueue?: (message: PromptInputMessage) => void | Promise<void>;
+  onSteer?: (message: PromptInputMessage) => void | Promise<void>;
+  incomingRestore?: PromptInputRestore | null;
+  onAttachmentsChange?: (count: number) => void;
 };
 
 export function PromptInput({
@@ -361,6 +394,10 @@ export function PromptInput({
   globalDrop,
   onError,
   onSubmit,
+  onQueue,
+  onSteer,
+  incomingRestore,
+  onAttachmentsChange,
   children,
   ...props
 }: PromptInputProps) {
@@ -373,6 +410,41 @@ export function PromptInput({
   );
 
   const [sandboxFiles, setSandboxFiles] = useState<SandboxFile[]>([]);
+  const [existingUploads, setExistingUploads] = useState<
+    ExistingSandboxUpload[]
+  >([]);
+  const [appliedRestoreId, setAppliedRestoreId] = useState<number | null>(null);
+  const [savePending, setSavePending] = useState<"queue" | "steer" | null>(
+    null,
+  );
+  const saveInFlight = useRef(false);
+
+  if (incomingRestore && appliedRestoreId !== incomingRestore.id) {
+    setAppliedRestoreId(incomingRestore.id);
+    if (incomingRestore.files.length > 0) {
+      setItems((prev) =>
+        prev.concat(
+          incomingRestore.files.map((file) => ({ ...file, id: nanoid() })),
+        ),
+      );
+    }
+    if (incomingRestore.sandboxUploads.length > 0) {
+      setExistingUploads((prev) =>
+        prev.concat(
+          incomingRestore.sandboxUploads.map((upload) => ({
+            id: nanoid(),
+            upload,
+          })),
+        ),
+      );
+    }
+  }
+
+  const attachmentCount =
+    files.length + sandboxFiles.length + existingUploads.length;
+  useEffect(() => {
+    onAttachmentsChange?.(attachmentCount);
+  }, [attachmentCount, onAttachmentsChange]);
 
   const openFileDialog = useCallback(() => {
     inputRef.current?.click();
@@ -437,9 +509,12 @@ export function PromptInput({
 
   const remove = useCallback((id: string) => {
     setSandboxFiles((prev) => prev.filter((file) => file.id !== id));
+    setExistingUploads((prev) =>
+      prev.filter((attachment) => attachment.id !== id),
+    );
     setItems((prev) => {
       const found = prev.find((file) => file.id === id);
-      if (found?.url) {
+      if (found?.url?.startsWith("blob:")) {
         URL.revokeObjectURL(found.url);
       }
       return prev.filter((file) => file.id !== id);
@@ -448,9 +523,10 @@ export function PromptInput({
 
   const clear = useCallback(() => {
     setSandboxFiles([]);
+    setExistingUploads([]);
     setItems((prev) => {
       for (const file of prev) {
-        if (file.url) {
+        if (file.url?.startsWith("blob:")) {
           URL.revokeObjectURL(file.url);
         }
       }
@@ -516,7 +592,7 @@ export function PromptInput({
   useEffect(
     () => () => {
       for (const f of liveFilesRef.current) {
-        if (f.url) URL.revokeObjectURL(f.url);
+        if (f.url?.startsWith("blob:")) URL.revokeObjectURL(f.url);
       }
     },
     [],
@@ -526,6 +602,8 @@ export function PromptInput({
     if (event.currentTarget.files) {
       add(event.currentTarget.files);
     }
+    // why: reset so picking the same file again after removing its chip fires
+    event.currentTarget.value = "";
   };
 
   const convertBlobUrlToDataUrl = async (url: string): Promise<string> => {
@@ -539,25 +617,146 @@ export function PromptInput({
     });
   };
 
-  const reportFailure = (code: PromptInputError["code"], message: string) => {
-    const failure = { code, message };
-    if (onError) {
-      onError(failure);
-    } else {
-      toast.error(message);
-    }
-  };
+  const reportFailure = useCallback(
+    (code: PromptInputError["code"], message: string) => {
+      const failure = { code, message };
+      if (onError) {
+        onError(failure);
+      } else {
+        toast.error(message);
+      }
+    },
+    [onError],
+  );
 
-  const reportConversionFailure = () => {
+  const reportConversionFailure = useCallback(() => {
     reportFailure(
       "conversion",
       "Couldn't read an attachment. Remove it and try again.",
     );
-  };
+  }, [reportFailure]);
 
-  const reportSendFailure = () => {
-    reportFailure("submit", "Your message couldn't be sent. Try again.");
-  };
+  const reportSubmitFailure = useCallback(
+    (intent: "send" | "queue" | "steer", error?: unknown) => {
+      if (isSilentSubmitError(error)) return;
+      reportFailure(
+        "submit",
+        error instanceof Error && error.message
+          ? error.message
+          : intent === "queue"
+            ? "Your message couldn't be queued. Try again."
+            : "Your message couldn't be sent. Try again.",
+      );
+    },
+    [reportFailure],
+  );
+
+  const submit = useCallback(
+    (
+      intent: "send" | "queue" | "steer",
+      event?: FormEvent<HTMLFormElement>,
+    ) => {
+      const form = formRef.current;
+      if (!form) return;
+      const saveIntent = intent === "queue" || intent === "steer";
+      if (intent === "queue" && !onQueue) return;
+      if (intent === "steer" && !onSteer) return;
+      if (saveIntent) {
+        if (saveInFlight.current) return;
+        saveInFlight.current = true;
+        setSavePending(intent);
+      }
+      const finishSave = () => {
+        if (!saveIntent) return;
+        saveInFlight.current = false;
+        setSavePending(null);
+      };
+
+      const formData = new FormData(form);
+      const text = (formData.get("message") as string) || "";
+
+      // why: no reset() — each textarea is controlled and its owner clears it on success
+      Promise.all(
+        files.map(async ({ id, ...item }) => {
+          if (item.url && item.url.startsWith("blob:")) {
+            return {
+              ...item,
+              url: await convertBlobUrlToDataUrl(item.url),
+            };
+          }
+          return item;
+        }),
+      ).then(
+        (convertedFiles: FileUIPart[]) => {
+          const message: PromptInputMessage = {
+            text,
+            files: convertedFiles,
+            sandboxFiles: sandboxFiles.map(({ file }) => file),
+            ...(existingUploads.length > 0
+              ? {
+                  sandboxUploads: existingUploads.map(({ upload }) => upload),
+                }
+              : {}),
+          };
+          try {
+            const result =
+              intent === "queue" && onQueue
+                ? onQueue(message)
+                : intent === "steer" && onSteer
+                  ? onSteer(message)
+                  : onSubmit(message, event as FormEvent<HTMLFormElement>);
+
+            if (result instanceof Promise) {
+              // why: no clear() on failure so the user can retry the send
+              if (saveIntent) {
+                result.then(
+                  () => {
+                    finishSave();
+                    clear();
+                  },
+                  (error: unknown) => {
+                    finishSave();
+                    reportSubmitFailure(intent, error);
+                  },
+                );
+              } else {
+                result.then(clear, (error: unknown) =>
+                  reportSubmitFailure("send", error),
+                );
+              }
+            } else {
+              finishSave();
+              clear();
+            }
+          } catch (error) {
+            // why: no clear() on failure so the user can retry the send
+            if (saveIntent) {
+              finishSave();
+              reportSubmitFailure(intent, error);
+            } else {
+              reportSubmitFailure("send", error);
+            }
+          }
+        },
+        // why: only the conversion rejection goes here; a failed send reports itself
+        () => {
+          finishSave();
+          reportConversionFailure();
+        },
+      );
+    },
+    [
+      files,
+      sandboxFiles,
+      existingUploads,
+      onQueue,
+      onSteer,
+      onSubmit,
+      clear,
+      reportConversionFailure,
+      reportSubmitFailure,
+    ],
+  );
 
   const ctx = useMemo<AttachmentsContext>(
     () => ({
@@ -567,7 +766,15 @@ export function PromptInput({
         ...files.map((file): AttachmentChip => ({ kind: "file", file })),
         ...sandboxFiles.map((file): AttachmentChip => ({
           kind: "sandbox",
-          file,
+          id: file.id,
+          name: file.file.name,
+          size: file.file.size,
+        })),
+        ...existingUploads.map((attachment): AttachmentChip => ({
+          kind: "sandbox",
+          id: attachment.id,
+          name: attachment.upload.path,
+          size: attachment.upload.size,
         })),
       ],
       add,
@@ -576,10 +783,21 @@ export function PromptInput({
       openFileDialog,
       openSandboxFileDialog,
       fileInputRef: inputRef,
+      ...(onQueue
+        ? { queue: () => submit("queue"), queuePending: savePending !== null }
+        : {}),
+      ...(onSteer
+        ? { steer: () => submit("steer"), steerPending: savePending !== null }
+        : {}),
     }),
     [
       files,
       sandboxFiles,
+      existingUploads,
+      onQueue,
+      onSteer,
+      savePending,
+      submit,
       add,
       remove,
       clear,
@@ -590,47 +808,7 @@ export function PromptInput({
 
   const handleSubmit: FormEventHandler<HTMLFormElement> = (event) => {
     event.preventDefault();
-
-    const formData = new FormData(event.currentTarget);
-    const text = (formData.get("message") as string) || "";
-
-    // why: no reset() — each textarea is controlled and its owner clears it on success
-    Promise.all(
-      files.map(async ({ id, ...item }) => {
-        if (item.url && item.url.startsWith("blob:")) {
-          return {
-            ...item,
-            url: await convertBlobUrlToDataUrl(item.url),
-          };
-        }
-        return item;
-      }),
-    ).then(
-      (convertedFiles: FileUIPart[]) => {
-        try {
-          const result = onSubmit(
-            {
-              text,
-              files: convertedFiles,
-              sandboxFiles: sandboxFiles.map(({ file }) => file),
-            },
-            event,
-          );
-
-          if (result instanceof Promise) {
-            // why: no clear() on failure so the user can retry the send
-            result.then(clear, reportSendFailure);
-          } else {
-            clear();
-          }
-        } catch {
-          // why: no clear() on failure so the user can retry the send
-          reportSendFailure();
-        }
-      },
-      // why: only the conversion rejection goes here; a failed send reports itself
-      reportConversionFailure,
-    );
+    submit("send", event);
   };
 
   return (
@@ -682,12 +860,14 @@ export type PromptInputTextareaProps = ComponentProps<
   typeof InputGroupTextarea
 > & {
   status?: ChatStatus;
+  replyInFlight?: boolean;
 };
 
 export function PromptInputTextarea({
   className,
   placeholder = "What would you like to know?",
   status,
+  replyInFlight = false,
   onKeyDown,
   ...props
 }: PromptInputTextareaProps) {
@@ -705,34 +885,42 @@ export function PromptInputTextarea({
       if (isComposing || e.nativeEvent.isComposing) {
         return;
       }
+      const busy = status === "streaming" || status === "submitted";
+      if (e.metaKey || e.ctrlKey) {
+        e.preventDefault();
+        if (replyInFlight) {
+          attachments.queue?.();
+          return;
+        }
+        if (!busy) submitForm(e.currentTarget.form);
+        return;
+      }
       if (isMobile) {
-        // why: on a phone Enter always inserts a newline; the submit button sends
+        // why: on a phone Enter always inserts a newline; the buttons send
         return;
       }
       if (e.shiftKey) {
         return;
       }
-      if (status === "streaming" || status === "submitted") {
+      if (replyInFlight) {
+        e.preventDefault();
+        attachments.steer?.();
+        return;
+      }
+      if (busy) {
         return;
       }
       e.preventDefault();
-
-      const form = e.currentTarget.form;
-      const submitButton = form?.querySelector(
-        'button[type="submit"]',
-      ) as HTMLButtonElement | null;
-      if (submitButton?.disabled) {
-        return;
-      }
-
-      form?.requestSubmit();
+      submitForm(e.currentTarget.form);
     }
 
     if (e.key === "Backspace" && e.currentTarget.value === "") {
       const lastChip = attachments.chips.at(-1);
       if (lastChip) {
         e.preventDefault();
-        attachments.remove(lastChip.file.id);
+        attachments.remove(
+          lastChip.kind === "file" ? lastChip.file.id : lastChip.id,
+        );
       }
     }
   };
@@ -951,6 +1139,7 @@ export function PromptInputSpeechButton({
         toggleListening();
       }}
       {...props}
+      aria-pressed={isListening}
     >
       <MicIcon className="size-4" />
     </PromptInputButton>

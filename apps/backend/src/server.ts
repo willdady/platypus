@@ -6,7 +6,7 @@ import { db } from "./index.ts";
 import { auth } from "./auth.ts";
 import { authBaseUrl } from "./base-urls.ts";
 import { requireInvitationToSignUp } from "./sign-up.ts";
-import { chat } from "./routes/chat.ts";
+import { agentSession } from "./routes/agent-session.ts";
 import { files } from "./routes/files.ts";
 import { organization } from "./routes/organization.ts";
 import { workspace } from "./routes/workspace.ts";
@@ -33,6 +33,8 @@ import { trigger } from "./routes/trigger.ts";
 import { triggerRun } from "./routes/trigger-run.ts";
 import { kanban } from "./routes/kanban.ts";
 import { artifacts } from "./routes/artifacts.ts";
+import { memory } from "./routes/memory.ts";
+import { userFacts } from "./routes/user-fact.ts";
 import { notification } from "./routes/notification.ts";
 import { webhook } from "./routes/webhook.ts";
 import { mcpOauthCallback } from "./routes/mcp-oauth-callback.ts";
@@ -80,7 +82,7 @@ app.use(
   }),
 );
 
-// why: a long Chat is megabytes of JSON; only JSON, so event streams (Chat turns, A2A) are never buffered
+// why: a long Session is megabytes of JSON; only JSON, so event streams (Turns, A2A) are never buffered
 export const compressJson = compress({
   contentTypeFilter: /^application\/json/,
 });
@@ -129,7 +131,10 @@ app.route("/files", files);
 app.route("/organizations", organization);
 app.route("/organizations/:orgId/workspaces", workspace);
 app.route("/organizations/:orgId/workspaces/:workspaceId/agents", agent);
-app.route("/organizations/:orgId/workspaces/:workspaceId/chat", chat);
+app.route(
+  "/organizations/:orgId/workspaces/:workspaceId/sessions",
+  agentSession,
+);
 app.route("/organizations/:orgId/workspaces/:workspaceId/mcps", mcp);
 app.route("/organizations/:orgId/workspaces/:workspaceId/sandbox", sandbox);
 app.route("/organizations/:orgId/workspaces/:workspaceId/skills", skill);
@@ -156,6 +161,11 @@ app.route(
 );
 app.route("/organizations/:orgId/workspaces/:workspaceId/boards", kanban);
 app.route("/organizations/:orgId/workspaces/:workspaceId/artifacts", artifacts);
+app.route(
+  "/organizations/:orgId/workspaces/:workspaceId/user-facts",
+  userFacts,
+);
+app.route("/organizations/:orgId/workspaces/:workspaceId/memory", memory);
 app.route(
   "/organizations/:orgId/workspaces/:workspaceId/notifications",
   notification,

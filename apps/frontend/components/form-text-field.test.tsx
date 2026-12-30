@@ -61,11 +61,13 @@ describe("FormTextField", () => {
         name="name"
         value=""
         onChange={vi.fn()}
-        description="Shown under the chat input"
+        description="Shown under the session input"
       />,
     );
 
-    expect(screen.getByText("Shown under the chat input")).toBeInTheDocument();
+    expect(
+      screen.getByText("Shown under the session input"),
+    ).toBeInTheDocument();
   });
 
   it("renders trailing content alongside the error instead of after it", () => {
@@ -162,7 +164,7 @@ describe("FormTextField revealable", () => {
   it("masks the value and offers a show control by default", () => {
     render(
       <FormTextField
-        label="API Key"
+        label="API key"
         name="apiKey"
         value="sk-secret"
         onChange={vi.fn()}
@@ -170,7 +172,7 @@ describe("FormTextField revealable", () => {
       />,
     );
 
-    expect(screen.getByLabelText("API Key")).toHaveAttribute(
+    expect(screen.getByLabelText("API key")).toHaveAttribute(
       "type",
       "password",
     );
@@ -182,7 +184,7 @@ describe("FormTextField revealable", () => {
   it("toggles the value from masked to revealed", () => {
     render(
       <FormTextField
-        label="API Key"
+        label="API key"
         name="apiKey"
         value="sk-secret"
         onChange={vi.fn()}
@@ -190,7 +192,7 @@ describe("FormTextField revealable", () => {
       />,
     );
 
-    const input = screen.getByLabelText("API Key");
+    const input = screen.getByLabelText("API key");
     fireEvent.click(screen.getByRole("button", { name: "Show password" }));
     expect(input).toHaveAttribute("type", "text");
     expect(input).toHaveValue("sk-secret");
@@ -199,7 +201,7 @@ describe("FormTextField revealable", () => {
   it("names the reveal control with revealLabel where the default does not fit", () => {
     render(
       <FormTextField
-        label="API Key"
+        label="API key"
         name="apiKey"
         value=""
         onChange={vi.fn()}
@@ -217,7 +219,7 @@ describe("FormTextField revealable", () => {
     const onChange = vi.fn();
     render(
       <FormTextField
-        label="API Key"
+        label="API key"
         name="apiKey"
         value=""
         onChange={onChange}
@@ -225,7 +227,7 @@ describe("FormTextField revealable", () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText("API Key"), {
+    fireEvent.change(screen.getByLabelText("API key"), {
       target: { value: "sk-new" },
     });
 
@@ -235,7 +237,7 @@ describe("FormTextField revealable", () => {
   it("links the error to the input for assistive technology", () => {
     render(
       <FormTextField
-        label="API Key"
+        label="API key"
         name="apiKey"
         value=""
         onChange={vi.fn()}
@@ -244,7 +246,7 @@ describe("FormTextField revealable", () => {
       />,
     );
 
-    const input = screen.getByLabelText("API Key");
+    const input = screen.getByLabelText("API key");
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription("API key is required");
   });
@@ -252,7 +254,7 @@ describe("FormTextField revealable", () => {
   it("links the description and the error, in that order", () => {
     render(
       <FormTextField
-        label="API Key"
+        label="API key"
         name="apiKey"
         value=""
         onChange={vi.fn()}
@@ -262,7 +264,7 @@ describe("FormTextField revealable", () => {
       />,
     );
 
-    expect(screen.getByLabelText("API Key")).toHaveAccessibleDescription(
+    expect(screen.getByLabelText("API key")).toHaveAccessibleDescription(
       "Kept server-side. API key is required",
     );
   });
@@ -270,7 +272,7 @@ describe("FormTextField revealable", () => {
   it("respects disabled, required and autoComplete", () => {
     render(
       <FormTextField
-        label="API Key"
+        label="API key"
         name="apiKey"
         value=""
         onChange={vi.fn()}
@@ -281,7 +283,7 @@ describe("FormTextField revealable", () => {
       />,
     );
 
-    const input = screen.getByLabelText("API Key");
+    const input = screen.getByLabelText("API key");
     expect(input).toBeDisabled();
     expect(input).toBeRequired();
     expect(input).toHaveAttribute("autocomplete", "new-password");

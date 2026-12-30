@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   authMock,
   mockScopedSWR,
@@ -26,11 +26,37 @@ beforeEach(() => {
 });
 
 describe("CommandMenu", () => {
+  it("names the command search after the dialog title", async () => {
+    mockScopedSWR({ "/agents": [] });
+    await openMenu();
+
+    expect(
+      screen.getByRole("combobox", { name: "Command palette" }),
+    ).toBeInTheDocument();
+  });
+
   it("lists the workspace's agents", async () => {
     mockScopedSWR({ "/agents": [{ id: "a1", name: "Researcher" }] });
     await openMenu();
 
     expect(screen.getByText("Researcher")).toBeInTheDocument();
+  });
+
+  it("lists a hidden agent in the Agents group", async () => {
+    mockScopedSWR({
+      "/agents": [{ id: "a1", name: "Hidden Helper", isHidden: true }],
+    });
+    await openMenu();
+
+    expect(
+      within(screen.getByRole("group", { name: "Agents" })).getByRole(
+        "option",
+        { name: "Hidden Helper" },
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
   });
 
   it("lists pinned agents first, in their own group", async () => {
@@ -133,25 +159,70 @@ describe("CommandMenu", () => {
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/boards/b1");
   });
 
-  it("disables New chat once the workspace is known to have no providers", async () => {
-    mockScopedSWR({ "/providers": [] });
+  it("offers no New session command, so nothing starts a conversation without an Agent", async () => {
+    mockScopedSWR({ "/providers": [{ id: "p1" }] });
     await openMenu();
 
-    const item = screen.getByRole("option", { name: "New chat" });
-    expect(item).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(item);
-    expect(push).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("option", { name: "New session" }),
+    ).not.toBeInTheDocument();
   });
 
   it.each<[string, ListRead]>([
     ["loading", { isLoading: true }],
     ["errored", { error: { status: 500, message: "Server error" } }],
     ["has providers", [{ id: "p1" }]],
-  ])("opens a new chat while the providers read is %s", async (_, read) => {
-    mockScopedSWR({ "/providers": read });
+  ])(
+    "opens an Agent's Sessions screen while the providers read is %s",
+    async (_, read) => {
+      mockScopedSWR({
+        "/providers": read,
+        "/agents": [{ id: "a1", name: "Researcher" }],
+      });
+      await openMenu();
+
+      fireEvent.click(screen.getByRole("option", { name: "Researcher" }));
+      await waitFor(() =>
+        expect(push).toHaveBeenCalledWith(
+          "/org1/workspace/ws1/agents/a1/sessions",
+        ),
+      );
+    },
+  );
+
+  it("opens pinned and unpinned Agents from their groups", async () => {
+    mockScopedSWR({
+      "/agents": [
+        { id: "a1", name: "Researcher", isPinned: false },
+        { id: "a2", name: "Writer", isPinned: true },
+      ],
+    });
     await openMenu();
 
-    fireEvent.click(screen.getByRole("option", { name: "New chat" }));
-    expect(push).toHaveBeenCalledWith("/org1/workspace/ws1/chat");
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Pinned agents" })).getByRole(
+        "option",
+        { name: "Writer" },
+      ),
+    );
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        "/org1/workspace/ws1/agents/a2/sessions",
+      ),
+    );
+
+    push.mockClear();
+    fireEvent.keyDown(document, { key: "k", metaKey: true });
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Agents" })).getByRole(
+        "option",
+        { name: "Researcher" },
+      ),
+    );
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        "/org1/workspace/ws1/agents/a1/sessions",
+      ),
+    );
   });
 });

@@ -81,7 +81,11 @@ beforeEach(() => {
 describe("SkillBundleCard", () => {
   it("badges a Skill that needs a Sandbox", () => {
     renderCard(skill({ needsSandbox: true }));
-    expect(screen.getByText("Needs Sandbox")).toBeInTheDocument();
+    const badge = screen.getByText("Needs Sandbox");
+    expect(badge).toBeInTheDocument();
+    // why: the icon is decorative, so no accessible query sees it
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(badge.querySelector("svg")).toHaveClass("lucide-box");
   });
 
   it("does not badge one that doesn't", () => {
@@ -120,7 +124,12 @@ describe("SkillBundleCard", () => {
   it("warns when the Sandbox can't take this Skill's binary files", () => {
     mockReads({ "/sandbox": { data: { transfer: { upload: false } } } });
     renderCard(skill({ needsSandbox: true, files: [file("logo.png", false)] }));
-    expect(screen.getByText(WARNING)).toBeInTheDocument();
+    const warning = screen.getByText(WARNING);
+    expect(warning).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "warning",
+    );
   });
 
   it.each([
@@ -165,6 +174,31 @@ describe("SkillBundleCard", () => {
     expect(
       screen.getByRole("button", { name: /Replace bundle/ }),
     ).toBeInTheDocument();
+  });
+
+  it("offers only Export when read-only, hiding Replace bundle and update checks", () => {
+    mockReads({}, { skillImportGate: "all", skillImportAllowed: true });
+    render(
+      <SkillBundleCard
+        scope={{ orgId: "org1", workspaceId: "ws1" }}
+        skill={skill({
+          sourceType: "github",
+          source: "acme/skills",
+          commitSha: "a".repeat(40),
+          modified: true,
+        })}
+        onReplaced={() => {}}
+        readOnly
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: /Export/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Replace bundle/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Check for updates/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("says where a Skill installed from GitHub came from", () => {

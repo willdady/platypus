@@ -27,6 +27,10 @@ export const RUN_TIMELINE_TRUNCATED_NOTICE =
 
 export const UNKNOWN_DURATION_LABEL = "Unknown duration";
 
+// why: the timeline's own width decides the split, not the viewport's — the side panel is narrower than the page
+const TIMELINE_COLUMNS =
+  "grid grid-cols-[minmax(0,11fr)_minmax(0,9fr)] gap-x-2 @min-[36rem]:grid-cols-[minmax(0,18rem)_1fr]";
+
 function Bar({ row, totalMs }: { row: TimelineRow; totalMs: number }) {
   const { left, width } = barGeometry(row, totalMs);
   const style = { left: `${left * 100}%`, width: `${width * 100}%` };
@@ -41,7 +45,10 @@ function Bar({ row, totalMs }: { row: TimelineRow; totalMs: number }) {
         />
         <span
           className="absolute top-1 ml-2 text-xs italic text-muted-foreground whitespace-nowrap"
-          style={{ left: `${Math.min(left, 0.85) * 100}%` }}
+          // why: clamp inside the bar column so the label never runs past the narrow panel
+          style={{
+            left: `min(${Math.min(left, 0.85) * 100}%, calc(100% - 7rem))`,
+          }}
         >
           {UNKNOWN_DURATION_LABEL}
         </span>
@@ -98,19 +105,26 @@ export function RunTimeline({
   }
 
   return (
-    <div className="border rounded-lg overflow-hidden">
-      <div className="grid grid-cols-[minmax(0,14rem)_1fr] md:grid-cols-[minmax(0,18rem)_1fr] items-center border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
+    <div className="@container border rounded-lg overflow-hidden">
+      <div
+        className={cn(
+          TIMELINE_COLUMNS,
+          "items-center border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground",
+        )}
+      >
         <span>Event</span>
-        <span className="flex justify-between">
-          <span>0s</span>
-          <span>{formatToolDuration(layout.totalMs)}</span>
+        <span className="flex justify-between gap-2">
+          <span className="whitespace-nowrap">0s</span>
+          <span className="whitespace-nowrap">
+            {formatToolDuration(layout.totalMs)}
+          </span>
         </span>
       </div>
       <ol className="divide-y">
         {layout.rows.map((row) => (
           <li
             key={row.event.id}
-            className="grid grid-cols-[minmax(0,14rem)_1fr] md:grid-cols-[minmax(0,18rem)_1fr] items-center px-3"
+            className={cn(TIMELINE_COLUMNS, "items-center px-3")}
             data-depth={row.depth}
           >
             <div
@@ -122,7 +136,11 @@ export function RunTimeline({
                   type: row.event.type,
                   toolName: row.event.toolName,
                   modelSwitch: row.event.modelSwitch,
-                  status: row.event.status,
+                  // why: a run that ended never leaves a live event behind
+                  status:
+                    row.end.kind === "unknown" && row.event.status === "running"
+                      ? "unknown"
+                      : row.event.status,
                   error: row.event.error?.message
                     ? row.event.error.truncated
                       ? `${row.event.error.message}… (truncated)`

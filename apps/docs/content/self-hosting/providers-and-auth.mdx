@@ -16,7 +16,7 @@ authentication model and roles that govern who may do so.
 
 A **Provider** is a configured connection to an AI vendor. It carries the
 credentials and settings Platypus needs to call that vendor's models, and it is
-referenced by an [Agent](/concepts/agents) (or selected directly on a chat turn).
+referenced by an [Agent](/concepts/agents).
 
 ### Supported vendors
 
@@ -29,9 +29,20 @@ API is reached through the **OpenAI** type with `baseUrl` pointed at it:
 
 | You want to run…  | Provider type | What you set                                                                                                                                                                                       |
 | ----------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ollama            | OpenAI        | `baseUrl` → your Ollama host's `/v1` (see [Reaching a model server on the host machine](#reaching-a-model-server-on-the-host-machine)); any non-empty API key; **API Mode** → **Chat Completions** |
+| Ollama            | OpenAI        | `baseUrl` → your Ollama host's `/v1` (see [Reaching a model server on the host machine](#reaching-a-model-server-on-the-host-machine)); any non-empty API key; **API mode** → **Chat Completions** |
 | vLLM              | OpenAI        | `baseUrl` → your vLLM server; usually `apiMode: "chat"`                                                                                                                                            |
 | LiteLLM / a proxy | OpenAI        | `baseUrl` → the gateway (see [Fronting a Provider with a proxy](#fronting-a-provider-with-a-proxy))                                                                                                |
+
+<Callout type="warning">
+  **Ollama and vLLM must accept requests that carry tools.** Every run sends the
+  two time tools `getCurrentTime` and `convertTimezone`, even when the Agent has
+  no Tool sets. vLLM enables tool calling only when started with
+  `--enable-auto-tool-choice` and a matching `--tool-call-parser`; without
+  automatic tool choice, it rejects a tool-bearing request. Ollama accepts tools
+  only for models that support tool calling, so check the model's capabilities
+  with `ollama show` or use a tool-capable model. A model or server that cannot
+  accept tools fails every run.
+</Callout>
 
 `baseUrl` must be an absolute URL with an `http` or `https` scheme, for
 example `http://192.168.1.10:11434/v1`. A bare host (`localhost:11434`) or
@@ -81,97 +92,84 @@ the two: the same **Base URL** works on every machine that runs the stack.
 
 A working Ollama Provider, field by field:
 
-| Field                                      | What to enter                                                                            |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| **Provider Type**                          | **OpenAI**                                                                               |
-| **Name**                                   | A label for the connection, e.g. `Local Ollama`                                          |
-| **API Key**                                | Any non-empty placeholder — the field is required, and Ollama ignores the value          |
-| **Base URL**                               | `http://host.docker.internal:11434/v1`, or `http://ollama:11434/v1` as a Compose service |
-| **Models**                                 | One entry per model you have pulled, id exactly as `ollama list` reports it              |
-| **API Mode** (under **Advanced settings**) | **Chat Completions**                                                                     |
+| Field                                            | What to enter                                                                            |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| **Provider type**                                | **OpenAI**                                                                               |
+| **Name**                                         | A label for the connection, e.g. `Local Ollama`                                          |
+| **API key**                                      | Any non-empty placeholder — the field is required, and Ollama ignores the value          |
+| **Base URL**                                     | `http://host.docker.internal:11434/v1`, or `http://ollama:11434/v1` as a Compose service |
+| **Models**                                       | One entry per model you have pulled, id exactly as `ollama list` reports it              |
+| **API mode** (below **Base URL** once filled in) | **Chat Completions**                                                                     |
 
 The **Base URL** ends in `/v1`: that is where Ollama serves its OpenAI-compatible
-API, and Platypus appends the route to what you give it. **API Mode** defaults to
-**Responses**, which Ollama does not implement — leave the default in place and
-every turn fails no matter how correct the URL is.
+API, and Platypus appends the route to what you give it. **API mode** sits under
+**Advanced settings** until you fill in **Base URL**, then appears directly
+below it. **API mode** defaults to **Responses**, so change it: Ollama serves
+that API without stored replies, and rejects a request that refers back to an
+earlier one, as later turns in a Session can.
 
 <Callout type="info">
   This is the **backend** reaching a Provider, which the per-Sandbox
   `extraHosts` allowlist has no bearing on. That allowlist governs what an
   agent's own execution container can reach — see [Docker
-  adapter](/self-hosting/sandbox/docker#host-reachability-default-deny--admin-curated-allowlists).
-  Granting a Sandbox a host alias does not make a Provider reachable, and a
-  Provider that works needs nothing from it.
+  adapter](/self-hosting/sandbox/docker#host-reachability). Granting a Sandbox a
+  host alias does not make a Provider reachable, and a Provider that works needs
+  nothing from it.
 </Callout>
 
 ### What a Provider holds
 
 | Field                | Meaning                                                                                                                                                                                                                     |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`               | A human label for the connection.                                                                                                                                                                                           |
+| `name`               | A human label for the connection, 3–80 characters and unique within the Organization.                                                                                                                                       |
 | `providerType`       | The vendor (`OpenAI`, `OpenRouter`, `Bedrock`, `Google`, `Anthropic`).                                                                                                                                                      |
 | `apiKey`             | The vendor credential.                                                                                                                                                                                                      |
 | `baseUrl`            | Optional override for OpenAI-compatible / self-hosted endpoints.                                                                                                                                                            |
 | `headers`            | Optional extra HTTP headers, as a map of header name to value, sent with every request to this Provider. On OpenRouter, setting any [app attribution](#openrouter-app-attribution) header here replaces all three defaults. |
 | `region`             | Required for Bedrock (AWS region).                                                                                                                                                                                          |
 | `modelIds`           | The models this Provider exposes for selection (at least one). Each entry is an object carrying that model's own settings — see [What each model entry holds](#what-each-model-entry-holds).                                |
-| `taskModelId`        | **Removed in 5.0.** The model used for background jobs (generating a chat title and summarising a long conversation), not chat turns. Must be a real model id — a Model alias is rejected.                                  |
 | `securityGuardrails` | Optional free-text security directives appended last in the system prompt for every run on this Provider.                                                                                                                   |
 
 A Provider also carries the models used for **Memory** (extraction and
-embeddings), so background memory features have a model to call. Like
-`taskModelId`, both name a real model id and reject a Model alias. The Provider
-form offers **Embedding Model ID** and **Embedding Dimensions** for OpenAI,
-OpenRouter, Bedrock, and Google. Choose one of those Providers with an
-embedding model configured when setting up semantic memory in a Workspace or
-Blueprint.
+embeddings), so background memory features have a model to call. Both name a
+real model id and reject a Model alias. The Provider
+form offers **Embedding model ID** for OpenAI, OpenRouter, Bedrock, and Google.
+Choose one of those Providers with an embedding model configured when setting
+up Memory in a Workspace or Blueprint.
 
 A Provider's type cannot be changed to one without embeddings while a Workspace
-uses it for **Memory Embedding Provider**; see [Embedding
+uses it for **Memory embedding Provider**; see [Embedding
 settings](/concepts/providers#embedding-settings) for what to do first.
 
-For **Bedrock**, set **Region**. Enter an **API Key** unless the Operator has
+For **Bedrock**, set **Region**. Enter an **API key** unless the Operator has
 set `BEDROCK_ALLOW_AMBIENT_CREDENTIALS=true` on the backend — with that setting
 off (the default), saving, updating or testing a **Bedrock** Provider with a
-blank **API Key** is refused. When the Operator enables it, you can leave **API
-Key** blank to use the backend's AWS credentials: an `AWS_BEARER_TOKEN_BEDROCK`
+blank **API key** is refused. When the Operator enables it, you can leave **API key** blank to use the backend's AWS credentials: an `AWS_BEARER_TOKEN_BEDROCK`
 environment variable or the [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/setting-credentials-node.html).
 A custom **Base URL** for an individual **Bedrock** Provider always requires an
-**API Key**. The other Provider types require an API key.
+**API key**. The other Provider types require an API key.
 
 **Organization** and **Project** apply to OpenAI in both **Responses** and
-**Chat Completions** modes. **Extra Body** is available for OpenRouter. For
+**Chat Completions** modes. **Extra body** is available for OpenRouter. For
 **Web search**, the vendor's built-in search is available for OpenAI in
 **Responses** mode, OpenRouter, Google, and Anthropic. If an existing Provider
 has an unavailable built-in search selected, choose **None** or a plugin
 backend before saving or testing it.
 
-`taskModelSettings` and `memoryExtractionModelSettings` hold the optional [Job
-settings](/concepts/providers#job-settings) for the task model and the memory
-extraction model:
+`memoryExtractionModelSettings` holds the optional [Job
+settings](/concepts/providers#job-settings) for the memory extraction model:
 `reasoningThinking`, `reasoningEffort`, `thinkingBudget`, `temperature`, `seed`,
 `topP`, `topK`, `presencePenalty` and `frequencyPenalty`. Each field is
-optional, and `null` or an absent field sends nothing. `taskModelSettings` goes
-away with `taskModelId` in 5.0.
+optional, and `null` or an absent field sends nothing.
 
-### Header placeholders
-
-A custom header's **value** can carry a placeholder, replaced on every request
-with a value from the work being done. The only one is `${SESSION_ID}`:
-
-| Placeholder     | Replaced with                                                                                                                                                                                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `${SESSION_ID}` | The **Chat**'s id, for anything done in that Chat — its turns, the Sub-Agents they delegate to, its title, its Memories and its Transcript summary. For a headless **Trigger** run, that run's id instead, so a Chat keeps one session upstream and each Trigger run starts its own. |
-
-A value may contain the placeholder more than once, and header _names_ are never
-substituted. A `$` not followed by `{` is sent as written. Any other `${…}` token
-is rejected when the Provider is saved.
+A custom header's value can carry the `${SESSION_ID}` placeholder. See [Header
+placeholders](/concepts/providers#header-placeholders).
 
 <Callout type="info">
-  The distinction between a **chat turn** (running the selected Agent/model to
-  reply to a user) and a **background Provider execution** (like title
-  generation or summarising a long conversation, which use `taskModelId`) is
-  part of the domain vocabulary — see [Concepts](/concepts).
+  The distinction between a **Turn** (running the selected Agent/model to reply
+  to a user) and a **background Provider execution** (like extracting memories,
+  which uses `memoryExtractionModelId`) is part of the domain vocabulary — see
+  [Concepts](/concepts).
 </Callout>
 
 ### OpenRouter app attribution
@@ -231,26 +229,29 @@ and behind a proxy Platypus has no way to infer any of them — model names ther
 are whatever the operator chose. So each entry in `modelIds` is an object, and
 everything on it beyond the id is **declared, not guessed**:
 
-| Per-model field         | Meaning                                                                                                                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                    | The model id sent to the vendor.                                                                                                                                                                  |
-| `alias`                 | Optional stable name an Agent or Chat selects this model by, so repointing it upgrades them all at once. See [Model aliases](/concepts/providers#model-aliases).                                  |
-| `contextWindow`         | The vendor's published **total** token capacity for this model — the whole window, not a cap on the reply. 1,000–10,000,000 tokens. Empty means undeclared, which is normal.                      |
-| `passthroughFileTypes`  | The media types this model ingests **natively**. Empty means none: the model receives files only as text. See [Declaring native file types](#declaring-native-file-types).                        |
-| `maxExtractedTextChars` | Character cap for a single text contribution, including files, tool results, and Memory summaries. The default is 50,000 characters. A small declared Context window can lower the effective cap. |
-| `maxOutputTokens`       | The most this model may produce in a single reply. Empty sends nothing and leaves the vendor's own default in place. See [Capping a single reply](#capping-a-single-reply).                       |
-| `reasoning`             | The model's Reasoning map: which reasoning controls Agents and Chats get, and the request fields each sends. See [Declaring a Reasoning map](#declaring-a-reasoning-map).                         |
+| Per-model field         | Meaning                                                                                                                                                                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | The model id sent to the vendor.                                                                                                                                                        |
+| `alias`                 | Optional stable name an Agent selects this model by, so repointing it upgrades every Agent using it at once. See [Model aliases](/concepts/providers#model-aliases).                    |
+| `contextWindow`         | The vendor's published **total** token capacity for this model — the whole window, not a cap on the reply. 1,000–10,000,000 tokens. Set it on every model whose size you know.          |
+| `passthroughFileTypes`  | The media types this model ingests **natively**. Empty means none: the model receives files only as text. See [Declaring native file types](#declaring-native-file-types).              |
+| `maxExtractedTextChars` | Character cap for a single text contribution, including files, tool results, and Memory. The default is 50,000 characters. A small declared Context window can lower the effective cap. |
+| `maxOutputTokens`       | The most this model may produce in a single reply. Empty sends nothing and leaves the vendor's own default in place. See [Capping a single reply](#capping-a-single-reply).             |
+| `reasoning`             | The model's Reasoning map: which reasoning controls Agents get, and the request fields each sends. See [Declaring a Reasoning map](#declaring-a-reasoning-map).                         |
 
-Every field is optional except the id, and a Provider set up before any of them
+Every field is optional except the id, though **Add model** asks you to pick a
+**Context window** or say **Not sure**. A Provider set up before any of them
 existed keeps working with none of them set.
 
 In the form, each model shows as a card: its id, its alias as a badge, and
-whichever of the other fields are set. **Add model** and each card's pencil icon open
-a dialog holding all seven fields; every field carries an **i** you can hover or
-focus for the same explanation. The dialog checks the entry on its own, but
-nothing is stored until you save the Provider — and a rule across models, such
-as an alias clashing with another model's, is only checked then. A card the
-save rejects is marked with the reason, and its dialog shows it on the field.
+whichever of the other fields are set. If you can edit the Provider, a card with
+no Context window says **Context window not set**. **Add model** and each card's
+pencil icon open a dialog holding all of them; every field carries an **i** you
+can hover or focus for the same explanation. The dialog checks the entry on its
+own, but nothing is stored until you save the Provider — and a rule across
+models, such as an alias clashing with another model's, is only checked then. A
+card the save rejects is marked with the reason, and its dialog shows it on the
+field.
 
 Each card also has a plug icon that tests that model against the form's current
 settings and reports the result on the card. See [Testing a
@@ -259,53 +260,53 @@ model](/concepts/providers#testing-a-model).
 #### Declaring a Context window
 
 Pick a size from the list, or choose **Custom** and type an exact number for a
-model behind a proxy whose capacity isn't one of the common ones. The listed
-sizes are decimal, so **128k** stores 128,000 — a model whose real window is
-131,072 forfeits 3k and nothing else.
+model behind a proxy whose capacity isn't one of the common ones. Choose **Not
+sure** to leave it undeclared.
 
 Declaring less than the vendor's real capacity is safe; declaring more is not,
 because the vendor rejects the turn outright. So when you aren't sure, round
 down.
 
 Declaring a window makes a **context meter** appear beside the prompt input in
-every Chat on that model, showing how full the conversation already is before
+every Session on that model, showing how full the conversation already is before
 the next message — see [How full the conversation
-is](/building-with-platypus/chat#how-full-the-conversation-is). Leave it empty
-and the Chat uses a text budget for automatic clearing and summarising. The
-notice above the prompt input links to Provider settings for anyone who can
-edit the Provider.
+is](/building-with-platypus/sessions#how-full-the-conversation-is). Leave it
+undeclared and the Session uses a text budget for automatic clearing and
+summarising, which can act too early on a large model and too late on a small
+one. The notice above the prompt input links to Provider settings for anyone who
+can edit the Provider.
 
-The window on a Provider's memory-extraction model also sizes Memory
-extraction: each pass sends at most **half** of it, and always leaves room for
-the reply it asks for, or about **32k tokens** of input when none is declared. A
-Chat with more new messages than that is read over several passes, one part each
-run. A window no bigger than the reply leaves nothing to send, so that model
-can't run Memory extraction — pick one with room for both.
+The window on a Provider's memory-extraction model also sizes Memory extraction:
+each pass sends at most **half** of it, and always leaves room for the reply it
+asks for, or about **32k tokens** of input when none is declared. A Session with
+more new messages than that is read in several passes, one after another in the
+same run. A window no bigger than the reply leaves nothing to send, so that
+model can't run Memory extraction — pick one with room for both.
 
 <Callout type="warning">
-  For a Chat turn, a Context window is a **statement of capacity**, not a cap
+  For a Turn, a Context window is a **statement of capacity**, not a cap
   Platypus applies to a single reply. It is what the meter measures against, and
-  what lets Platypus condense a long Chat and stop sending older tool results
+  what lets Platypus condense a long Session and stop sending older tool results
   before the vendor refuses the turn — see [How full the conversation
-  is](/building-with-platypus/chat#how-full-the-conversation-is). Leave it
+  is](/building-with-platypus/sessions#how-full-the-conversation-is). Leave it
   undeclared and Platypus works from a text budget instead, with no meter.
 </Callout>
 
 #### Capping a single reply
 
 **Max output tokens** is the ceiling on one reply — the answer, not the whole
-conversation. Reach it and the reply stops wherever it got to, and the Chat or
+conversation. Reach it and the reply stops wherever it got to, and the Session or
 run is marked cut short at the model's output limit.
 
 Leave it empty and Platypus sends no ceiling at all, so whatever the vendor does
 by default applies. Set it to the model's published output maximum when you want
 long answers, or lower to hold replies (and spend) down. The same ceiling
-applies when that model runs as a Sub-Agent, and to a Provider's own background
-jobs: naming a Chat, writing a Transcript summary and pulling out memories all
-ask for no more than it. Empty, those jobs send what they sent before.
+applies when that model runs as a Sub-Agent, writes a Transcript summary, or
+pulls out memories: none asks for more than it. Left empty, summaries and Memory
+extraction use Platypus's own caps.
 
-When a Chat's own model writes that Chat's Transcript summary, a summary cut off
-at the ceiling is thrown away. Set it too low and a long Chat stops condensing.
+When the Agent's own model writes a Transcript summary, a summary cut off at the
+ceiling is thrown away. Set it too low and a long Session stops condensing.
 
 <Callout type="warning">
   **On Amazon Bedrock, empty is not "the model's maximum".** Bedrock applies a
@@ -323,11 +324,11 @@ and a vendor that allows less rejects the turn.
 #### Declaring a Reasoning map
 
 A **Reasoning map** says which reasoning controls a model has — **Thinking**,
-**Effort** and **Thinking budget**, set on an Agent or in Chat settings — and
+**Effort** and **Thinking budget**, set on an Agent — and
 what each one becomes in the request. Self-hosted model servers steer reasoning
 through request fields that differ per model family, so Platypus does not guess
 them: you write them once here, as JSON, in **Reasoning map** under
-**Advanced** in the model dialog. Leave it empty and the model shows no controls
+**Advanced settings** in the model dialog. Leave it empty and the model shows no controls
 and is sent nothing.
 
 <Callout type="info">
@@ -335,7 +336,8 @@ and is sent nothing.
   is shown on every Provider type, but a map on any other Provider type, or on
   OpenAI in Responses mode, is stored and not sent. Those Providers need no map:
   every model on them offers **Thinking** and every **Effort** step, which the
-  vendor translates itself, and no **Thinking budget**.
+  vendor translates itself, and no **Thinking budget**. On **OpenRouter**,
+  **Max** is sent as `xhigh`.
 </Callout>
 
 Every key is optional. A key you leave out hides that control:
@@ -348,8 +350,8 @@ Every key is optional. A key you leave out hides that control:
 | `budget`   | `{ "field": "<name>" }`                                               | Shows **Thinking budget**, and sends the number under that field name.                                                                |
 | `default`  | `{ "thinking": true \| false, "effort": "<step>" }`                   | What a turn uses when nobody chose. `effort` must name a step you declared.                                                           |
 
-**How a request is built.** For each control Platypus takes the Agent's choice
-(or, with no Agent, the Chat's), else the map's `default`, else nothing. It then
+**How a request is built.** For each control Platypus takes the Agent's choice,
+else the map's `default`, else nothing. It then
 merges, in order: `always`, the `thinking` side, the `effort` step, and the
 budget. Objects merge key by key, so `chat_template_kwargs` from `always` and
 from `effort` end up in one object; a later value wins over an earlier one. With
@@ -358,7 +360,7 @@ treated as always on.
 
 **Sampling fields in a fragment are defaults only.** A fragment may carry
 `temperature`, `top_p`, `top_k`, `frequency_penalty`, `presence_penalty`,
-`seed`; the value an Agent or Chat sets wins, and the fragment's is
+`seed`; the value an Agent sets wins, and the fragment's is
 sent only where that field is left empty. A key nested inside
 `chat_template_kwargs` is never touched.
 
@@ -425,13 +427,13 @@ short prompt with each setting and check whether reasoning appears.
   }
 }
 
-// Ollama's OpenAI-compatible endpoint — its own think field
+// Ollama — for a model that can switch thinking off (gpt-oss cannot)
 {
-  "thinking": { "on": { "think": true }, "off": { "think": false } },
+  "thinking": { "on": {}, "off": { "reasoningEffort": "none" } },
   "effort": {
-    "low": { "think": "low" },
-    "medium": { "think": "medium" },
-    "high": { "think": "high" }
+    "low": { "reasoningEffort": "low" },
+    "medium": { "reasoningEffort": "medium" },
+    "high": { "reasoningEffort": "high" }
   }
 }
 ```
@@ -454,15 +456,15 @@ The usual ways a map goes wrong:
 
 #### Declaring native file types
 
-**Native file types** has a switch for each common type: **Images**
-(`image/*`), **Video** (`video/*`), **Audio** (`audio/*`) and **PDF**
-(`application/pdf`). Turn on the ones the model reads. For anything else, open
-**Advanced** and list more media types in **Other media types**, separated by
-commas. A wildcard covers a whole type (`image/*`) or everything (`*/*`). A
-partial one such as `application/vnd.*` matches nothing. Leave text types out:
-text files are already sent as text, and declaring them sends the raw file
-instead, which many vendors reject. Advanced opens by
-itself when a model already declares a type the switches don't cover.
+**Native file types** has a switch for each common type: **Images** (`image/*`),
+**Video** (`video/*`), **Audio** (`audio/*`) and **PDF** (`application/pdf`).
+Turn on the ones the model reads. For anything else, open **Advanced settings**
+and list more media types in **Other media types**, separated by commas. A
+wildcard covers a whole type (`image/*`) or everything (`*/*`). A partial one
+such as `application/vnd.*` matches nothing. Leave text types out: text files
+are already sent as text, and declaring them sends the raw file instead, which
+many vendors reject. **Advanced settings** opens by itself when a model already
+declares a type the switches don't cover.
 
 Nothing is assumed from the Provider type, because two models behind the same
 Provider can read different things. A model with nothing turned on receives
@@ -475,14 +477,14 @@ Whether a model can read an attached file is a property of the
 `(Provider, model)` pair — `passthroughFileTypes` and `maxExtractedTextChars`
 above are how you declare it.
 
-On every chat turn, each attached file takes exactly one of these routes:
+On every Turn, each attached file takes exactly one of these routes:
 
-| Route                  | When                                                      | What the model receives                                                                        |
-| ---------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| **Native passthrough** | The file's type matches `passthroughFileTypes`            | The real file, byte-for-byte — except an image over the fixed image cap, which is downscaled   |
-| **Inlined as text**    | The file is genuinely textual (code, Markdown, CSV, JSON) | Its contents in a fenced block, labelled with the filename, capped and truncated with a notice |
-| **Extracted**          | A PDF or DOCX the model can't take natively               | Annotated text pulled out of the document, capped and truncated with a notice                  |
-| **Refused**            | Anything else — or a document with no readable text       | Nothing: the turn is rejected up front, naming the file, and nothing is persisted              |
+| Route                  | When                                                                    | What the model receives                                                                        |
+| ---------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **Native passthrough** | The file's type matches `passthroughFileTypes`                          | The real file, byte-for-byte — except an image over the fixed image cap, which is downscaled   |
+| **Inlined as text**    | The file is genuinely textual (code, Markdown, CSV, JSON)               | Its contents in a fenced block, labelled with the filename, capped and truncated with a notice |
+| **Extracted**          | A PDF or DOCX the model can't take natively                             | Annotated text pulled out of the document, capped and truncated with a notice                  |
+| **Refused**            | Anything else — or a document with no readable text, or over **25 MiB** | Nothing: the turn is rejected up front, naming the file, and nothing is persisted              |
 
 An image kept within a **2000 px** long edge and a **4.5 MB** base64-encoded
 length is sent untouched. One over either limit is scaled, aspect ratio kept and
@@ -492,7 +494,7 @@ Provider and model, so an image the vendor would reject for size is reduced
 before the request goes out. The stored original is left as uploaded and served
 to the User unchanged; the reduced copy is cached beside it for later turns. A
 newly attached animated image over the cap is refused before its message is
-stored, like any other unreadable file. One already in a Chat from an earlier
+stored, like any other unreadable file. One already in a Session from an earlier
 release is sent unchanged, as it was then. An image whose pixels cannot be
 decoded is sent unchanged too.
 
@@ -514,34 +516,36 @@ Extraction covers text-based PDF and DOCX only. There is no OCR, so a scanned or
 image-only PDF has no text to pull out and is refused like any other unreadable
 binary — attach a text-based version instead.
 
-### Scope: Organization vs Workspace
+### Scope: Organization only
 
-A Provider is a **Scoped resource**: its row lives at exactly one scope.
-
-- An **Organization-scoped** Provider is a **Shared resource** — defined once by
-  an Org Admin and referenced (not copied) by any Workspace it's attached to. A
-  single source of truth for a vendor connection across the Organization.
-- A **Workspace-scoped** Provider is private to one Workspace.
-
-Because Providers are credential-bearing, **creating and editing them is an Org
-Admin task by default**. An Org Admin may delegate self-management of
-_workspace-scoped_ Providers to a Workspace Owner per-Workspace (for legitimate
-personal-credential cases), but the default is admin-managed. See
-[Sharing across Workspaces](/concepts/sharing) for the Scoped/Shared resource
+A Provider always belongs to the **Organization**. Only an Org Admin (or Super
+Admin) can create, edit, test, delete, attach or detach one, and every Provider
+must be attached to a Workspace before that Workspace can use it. One Provider
+can be attached to many Workspaces; their use is billed to the same vendor
+account. See [Sharing across Workspaces](/concepts/sharing) for the Attachment
 model.
 
-In **Settings → Providers**, each card shows the Provider's name and type.
-Clicking a Workspace Provider opens it for editing; its three-dot menu has
-**Edit** and, for someone who can manage it, **Delete**. A Shared Provider is
-badged **Organization** and opens nothing on click. An Org Admin gets a
-three-dot menu on it: **Edit in org settings** opens the Provider where it is
-edited, and **Detach** removes it from this Workspace without deleting it.
+**Credentials are visible only to Org Admins**, on **Organization settings →
+Providers**. A Workspace read never reveals an API key or custom headers, even
+to an Org Admin; any Organization member can read a Provider's name and
+non-secret settings through the API.
+
+Workspace Owners cannot add, edit or delete Providers. In **Workspace settings →
+Providers**, each card lists an attached Provider's name and type. Clicking it
+does nothing; an Org Admin gets a three-dot menu with **Edit in org settings**
+and **Detach**. An Owner sees no menu. When nothing is attached, an Org Admin
+can attach a Provider there or follow **Manage providers**; everyone else
+is told to ask an Org Admin.
+
+On **Organization settings → Providers**, **Add provider** creates one, and each
+card's menu has **Edit**, **Manage attachments** and **Delete**.
 
 <Callout type="info">
-  A Provider has no **Promote** action — only Agents and Skills do. To make one
-  available across the Organization, create it at Organization scope in the
-  first place: **Organization settings → Providers → Add provider**. Same for
-  MCPs.
+  A Provider has no **Promote** action — only Agents and Skills do, and a
+  Provider is already Organization-scoped: create it under **Organization
+  settings → Providers → Add provider** and attach it to the Workspaces that
+  should use it. MCP servers work differently: they can be Workspace-scoped, and
+  an Org Admin may delegate their self-management.
 </Callout>
 
 ## Guardrails: the three-layer model
@@ -563,14 +567,17 @@ strongest last:
    cooperating at all: allowlisted tools, egress filtering, per-key rate and
    spend caps, blocked destinations.
 
-Platypus ships layer 1 (the in-prompt field). Layers 2 and 3 are not rebuilt
-inside Platypus — that's a proxy's job.
+Layer 1 is always there to fill in. Platypus also covers part of the other two:
+a [Tool gate](/self-hosting/configuration#tool-gates), off by default, checks
+tool calls and their results before they go through, and [the egress
+guard](/self-hosting/configuration#the-egress-guard) refuses blocked addresses.
+Input moderation, spend caps and key vaulting are a proxy's job.
 
 ### Starter snippets
 
-Layer 1 is plain prose in the Provider's **security guardrails** field, and there
-is no fixed catalog. The wordings below each target a distinct injection class;
-paste them in as-is and trim to taste.
+Layer 1 is plain prose in the Provider's **Security guardrails** field, under
+**Advanced settings**, and there is no fixed catalog. The wordings below each
+target a distinct injection class; paste them in as-is and trim to taste.
 
 **Untrusted data boundary**
 
@@ -649,9 +656,10 @@ rule" isn't a strong enough guarantee for the risk.
 
 Authentication runs on [better-auth](https://www.better-auth.com/), mounted at
 `/auth/*` on the backend. Out of the box Platypus uses email-and-password sign
-in. Sessions are cookie-based and signed with `BETTER_AUTH_SECRET`; the auth
-server's canonical URL is `BETTER_AUTH_URL`, and browser origins must appear in
-`ALLOWED_ORIGINS` (see [Configuration & environment](/self-hosting/configuration)).
+in. Sign-in sessions are cookie-based and signed with `BETTER_AUTH_SECRET`; the auth
+server's canonical URL is `BETTER_AUTH_URL`, and browser origins must be allowed
+by `ALLOWED_ORIGINS`, which defaults to the origin of `FRONTEND_URL` (see
+[Configuration & environment](/self-hosting/configuration)).
 
 ## The role ladder
 
@@ -662,15 +670,17 @@ it:
 
 - **Operator** — controls the deployment itself: process environment, compose
   files, infrastructure. Equivalent to the platform super-admin (the
-  `admin`-role user), who bypasses all in-app authorization. The Operator
-  declares deployment-time allowlists (such as the eligible sandbox networks)
-  that _bound_ what an Org Admin may configure in-app.
+  `admin`-role user), who has Org Admin rights in every Organization, but can't
+  chat or create Agents in a Workspace someone else owns. The Operator declares
+  deployment-time allowlists (such as the eligible sandbox networks) that
+  _bound_ what an Org Admin may configure in-app.
 - **Org Admin** — a User with the `admin` role in an Organization. Configures
   the credential- and reach-bearing resources — **Providers, Sandboxes, MCPs** —
-  and may delegate self-management of some of them to a Workspace Owner.
+  and may delegate self-management of MCP servers to a Workspace Owner.
 - **Workspace Owner** — the single User who owns a Workspace. Always manages
-  _composition_ (Agents, Skills, Chats); manages credential- and reach-bearing
-  resources only where an Org Admin has delegated it.
+  _composition_ (Agents, Skills, Sessions); manages credential- and
+  reach-bearing resources only where an Org Admin has delegated it, which today
+  means **Owner-managed MCP servers** alone.
 
 The split is deliberate: resources that introduce credentials, external reach,
 or code execution default to admin-managed, while resources that merely compose

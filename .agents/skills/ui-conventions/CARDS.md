@@ -2,18 +2,25 @@
 
 The Workspace home's Agents, Triggers and Skills cards and the Boards page's cards are the reference implementation; a new card list reads the same way.
 
-Build every card list on `EntityCardList`: it owns the grid, the loading/error/empty ladder and the one-height card, so a list fills its slots rather than re-building them. The `meta` slot is yours to keep to that height: each line is one line tall even when empty (`h-4`), its text `truncate`d with a `title`, and a list of names becomes a count with a tooltip (`CountTooltip`). A list on a settings screen (beside the settings menu) sets `singleColumn`; the two-column grid is for full-width screens.
+Build every card list on `EntityCardList`: it owns the grid, the loading/error/empty ladder and the card height, so a list fills its slots rather than re-building them. A list on a settings screen (beside the settings menu) sets `singleColumn`; the two-column grid is for full-width screens.
+
+Card height follows the column count:
+
+- **Two columns**: every card is one height, so neighbours line up. The description box is reserved, and each `meta` line stays one line tall even when empty (`h-4`).
+- **One column**: each card fits its content. A missing description or `meta` line takes no space: render nothing rather than a blank line, and leave it out of the skeleton too.
+
+In both, `meta` text is `truncate`d with a `title`, and a list of names becomes a count with a tooltip (`CountTooltip`).
 
 ## What clicking a card opens
 
 **A card opens the item's main view, unless it carries an explicit primary button.** The primary button is then the card's one action, and the card itself stays a plain, non-clickable surface.
 
-| Item    | Card click opens                  | Why                                   |
-| ------- | --------------------------------- | ------------------------------------- |
-| Agent   | nothing — **New chat** is primary | the visible button is the main action |
-| Board   | the board                         | its main view                         |
-| Trigger | its runs, filtered to it          | the runs are what a Trigger produces  |
-| Skill   | Edit                              | it has no view beyond its settings    |
+| Item    | Card click opens             | Why                                   |
+| ------- | ---------------------------- | ------------------------------------- |
+| Agent   | nothing — **Open** is primary | the visible button is the main action |
+| Board   | the board                    | its main view                         |
+| Trigger | its runs, filtered to it     | the runs are what a Trigger produces  |
+| Skill   | Edit                         | it has no view beyond its settings    |
 
 An item with no view beyond its settings opens Edit. Edit lives in the ⋮ menu too, so it is reachable from every item that has an edit page (an Artifact has none; its menu offers Rename).
 

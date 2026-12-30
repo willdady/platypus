@@ -1,11 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, act, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { CloneDialog } from "./clone-dialog";
 import { setupUser } from "@/test/test-utils";
 import type { WriteOutcome } from "@/lib/api-write";
 
 vi.mock("@/components/auth-provider", () => ({
   useBackendUrl: () => "http://test",
+}));
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
 }));
 
 const onClose = vi.fn();
@@ -46,6 +50,10 @@ describe("CloneDialog", () => {
 
     expect(screen.getByRole("dialog", { name: "Clone agent" })).toBeVisible();
     expect(screen.getByPlaceholderText("Agent name")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clone" })).toHaveAttribute(
+      "type",
+      "submit",
+    );
   });
 
   it("sends the create once for two rapid clicks", async () => {
@@ -64,6 +72,7 @@ describe("CloneDialog", () => {
     });
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith("a2"));
     expect(onClose).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith("Agent created");
   });
 
   it("sends the create once for two Enter presses in the name field", async () => {
@@ -186,6 +195,10 @@ describe("CloneDialog", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent(
       "This Agent cannot be cloned.",
+    );
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "destructive",
     );
     expect(screen.getByLabelText("Name")).toHaveAttribute(
       "aria-invalid",

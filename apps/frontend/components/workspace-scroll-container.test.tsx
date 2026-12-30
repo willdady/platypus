@@ -71,17 +71,17 @@ describe("WorkspaceScrollContainer refresh", () => {
     expect(await screen.findByText("Updated content")).toBeInTheDocument();
   });
 
-  it("does not attach pull-to-refresh on chat routes", () => {
-    pathname = "/workspaces/test/chat/123";
+  it("does not attach pull-to-refresh on Session routes", () => {
+    pathname = "/workspaces/test/sessions/123";
     render(
       <SWRConfig value={{ provider: () => new Map() }}>
-        <WorkspaceScrollContainer>Chat</WorkspaceScrollContainer>
+        <WorkspaceScrollContainer>Session</WorkspaceScrollContainer>
       </SWRConfig>,
     );
     expect(screen.getByTestId("workspace-scroll-container")).not.toHaveClass(
       "relative",
     );
-    expect(screen.getByText("Chat")).toBeInTheDocument();
+    expect(screen.getByText("Session")).toBeInTheDocument();
   });
 });
 

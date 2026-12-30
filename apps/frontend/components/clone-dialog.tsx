@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Dialog,
   DialogContent,
@@ -64,6 +66,7 @@ export function CloneDialog({
       setError(nameIssue && !otherIssue ? null : outcome.message);
       return;
     }
+    toast.success(`${nounLabel} created`);
     onClose();
     onCreated(outcome.data.id);
   });
@@ -88,44 +91,54 @@ export function CloneDialog({
         }}
         showCloseButton={!pending}
       >
-        <DialogHeader>
-          <DialogTitle>Clone {noun}</DialogTitle>
-          <DialogDescription>
-            Enter a name for the cloned {noun.toLowerCase()}.
-          </DialogDescription>
-        </DialogHeader>
-        {note}
-        <FormTextField
-          label="Name"
-          name={inputId}
-          value={name}
-          onChange={(value) => {
-            setName(value);
-            setNameError(null);
-            setError(null);
+        <form
+          noValidate
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!disabled) void confirm();
           }}
-          placeholder={`${nounLabel} name`}
-          maxLength={nameMaxLength}
-          error={nameError}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !disabled) {
-              void confirm();
-            }
-          }}
-        />
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={pending}>
-            Cancel
-          </Button>
-          <Button onClick={confirm} disabled={pending || disabled}>
-            {pending ? "Cloning..." : "Clone"}
-          </Button>
-        </DialogFooter>
+        >
+          <DialogHeader>
+            <DialogTitle>Clone {noun}</DialogTitle>
+            <DialogDescription>
+              Enter a name for the cloned {noun.toLowerCase()}.
+            </DialogDescription>
+          </DialogHeader>
+          {note}
+          <FormTextField
+            label="Name"
+            name={inputId}
+            value={name}
+            onChange={(value) => {
+              setName(value);
+              setNameError(null);
+              setError(null);
+            }}
+            placeholder={`${nounLabel} name`}
+            maxLength={nameMaxLength}
+            error={nameError}
+          />
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={pending}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={pending || disabled}>
+              {pending ? "Cloning..." : "Clone"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

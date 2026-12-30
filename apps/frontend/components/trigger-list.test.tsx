@@ -14,6 +14,7 @@ import {
 } from "@platypus/schemas";
 import {
   authMock,
+  authState,
   swrMock,
   mockScopedSWR,
   resetListHarness,
@@ -71,7 +72,10 @@ function renderTriggers(triggers: Trigger[], menuItem?: string) {
   return renderList(<TriggerList orgId="org1" workspaceId="ws1" />, menuItem);
 }
 
-beforeEach(resetListHarness);
+beforeEach(() => {
+  resetListHarness();
+  authState.ownsWorkspace = true;
+});
 
 describe("TriggerList delete", () => {
   it("deletes through the request module and revalidates on success", async () => {
@@ -105,7 +109,6 @@ describe("TriggerList clone", () => {
     description: null,
     instruction: "Do it",
     maxRunsToKeep: 10,
-    search: false,
     includeMemories: true,
     extractMemories: true,
     lastRunAt: "2026-02-01T08:00:00.000Z",
@@ -185,7 +188,6 @@ describe("TriggerList clone", () => {
       name: "Nightly job (copy)",
       instruction: "Do it",
       maxRunsToKeep: 10,
-      search: false,
       includeMemories: true,
       extractMemories: true,
       config: { cronExpression: "0 0 * * *", timezone: "UTC", isOneOff: true },
@@ -236,7 +238,6 @@ describe("TriggerList clone", () => {
       name: "Renamed",
       instruction: "Do it",
       maxRunsToKeep: 10,
-      search: false,
       includeMemories: true,
       extractMemories: true,
       config: { inputs: [], tokenExpiryDays: 90 },
@@ -324,7 +325,7 @@ describe("TriggerList toggle enabled", () => {
       revalidatedKeys(mutate, [
         `${ws}/triggers`,
         `${ws}/triggers?includeFired=true`,
-        `${ws}/chat/c1`,
+        `${ws}/sessions/c1`,
       ]),
     ).toEqual([`${ws}/triggers`, `${ws}/triggers?includeFired=true`]);
   });
@@ -411,11 +412,74 @@ describe("TriggerList empty states", () => {
     ]);
 
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Only fired triggers here. Turn on Show fired to see them.",
+      ),
+    ).toBeInTheDocument();
     const showFired = screen.getByRole("switch", { name: "Show fired" });
     await act(async () => {
       showFired.click();
     });
     expect(screen.getByText("Nightly job")).toBeInTheDocument();
+  });
+});
+
+describe("TriggerList fired-only empty state", () => {
+  const firedOneOff = {
+    ...cronTrigger,
+    enabled: false,
+    config: { ...cronTrigger.config, isOneOff: true },
+    firedAt: "2026-02-01T08:00:00.000Z",
+  } as unknown as Trigger;
+
+  it("points at Show fired when the hidden fired triggers match the active filter", async () => {
+    await renderTriggers([firedOneOff]);
+
+    expect(
+      screen.getByText(
+        "Only fired triggers here. Turn on Show fired to see them.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("points at Show fired under a type filter while another type has a live trigger", async () => {
+    await renderTriggers([
+      firedOneOff,
+      {
+        ...cronTrigger,
+        id: "live-event",
+        name: "Live event",
+        type: "event",
+        config: { events: ["card.created"] },
+      } as unknown as Trigger,
+    ]);
+    await selectOption("All types", "Cron");
+
+    expect(screen.getByText(/Turn on Show fired/)).toBeInTheDocument();
+  });
+
+  it("keeps the type-filtered message when Show fired cannot reveal any", async () => {
+    await renderTriggers([firedOneOff]);
+    await selectOption("All types", "Event");
+
+    expect(screen.getByText("No Event triggers to show.")).toBeInTheDocument();
+    expect(screen.queryByText(/Turn on Show fired/)).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Show fired" })).toBeDisabled();
+  });
+});
+
+describe("TriggerList secondary reads", () => {
+  it("shows the agents read failure above the list with a retry", async () => {
+    mockScopedSWR({
+      "/triggers": [cronTrigger],
+      "/agents": { error: new Error("500") },
+    });
+    await renderList(<TriggerList orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText(/Failed to load agents/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalled();
   });
 });
 
@@ -863,5 +927,21 @@ describe("TriggerList paging", () => {
       "href",
       "/org1/workspace/ws1/trigger-runs",
     );
+  });
+
+  it("offers a non-Owner no Create trigger, Clone, Enable or Delete, keeping Edit and Trigger runs", async () => {
+    authState.ownsWorkspace = false;
+    await renderTriggers([cronTrigger]);
+
+    expect(
+      screen.queryByRole("link", { name: /Create trigger/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Trigger runs/ })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/trigger-runs",
+    );
+
+    await openDropdownMenu();
+    expect(menuItemLabels()).toEqual(["Edit"]);
   });
 });

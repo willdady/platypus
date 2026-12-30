@@ -24,14 +24,12 @@ import {
   capModelToolResults,
   capToolResults,
 } from "../services/tool-result.ts";
-import {
-  contextTextSize,
-  fallbackContextBudgetChars,
-} from "../services/context-text.ts";
 import type { OverflowRecovery } from "./context-overflow-recovery.ts";
 import {
   TRANSCRIPT_SUMMARY_TRIGGER,
   DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+  contextTextSize,
+  fallbackContextBudgetChars,
   type ContextOccupancyReading,
 } from "@platypus/schemas";
 import type { SdkReasoning } from "../services/reasoning.ts";

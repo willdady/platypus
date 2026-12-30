@@ -6,6 +6,7 @@ import {
   WEB_TOOL_NORMALIZED_KEY,
   type NormalizedWebToolResult,
 } from "@platypus/schemas";
+import { isToolPendingState, toolFailure } from "@/lib/message-parts";
 import { toolCallDurationMs } from "@/lib/tool-duration";
 import { Tool, ToolContent, ToolHeader } from "./ai-elements/tool";
 
@@ -77,11 +78,8 @@ function SearchBody({
   toolPart: ToolUIPart;
 }) {
   // why: no count until there is an output, or a live search reads 0 results
-  if (
-    toolPart.state === "input-streaming" ||
-    toolPart.state === "input-available"
-  ) {
-    return <p className="text-muted-foreground text-xs">Searching…</p>;
+  if (isToolPendingState(toolPart.state)) {
+    return <p className="text-muted-foreground text-xs">Searching...</p>;
   }
   if (toolPart.state !== "output-available") return null;
 
@@ -107,11 +105,19 @@ function SearchBody({
 
 function PageBody({
   result,
+  state,
 }: {
   result: Extract<NormalizedWebToolResult, { kind: "page" }>;
+  state: ToolUIPart["state"];
 }) {
-  if (result.contentLength === undefined && !result.contentType) {
-    return <p className="text-muted-foreground text-xs">Opening…</p>;
+  const hasDetails =
+    result.contentLength !== undefined ||
+    Boolean(result.contentType) ||
+    result.truncated === true;
+  if (!hasDetails) {
+    return isToolPendingState(state) ? (
+      <p className="text-muted-foreground text-xs">Opening...</p>
+    ) : null;
   }
   return (
     <p className="text-muted-foreground text-xs">
@@ -130,16 +136,21 @@ function PageBody({
 
 function FindBody({
   result,
+  state,
 }: {
   result: Extract<NormalizedWebToolResult, { kind: "find" }>;
+  state: ToolUIPart["state"];
 }) {
-  return result.pattern ? (
-    <p className="text-muted-foreground text-xs">
-      Searched for &ldquo;{result.pattern}&rdquo;
-    </p>
-  ) : (
-    <p className="text-muted-foreground text-xs">Searching page…</p>
-  );
+  if (result.pattern) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        Searched for &ldquo;{result.pattern}&rdquo;
+      </p>
+    );
+  }
+  return isToolPendingState(state) ? (
+    <p className="text-muted-foreground text-xs">Searching page...</p>
+  ) : null;
 }
 
 export function WebToolCard({
@@ -155,8 +166,10 @@ export function WebToolCard({
   const result = normalizedWebTool(toolPart);
   if (!result) return null;
 
-  // why: a backend error arrives as output, so fold errorText and result.error
-  const errorText = toolPart.errorText ?? result.error ?? null;
+  const failure = toolFailure(toolPart);
+  const errorText = failure?.errorText ?? result.error ?? null;
+  const state =
+    failure?.status ?? (errorText ? "output-error" : toolPart.state);
 
   return (
     <Tool>
@@ -164,7 +177,7 @@ export function WebToolCard({
         title={webToolTitle(result.kind)}
         label={labelFor(result)}
         type={toolPart.type}
-        state={errorText ? "output-error" : toolPart.state}
+        state={state}
         durationMs={toolCallDurationMs(
           toolPart.toolMetadata,
           messageMetadata,
@@ -179,9 +192,9 @@ export function WebToolCard({
           ) : result.kind === "search" ? (
             <SearchBody result={result} toolPart={toolPart} />
           ) : result.kind === "page" ? (
-            <PageBody result={result} />
+            <PageBody result={result} state={state} />
           ) : (
-            <FindBody result={result} />
+            <FindBody result={result} state={state} />
           )}
         </div>
       </ToolContent>

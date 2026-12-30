@@ -8,8 +8,8 @@ import { Callout } from "nextra/components";
 # Tool sets
 
 A **Tool set** is a named, categorised group of tools a Workspace Owner can
-grant to an Agent with one switch. Contributing one puts it on the Agent form
-for every Workspace on the deployment.
+grant to an Agent from the Agent form's **Tools** card. Contributing one puts it
+in the Add tools dialog on the Agent form for every Workspace on the deployment.
 
 You add entries to `contributes.toolSets` in your manifest. Core reads the
 manifest and drives registration itself — there is no `register*()` function for
@@ -19,8 +19,8 @@ you to call.
 
 Each entry is a `ToolSetContribution` from
 [`@platypuschat/plugin-sdk`](https://www.npmjs.com/package/@platypuschat/plugin-sdk).
-It carries an `id`, a display `name`, a `category` that groups it on the Agent
-form, a `description`, and `tools`. The exact signatures live in the package; the
+It carries an `id`, a display `name`, a `category` that groups it in the Agent
+form's Add tools dialog, a `description`, and `tools`. The exact signatures live in the package; the
 rules below are what those types don't encode.
 
 An individual tool is a Vercel AI SDK tool — `tool()` from the `ai` package,
@@ -28,7 +28,7 @@ with a Zod `inputSchema` and an `execute` function.
 
 Pick `id`, `name` and `category` deliberately: the `id` is what gets persisted on
 every Agent that is granted the set, and `name`, `category` and `description` are
-what a Workspace Owner sees on the Agent form. Your tool names show too, in Chat.
+what a Workspace Owner sees on the Agent form. Your tool names show too, in Session.
 
 <Callout type="warning">
   Changing an `id` after release orphans every Agent granted the old one. The
@@ -41,17 +41,17 @@ what a Workspace Owner sees on the Agent form. Your tool names show too, in Chat
 
 ## Static map or factory
 
-`tools` is either a map of tools, or a function core calls at Chat-turn time.
+`tools` is either a map of tools, or a function core calls at Turn time.
 
 A **static map** is right when the tools need nothing from the turn:
 
 ```ts
 {
-  id: "math-conversions",
-  name: "Math Conversions",
-  category: "Math",
-  description: "Temperature and unit conversions",
-  tools: { convertTemperature, convertDistance, convertWeight, convertVolume },
+  id: "text-formatting",
+  name: "Text Formatting",
+  category: "Utilities",
+  description: "Change the case and wrap text",
+  tools: { titleCase, wrapText },
 }
 ```
 
@@ -81,10 +81,11 @@ User's IANA timezone — the Workspace Owner's on a Trigger or A2A run — taken
 from their profile, else the deployment's `TIMEZONE`, else `UTC`. It is required
 from API v4, and core fills it on every turn, so read it directly.
 
-Read `sessionId` to tell which Chat or Trigger run the turn belongs to: the
-Chat's id, or the Trigger run's id on a headless run. It stays the same for
-every turn of a Chat and every delegate that Chat starts, and changes on each
-Trigger run. It is required from API v4 and core fills it on every turn.
+Read `sessionId` to tell which Session or Trigger run the turn belongs to: the
+Session's id, or the Trigger run's id on a headless run. It stays the same for
+every turn of a Session and changes on each Trigger run. A task delegated to a
+Sub-Agent has its own Session, and so its own id. It is required from API v4 and
+core fills it on every turn.
 
 Read `textBudgetChars` when a tool wants to size or paginate its output to fit
 the resolved model's per-contribution text budget. Core resolves it from the
@@ -107,7 +108,7 @@ nowhere to log from. Type the manifest (`PlatypusPlugin<Config>`, alongside the
 
 Write **bare** ids. Core prefixes a third-party Plugin's ids with its manifest
 `name` at load, so `greeting` in a Plugin named `example` registers as
-`example.greeting`. Core Plugins keep their ids flat (`kanban`, `time`,
+`example.greeting`. Core Plugins keep their ids flat (`kanban`, `sessions`,
 `web-fetch`).
 
 That split is what stops a third-party id colliding with a core one a later
@@ -129,13 +130,13 @@ tools. Boot is strict; runtime is forgiving.
 If a factory throws anyway, core catches it: the turn serves none of that set's
 tools, logs a warning naming your Plugin and the set, and carries on with
 everything else the Agent was granted. One broken Tool set costs its own tools,
-never the chat. Returning an empty map is still the better habit — the outcome
+never the Session. Returning an empty map is still the better habit — the outcome
 is the same, and you get to say _why_ through the
 [logger](/extending/plugin-api-and-config#logging).
 
 A factory that hasn't returned after **20 seconds** is treated the same way: the
 turn stops waiting, serves none of that set's tools, and logs a warning that it
-timed out. It also stops waiting at once if the Chat is cancelled. Your factory
+timed out. It also stops waiting at once if the Session is cancelled. Your factory
 is not told either happened and keeps running to the end, so a factory that
 waits on something unbounded — a network call with no timeout of its own —
 costs your set its tools on every slow turn. Give that call its own, shorter
@@ -195,9 +196,9 @@ a User sees: Widgets create issue
 That happens on every turn, whether or not anything collides, so a tool's name
 never depends on the order an Agent's Tool sets happen to sit in. It is also what
 stops core taking one of your names: a turn assigns `web_search`, `read_url`,
-`delegate` and `loadSkill` onto its tool map _after_ your Tool set, so a set
-contributing a bare `web_search` used to lose it on every turn where search was
-on, with nothing anywhere saying so.
+`delegate`, `loadSkill` and the past Session Memory tools onto its tool map
+_after_ your Tool set, so a set contributing a bare `web_search` used to lose it
+on every turn where search was on, with nothing anywhere saying so.
 
 Do not hand-prefix. `acmeCreateIssue` in a Plugin named `acme` reaches the model
 as `acme__acmeCreateIssue`, which reads worse and spends the budget below twice.
@@ -253,18 +254,18 @@ If you are working in the repository rather than shipping your own package, a
 new core Tool set is a `ToolSetContribution` added to an existing core Plugin's
 manifest:
 
-- a Platypus-domain set belongs in `@platypus/tools-platform`;
-- a pure utility belongs in `@platypus/tools-basic`;
+- a Platypus-domain or general-purpose utility set belongs in
+  `@platypus/tools-platform`;
 - a capability an Operator would plausibly want to **deny on its own** — network
   egress, infrastructure reach — gets its own Plugin, so it can be left out of
   `PLATYPUS_PLUGINS`. `@platypus/web-fetch` is the pattern.
 
-The first two are always-on and need nothing further. A new Plugin has to be
-named in the deployment's `PLATYPUS_PLUGINS` before it loads at all.
+`@platypus/tools-platform` is always-on and needs nothing further. A new Plugin
+has to be named in the deployment's `PLATYPUS_PLUGINS` before it loads at all.
 
 <Callout type="info">
-  Icons and custom in-chat rendering for a tool are a frontend concern and live
-  outside the manifest. A tool with no custom UI falls back to a generic
+  Icons and custom in-session rendering for a tool are a frontend concern and
+  live outside the manifest. A tool with no custom UI falls back to a generic
   input/output renderer, which is usually fine.
 </Callout>
 

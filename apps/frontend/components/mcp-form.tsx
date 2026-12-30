@@ -17,8 +17,11 @@ import {
 } from "@/components/key-value-rows-editor";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSelectField } from "@/components/form-select-field";
+import { FormAdvancedSection } from "@/components/form-advanced-section";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
 import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
@@ -40,6 +43,7 @@ import { scopedPath, writeAt, type Serialized } from "@/lib/api-write";
 import { toastGuidanceOrError } from "@/lib/apply-write-outcome";
 import { toast } from "sonner";
 import { useBackendUrl } from "@/components/auth-provider";
+import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import {
   Plug,
   Check,
@@ -105,6 +109,7 @@ const RETRACTABLE_FIELDS = [
   "oauthClientSecret",
   "oauthIssuer",
   "oauthRequestedScope",
+  "headers",
 ] as const;
 
 function McpFormSkeleton({
@@ -256,6 +261,7 @@ function McpForm({
         "oauthClientId",
         "oauthClientSecret",
         "oauthIssuer",
+        "oauthRequestedScope",
       );
     } else clearErrors(id);
 
@@ -480,6 +486,11 @@ function McpForm({
     (!isClientCredentials ||
       (mcp.oauthIssuer ?? "") === (formData.oauthIssuer?.trim() ?? ""));
 
+  const canConfigureInWorkspace = useCanConfigureWorkspaceResource("mcp");
+  const isSharedReadOnly = !!workspaceId && mcp?.scope === "organization";
+  const isDelegationReadOnly = !!workspaceId && !canConfigureInWorkspace;
+  const readOnly = isSharedReadOnly || isDelegationReadOnly;
+
   const form = (
     <form
       noValidate
@@ -489,6 +500,19 @@ function McpForm({
         void handleSubmit();
       }}
     >
+      {isSharedReadOnly ? (
+        <ReadOnlyAlert>
+          This MCP server is managed at the Organization level and cannot be
+          edited from this Workspace.
+        </ReadOnlyAlert>
+      ) : (
+        isDelegationReadOnly && (
+          <ReadOnlyAlert>
+            Owner-managed MCP servers are turned off for this Workspace, so only
+            an Organization admin can manage its MCP servers.
+          </ReadOnlyAlert>
+        )
+      )}
       <FieldSet className="mb-6">
         <FieldGroup>
           <FormTextField
@@ -497,7 +521,7 @@ function McpForm({
             placeholder="My MCP Server"
             value={formData.name}
             onChange={toFieldChange("name")}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             error={validationErrors.name}
             initialFocus
           />
@@ -509,9 +533,9 @@ function McpForm({
             placeholder="https://example.com/mcp"
             value={formData.url}
             onChange={toFieldChange("url")}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             error={validationErrors.url}
-            description="The URL endpoint for the MCP integration."
+            description="MCP server URL."
           />
 
           <FieldGroup className="grid grid-cols-3 gap-4">
@@ -526,7 +550,7 @@ function McpForm({
                   handleSelectChange("authType", value);
                 }
               }}
-              disabled={isSubmitting}
+              disabled={isSubmitting || readOnly}
               placeholder="Select authentication type"
             >
               <SelectGroup>
@@ -544,7 +568,7 @@ function McpForm({
                 name="oauthGrantType"
                 value={formData.authType}
                 onValueChange={handleGrantChange}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
               >
                 <SelectGroup>
                   <SelectLabel>Grant type</SelectLabel>
@@ -561,12 +585,12 @@ function McpForm({
             {formData.authType === "Bearer" && (
               <FormTextField
                 className="col-span-2"
-                label="Bearer Token"
+                label="Bearer token"
                 name="bearerToken"
                 placeholder="Bearer token"
                 value={formData.bearerToken ?? ""}
                 onChange={toFieldChange("bearerToken")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.bearerToken}
                 // why: a password field invites the browser to fill the user's own login in
                 autoComplete="new-password"
@@ -587,39 +611,39 @@ function McpForm({
                   placeholder="https://auth.example.com"
                   value={formData.oauthIssuer ?? ""}
                   onChange={toFieldChange("oauthIssuer")}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || readOnly}
                   error={validationErrors.oauthIssuer}
-                  description="The authorization server that issued the client ID and secret. The secret is sent only to this issuer."
+                  description="Authorization server that issued the client ID and secret. The secret is sent only here."
                 />
               )}
 
               <FormTextField
                 label="Client ID"
                 name="oauthClientId"
-                placeholder="OAuth Client ID"
+                placeholder="OAuth client ID"
                 value={formData.oauthClientId ?? ""}
                 onChange={toFieldChange("oauthClientId")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.oauthClientId}
                 // why: next to the secret it reads as a username field to the browser
                 autoComplete="off"
               />
 
               <FormTextField
-                label="Client Secret"
+                label="Client secret"
                 name="oauthClientSecret"
                 placeholder={
                   keepsSavedSecret
                     ? "Leave blank to keep current"
-                    : "OAuth Client Secret"
+                    : "OAuth client secret"
                 }
                 value={formData.oauthClientSecret ?? ""}
                 onChange={toFieldChange("oauthClientSecret")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.oauthClientSecret}
                 description={
                   isClientCredentials
-                    ? "Issued to the service account by the server's provider. Changing the URL, client ID or issuer needs it again."
+                    ? "Issued to the service account by the server's provider. Re-enter it if you change the URL, client ID or issuer."
                     : "Leave blank if the server supports dynamic client registration."
                 }
                 autoComplete="new-password"
@@ -629,52 +653,58 @@ function McpForm({
 
               <FormTextField
                 className="col-span-2"
-                label="OAuth Scopes"
+                label="OAuth scopes"
                 name="oauthRequestedScope"
                 placeholder="e.g. https://www.googleapis.com/auth/calendar"
                 value={formData.oauthRequestedScope || ""}
                 onChange={toFieldChange("oauthRequestedScope")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.oauthRequestedScope}
                 description={
                   isClientCredentials
-                    ? "Space-separated list of OAuth scopes to request. Leave empty to get the scopes the provider granted the client."
-                    : "Space-separated list of OAuth scopes to request. Required by some providers (e.g. Google) that reject authorize requests without an explicit scope parameter."
+                    ? "Space-separated scopes to request. Leave empty to use the scopes granted to the client."
+                    : "Space-separated scopes to request. Some providers (e.g. Google) require an explicit scope."
                 }
               />
             </FieldGroup>
           )}
 
-          <div
-            role="group"
-            aria-labelledby="mcp-headers-label"
-            data-invalid={!!validationErrors.headers}
-            className="flex flex-col gap-3"
+          <FormAdvancedSection
+            defaultOpen={formData.headerRows.length > 0}
+            hasError={!!validationErrors.headers}
           >
-            <div className="flex flex-col gap-1">
-              <FieldTitle id="mcp-headers-label">Custom Headers</FieldTitle>
-              <FieldDescription>
-                Optional HTTP headers sent with every request to the MCP server.
-              </FieldDescription>
+            <div
+              role="group"
+              aria-labelledby="mcp-headers-label"
+              data-invalid={!!validationErrors.headers}
+              className="flex flex-col gap-3"
+            >
+              <div className="flex flex-col gap-1">
+                <FieldTitle id="mcp-headers-label">Custom headers</FieldTitle>
+                <FieldDescription>
+                  Optional headers sent with every request.
+                </FieldDescription>
+              </div>
+              <KeyValueRowsEditor
+                rows={formData.headerRows}
+                onChange={(rows, changed) => {
+                  clearErrors("headers");
+                  setFormData((prev) => ({ ...prev, headerRows: rows }));
+                  // why: a new empty header row changes nothing, so it keeps the test result
+                  if (changed) setTestResult(null);
+                }}
+                disabled={isSubmitting}
+                readOnly={readOnly}
+                keyPlaceholder="Header name"
+                valuePlaceholder="Header value"
+                labels={HEADER_ROW_LABELS}
+                addLabel="Add header"
+              />
+              {validationErrors.headers && (
+                <FieldError>{validationErrors.headers}</FieldError>
+              )}
             </div>
-            <KeyValueRowsEditor
-              rows={formData.headerRows}
-              onChange={(rows, changed) => {
-                clearErrors("headers");
-                setFormData((prev) => ({ ...prev, headerRows: rows }));
-                // why: a new empty header row changes nothing, so it keeps the test result
-                if (changed) setTestResult(null);
-              }}
-              disabled={isSubmitting}
-              keyPlaceholder="Header Name"
-              valuePlaceholder="Header Value"
-              labels={HEADER_ROW_LABELS}
-              addLabel="Add header"
-            />
-            {validationErrors.headers && (
-              <FieldError>{validationErrors.headers}</FieldError>
-            )}
-          </div>
+          </FormAdvancedSection>
 
           {formData.authType === "OAuth" && (
             <div className="flex flex-col gap-3">
@@ -697,53 +727,57 @@ function McpForm({
                 </Alert>
               )}
 
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant={oauthAuthorized ? "outline" : "default"}
-                  onClick={handleOAuthAuthorize}
-                  disabled={isAuthorizing || isSubmitting}
-                >
-                  <ExternalLink />
-                  {isAuthorizing
-                    ? "Redirecting..."
-                    : oauthAuthorized
-                      ? "Re-authorize"
-                      : "Authorize"}
-                </Button>
-
-                {oauthAuthorized && (
+              {!readOnly && (
+                <div className="flex gap-2">
                   <Button
                     type="button"
-                    variant="outline"
-                    onClick={handleOAuthRevoke}
-                    disabled={isRevoking || isSubmitting}
+                    variant={oauthAuthorized ? "outline" : "default"}
+                    onClick={handleOAuthAuthorize}
+                    disabled={isAuthorizing || isSubmitting}
                   >
-                    <ShieldOff />
-                    {isRevoking ? "Revoking..." : "Revoke"}
+                    <ExternalLink />
+                    {isAuthorizing
+                      ? "Authorizing..."
+                      : oauthAuthorized
+                        ? "Re-authorize"
+                        : "Authorize"}
                   </Button>
-                )}
-              </div>
+
+                  {oauthAuthorized && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleOAuthRevoke}
+                      disabled={isRevoking || isSubmitting}
+                    >
+                      <ShieldOff />
+                      {isRevoking ? "Revoking..." : "Revoke"}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </FieldGroup>
 
         <div className="flex flex-col gap-3">
-          <Button
-            className="self-start"
-            type="button"
-            variant="outline"
-            onClick={handleTestConnection}
-            disabled={
-              isTesting ||
-              isSubmitting ||
-              !formData.url ||
-              (formData.authType === "OAuth" && (!mcpId || !oauthAuthorized))
-            }
-          >
-            <Plug />
-            {isTesting ? "Testing..." : "Test connection"}
-          </Button>
+          {!readOnly && (
+            <Button
+              className="self-start"
+              type="button"
+              variant="outline"
+              onClick={handleTestConnection}
+              disabled={
+                isTesting ||
+                isSubmitting ||
+                !formData.url ||
+                (formData.authType === "OAuth" && (!mcpId || !oauthAuthorized))
+              }
+            >
+              <Plug />
+              {isTesting ? "Testing..." : "Test connection"}
+            </Button>
+          )}
 
           {testResult && (
             <Alert variant={testResult.success ? "success" : "destructive"}>
@@ -768,12 +802,13 @@ function McpForm({
                           </p>
                           <div className="flex flex-wrap gap-1">
                             {testResult.toolNames.map((name) => (
-                              <span
+                              <Badge
                                 key={name}
-                                className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono bg-muted text-muted-foreground"
+                                variant="secondary"
+                                className="rounded font-mono text-xs"
                               >
                                 {name}
-                              </span>
+                              </Badge>
                             ))}
                           </div>
                         </div>
@@ -781,19 +816,20 @@ function McpForm({
                     {testResult.invalidToolNames &&
                       testResult.invalidToolNames.length > 0 && (
                         <div>
-                          <p className="text-xs font-medium mb-1 text-destructive">
+                          <p className="text-xs font-medium mb-1 text-warning-foreground">
                             These tools&apos; names are too long once namespaced
                             and will be unavailable. Rename this MCP shorter to
                             fix this:
                           </p>
                           <div className="flex flex-wrap gap-1">
                             {testResult.invalidToolNames.map((name) => (
-                              <span
+                              <Badge
                                 key={name}
-                                className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono bg-destructive/10 text-destructive"
+                                variant="warning"
+                                className="rounded font-mono text-xs"
                               >
                                 {name}
-                              </span>
+                              </Badge>
                             ))}
                           </div>
                         </div>
@@ -808,15 +844,17 @@ function McpForm({
         </div>
       </FieldSet>
 
-      <FormFooterButtons
-        type="submit"
-        submitText={mcpId ? "Update" : "Save"}
-        pending={isSubmitting}
-        submitDisabled={isSubmitting || isTesting || !canSubmit}
-        deleteVisible={!!mcpId}
-        deleteDisabled={isSubmitting || isTesting}
-        onDelete={openDeleteDialog}
-      />
+      {!readOnly && (
+        <FormFooterButtons
+          type="submit"
+          submitText={mcpId ? "Update" : "Save"}
+          pending={isSubmitting}
+          submitDisabled={isSubmitting || isTesting || !canSubmit}
+          deleteVisible={!!mcpId}
+          deleteDisabled={isSubmitting || isTesting}
+          onDelete={openDeleteDialog}
+        />
+      )}
 
       <DeleteConfirmDialog noun="MCP server" {...dialogProps} />
     </form>

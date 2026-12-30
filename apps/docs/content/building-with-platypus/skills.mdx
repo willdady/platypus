@@ -29,7 +29,7 @@ GitHub** and the Skill search too.
 - **Name** — a kebab-case identifier, e.g. `write-release-note` (lowercase
   letters, numbers, and hyphens; up to 64 characters). This is the name the
   model uses to request the Skill. `compact` is taken by a
-  [built-in command](/building-with-platypus/chat#condensing-a-conversation-yourself),
+  [built-in command](/building-with-platypus/sessions#condensing-a-conversation-yourself),
   so a Skill named that is refused, whether written here, imported or
   installed.
 - **Description** — a brief summary of what the Skill does and when to reach for
@@ -40,7 +40,7 @@ GitHub** and the Skill search too.
   like: step-by-step procedures, examples, formatting rules, edge cases.
 - **Argument hint** _(optional)_ — up to **120 characters** describing what text
   should follow the command when a person invokes this Skill. It is shown beside
-  the name in the Chat input's [command list](/building-with-platypus/chat#invoking-a-skill-yourself).
+  the name in the Session input's [command list](/building-with-platypus/sessions#invoking-a-skill-yourself).
 - **User-invocable only** — keep this Skill out of the model's catalogue while
   leaving it available for a person to invoke by name.
 
@@ -58,8 +58,8 @@ Name, description and body can't be empty; there is no other minimum.
 ## Import a Skill from a zip
 
 Skills published in the [Agent Skills](https://agentskills.io) format — a
-folder holding a `SKILL.md` and any other files it refers to — import as they
-are. Zip the folder, then click **Import zip** beside **Create skill** and pick
+folder holding a `SKILL.md` and any other files it refers to — import
+without changes when they meet the limits below. Zip the folder, then click **Import zip** beside **Create skill** and pick
 the file. An Org Admin can do the same from **Organization settings → Skills**
 to create a Shared Skill.
 
@@ -98,6 +98,11 @@ entries name the same path. A zip
 inside the zip is stored as an ordinary file. Any problem rejects the whole
 import with a message naming it, and nothing is saved.
 
+The form's limits on the name, description, body and argument hint apply too.
+Quote an argument hint that starts with `[`, as in
+`argument-hint: "[issue-number]"`: unquoted, YAML reads it as a list and the
+import is refused.
+
 ## Install Skills from GitHub
 
 You can install Skills straight from a public GitHub repository, such as
@@ -135,8 +140,8 @@ frontmatter.
 
 ### Install
 
-Tick the Skills you want, up to **50** at a time, and click the **Install**
-button, which shows how many you ticked. Each
+Turn on the Skills you want, up to **50** at a time, and click the **Install**
+button, which shows how many you turned on. Each
 one is installed on its own and the page shows how each went: one that fails
 leaves the others installed.
 
@@ -244,7 +249,7 @@ fields; the bundled files stay as they are.
 When an Agent loads a Skill that has bundled files, the result also lists each
 file's path, and whether it is text. The Agent reads a text file through the
 **`readSkillFile`** tool, passing the Skill's name and the file's path relative
-to the Skill's folder — for example `references/forms.md`. In Chat this shows as
+to the Skill's folder — for example `references/forms.md`. In Session this shows as
 **Reading skill file: pdf/references/forms.md**.
 
 `readSkillFile` returns text files of up to **1 MiB**. Whether a file is text is
@@ -254,7 +259,8 @@ or using a binary asset needs a Sandbox — see [Skills in a
 Sandbox](#skills-in-a-sandbox).
 
 The same rules apply as for `loadSkill`: the Agent can read files only from
-Skills attached to it, and not from a Skill marked **User-invocable only**.
+Skills attached to it, and from a Skill marked **User-invocable only** only once
+you have invoked it with `/` in that Session.
 
 ## Skills in a Sandbox
 
@@ -277,7 +283,9 @@ rewrites the whole folder, and files no longer in the Skill are removed.
 
 If the Agent has no Sandbox Tool set, the Workspace has no Sandbox, or the copy
 fails (for example because the Sandbox is stopped), the Skill still loads: the
-Agent is told why it wasn't copied and reads text files with `readSkillFile`.
+Agent is told why it wasn't copied and reads text files with `readSkillFile`. A
+Sandbox whose Plugin isn't loaded, or whose settings are no longer valid, gives
+the Agent no Sandbox tools, so nothing is copied there either.
 
 Some Sandbox backends can't receive binary files. With one of those, only the
 Skill's text files are copied, and the Agent is told which files were left out.
@@ -317,17 +325,23 @@ wire them up:
 - **From the Skill form** — the **Agents** card lists the Agents in your
   Workspace, once there is one. Shared Organization Agents aren't listed because
   a Workspace Skill can only be assigned to a Workspace Agent. Flip a switch to
-  enable this Skill for that Agent.
-- **From the [Agent form](/building-with-platypus/agents)** — the **Skills** card
-  lists available Skills. Flip a switch to attach one to that Agent.
+  enable this Skill for that Agent. On a Shared Skill opened in a Workspace the
+  switches are disabled; attach it from the Agent form instead.
+- **From the [Agent form](/building-with-platypus/agents)** — in the **Skills**
+  card, click **Add**, turn on one or more Skills in the searchable dialog, then
+  click **Add**. Each chosen Skill is listed in the card with a remove button.
 
 You can't delete a Skill while any Agent still has it enabled. Turn it off for
-those Agents and click **Update** first; **Delete** stays unavailable while the
-**Agents** switches have changes you haven't saved.
+those Agents and click **Update** first. An archived Agent still counts and has
+no switch here: [restore
+it](/building-with-platypus/agents#archive-and-restore-an-agent) first, then
+turn the Skill off. **Delete** stays unavailable while the **Agents** switches
+have changes you haven't saved.
 
-An Agent can improve a Skill it owns: grant it **Chats** and **Skill
-Management**, and it reads past Chats and updates the Skill by name, which you
-review on the Skill form.
+An Agent can improve your Skills: grant it **Sessions** and **Skill Management**,
+and it reads past Sessions and updates a Skill by name. It can change any Skill
+in the Workspace, not only the ones attached to it, so review its edits on the
+Skill form.
 
 ## Find a Skill
 
@@ -352,13 +366,17 @@ A Skill marked **User-invocable only** is left out of this catalogue entirely:
 the model is never told its name, and cannot load it by name. The flag narrows
 the model's view only, never the user's — see below.
 
+A Sub-Agent uses its own Skills the same way. When an Agent runs as a Sub-Agent,
+Platypus lists that Agent's Skills and offers it `loadSkill` and `readSkillFile`;
+it cannot load a Skill attached only to the parent Agent.
+
 ## Invoking a Skill by name
 
-Anyone using the Chat can ask for a Skill directly: type `/` at the start of the
+You can ask for a Skill directly in your own Sessions: type `/` at the start of the
 input and pick from the list of the Agent's Skills. The Skill's body is loaded
 before the Agent answers, exactly as if the model had called for it. The full
 behaviour — what the list shows, what happens to a name that matches nothing —
-is in [Chat](/building-with-platypus/chat#invoking-a-skill-yourself).
+is in [Sessions](/building-with-platypus/sessions#invoking-a-skill-yourself).
 
 Every Skill attached to the Agent is offered, **User-invocable only** ones
 included. That is the point of the setting: a Skill nobody wants the model
@@ -379,14 +397,17 @@ A Skill lives at exactly one scope:
   removes it from this Workspace without deleting it.
 
 An Agent that manages your Skills creates your Workspace's own version when it
-writes a Skill with the same name as a Shared Skill. Any bundled files come
-with it, and later changes to the Shared Skill don't reach your version.
+writes a Skill with the same name as a Shared Skill. Any bundled files come with
+it, and later changes to the Shared Skill don't reach your version. No Agent
+uses your version until you attach it: Agents with the Shared Skill keep using
+that one.
 
 <Callout type="warning">
   Only the files come across. The new version is not **User-invocable only**,
   has no **Argument hint**, and keeps no frontmatter or GitHub link, even when
-  the Shared Skill had them — so a Skill you kept away from the model becomes
-  one it can load. Check the new version's settings after the Agent writes it.
+  the Shared Skill had them. Once attached, a Skill you kept away from the model
+  becomes one it can load, so check the new version's settings before you attach
+  it.
 </Callout>
 
 An Org Admin can turn a Workspace Skill into a Shared one with **Promote to
@@ -401,7 +422,7 @@ organization** in the Skill's menu — see [Promote](/concepts/sharing#promote).
 
 - **[Agents & Sub-Agents](/building-with-platypus/agents)** — the Agent that uses
   the Skills you author here.
-- **[Chat](/building-with-platypus/chat#invoking-a-skill-yourself)** — invoking a
+- **[Sessions](/building-with-platypus/sessions#invoking-a-skill-yourself)** — invoking a
   Skill by name from the input.
 - **[Sharing across Workspaces](/concepts/sharing)** — how a Skill becomes a
   Shared resource.

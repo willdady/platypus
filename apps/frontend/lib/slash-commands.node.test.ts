@@ -3,6 +3,7 @@ import {
   builtInCommandOf,
   completeSlashCommand,
   rankSlashCommands,
+  skillCommandOf,
   skillsForAgent,
   slashQueryOf,
   type SlashCommand,
@@ -102,6 +103,23 @@ describe("skillsForAgent", () => {
 
   it("offers nothing for an Agent with no assignment", () => {
     expect(skillsForAgent(skills, [])).toEqual([]);
+  });
+});
+
+describe("skillCommandOf", () => {
+  const skills = [command("blog-post"), command("deploy")];
+
+  it("matches a Skill command at the start of the message", () => {
+    expect(skillCommandOf("/blog-post about otters", skills)).toEqual(
+      command("blog-post"),
+    );
+    expect(skillCommandOf("/deploy", skills)).toEqual(command("deploy"));
+  });
+
+  it("does not match a Skill name later in the message or a partial name", () => {
+    expect(skillCommandOf("write /blog-post", skills)).toBe(null);
+    expect(skillCommandOf("/blog", skills)).toBe(null);
+    expect(skillCommandOf("/blog-post-extra", skills)).toBe(null);
   });
 });
 

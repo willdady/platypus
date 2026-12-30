@@ -142,11 +142,11 @@ function TriggerCronFields({
       {fired && (
         <p className="text-sm text-muted-foreground">
           This One-off Trigger has fired, so its schedule can&apos;t change and
-          it can&apos;t be enabled again. Create a new Trigger to run it again.
+          it can&apos;t be enabled again. Clone it to run it again.
         </p>
       )}
       <Field aria-labelledby="trigger-schedule-mode-label">
-        <FieldTitle id="trigger-schedule-mode-label">Schedule Mode</FieldTitle>
+        <FieldTitle id="trigger-schedule-mode-label">Schedule mode</FieldTitle>
         <ButtonGroup>
           <Button
             type="button"
@@ -253,7 +253,7 @@ function TriggerCronFields({
 
           {simpleSchedule.frequency === "weekly" && (
             <FormSelectField
-              label="Day of Week"
+              label="Day of week"
               name="trigger-day-of-week"
               value={simpleSchedule.dayOfWeek}
               onValueChange={(value) =>
@@ -276,7 +276,7 @@ function TriggerCronFields({
 
           {simpleSchedule.frequency === "monthly" && (
             <FormSelectField
-              label="Day of Month"
+              label="Day of month"
               name="trigger-day-of-month"
               value={simpleSchedule.dayOfMonth}
               onValueChange={(value) =>
@@ -301,7 +301,7 @@ function TriggerCronFields({
 
       {scheduleMode === "advanced" && (
         <FormTextField
-          label="Cron Expression"
+          label="Cron expression"
           name="cronExpression"
           placeholder="0 9 * * *"
           value={cronExpression}
@@ -317,8 +317,8 @@ function TriggerCronFields({
           }
           description={
             <>
-              Format: minute hour day-of-month month day-of-week. Example:
-              &quot;0 9 * * *&quot; runs daily at 9:00 AM.
+              <code>minute hour day-of-month month day-of-week</code>.{" "}
+              <code>0 9 * * *</code> = daily at 9:00 AM.
             </>
           }
         />
@@ -347,7 +347,7 @@ function TriggerCronFields({
 
       {nextRunPreview && isCronValid && (
         <Field>
-          <FieldTitle>Next Run Preview</FieldTitle>
+          <FieldTitle>Next run preview</FieldTitle>
           <div className="text-sm text-muted-foreground p-2 bg-muted rounded-md">
             {nextRunPreview}
           </div>

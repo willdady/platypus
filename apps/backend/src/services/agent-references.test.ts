@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { resetMockDb, seedDb } from "../test-utils.ts";
-import { scrubDeletedAgentReference } from "./agent-references.ts";
+import { scrubDeletedResourceReference } from "./agent-references.ts";
 
-describe("scrubDeletedAgentReference", () => {
+describe("scrubDeletedResourceReference", () => {
   beforeEach(() => {
     resetMockDb();
     vi.clearAllMocks();
@@ -10,7 +10,6 @@ describe("scrubDeletedAgentReference", () => {
 
   it.each([
     ["skillIds", "skill-1"],
-    ["subAgentIds", "agent-9"],
     ["toolSetIds", "mcp-2"],
   ] as const)(
     "removes the id from %s on only the agents holding it",
@@ -22,7 +21,7 @@ describe("scrubDeletedAgentReference", () => {
         ],
       });
 
-      await scrubDeletedAgentReference(fake.handle as never, field, id);
+      await scrubDeletedResourceReference(fake.handle as never, field, id);
 
       const [holds, lacks] = fake.tables.agent;
       expect(holds[field]).toEqual(["kept"]);

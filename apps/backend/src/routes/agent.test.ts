@@ -10,6 +10,7 @@ import {
 import type { FakeDbOptions } from "../fake-db.ts";
 import app from "../server.ts";
 import { deleteAvatar, storeAvatar } from "../services/avatar.ts";
+import { RUN_HEARTBEAT_STALE_MS } from "../runs/agent-session-run-heartbeat.ts";
 
 vi.mock("../services/avatar.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/avatar.ts")>()),
@@ -59,6 +60,13 @@ describe("Agent Routes", () => {
     resourceId,
   });
 
+  const defaultProvider = {
+    id: "p1",
+    organizationId: orgId,
+    name: "Primary",
+    modelIds: [{ id: "m1" }],
+  };
+
   const world = ({
     role = "member",
     owner = "user-1",
@@ -69,8 +77,19 @@ describe("Agent Routes", () => {
     owner?: string;
     rows?: Store;
     options?: FakeDbOptions;
-  } = {}): FakeDb =>
-    seedDb(
+  } = {}): FakeDb => {
+    const provider = Object.hasOwn(rows, "provider")
+      ? rows.provider
+      : [defaultProvider];
+    const providerAttachments = provider
+      .filter((p) => p.organizationId === orgId)
+      .map((p) => ({
+        id: `att-provider-${String(p.id)}`,
+        workspaceId,
+        resourceType: "provider",
+        resourceId: p.id,
+      }));
+    return seedDb(
       {
         organization_member: [
           { id: "m1", userId: "user-1", organizationId: orgId, role },
@@ -79,19 +98,16 @@ describe("Agent Routes", () => {
           { id: workspaceId, organizationId: orgId, ownerId: owner },
           { id: "ws-2", organizationId: orgId, ownerId: owner },
         ],
-        provider: [
-          {
-            id: "p1",
-            workspaceId,
-            organizationId: null,
-            name: "Primary",
-            modelIds: [{ id: "m1" }],
-          },
-        ],
         ...rows,
+        provider,
+        attachment: [
+          ...(Object.hasOwn(rows, "attachment") ? rows.attachment : []),
+          ...providerAttachments,
+        ],
       },
       options,
     );
+  };
 
   const agentOf = (fake: FakeDb, id: string) =>
     fake.tables.agent.find((a) => a.id === id);
@@ -112,15 +128,13 @@ describe("Agent Routes", () => {
     provider: [
       {
         id: "p1",
-        workspaceId,
-        organizationId: null,
+        organizationId: orgId,
         name: "Primary",
         modelIds: [{ id: "m1" }],
       },
       {
         id: "foreign-p",
-        workspaceId: "ws-x",
-        organizationId: null,
+        organizationId: "org-2",
         name: "Theirs",
         modelIds: [{ id: "m1" }],
       },
@@ -172,6 +186,7 @@ describe("Agent Routes", () => {
       ["a Provider that does not exist", { providerId: "no-such-p" }],
       ["another org's Skill", { skillIds: ["foreign-s"] }],
       ["another org's MCP", { toolSetIds: ["foreign-m"] }],
+      ["the old chats Tool set id", { toolSetIds: ["chats"] }],
     ])("rejects %s and writes nothing", async (_, refs) => {
       mockSession();
       const fake = world({ rows: { ...foreignRows, agent: [] } });
@@ -212,15 +227,13 @@ describe("Agent Routes", () => {
           provider: [
             {
               id: "p1",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Primary",
               modelIds: [{ id: "m1" }],
             },
             {
               id: "p2",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Fallback",
               modelIds: [{ id: "m2" }],
             },
@@ -251,8 +264,7 @@ describe("Agent Routes", () => {
           provider: [
             {
               id: "p1",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Primary",
               modelIds: [{ id: "m1" }, { id: "m2" }],
             },
@@ -300,22 +312,19 @@ describe("Agent Routes", () => {
           provider: [
             {
               id: "p1",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Primary",
               modelIds: [{ id: "m1" }],
             },
             {
               id: "p2",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Fallback",
               modelIds: [{ id: "m2" }],
             },
             {
               id: "p3",
-              workspaceId: "ws-2",
-              organizationId: null,
+              organizationId: "org-2",
               name: "Elsewhere",
               modelIds: [{ id: "m3" }],
             },
@@ -347,8 +356,7 @@ describe("Agent Routes", () => {
           provider: [
             {
               id: "p1",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Primary",
               modelIds: [{ id: "m1" }],
             },
@@ -368,6 +376,55 @@ describe("Agent Routes", () => {
       );
     });
 
+    it("defaults Web search off and stores it when sent", async () => {
+      mockSession();
+      const fake = world({ rows: { agent: [] } });
+
+      const omitted = await send("POST", baseUrl, createBody);
+      expect(omitted.status).toBe(201);
+      expect(fake.tables.agent[0]).toMatchObject({ search: false });
+
+      const enabled = await send("POST", baseUrl, {
+        ...createBody,
+        name: "Searcher",
+        search: true,
+      });
+      expect(enabled.status).toBe(201);
+      expect(await enabled.json()).toMatchObject({ search: true });
+      expect(fake.tables.agent[1]).toMatchObject({ search: true });
+    });
+
+    it("rejects a non-boolean search on Agent create", async () => {
+      mockSession();
+      world({ rows: { agent: [] } });
+
+      const res = await send("POST", baseUrl, { ...createBody, search: "yes" });
+      expect(res.status).toBe(400);
+    });
+
+    it("refuses an Input placeholder on Agent create", async () => {
+      mockSession();
+      const fake = world({ rows: { agent: [] } });
+
+      const res = await send("POST", baseUrl, {
+        ...createBody,
+        inputPlaceholder: "Ask me anything",
+      });
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as {
+        error: Array<{ code: string; keys?: string[] }>;
+      };
+      expect(Object.keys(body)).toEqual(["error"]);
+      expect(body.error).toContainEqual(
+        expect.objectContaining({
+          code: "unrecognized_keys",
+          keys: ["inputPlaceholder"],
+        }),
+      );
+      expect(fake.tables.agent).toEqual([]);
+    });
+
     it("accepts the primary model when it is enabled", async () => {
       mockSession();
       const fake = world({
@@ -375,8 +432,7 @@ describe("Agent Routes", () => {
           provider: [
             {
               id: "p1",
-              workspaceId,
-              organizationId: null,
+              organizationId: orgId,
               name: "Primary",
               modelIds: [{ id: "m1" }],
             },
@@ -446,6 +502,7 @@ describe("Agent Routes", () => {
           ],
           attachment: [attachedHere("shared-1")],
           workspace_agent_pin: [{ workspaceId, agentId: "shared-1" }],
+          workspace_agent_hidden: [{ workspaceId, agentId: "agent-1" }],
         },
       });
 
@@ -457,14 +514,216 @@ describe("Agent Routes", () => {
             id: "agent-1",
             scope: "workspace",
             isPinned: false,
+            isHidden: true,
+            lastActiveAt: null,
+            isRunning: false,
           }),
           expect.objectContaining({
             id: "shared-1",
             scope: "organization",
             isPinned: true,
+            isHidden: false,
+            lastActiveAt: null,
+            isRunning: false,
           }),
         ],
       });
+    });
+
+    it("lists the newest interactive Session's lastActiveAt and leaves out A2A and Trigger-run Sessions", async () => {
+      mockSession();
+      world({
+        rows: {
+          agent: [
+            workspaceAgent(),
+            workspaceAgent({ id: "agent-2", name: "Agent 2" }),
+            workspaceAgent({ id: "agent-3", name: "Agent 3" }),
+          ],
+          agent_session: [
+            {
+              id: "interactive-old",
+              workspaceId,
+              agentId: "agent-1",
+              createdAt: new Date("2026-01-01T00:00:00.000Z"),
+              lastTurnAt: new Date("2026-01-02T00:00:00.000Z"),
+            },
+            {
+              id: "interactive-new",
+              workspaceId,
+              agentId: "agent-1",
+              createdAt: new Date("2026-03-01T00:00:00.000Z"),
+              lastTurnAt: null,
+            },
+            {
+              id: "interactive-latest-turn",
+              workspaceId,
+              agentId: "agent-1",
+              createdAt: new Date("2026-01-01T00:00:00.000Z"),
+              lastTurnAt: new Date("2026-05-01T00:00:00.000Z"),
+            },
+            {
+              id: "a2a-newer",
+              workspaceId,
+              agentId: "agent-1",
+              a2aEndpointId: "endpoint-1",
+              createdAt: new Date("2026-06-01T00:00:00.000Z"),
+            },
+            {
+              id: "trigger-newer",
+              workspaceId,
+              agentId: "agent-1",
+              triggerRunId: "run-1",
+              createdAt: new Date("2026-07-01T00:00:00.000Z"),
+            },
+            {
+              id: "a2a-only",
+              workspaceId,
+              agentId: "agent-2",
+              a2aEndpointId: "endpoint-1",
+              createdAt: new Date("2026-06-01T00:00:00.000Z"),
+            },
+            {
+              id: "trigger-only",
+              workspaceId,
+              agentId: "agent-2",
+              triggerRunId: "run-2",
+              createdAt: new Date("2026-07-01T00:00:00.000Z"),
+            },
+          ],
+        },
+      });
+
+      const res = await app.request(baseUrl);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: {
+          id: string;
+          lastActiveAt: string | null;
+          isRunning: boolean;
+        }[];
+      };
+      const byId = Object.fromEntries(body.results.map((row) => [row.id, row]));
+      expect(byId["agent-1"].lastActiveAt).toBe("2026-05-01T00:00:00.000Z");
+      expect(byId["agent-2"].lastActiveAt).toBeNull();
+      expect(byId["agent-3"].lastActiveAt).toBeNull();
+      expect(byId["agent-3"].isRunning).toBe(false);
+    });
+
+    it("marks an Agent running in any kind of Session, ignoring stale heartbeats", async () => {
+      mockSession();
+      const fresh = new Date();
+      const stale = new Date(Date.now() - RUN_HEARTBEAT_STALE_MS - 1_000);
+      const ids = [
+        "running-interactive",
+        "running-a2a",
+        "running-trigger",
+        "running-stale",
+        "idle-fresh",
+      ];
+      world({
+        rows: {
+          agent: ids.map((id) => workspaceAgent({ id, name: id })),
+          agent_session: [
+            {
+              id: "s1",
+              workspaceId,
+              agentId: "running-interactive",
+              status: "running",
+              runHeartbeatAt: fresh,
+            },
+            {
+              id: "s2",
+              workspaceId,
+              agentId: "running-a2a",
+              status: "running",
+              runHeartbeatAt: fresh,
+              a2aEndpointId: "endpoint-1",
+            },
+            {
+              id: "s3",
+              workspaceId,
+              agentId: "running-trigger",
+              status: "running",
+              runHeartbeatAt: fresh,
+              triggerRunId: "run-1",
+            },
+            {
+              id: "s4",
+              workspaceId,
+              agentId: "running-stale",
+              status: "running",
+              runHeartbeatAt: stale,
+            },
+            {
+              id: "s5",
+              workspaceId,
+              agentId: "idle-fresh",
+              status: "succeeded",
+              runHeartbeatAt: fresh,
+            },
+          ],
+        },
+      });
+
+      const res = await app.request(baseUrl);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: { id: string; isRunning: boolean }[];
+      };
+      expect(
+        Object.fromEntries(body.results.map((row) => [row.id, row.isRunning])),
+      ).toEqual({
+        "running-interactive": true,
+        "running-a2a": true,
+        "running-trigger": true,
+        "running-stale": false,
+        "idle-fresh": false,
+      });
+    });
+
+    it("lists a Shared Agent's activity from this Workspace only", async () => {
+      mockSession();
+      world({
+        rows: {
+          agent: [sharedAgent()],
+          attachment: [attachedHere("shared-1")],
+          agent_session: [
+            {
+              id: "here",
+              workspaceId,
+              agentId: "shared-1",
+              createdAt: new Date("2026-01-01T00:00:00.000Z"),
+              lastTurnAt: new Date("2026-02-01T00:00:00.000Z"),
+            },
+            {
+              id: "elsewhere",
+              workspaceId: "ws-2",
+              agentId: "shared-1",
+              status: "running",
+              runHeartbeatAt: new Date(),
+              createdAt: new Date("2026-04-01T00:00:00.000Z"),
+              lastTurnAt: new Date("2026-05-01T00:00:00.000Z"),
+            },
+          ],
+        },
+      });
+
+      const res = await app.request(baseUrl);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        results: {
+          id: string;
+          lastActiveAt: string | null;
+          isRunning: boolean;
+        }[];
+      };
+      expect(body.results).toEqual([
+        expect.objectContaining({
+          id: "shared-1",
+          lastActiveAt: "2026-02-01T00:00:00.000Z",
+          isRunning: false,
+        }),
+      ]);
     });
   });
 
@@ -535,6 +794,29 @@ describe("Agent Routes", () => {
     const put = (id: string, payload: unknown = updateBody) =>
       send("PUT", `${baseUrl}/${id}`, payload);
 
+    it("refuses an Input placeholder on Agent update", async () => {
+      mockSession();
+      const fake = world({ rows: { agent: [workspaceAgent()] } });
+
+      const res = await put("agent-1", {
+        ...updateBody,
+        inputPlaceholder: "Ask me anything",
+      });
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as {
+        error: Array<{ code: string; keys?: string[] }>;
+      };
+      expect(Object.keys(body)).toEqual(["error"]);
+      expect(body.error).toContainEqual(
+        expect.objectContaining({
+          code: "unrecognized_keys",
+          keys: ["inputPlaceholder"],
+        }),
+      );
+      expect(agentOf(fake, "agent-1")).toMatchObject({ name: "Agent 1" });
+    });
+
     const rows = (agents: Store[string] = []) => ({
       agent: [
         workspaceAgent(),
@@ -549,6 +831,7 @@ describe("Agent Routes", () => {
       ["another org's Provider", { providerId: "foreign-p" }],
       ["another org's Skill", { skillIds: ["foreign-s"] }],
       ["another org's MCP", { toolSetIds: ["foreign-m"] }],
+      ["the old chats Tool set id", { toolSetIds: ["chats"] }],
     ])(
       "rejects switching to %s and leaves the agent unchanged",
       async (_, refs) => {
@@ -641,6 +924,26 @@ describe("Agent Routes", () => {
       },
     );
 
+    it("updates Web search and leaves it alone when the update omits it", async () => {
+      mockSession();
+      const fake = world({
+        rows: rows([workspaceAgent({ id: "agent-1", search: false })]),
+      });
+
+      const enabled = await put("agent-1", { ...updateBody, search: true });
+      expect(enabled.status).toBe(200);
+      expect(await enabled.json()).toMatchObject({ search: true });
+      expect(agentOf(fake, "agent-1")).toMatchObject({ search: true });
+
+      const omitted = await put("agent-1", updateBody);
+      expect(omitted.status).toBe(200);
+      expect(agentOf(fake, "agent-1")).toMatchObject({ search: true });
+
+      const disabled = await put("agent-1", { ...updateBody, search: false });
+      expect(disabled.status).toBe(200);
+      expect(agentOf(fake, "agent-1")).toMatchObject({ search: false });
+    });
+
     it("persists a cleared temperature as null instead of keeping the old value (#263)", async () => {
       mockSession();
       const fake = world({
@@ -714,54 +1017,6 @@ describe("Agent Routes", () => {
 
       expect(res.status).toBe(404);
       expect(agentOf(fake, "agent-2")).toMatchObject({ name: "Elsewhere" });
-    });
-  });
-
-  describe("DELETE /:agentId", () => {
-    const rows = {
-      agent: [
-        workspaceAgent({ avatarKey: "avatar-1" }),
-        sharedAgent(),
-        sharedAgent({ id: "shared-2", name: "Unattached" }),
-        workspaceAgent({
-          id: "agent-2",
-          name: "Elsewhere",
-          workspaceId: "ws-2",
-          subAgentIds: ["agent-1", "shared-1"],
-        }),
-      ],
-      attachment: [attachedHere("shared-1")],
-    };
-
-    const remove = (id: string) =>
-      app.request(`${baseUrl}/${id}`, { method: "DELETE" });
-
-    it("should delete a workspace agent, its avatar, and references to it", async () => {
-      mockSession();
-      const fake = world({ rows });
-
-      const res = await remove("agent-1");
-
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ message: "Agent deleted" });
-      expect(agentOf(fake, "agent-1")).toBeUndefined();
-      expect(agentOf(fake, "agent-2")?.subAgentIds).toEqual(["shared-1"]);
-      expect(deleteAvatar).toHaveBeenCalledWith("avatar-1");
-    });
-
-    it.each([
-      ["a shared agent not attached here", "shared-2", 404],
-      ["an attached shared agent (locked)", "shared-1", 403],
-      ["another workspace's agent", "agent-2", 404],
-    ])("refuses %s", async (_label, id, status) => {
-      mockSession();
-      const fake = world({ role: "admin", rows });
-
-      const res = await remove(id);
-
-      expect(res.status).toBe(status);
-      expect(fake.tables.agent).toHaveLength(4);
-      expect(deleteAvatar).not.toHaveBeenCalled();
     });
   });
 
@@ -903,10 +1158,12 @@ describe("Agent Routes", () => {
       owner = "user-1",
       role = "member",
       pins = [],
+      hidden = [],
     }: {
       owner?: string;
       role?: "admin" | "member";
       pins?: { workspaceId: string; agentId: string }[];
+      hidden?: { workspaceId: string; agentId: string }[];
     } = {}): FakeDb =>
       world({
         owner,
@@ -923,12 +1180,19 @@ describe("Agent Routes", () => {
             { ...attachedHere("shared-1"), id: "att-2", workspaceId: "ws-2" },
           ],
           workspace_agent_pin: pins,
+          workspace_agent_hidden: hidden,
         },
         options: {
           unique: {
             workspace_agent_pin: [
               {
                 name: "workspace_agent_pin_workspace_id_agent_id_pk",
+                columns: ["workspace_id", "agent_id"],
+              },
+            ],
+            workspace_agent_hidden: [
+              {
+                name: "workspace_agent_hidden_workspace_id_agent_id_pk",
                 columns: ["workspace_id", "agent_id"],
               },
             ],
@@ -1040,6 +1304,190 @@ describe("Agent Routes", () => {
     );
   });
 
+  describe("hidden routes", () => {
+    const hide = (
+      agentId: string,
+      method: "PUT" | "DELETE",
+      ws = workspaceId,
+    ) =>
+      app.request(
+        `/organizations/${orgId}/workspaces/${ws}/agents/${agentId}/hidden`,
+        { method },
+      );
+    const pin = (agentId: string, method: "PUT" | "DELETE", ws = workspaceId) =>
+      app.request(
+        `/organizations/${orgId}/workspaces/${ws}/agents/${agentId}/pin`,
+        { method },
+      );
+    const hidden = (fake: FakeDb) =>
+      fake.tables.workspace_agent_hidden.map((p) => [p.workspaceId, p.agentId]);
+    const pinned = (fake: FakeDb) =>
+      fake.tables.workspace_agent_pin.map((p) => [p.workspaceId, p.agentId]);
+    const listedHidden = async (ws = workspaceId) => {
+      const res = await app.request(
+        `/organizations/${orgId}/workspaces/${ws}/agents`,
+      );
+      const { results } = (await res.json()) as {
+        results: { id: string; isHidden: boolean }[];
+      };
+      return Object.fromEntries(results.map((a) => [a.id, a.isHidden]));
+    };
+
+    const hiddenWorld = ({
+      owner = "user-1",
+      role = "member",
+      pins = [],
+      hiddenRows = [],
+    }: {
+      owner?: string;
+      role?: "admin" | "member";
+      pins?: { workspaceId: string; agentId: string }[];
+      hiddenRows?: { workspaceId: string; agentId: string }[];
+    } = {}): FakeDb =>
+      world({
+        owner,
+        role,
+        rows: {
+          agent: [
+            workspaceAgent({ name: "Mine" }),
+            otherWorkspaceAgent(),
+            sharedAgent(),
+            sharedAgent({ id: "shared-2", name: "Unattached" }),
+          ],
+          attachment: [
+            attachedHere("shared-1"),
+            { ...attachedHere("shared-1"), id: "att-2", workspaceId: "ws-2" },
+          ],
+          workspace_agent_pin: pins,
+          workspace_agent_hidden: hiddenRows,
+        },
+        options: {
+          unique: {
+            workspace_agent_pin: [
+              {
+                name: "workspace_agent_pin_workspace_id_agent_id_pk",
+                columns: ["workspace_id", "agent_id"],
+              },
+            ],
+            workspace_agent_hidden: [
+              {
+                name: "workspace_agent_hidden_workspace_id_agent_id_pk",
+                columns: ["workspace_id", "agent_id"],
+              },
+            ],
+          },
+        },
+      });
+
+    it.each([
+      ["a Workspace Agent", "agent-1"],
+      ["an attached Shared Agent", "shared-1"],
+    ])("the Owner hides and unhides %s", async (_label, id) => {
+      mockSession();
+      const fake = hiddenWorld();
+
+      const hideRes = await hide(id, "PUT");
+      expect(hideRes.status).toBe(200);
+      expect(await hideRes.json()).toEqual({ message: "Agent hidden" });
+      expect(hidden(fake)).toEqual([[workspaceId, id]]);
+      expect((await listedHidden())[id]).toBe(true);
+
+      const unhideRes = await hide(id, "DELETE");
+      expect(unhideRes.status).toBe(200);
+      expect(await unhideRes.json()).toEqual({ message: "Agent unhidden" });
+      expect(hidden(fake)).toEqual([]);
+      expect((await listedHidden())[id]).toBe(false);
+    });
+
+    it("hides and unhides idempotently", async () => {
+      mockSession();
+      const fake = hiddenWorld();
+
+      expect((await hide("agent-1", "PUT")).status).toBe(200);
+      expect((await hide("agent-1", "PUT")).status).toBe(200);
+      expect(hidden(fake)).toEqual([[workspaceId, "agent-1"]]);
+
+      expect((await hide("agent-1", "DELETE")).status).toBe(200);
+      expect((await hide("agent-1", "DELETE")).status).toBe(200);
+      expect(hidden(fake)).toEqual([]);
+    });
+
+    it("hiding a pinned Agent removes the pin in the same transaction", async () => {
+      mockSession();
+      const fake = hiddenWorld({
+        pins: [{ workspaceId, agentId: "agent-1" }],
+      });
+
+      expect((await hide("agent-1", "PUT")).status).toBe(200);
+
+      expect(hidden(fake)).toEqual([[workspaceId, "agent-1"]]);
+      expect(pinned(fake)).toEqual([]);
+    });
+
+    it("pinning a hidden Agent removes the hidden mark in the same transaction", async () => {
+      mockSession();
+      const fake = hiddenWorld({
+        hiddenRows: [{ workspaceId, agentId: "agent-1" }],
+      });
+
+      expect((await pin("agent-1", "PUT")).status).toBe(200);
+
+      expect(pinned(fake)).toEqual([[workspaceId, "agent-1"]]);
+      expect(hidden(fake)).toEqual([]);
+    });
+
+    it("unpinning does not hide and unhiding does not pin", async () => {
+      mockSession();
+      const fake = hiddenWorld({
+        pins: [{ workspaceId, agentId: "agent-1" }],
+      });
+
+      expect((await pin("agent-1", "DELETE")).status).toBe(200);
+      expect(hidden(fake)).toEqual([]);
+
+      expect((await hide("agent-1", "PUT")).status).toBe(200);
+      expect((await hide("agent-1", "DELETE")).status).toBe(200);
+      expect(pinned(fake)).toEqual([]);
+    });
+
+    it("hides a Shared Agent in this Workspace only", async () => {
+      mockSession();
+      hiddenWorld();
+
+      await hide("shared-1", "PUT");
+
+      expect((await listedHidden())["shared-1"]).toBe(true);
+      expect((await listedHidden("ws-2"))["shared-1"]).toBe(false);
+    });
+
+    it.each([
+      ["another Workspace's Agent", "agent-2"],
+      ["an unattached Shared Agent", "shared-2"],
+      ["a missing Agent", "nope"],
+    ])("404s hiding %s", async (_label, id) => {
+      mockSession();
+      const fake = hiddenWorld();
+
+      expect((await hide(id, "PUT")).status).toBe(404);
+      expect(hidden(fake)).toEqual([]);
+    });
+
+    it.each(["PUT", "DELETE"] as const)(
+      "refuses %s from an Org Admin who is not the Workspace Owner",
+      async (method) => {
+        mockSession();
+        const fake = hiddenWorld({
+          owner: "someone-else",
+          role: "admin",
+          hiddenRows: [{ workspaceId, agentId: "agent-1" }],
+        });
+
+        expect((await hide("agent-1", method)).status).toBe(403);
+        expect(hidden(fake)).toEqual([[workspaceId, "agent-1"]]);
+      },
+    );
+  });
+
   describe("POST /:agentId/promote", () => {
     const promote = (id = "agent-1") =>
       app.request(`${baseUrl}/${id}/promote`, { method: "POST" });
@@ -1103,8 +1551,12 @@ describe("Agent Routes", () => {
         workspaceId,
         organizationId: null,
       });
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
-      expect(fake.tables.attachment ?? []).toEqual([]);
+      expect(fake.tables.attachment).toEqual([
+        expect.objectContaining({
+          resourceType: "provider",
+          resourceId: "p1",
+        }),
+      ]);
     });
 
     it("re-scopes the agent to org and auto-attaches the origin workspace", async () => {
@@ -1128,13 +1580,13 @@ describe("Agent Routes", () => {
         organizationId: orgId,
         workspaceId: null,
       });
-      expect(fake.tables.attachment).toEqual([
+      expect(fake.tables.attachment).toContainEqual(
         expect.objectContaining({
           workspaceId,
           resourceType: "agent",
           resourceId: "agent-1",
         }),
-      ]);
+      );
     });
 
     it("refuses promotion when the primary model is not enabled on the shared provider", async () => {

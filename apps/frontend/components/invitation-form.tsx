@@ -2,15 +2,16 @@
 
 import {
   Field,
-  FieldLabel,
   FieldGroup,
   FieldSet,
   FieldError,
   FieldDescription,
+  FieldTitle,
 } from "@/components/ui/field";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { ListError, ListState } from "@/components/list-state";
 import { SwitchGridSkeleton } from "@/components/form-skeleton";
 import Link from "next/link";
@@ -105,7 +106,7 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
       }}
       className="flex flex-col gap-4 border p-4 rounded-lg bg-muted/30"
     >
-      <h2 className="font-semibold">Invite User to Organization</h2>
+      <h2 className="font-semibold">Invite user to Organization</h2>
       <FieldSet>
         <FieldGroup className="gap-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -133,12 +134,21 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
             />
           </div>
 
-          <Field data-invalid={!!validationErrors.blueprintIds}>
-            <FieldLabel htmlFor="blueprints">Blueprints (optional)</FieldLabel>
-            <FieldDescription>
-              Provision the member&apos;s new workspace from one or more
-              blueprints. They apply top to bottom — when two set the same
-              workspace setting, the later one wins.
+          <Field
+            aria-labelledby="invitation-blueprints-label"
+            aria-describedby={
+              validationErrors.blueprintIds
+                ? "invitation-blueprints-description invitation-blueprints-error"
+                : "invitation-blueprints-description"
+            }
+            data-invalid={!!validationErrors.blueprintIds}
+          >
+            <FieldTitle id="invitation-blueprints-label">
+              Blueprints (optional)
+            </FieldTitle>
+            <FieldDescription id="invitation-blueprints-description">
+              One or more Blueprints for the member&apos;s new Workspace.
+              Applied top to bottom; the last one wins on conflicts.
             </FieldDescription>
 
             {blueprintsLoading ? (
@@ -158,7 +168,7 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
                 variant="empty"
                 action={
                   <Button asChild variant="outline" size="sm">
-                    <Link href={orgRoutes(orgId).settings.blueprints}>
+                    <Link href={orgRoutes(orgId).settings.createBlueprint}>
                       Create one
                     </Link>
                   </Button>
@@ -192,51 +202,50 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
                       Application order
                     </p>
                     <ol className="flex flex-col gap-2">
-                      {blueprintIds.map((id, index) => (
-                        <li
-                          key={id}
-                          className="flex items-center gap-2 rounded-md border bg-background px-3 py-2"
-                        >
-                          <span className="text-xs text-muted-foreground w-4">
-                            {index + 1}.
-                          </span>
-                          <span className="flex-1 text-sm">
-                            {blueprintsById.get(id)?.name ?? id}
-                          </span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={isSubmitting || index === 0}
-                            onClick={() => moveBlueprint(index, -1)}
-                            aria-label="Move earlier"
+                      {blueprintIds.map((id, index) => {
+                        const blueprintName =
+                          blueprintsById.get(id)?.name ?? id;
+                        return (
+                          <li
+                            key={id}
+                            className="flex items-center gap-2 rounded-md border bg-background px-3 py-2"
                           >
-                            <ArrowUp />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={
-                              isSubmitting || index === blueprintIds.length - 1
-                            }
-                            onClick={() => moveBlueprint(index, 1)}
-                            aria-label="Move later"
-                          >
-                            <ArrowDown />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            disabled={isSubmitting}
-                            onClick={() => toggleBlueprint(id, false)}
-                            aria-label="Remove"
-                          >
-                            <X />
-                          </Button>
-                        </li>
-                      ))}
+                            <span className="text-xs text-muted-foreground w-4">
+                              {index + 1}.
+                            </span>
+                            <span className="flex-1 text-sm">
+                              {blueprintName}
+                            </span>
+                            <IconAction
+                              label={`Move ${blueprintName} earlier`}
+                              size="icon-xs"
+                              disabled={isSubmitting || index === 0}
+                              onClick={() => moveBlueprint(index, -1)}
+                            >
+                              <ArrowUp />
+                            </IconAction>
+                            <IconAction
+                              label={`Move ${blueprintName} later`}
+                              size="icon-xs"
+                              disabled={
+                                isSubmitting ||
+                                index === blueprintIds.length - 1
+                              }
+                              onClick={() => moveBlueprint(index, 1)}
+                            >
+                              <ArrowDown />
+                            </IconAction>
+                            <IconAction
+                              label={`Remove ${blueprintName}`}
+                              size="icon-xs"
+                              disabled={isSubmitting}
+                              onClick={() => toggleBlueprint(id, false)}
+                            >
+                              <X />
+                            </IconAction>
+                          </li>
+                        );
+                      })}
                     </ol>
                   </div>
                 )}
@@ -244,7 +253,9 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
             )}
 
             {validationErrors.blueprintIds && (
-              <FieldError>{validationErrors.blueprintIds}</FieldError>
+              <FieldError id="invitation-blueprints-error">
+                {validationErrors.blueprintIds}
+              </FieldError>
             )}
           </Field>
         </FieldGroup>

@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AttachSharedResourceDialog } from "@/components/attach-shared-resource-dialog";
+import { sharedLabel } from "@/lib/attachment-resource";
 import type {
   DeleteGuard,
   NamedResource,
@@ -33,6 +34,7 @@ export function AttachSharedAction<
   label,
   resources,
   onAttached,
+  variant = "outline",
 }: {
   orgId: string;
   workspaceId: string;
@@ -40,6 +42,7 @@ export function AttachSharedAction<
   label: string;
   resources: readonly T[];
   onAttached: () => void;
+  variant?: "default" | "outline";
 }) {
   const [open, setOpen] = useState(false);
   const attachedIds = resources
@@ -48,7 +51,7 @@ export function AttachSharedAction<
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant={variant} onClick={() => setOpen(true)}>
         <Link2 /> {label}
       </Button>
       <AttachSharedResourceDialog
@@ -71,40 +74,56 @@ export function DetachSharedDialog<T extends NamedResource>({
   detach,
   noun,
   canDetach,
+  keepsSessions = false,
   orgSettingsHref,
 }: {
   detach: DeleteFlow<T>;
   noun: string;
   canDetach: boolean;
+  keepsSessions?: boolean;
   orgSettingsHref: (target: T) => string;
 }) {
   return (
     <Dialog
       open={detach.open}
       onOpenChange={(open) => {
-        if (!open) detach.close();
+        if (!open && !detach.deleting) detach.close();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        onPointerDownOutside={(e) => {
+          if (detach.deleting) e.preventDefault();
+        }}
+        onEscapeKeyDown={(e) => {
+          if (detach.deleting) e.preventDefault();
+        }}
+        showCloseButton={!detach.deleting}
+      >
         <DialogHeader>
-          <DialogTitle>Detach shared {noun}</DialogTitle>
+          <DialogTitle>Detach {sharedLabel(noun)}</DialogTitle>
           <DialogDescription>
             {detach.target && (
               <>
                 Detach <strong>{detach.target.name}</strong> from this
-                workspace? The shared {noun} itself is not deleted; it just
-                stops appearing here.
+                workspace? The {sharedLabel(noun)} itself is not deleted; it
+                just stops appearing here.
+                {keepsSessions &&
+                  " Its sessions here are kept and become read-only."}
               </>
             )}
           </DialogDescription>
         </DialogHeader>
         {detach.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {detach.error}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{detach.error}</AlertDescription>
+          </Alert>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={detach.close}>
+          <Button
+            variant="outline"
+            onClick={detach.close}
+            disabled={detach.deleting}
+          >
             Close
           </Button>
           {canDetach && detach.target && (
@@ -114,7 +133,7 @@ export function DetachSharedDialog<T extends NamedResource>({
               onClick={detach.confirm}
             >
               <Unlink />
-              Detach
+              {detach.deleting ? "Detaching..." : "Detach"}
             </Button>
           )}
           {canDetach && detach.target && (
@@ -132,10 +151,9 @@ export function DetachSharedDialog<T extends NamedResource>({
 }
 
 const BLOCKER_LABEL: Record<PromoteBlocker["type"], string> = {
-  provider: "Provider",
   skill: "Skill",
   subAgent: "Sub-Agent",
-  mcp: "MCP tool set",
+  mcp: "MCP server",
 };
 
 export function PromoteSharedDialog<T extends NamedResource>({
@@ -149,10 +167,18 @@ export function PromoteSharedDialog<T extends NamedResource>({
     <Dialog
       open={!!promote.selected}
       onOpenChange={(open) => {
-        if (!open) promote.close();
+        if (!open && !promote.promoting) promote.close();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        onPointerDownOutside={(e) => {
+          if (promote.promoting) e.preventDefault();
+        }}
+        onEscapeKeyDown={(e) => {
+          if (promote.promoting) e.preventDefault();
+        }}
+        showCloseButton={!promote.promoting}
+      >
         <DialogHeader>
           <DialogTitle>Promote to organization</DialogTitle>
           <DialogDescription>
@@ -182,16 +208,20 @@ export function PromoteSharedDialog<T extends NamedResource>({
           </Alert>
         )}
         {promote.error && promote.blockers.length === 0 && (
-          <p role="alert" className="text-sm text-destructive">
-            {promote.error}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{promote.error}</AlertDescription>
+          </Alert>
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={promote.close}>
+          <Button
+            variant="outline"
+            onClick={promote.close}
+            disabled={promote.promoting}
+          >
             Cancel
           </Button>
           <Button onClick={promote.confirm} disabled={promote.promoting}>
-            Promote
+            {promote.promoting ? "Promoting..." : "Promote"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -212,7 +242,7 @@ export function DeleteBlockedDialog<T extends NamedResource>({
     <ConfirmDialog
       open={!!guard.blocked}
       onOpenChange={(open) => !open && guard.clear()}
-      title={`Can't delete shared ${noun}`}
+      title={`Can't delete ${sharedLabel(noun)}`}
       description={
         guard.blocked
           ? `“${guard.blocked.item.name}” is shared with ${guard.blocked.count} workspace${

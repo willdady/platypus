@@ -1108,3 +1108,82 @@ describe("the step-ceiling stop over a real multi-step stream", () => {
     expect(message?.metadata).not.toHaveProperty("stoppedAtStepLimit");
   });
 });
+
+describe("delegated Session references", () => {
+  it("puts a delegated Session id on each tool result and tool error for its own Tool call", () => {
+    const mapping = new Map([["call-1", "delegated-1"]]);
+    const extract = createMessageMetadata({
+      stepCeiling: 3,
+      agentId: "agent-1",
+      delegatedSessions: () => mapping,
+    });
+
+    const resultPart = {
+      type: "tool-result",
+      toolCallId: "call-1",
+      toolName: "delegate",
+      input: {},
+      output: "ok",
+    } as unknown as Parameters<typeof extract>[0]["part"];
+    const errorPart = {
+      type: "tool-error",
+      toolCallId: "call-1",
+      toolName: "delegate",
+      input: {},
+      error: new Error("failed"),
+    } as unknown as Parameters<typeof extract>[0]["part"];
+    const otherPart = {
+      type: "tool-result",
+      toolCallId: "call-2",
+      toolName: "other",
+      input: {},
+      output: "ok",
+    } as unknown as Parameters<typeof extract>[0]["part"];
+
+    expect(extract({ part: resultPart })).toMatchObject({
+      delegatedSessions: { "call-1": "delegated-1" },
+    });
+    expect(extract({ part: errorPart })).toMatchObject({
+      delegatedSessions: { "call-1": "delegated-1" },
+    });
+    expect(extract({ part: otherPart })).toBeUndefined();
+  });
+
+  it("records the mapping on a preliminary tool result as the delegated task grows", async () => {
+    const result = streamText({
+      model: mockModel([
+        toolCallStep(usage(1_000, 30)),
+        answerStep(usage(4_200, 70)),
+      ]),
+      prompt: "Ping.",
+      tools: {
+        ping: tool({
+          description: "Stream a progress update.",
+          inputSchema: z.object({}),
+          execute: async function* () {
+            await Promise.resolve();
+            yield "working";
+            return "done";
+          },
+        }),
+      },
+      stopWhen: [stepCountIs(5)],
+    });
+    const mapping = new Map([["call-1", "delegated-1"]]);
+
+    const message = await lastSnapshot(
+      toUIMessageStream({
+        stream: result.stream,
+        messageMetadata: createMessageMetadata({
+          stepCeiling: 3,
+          agentId: "agent-1",
+          delegatedSessions: () => mapping,
+        }),
+      }),
+    );
+
+    expect(message?.metadata?.delegatedSessions).toEqual({
+      "call-1": "delegated-1",
+    });
+  });
+});

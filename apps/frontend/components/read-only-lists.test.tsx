@@ -7,121 +7,15 @@ import {
   mockScopedSWR,
   resetListHarness,
   renderList,
-  expectEntryActionVariant,
 } from "@/test/list-test-harness";
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
 
-import { ContextsList } from "./contexts-list";
 import { WorkspaceList } from "./workspace-list";
 import { PluginsList } from "./plugins-list";
 
 beforeEach(resetListHarness);
-
-describe("ContextsList", () => {
-  const workspaceContext = {
-    id: "ctx1",
-    workspaceId: "ws1",
-    workspaceName: "Engineering",
-    organizationName: "Acme",
-  };
-
-  const addContext = () =>
-    screen.getByRole("link", { name: /Add workspace context/ });
-
-  it("lists each workspace context under its organization", async () => {
-    mockScopedSWR({ contexts: [workspaceContext] }, { strict: true });
-    await renderList(<ContextsList />);
-
-    expect(screen.getByText("Engineering")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Engineering/ })).toHaveAttribute(
-      "href",
-      "/settings/contexts/ctx1",
-    );
-    expect(screen.getByText("Acme")).toBeInTheDocument();
-  });
-
-  it("offers Edit in the card's menu", async () => {
-    mockScopedSWR({ contexts: [workspaceContext] }, { strict: true });
-    await renderList(<ContextsList />);
-
-    expect(
-      screen.getByRole("button", { name: "Actions for Engineering" }),
-    ).toBeInTheDocument();
-  });
-
-  it("leaves out a context that belongs to no workspace", async () => {
-    mockScopedSWR(
-      {
-        contexts: [{ id: "ctx2", workspaceId: null, workspaceName: null }],
-      },
-      { strict: true },
-    );
-    await renderList(<ContextsList />);
-
-    expect(screen.getByText("No workspace contexts yet.")).toBeInTheDocument();
-  });
-
-  it("offers the create CTA when there are none", async () => {
-    mockScopedSWR({ contexts: [] }, { strict: true });
-    await renderList(<ContextsList />);
-
-    expect(screen.getByText("No workspace contexts yet.")).toBeInTheDocument();
-    expect(addContext()).toBeInTheDocument();
-  });
-
-  it("keeps the create CTA below a populated list, outlined", async () => {
-    mockScopedSWR({ contexts: [workspaceContext] }, { strict: true });
-    await renderList(<ContextsList />);
-
-    expectEntryActionVariant(addContext(), "populated");
-  });
-
-  it("holds the row space with skeletons while the read is in flight", async () => {
-    mockScopedSWR({ contexts: { isLoading: true } }, { strict: true });
-    await renderList(<ContextsList />);
-
-    expect(
-      screen.getByRole("status", { name: "Loading workspace contexts" }),
-    ).toBeInTheDocument();
-    expect(addContext()).toBeInTheDocument();
-    expect(
-      screen.queryByText("No workspace contexts yet."),
-    ).not.toBeInTheDocument();
-  });
-
-  it("says the read failed rather than rendering nothing", async () => {
-    mockScopedSWR({ contexts: { error: new Error("500") } }, { strict: true });
-    await renderList(<ContextsList />);
-
-    expect(
-      screen.getByText("Failed to load workspace contexts. 500"),
-    ).toBeInTheDocument();
-    expect(addContext()).toBeInTheDocument();
-    expect(
-      screen.queryByText("No workspace contexts yet."),
-    ).not.toBeInTheDocument();
-  });
-
-  it("keeps the rows when only a revalidation fails", async () => {
-    mockScopedSWR(
-      {
-        contexts: {
-          data: { results: [workspaceContext] },
-          error: new Error("500"),
-        },
-      },
-      { strict: true },
-    );
-    await renderList(<ContextsList />);
-
-    expect(screen.getByText("Engineering")).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Failed to load workspace contexts/),
-    ).not.toBeInTheDocument();
-  });
-});
 
 describe("WorkspaceList", () => {
   const workspace = (id: string, name: string) =>

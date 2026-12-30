@@ -135,16 +135,22 @@ const seed = () =>
       provider: [
         {
           id: "p-1",
-          workspaceId: "ws-1",
-          organizationId: null,
+          organizationId: "org-1",
           name: "Test",
           providerType: "OpenAI",
           apiKey: "sk-test",
           apiMode: "responses",
           searchSource: "native",
           modelIds: [{ id: "gpt-test", passthroughFileTypes: [] }],
-          taskModelId: "gpt-test",
           memoryExtractionModelId: "gpt-test",
+        },
+      ],
+      attachment: [
+        {
+          id: "att-p-1",
+          workspaceId: "ws-1",
+          resourceType: "provider",
+          resourceId: "p-1",
         },
       ],
       agent: [
@@ -182,11 +188,11 @@ const seed = () =>
     },
     {
       unique: {
-        chat: [{ name: "chat_pkey", columns: ["id"] }],
+        agent_session: [{ name: "agent_session_pkey", columns: ["id"] }],
         a2a_task: [
           {
-            name: "idx_a2a_task_chat_id_message_id",
-            columns: ["chatId", "messageId"],
+            name: "idx_a2a_task_agent_session_id_message_id",
+            columns: ["agentSessionId", "messageId"],
           },
         ],
       },

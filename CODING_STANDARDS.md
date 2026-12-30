@@ -18,6 +18,10 @@ The diff follows the convention skill for each area it touches. Read the matchin
 
 Reuse beats re-creation: flag a hand-rolled version of something a shared component already does (`row-actions-menu.tsx`, `disabled-badge.tsx`), and logic that repeats a sibling's (one tool renderer restating another's error handling).
 
+## Design principles
+
+Check the diff against `CLAUDE.md` § Design principles. Flag a new knob the ticket didn't ask for, and a caught error that reads as empty or successful.
+
 ## Docs ride with the change
 
 Check the diff against the table in `CLAUDE.md` § Documentation. Also flag, when there is no matching `apps/docs/content` edit:

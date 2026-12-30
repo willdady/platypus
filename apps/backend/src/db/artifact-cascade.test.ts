@@ -11,8 +11,14 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "chat" ("id", "workspace_id", "title")
-      VALUES ('chat-1', 'ws-1', 'Source'), ('chat-2', 'ws-1', 'Later');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'org-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p1' || '-' || 'ws-1', 'ws-1', 'provider', 'p1');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
+      VALUES ('chat-1', 'ws-1', 'agent-1'), ('chat-2', 'ws-1', 'agent-1');
   `);
 }, 60_000);
 afterAll(() => pg.close());
@@ -21,23 +27,23 @@ const count = async (table: string) =>
   (await pg.query<{ n: number }>(`SELECT count(*)::int AS n FROM "${table}"`))
     .rows[0].n;
 
-const artifactWithVersion = (id: string, chatId = "chat-1") =>
+const artifactWithVersion = (id: string, agentSessionId = "chat-1") =>
   pg.exec(`
-    INSERT INTO "artifact" ("id", "workspace_id", "source_chat_id", "title", "type")
-      VALUES ('${id}', 'ws-1', '${chatId}', 'Plan', 'markdown');
+    INSERT INTO "artifact" ("id", "workspace_id", "source_agent_session_id", "title", "type")
+      VALUES ('${id}', 'ws-1', '${agentSessionId}', 'Plan', 'markdown');
     INSERT INTO "artifact_version" ("id", "artifact_id", "version", "content", "author")
       VALUES ('${id}-v1', '${id}', 1, 'Body', 'agent');
   `);
 
 describe("Artifact foreign keys", () => {
-  it("keeps the Artifact and clears its source when the Chat is deleted", async () => {
+  it("keeps the Artifact and clears its source when the Session is deleted", async () => {
     await artifactWithVersion("a1");
-    await pg.exec(`DELETE FROM "chat" WHERE "id" = 'chat-1'`);
+    await pg.exec(`DELETE FROM "agent_session" WHERE "id" = 'chat-1'`);
 
-    const { rows } = await pg.query<{ source_chat_id: string | null }>(
-      `SELECT "source_chat_id" FROM "artifact" WHERE "id" = 'a1'`,
+    const { rows } = await pg.query<{ source_agent_session_id: string | null }>(
+      `SELECT "source_agent_session_id" FROM "artifact" WHERE "id" = 'a1'`,
     );
-    expect(rows).toEqual([{ source_chat_id: null }]);
+    expect(rows).toEqual([{ source_agent_session_id: null }]);
     expect(await count("artifact_version")).toBe(1);
   });
 

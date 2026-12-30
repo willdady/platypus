@@ -56,8 +56,12 @@ usual home for it. Do not soften it into "note that".
 
 ## Conventions
 
+- **Casing**: page titles (the page heading and browser tab) are Title Case —
+  **Organization Settings**, **Workspace Settings**, **Board Settings**. Every
+  other label is sentence case, with domain nouns still capitalised —
+  **Back to Workspace**, **Memory extraction Provider**.
 - **Domain nouns are capitalised**: Agent, Sub-Agent, Workspace, Organization,
-  Chat, Skill, Trigger, Board, Webhook, Sandbox, Plugin, Tool, Provider,
+  Session, Skill, Trigger, Board, Webhook, Sandbox, Plugin, Tool, Provider,
   Operator. Ordinary words are not — a "card" on a Board is a card.
 - **UI labels are bold**, and menu paths use an arrow: **Settings → Webhooks**.
   Bold the label exactly as it appears on screen.

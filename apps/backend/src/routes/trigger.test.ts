@@ -47,7 +47,6 @@ const cronTrigger = {
   instruction: "Do something",
   enabled: true,
   maxRunsToKeep: 10,
-  search: false,
   includeMemories: false,
   config: { cronExpression: "0 9 * * *", timezone: "UTC", isOneOff: false },
   lastRunAt: null,
@@ -244,7 +243,6 @@ describe("Trigger Routes", () => {
       instruction: "Do something",
       enabled: true,
       maxRunsToKeep: 10,
-      search: false,
       config: { cronExpression: "0 9 * * *", timezone: "UTC", isOneOff: false },
     };
 
@@ -401,6 +399,9 @@ describe("Trigger Routes", () => {
     it("rejects creation when the agent is not in the workspace", async () => {
       mockSession();
       world({ agent: [agentRow({ workspaceId: "ws-2" })] });
+      mockValidateCronExpression.mockReturnValueOnce(
+        new Date("2026-02-02T09:00:00Z"),
+      );
 
       const res = await app.request(baseUrl, json("POST", createBody));
       expect(res.status).toBe(400);
@@ -541,7 +542,6 @@ describe("Trigger Routes", () => {
           {
             ...cronTrigger,
             maxRunsToKeep: 10,
-            search: true,
             includeMemories: true,
           },
         ],
@@ -555,7 +555,6 @@ describe("Trigger Routes", () => {
       expect(fake.tables.trigger[0]).toMatchObject({
         enabled: false,
         maxRunsToKeep: 10,
-        search: true,
         includeMemories: true,
         name: "Daily",
       });

@@ -13,30 +13,33 @@ import {
 } from "./shutdown.ts";
 import { startRun } from "./run-lifecycle.ts";
 import { RunRegistry } from "./run-registry.ts";
-import { ChatSink } from "./sinks/chat-sink.ts";
+import { AgentSessionSink } from "./sinks/agent-session-sink.ts";
 import type { RunStatus } from "./types.ts";
 
 let registry: RunRegistry;
 
-const startChatRun = async (runs: RunRegistry) => {
+const startAgentSessionRun = async (runs: RunRegistry) => {
   const fake = seedDb({
     workspace: [{ id: "ws-1", ownerId: "owner-1" }],
-    chat: [
+    agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
+    agent_session: [
       {
         id: "chat-1",
         workspaceId: "ws-1",
-        title: "Chat",
+        agentId: "a1",
+        title: "Session",
         status: "succeeded",
         activeLeafId: null,
       },
     ],
-    chat_message: [],
+    agent_session_message: [],
   });
-  const sink = new ChatSink({
+  const sink = new AgentSessionSink({
     orgId: "org-1",
     workspaceId: "ws-1",
     ownerId: "owner-1",
     parentId: null,
+    agentId: "a1",
     message: { id: "u1", role: "user", parts: [{ type: "text", text: "hi" }] },
   });
   await sink.onStart({ runId: "chat-1", messages: [] });
@@ -110,14 +113,14 @@ describe("installShutdownHandlers", () => {
   });
 
   it.each(["SIGTERM", "SIGINT"] as const)(
-    "on %s, ends the held Chat run as cancelled before exiting",
+    "on %s, ends the held Session run as cancelled before exiting",
     async (signal) => {
-      const fake = await startChatRun(registry);
-      expect(fake.tables.chat[0].status).toBe("running");
+      const fake = await startAgentSessionRun(registry);
+      expect(fake.tables.agent_session[0].status).toBe("running");
       const order: string[] = [];
       const exit = vi.fn((code: number) => {
         order.push(`exit ${code}`);
-        order.push(`chat ${String(fake.tables.chat[0].status)}`);
+        order.push(`session ${String(fake.tables.agent_session[0].status)}`);
       });
       uninstall = installShutdownHandlers({
         registry,
@@ -129,12 +132,12 @@ describe("installShutdownHandlers", () => {
       process.emit(signal, signal);
       await vi.waitFor(() => expect(exit).toHaveBeenCalled());
 
-      expect(order).toEqual(["stop accepting", "exit 0", "chat cancelled"]);
+      expect(order).toEqual(["stop accepting", "exit 0", "session cancelled"]);
     },
   );
 
   it("ignores a second signal while draining", async () => {
-    await startChatRun(registry);
+    await startAgentSessionRun(registry);
     const exit = vi.fn();
     const stopAccepting = vi.fn();
     uninstall = installShutdownHandlers({ registry, stopAccepting, exit });

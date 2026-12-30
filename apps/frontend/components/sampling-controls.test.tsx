@@ -15,8 +15,8 @@ describe("SamplingControls", () => {
       "Seed",
       "Top-p",
       "Top-k",
-      "Presence Penalty",
-      "Frequency Penalty",
+      "Presence penalty",
+      "Frequency penalty",
     ]);
   });
 
@@ -27,12 +27,12 @@ describe("SamplingControls", () => {
     ["Top-p", "max", "1"],
     ["Top-p", "step", "0.1"],
     ["Top-k", "min", "1"],
-    ["Presence Penalty", "min", "-2"],
-    ["Presence Penalty", "max", "2"],
-    ["Presence Penalty", "step", "0.1"],
-    ["Frequency Penalty", "min", "-2"],
-    ["Frequency Penalty", "max", "2"],
-    ["Frequency Penalty", "step", "0.1"],
+    ["Presence penalty", "min", "-2"],
+    ["Presence penalty", "max", "2"],
+    ["Presence penalty", "step", "0.1"],
+    ["Frequency penalty", "min", "-2"],
+    ["Frequency penalty", "max", "2"],
+    ["Frequency penalty", "step", "0.1"],
   ])("sets %s's %s", (label, attribute, value) => {
     render(<SamplingControls value={{}} onChange={vi.fn()} />);
 
@@ -71,8 +71,8 @@ describe("SamplingControls", () => {
     expect(screen.getByLabelText("Seed")).toHaveValue(42);
     expect(screen.getByLabelText("Top-p")).toHaveValue(0.9);
     expect(screen.getByLabelText("Top-k")).toHaveValue(40);
-    expect(screen.getByLabelText("Presence Penalty")).toHaveValue(-0.5);
-    expect(screen.getByLabelText("Frequency Penalty")).toHaveValue(0.5);
+    expect(screen.getByLabelText("Presence penalty")).toHaveValue(-0.5);
+    expect(screen.getByLabelText("Frequency penalty")).toHaveValue(0.5);
   });
 
   it.each([
@@ -80,8 +80,8 @@ describe("SamplingControls", () => {
     ["Seed", "seed", "42", 42],
     ["Top-p", "topP", "0.9", 0.9],
     ["Top-k", "topK", "40", 40],
-    ["Presence Penalty", "presencePenalty", "0.5", 0.5],
-    ["Frequency Penalty", "frequencyPenalty", "-0.5", -0.5],
+    ["Presence penalty", "presencePenalty", "0.5", 0.5],
+    ["Frequency penalty", "frequencyPenalty", "-0.5", -0.5],
   ])(
     "reports %s as a patch holding only its own field",
     (label, field, typed, parsed) => {
@@ -101,8 +101,8 @@ describe("SamplingControls", () => {
     ["Seed", "seed"],
     ["Top-p", "topP"],
     ["Top-k", "topK"],
-    ["Presence Penalty", "presencePenalty"],
-    ["Frequency Penalty", "frequencyPenalty"],
+    ["Presence penalty", "presencePenalty"],
+    ["Frequency penalty", "frequencyPenalty"],
   ])("unset %s when emptied", (label, field) => {
     const onChange = vi.fn();
     render(<SamplingControls value={{ [field]: 1 }} onChange={onChange} />);

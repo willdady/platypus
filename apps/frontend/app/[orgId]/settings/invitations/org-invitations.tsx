@@ -44,6 +44,14 @@ import { OrganizationName } from "@/components/organization-name";
 import { PageHeader } from "@/components/page-header";
 import { SettingsSectionHeading } from "@/components/settings-section-heading";
 
+function BlueprintNames({ names }: { names: string }) {
+  return (
+    <div className="max-w-48 truncate" title={names}>
+      {names}
+    </div>
+  );
+}
+
 function OrgInvitationsPage() {
   const { orgId } = useParams<{ orgId: string }>();
   const [createdInvitation, setCreatedInvitation] =
@@ -60,9 +68,9 @@ function OrgInvitationsPage() {
   });
   const blueprintNameById = new Map(blueprints.map((b) => [b.id, b.name]));
 
-  const invitationDelete = useDeleteFlow<string>({
-    delete: (id, backendUrl) =>
-      writeEntity(backendUrl, "invitations", { orgId }, { id }),
+  const invitationDelete = useDeleteFlow<Serialized<InvitationListItem>>({
+    delete: (invite, backendUrl) =>
+      writeEntity(backendUrl, "invitations", { orgId }, { id: invite.id }),
     mutate,
   });
 
@@ -73,20 +81,9 @@ function OrgInvitationsPage() {
       case "accepted":
         return <Badge variant="success">Accepted</Badge>;
       case "declined":
-        return (
-          <Badge
-            variant="outline"
-            className="border-destructive/30 bg-destructive/10 text-destructive"
-          >
-            Declined
-          </Badge>
-        );
+        return <Badge variant="secondary">Declined</Badge>;
       case "expired":
-        return (
-          <Badge variant="outline" className="bg-muted text-muted-foreground">
-            Expired
-          </Badge>
-        );
+        return <Badge variant="outline">Expired</Badge>;
       default:
         return <Badge variant="outline">{status}</Badge>;
     }
@@ -154,7 +151,7 @@ function OrgInvitationsPage() {
             <EmptyCard
               icon={<Mail />}
               title="No invitations yet"
-              description="Invitations you create with the form above appear here until they're accepted."
+              description="Invitations you create with the form above appear here with their status."
             />
           }
           isEmpty={invitations.length === 0}
@@ -174,17 +171,30 @@ function OrgInvitationsPage() {
             <TableBody>
               {invitations.map((invite) => (
                 <TableRow key={invite.id}>
-                  <TableCell>{invite.email}</TableCell>
+                  <TableCell>
+                    <div className="max-w-64 truncate" title={invite.email}>
+                      {invite.email}
+                    </div>
+                  </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {invite.workspaceName || (
+                    {invite.workspaceName ? (
+                      <div
+                        className="max-w-48 truncate"
+                        title={invite.workspaceName}
+                      >
+                        {invite.workspaceName}
+                      </div>
+                    ) : (
                       <span className="italic">Member&apos;s name</span>
                     )}
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {invite.blueprintIds && invite.blueprintIds.length > 0 ? (
-                      invite.blueprintIds
-                        .map((id) => blueprintNameById.get(id) ?? id)
-                        .join(", ")
+                      <BlueprintNames
+                        names={invite.blueprintIds
+                          .map((id) => blueprintNameById.get(id) ?? id)
+                          .join(", ")}
+                      />
                     ) : (
                       <span className="italic">None</span>
                     )}
@@ -216,7 +226,7 @@ function OrgInvitationsPage() {
                       <RowActionsMenu
                         name={invite.email}
                         remove={{
-                          onSelect: () => invitationDelete.request(invite.id),
+                          onSelect: () => invitationDelete.request(invite),
                         }}
                       />
                     </div>
@@ -230,6 +240,7 @@ function OrgInvitationsPage() {
 
       <DeleteConfirmDialog
         noun="invitation"
+        name={invitationDelete.target?.email}
         {...invitationDelete.dialogProps}
       />
 

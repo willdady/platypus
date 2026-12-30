@@ -87,7 +87,18 @@ describe("SkillGithubUpdate", () => {
     expect(
       screen.getByText("After this update the skill needs a Sandbox."),
     ).toBeInTheDocument();
+    const alerts = screen.getAllByRole("alert");
+    expect(
+      alerts.find((alert) =>
+        within(alert).queryByText(
+          "After this update the skill needs a Sandbox.",
+        ),
+      ),
+    ).toHaveAttribute("data-variant", "warning");
     expect(screen.getByText("Third-party scripts")).toBeInTheDocument();
+    expect(
+      alerts.find((alert) => within(alert).queryByText("Third-party scripts")),
+    ).toHaveAttribute("data-variant", "warning");
   });
 
   it("updates an unedited Skill to the checked commit straight away", async () => {

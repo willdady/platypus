@@ -28,7 +28,7 @@ describe("SettingsColumns", () => {
       </SettingsColumns>,
     );
 
-    expect(screen.getByTestId("settings-columns")).toHaveClass("max-w-5xl");
+    expect(screen.getByTestId("settings-columns")).toHaveClass("max-w-6xl");
     expect(screen.getByTestId("settings-menu")).toHaveClass("md:w-64");
     expect(screen.getByTestId("settings-content")).toHaveClass("md:ml-64");
   });

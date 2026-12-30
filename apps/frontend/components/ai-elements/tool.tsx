@@ -16,10 +16,11 @@ import { humanizeToolName } from "@platypus/schemas";
 import type { ToolUIPart } from "ai";
 import {
   ArrowRightLeftIcon,
+  BanIcon,
   BellIcon,
   BotIcon,
-  BoxIcon,
   BrainIcon,
+  BoxIcon,
   CheckCircleIcon,
   ChevronDownIcon,
   CircleIcon,
@@ -70,7 +71,7 @@ const toolToToolSet: Record<string, string> = {
   createComment: "kanban",
   updateComment: "kanban",
   deleteComment: "kanban",
-  // why: kept so Tool parts already stored in Chats still resolve their Tool set
+  // why: kept so Tool parts already stored in Sessions still resolve their Tool set
   upsertCard: "kanban",
   upsertComment: "kanban",
   createBoard: "kanban-boards",
@@ -98,7 +99,10 @@ const toolToToolSet: Record<string, string> = {
   deleteSkill: "skill-management",
   createAgent: "agent-management",
   updateAgent: "agent-management",
+  archiveAgent: "agent-management",
+  // why: stored messages keep their deleteAgent calls and still show this set's icon
   deleteAgent: "agent-management",
+  // why: removed Tool sets, kept so stored messages still show their Tool set's icon
   getCurrentTime: "time",
   convertTimezone: "time",
   generateUuid: "identifiers",
@@ -112,10 +116,10 @@ const toolToToolSet: Record<string, string> = {
   listNotifications: "notifications",
   updateNotification: "notifications",
   deleteNotification: "notifications",
-  memorySearch: "memory",
-  memoryGet: "memory",
-  listChats: "chats",
-  readTranscript: "chats",
+  listSessions: "sessions",
+  readTranscript: "sessions",
+  // why: stored messages keep their listChats calls and still show this set's icon
+  listChats: "sessions",
   createArtifact: "artifacts",
   updateArtifact: "artifacts",
   readArtifact: "artifacts",
@@ -132,7 +136,14 @@ const toolToToolSet: Record<string, string> = {
 // why: not a toolset — contributed per Provider, and shares web-fetch's globe
 const toolIcons: Record<string, LucideIcon> = {
   web_search: GlobeIcon,
+  google_search: GlobeIcon,
   read_url: GlobeIcon,
+  searchPastSessions: BrainIcon,
+  readPastSession: BrainIcon,
+  listDelegatedTasks: BotIcon,
+  readDelegatedTask: BotIcon,
+  rememberFact: BrainIcon,
+  forgetFact: BrainIcon,
   // why: one delegate tool for every Sub-Agent, drawn like its activity rows
   delegate: BotIcon,
   shellExec: TerminalIcon,
@@ -151,13 +162,13 @@ const toolSetIcons: Record<string, LucideIcon> = {
   "agent-discovery": BotIcon,
   "skill-management": SparklesIcon,
   "agent-management": BotIcon,
+  // why: removed Tool sets, kept for stored Tool parts
   time: ClockIcon,
   identifiers: FingerprintIcon,
   "math-conversions": ArrowRightLeftIcon,
   "web-fetch": GlobeIcon,
   notifications: BellIcon,
-  memory: BrainIcon,
-  chats: MessageSquareIcon,
+  sessions: MessageSquareIcon,
   artifacts: FileTextIcon,
   sandbox: BoxIcon,
 };
@@ -189,7 +200,7 @@ function useTool() {
 export const toolRowClassName =
   "flex w-full min-w-0 items-center gap-2 text-left text-muted-foreground text-sm";
 
-// why: size-6 matches the assistant avatar, so text lines up beside the chat
+// why: size-6 matches the assistant avatar, so text lines up beside the message
 export const toolRowIconSlotClassName =
   "flex size-6 shrink-0 items-center justify-center";
 
@@ -229,20 +240,49 @@ export type ToolHeaderProps = {
   label?: string;
   type: ToolUIPart["type"] | "dynamic-tool";
   state: ToolUIPart["state"];
+  stopped?: boolean;
+  started?: boolean;
+  statusLabel?: string;
   durationMs?: number;
   className?: string;
   // why: cleared only drops it from the next model call; the result is still here
   cleared?: boolean;
 };
 
-export function ToolStatus({ state }: { state: ToolUIPart["state"] }) {
+export function ToolStatus({
+  state,
+  stopped = false,
+  started = false,
+  statusLabel,
+}: {
+  state: ToolUIPart["state"];
+  stopped?: boolean;
+  started?: boolean;
+  statusLabel?: string;
+}) {
+  if (started) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 text-xs">
+        <ClockIcon className="size-3.5" />
+        {statusLabel ?? "Started"}
+      </span>
+    );
+  }
+  if (stopped) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 text-xs">
+        <BanIcon className="size-3.5 text-muted-foreground" />
+        {statusLabel ?? "Stopped"}
+      </span>
+    );
+  }
   const labels: Record<ToolUIPart["state"], string> = {
     "input-streaming": "Pending",
     "input-available": "Running",
     "output-available": "Completed",
     "output-error": "Error",
-    "approval-requested": "Approval Requested",
-    "approval-responded": "Approval Responded",
+    "approval-requested": "Approval requested",
+    "approval-responded": "Approval responded",
     "output-denied": "Denied",
   };
 
@@ -259,7 +299,7 @@ export function ToolStatus({ state }: { state: ToolUIPart["state"] }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-1 text-xs">
       {icons[state]}
-      {labels[state]}
+      {statusLabel ?? labels[state]}
     </span>
   );
 }
@@ -278,7 +318,7 @@ export function ClearedResultBadge() {
       </TooltipTrigger>
       <TooltipContent>
         This was left out of the last model call to free up space in the context
-        window. It is still here — expand to read it.
+        window. It is still saved in this session.
       </TooltipContent>
     </Tooltip>
   );
@@ -290,6 +330,9 @@ export function ToolHeader({
   label,
   type,
   state,
+  stopped,
+  started,
+  statusLabel,
   durationMs,
   cleared,
   ...props
@@ -319,7 +362,12 @@ export function ToolHeader({
       </span>
       <ToolDuration durationMs={durationMs} />
       {cleared && state === "output-available" && <ClearedResultBadge />}
-      <ToolStatus state={state} />
+      <ToolStatus
+        state={state}
+        stopped={stopped}
+        started={started}
+        statusLabel={statusLabel}
+      />
       <ChevronDownIcon
         className={cn(
           "size-4 shrink-0 transition-transform",
@@ -337,7 +385,7 @@ export function ToolContent({ className, ...props }: ToolContentProps) {
   return (
     <CollapsibleContent
       className={cn(
-        // why: pl-8 lines the body up with the chat text; sections gap, never rules
+        // why: pl-8 lines the body up with the message text; sections gap, never rules
         "mt-3 flex flex-col gap-4 pl-8 text-sm",
         "data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 text-muted-foreground outline-none data-[state=closed]:animate-out data-[state=open]:animate-in",
         className,
@@ -416,7 +464,7 @@ export function ToolOutput({
             : "bg-muted/50 text-foreground",
         )}
       >
-        {errorText && <div>{errorText}</div>}
+        {errorText && <div className="p-4">{errorText}</div>}
         {Output}
       </div>
     </div>

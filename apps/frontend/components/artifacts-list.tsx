@@ -3,12 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Download, FileText, MessageSquare, Pencil } from "lucide-react";
-import type {
-  Agent,
-  Artifact,
-  ArtifactList,
-  ArtifactType,
-} from "@platypus/schemas";
+import type { Artifact, ArtifactList, ArtifactType } from "@platypus/schemas";
 import { artifactTypeSchema } from "@platypus/schemas";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
@@ -16,11 +11,10 @@ import { EmptyCard } from "@/components/empty-card";
 import { Badge } from "@/components/ui/badge";
 import { EntityCardList } from "@/components/entity-card-list";
 import { ListState } from "@/components/list-state";
-import { CardGridSkeleton } from "@/components/list-skeletons";
+import { CardGridSkeleton, SkeletonLine } from "@/components/list-skeletons";
 import {
   ListFooter,
   ListPagination,
-  pageBounds,
   serverPage,
 } from "@/components/list-pagination";
 import { ListToolbar } from "@/components/list-toolbar";
@@ -34,10 +28,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
-import { useListParams, useSearchParamInput } from "@/hooks/use-list-params";
+import {
+  useListParams,
+  useRequestedPage,
+  useSearchParamInput,
+  useServerPageBounds,
+} from "@/hooks/use-list-params";
 import { useMutation } from "@/hooks/use-mutation";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
-import { useScopedList } from "@/hooks/use-scoped-list";
 import { readArtifact } from "@/hooks/use-artifact";
 import { writeEntity, type Serialized } from "@/lib/api-write";
 import { artifactTypeLabel } from "@/lib/artifact-file";
@@ -49,7 +47,7 @@ import { ArtifactRenameDialog } from "./artifact-rename-dialog";
 import { ArtifactUploadButton } from "./artifact-upload";
 import { ArtifactCreatedBy } from "./artifact-created-by";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 12;
 const QUERY_PARAM = "artifactQuery";
 const TYPE_PARAM = "artifactType";
 const PAGE_PARAM = "artifactsPage";
@@ -84,15 +82,10 @@ export function ArtifactsList({
   const { get, set } = useListParams(PAGE_PARAM);
   const type = typeFromParam(get(TYPE_PARAM));
 
-  const requestedPage = Math.max(
-    Number.parseInt(get(PAGE_PARAM) ?? "", 10) || 1,
-    1,
-  );
-  const [knownTotal, setKnownTotal] = useState(0);
-  const bounds = pageBounds(requestedPage, knownTotal, PAGE_SIZE);
+  const requestedPage = useRequestedPage(PAGE_PARAM);
   const query = new URLSearchParams({
     limit: String(PAGE_SIZE),
-    offset: String((bounds.page - 1) * PAGE_SIZE),
+    offset: String((requestedPage - 1) * PAGE_SIZE),
   });
   const term = search.trim();
   if (term) query.set("search", term);
@@ -102,23 +95,20 @@ export function ArtifactsList({
   const { data, error, isLoading, mutate } = useScopedSWR<ArtifactList>(
     `artifacts?${query.toString()}`,
     scope,
-    { keepPreviousData: true },
+    // why: a page revisited within SWR's dedupe window would keep its old total
+    { keepPreviousData: true, dedupingInterval: 0 },
   );
 
-  // why: derived during render — an effect would paint the unclamped page first
-  if (data && data.totalCount !== knownTotal) {
-    setKnownTotal(data.totalCount);
-  }
+  const { page, pageCount, pastEnd } = useServerPageBounds(
+    PAGE_PARAM,
+    requestedPage,
+    data?.totalCount,
+    PAGE_SIZE,
+  );
 
   const rows = data?.results ?? [];
   const totalCount = data?.totalCount ?? 0;
-  const pageWindow = serverPage(rows, bounds.page, bounds.pageCount, PAGE_SIZE);
-  const { results: agents } = useScopedList<Agent>(
-    "agents",
-    rows.some((row) => row.createdByAgentId) ? scope : null,
-  );
-  const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
-
+  const pageWindow = serverPage(rows, page, pageCount, PAGE_SIZE);
   const isFiltered = term !== "" || type !== undefined;
   const hasRows = totalCount > 0;
 
@@ -151,8 +141,6 @@ export function ArtifactsList({
     name: row.title,
     description: `Updated ${formatRelativeTime(row.updatedAt)}`,
   }));
-  const creatorOf = (card: ArtifactCard) =>
-    card.createdByAgentId ? agentsById.get(card.createdByAgentId) : undefined;
 
   return (
     <>
@@ -187,12 +175,20 @@ export function ArtifactsList({
       <EntityCardList
         items={cards}
         ghosts={pageWindow}
-        isLoading={isLoading && !data}
+        isLoading={(isLoading && !data) || pastEnd}
         error={error}
         data={data}
         subject="artifacts"
         onRetry={() => void mutate()}
-        skeleton={<CardGridSkeleton descriptionLines={1} />}
+        skeleton={
+          <CardGridSkeleton
+            descriptionLines={1}
+            titleBadges={["w-16"]}
+            extra={
+              <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-32" />
+            }
+          />
+        }
         descriptionLines={1}
         empty={
           isFiltered ? (
@@ -203,7 +199,11 @@ export function ArtifactsList({
             <EmptyCard
               icon={<FileText />}
               title="No artifacts yet"
-              description="Artifacts are the documents, diagrams, pages and scripts Agents make, or that you upload. Ask an Agent with the Artifacts Tool set for one in a Chat, or use Upload to bring in a text file."
+              description={
+                canManage
+                  ? "Artifacts are the documents, diagrams, pages and scripts Agents make, or that you upload. Ask an Agent with the Artifacts Tool set for one in a Session, or use Upload to bring in a text file."
+                  : "Artifacts are the documents, diagrams, pages and scripts Agents make, or that the Workspace Owner uploads. Ask an Agent with the Artifacts Tool set for one in a Session; only the Workspace Owner can upload one."
+              }
               action={upload}
             />
           )
@@ -217,12 +217,9 @@ export function ArtifactsList({
               className:
                 "[&_[data-slot=item-actions]]:relative [&_[data-slot=item-actions]]:z-10",
               meta: (
-                <ArtifactCreatedBy
-                  agent={creatorOf(card)}
-                  orgId={orgId}
-                  workspaceId={workspaceId}
-                  className="relative z-10 mt-1 h-4"
-                />
+                <div className="mt-1 h-4">
+                  <ArtifactCreatedBy name={card.createdByAgentName} />
+                </div>
               ),
             })}
             <Link
@@ -251,12 +248,12 @@ export function ArtifactsList({
                 onSelect: () => void download.run(card),
                 disabled: download.pending,
               },
-              ...(card.sourceChatId
+              ...(card.sourceAgentSessionId
                 ? [
                     {
-                      label: "Open source Chat",
+                      label: "Open session",
                       icon: <MessageSquare />,
-                      href: routes.chat.detail(card.sourceChatId),
+                      href: routes.sessions.detail(card.sourceAgentSessionId),
                     },
                   ]
                 : []),

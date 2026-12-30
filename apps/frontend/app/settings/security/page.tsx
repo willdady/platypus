@@ -10,7 +10,7 @@ function SecuritySettingsPage() {
     <div>
       <PageHeader title="Security Settings" />
       <div className="max-w-md">
-        <SettingsSectionHeading>Change Password</SettingsSectionHeading>
+        <SettingsSectionHeading>Change password</SettingsSectionHeading>
         <ChangePasswordForm />
       </div>
     </div>

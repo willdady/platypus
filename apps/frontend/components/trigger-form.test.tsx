@@ -10,18 +10,25 @@ import {
   authMock,
   swrMock,
   setDataFor,
+  setError,
   setLoading,
   resetFormHarness,
   authState,
   setupUser,
   stubAcceptedSave,
+  stubPendingSave,
   stubRejectedSave,
   stubSaveSequence,
   push,
   toastError,
   toastSuccess,
 } from "@/test/form-test-harness";
-import { triggerCreateSchema, triggerUpdateSchema } from "@platypus/schemas";
+import {
+  triggerCreateSchema,
+  triggerUpdateSchema,
+  TRIGGER_DESCRIPTION_MAX_LENGTH,
+  TRIGGER_NAME_MAX_LENGTH,
+} from "@platypus/schemas";
 import {
   expectSentBodyToMatchSchema,
   selectOption,
@@ -48,6 +55,7 @@ function savedUpdateBody(fetchMock: ReturnType<typeof vi.fn>) {
 
 beforeEach(() => {
   resetFormHarness();
+  authState.ownsWorkspace = true;
   setDataFor("/agents", { results: agents });
   setDataFor("/boards", { results: boards });
 });
@@ -81,10 +89,51 @@ describe("TriggerForm — form submission", () => {
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);
     expect(await screen.findByText("Agent")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    const trigger = screen.getByRole("button", { name: "Advanced settings" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
 
-    expect(screen.getByLabelText(/Include Memories/)).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("Max runs to keep")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Include memories/)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("caps the Name and Description fields at the schema limits", async () => {
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+
+    expect(screen.getByLabelText("Name")).toHaveAttribute(
+      "maxlength",
+      String(TRIGGER_NAME_MAX_LENGTH),
+    );
+    expect(screen.getByLabelText("Description")).toHaveAttribute(
+      "maxlength",
+      String(TRIGGER_DESCRIPTION_MAX_LENGTH),
+    );
+  });
+});
+
+describe("TriggerForm — Web search removed", () => {
+  it("has no Web search switch and sends no search field", async () => {
+    const fetchMock = stubAcceptedSave({ id: "t1" });
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("switch", { name: /Web search/ }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Nightly" },
+    });
+    fireEvent.change(screen.getByLabelText("Instruction"), {
+      target: { value: "Do it" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(savedCreateBody(fetchMock)).not.toHaveProperty("search");
   });
 });
 
@@ -93,7 +142,7 @@ describe("TriggerForm — schedule mode toggles", () => {
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);
     expect(await screen.findByText("Agent")).toBeInTheDocument();
     expect(
-      screen.getByRole("combobox", { name: "Trigger Type" }),
+      screen.getByRole("combobox", { name: "Trigger type" }),
     ).toHaveTextContent("Cron");
   }
 
@@ -111,7 +160,7 @@ describe("TriggerForm — schedule mode toggles", () => {
   });
 });
 
-describe("TriggerForm — Max Runs to Keep validation", () => {
+describe("TriggerForm — Max runs to keep validation", () => {
   const MIN_RUNS_TO_KEEP_MESSAGE = "Number must be greater than or equal to 1";
 
   function fillNameAndInstruction() {
@@ -121,6 +170,10 @@ describe("TriggerForm — Max Runs to Keep validation", () => {
     fireEvent.change(screen.getByLabelText("Instruction"), {
       target: { value: "Do it" },
     });
+  }
+
+  function toggleAdvanced() {
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
   }
 
   it.each([
@@ -134,31 +187,55 @@ describe("TriggerForm — Max Runs to Keep validation", () => {
       expect(await screen.findByText("Agent")).toBeInTheDocument();
 
       fillNameAndInstruction();
-      fireEvent.change(screen.getByLabelText("Max Runs to Keep"), {
+      toggleAdvanced();
+      fireEvent.change(screen.getByLabelText("Max runs to keep"), {
         target: { value: rejected },
       });
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
       expect(await screen.findByText(message)).toBeInTheDocument();
       expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
-      expect(screen.getByLabelText("Max Runs to Keep")).toHaveAttribute(
+      expect(screen.getByLabelText("Max runs to keep")).toHaveAttribute(
         "aria-invalid",
         "true",
       );
 
-      fireEvent.change(screen.getByLabelText("Max Runs to Keep"), {
+      fireEvent.change(screen.getByLabelText("Max runs to keep"), {
         target: { value: "500" },
       });
 
       await waitFor(() =>
         expect(screen.queryByText(message)).not.toBeInTheDocument(),
       );
-      expect(screen.getByLabelText("Max Runs to Keep")).toHaveAttribute(
+      expect(screen.getByLabelText("Max runs to keep")).toHaveAttribute(
         "aria-invalid",
         "false",
       );
     },
   );
+
+  it("opens Advanced settings when a field inside it has an error", async () => {
+    const message = MIN_RUNS_TO_KEEP_MESSAGE;
+    stubRejectedSave([{ path: ["maxRunsToKeep"], message }]);
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+
+    fillNameAndInstruction();
+    toggleAdvanced();
+    fireEvent.change(screen.getByLabelText("Max runs to keep"), {
+      target: { value: "0" },
+    });
+    toggleAdvanced();
+    expect(screen.queryByLabelText("Max runs to keep")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByLabelText("Max runs to keep")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  });
 
   it("saves a value inside the range once the field is edited after a rejection", async () => {
     const message = MIN_RUNS_TO_KEEP_MESSAGE;
@@ -170,14 +247,15 @@ describe("TriggerForm — Max Runs to Keep validation", () => {
     expect(await screen.findByText("Agent")).toBeInTheDocument();
 
     fillNameAndInstruction();
-    fireEvent.change(screen.getByLabelText("Max Runs to Keep"), {
+    toggleAdvanced();
+    fireEvent.change(screen.getByLabelText("Max runs to keep"), {
       target: { value: "0" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Max Runs to Keep"), {
+    fireEvent.change(screen.getByLabelText("Max runs to keep"), {
       target: { value: "500" },
     });
     await waitFor(() =>
@@ -189,6 +267,54 @@ describe("TriggerForm — Max Runs to Keep validation", () => {
     expect(savedCreateBody(fetchMock)).toMatchObject({ maxRunsToKeep: 500 });
     expect(toastSuccess).toHaveBeenCalledWith("Trigger created");
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1");
+  });
+});
+
+describe("TriggerForm — Enabled", () => {
+  it("hides Enabled when creating and saves a new Trigger enabled", async () => {
+    const fetchMock = stubAcceptedSave({ id: "t1" });
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("switch", { name: /Enabled/ }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Nightly" },
+    });
+    fireEvent.change(screen.getByLabelText("Instruction"), {
+      target: { value: "Do it" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(savedCreateBody(fetchMock)).toMatchObject({ enabled: true });
+  });
+
+  it("shows Enabled when editing a saved Trigger", async () => {
+    setDataFor("/triggers/trigger-1", {
+      id: "trigger-1",
+      workspaceId: "ws1",
+      agentId: "agent-1",
+      name: "Nightly",
+      instruction: "Do it",
+      type: "cron",
+      config: {
+        cronExpression: "30 9 * * *",
+        timezone: "UTC",
+        isOneOff: false,
+      },
+      enabled: true,
+      maxRunsToKeep: 10,
+    });
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+
+    expect(
+      await screen.findByRole("switch", { name: /Enabled/ }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -272,11 +398,100 @@ describe("TriggerForm — success feedback", () => {
   });
 });
 
+describe("TriggerForm — secondary reads", () => {
+  it("shows the agents read failure with a retry", async () => {
+    setDataFor("/agents", undefined);
+    setError(new Error("500"), "/agents");
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Failed to load agents/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the boards read failure in the event filter", async () => {
+    setDataFor("/boards", undefined);
+    setError(new Error("500"), "/boards");
+    await renderEventTriggerForm();
+    fireEvent.click(screen.getByLabelText("Card updated"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load boards/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the columns read failure after a board is picked", async () => {
+    setDataFor("/boards/board-1/state", undefined);
+    setError(new Error("500"), "/boards/board-1/state");
+    await renderEventTriggerForm();
+    fireEvent.click(screen.getByLabelText("Card updated"));
+    await selectOption("All boards", "Board One");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load columns/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+});
+
+describe("TriggerForm — read-only", () => {
+  it("explains the read-only create form to a non-Owner and hides Save", async () => {
+    authState.ownsWorkspace = false;
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+
+    expect(await screen.findByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Only the Workspace Owner can create or edit Triggers/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("Instruction")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the inbound token actions from a non-Owner", async () => {
+    authState.ownsWorkspace = false;
+    setDataFor("/triggers/trigger-1", {
+      id: "trigger-1",
+      workspaceId: "ws1",
+      agentId: "agent-1",
+      name: "Ready for AI",
+      instruction: "Work the issue",
+      type: "inbound",
+      config: { inputs: [], tokenExpiryDays: 90 },
+      enabled: true,
+      maxRunsToKeep: 10,
+      tokenStatus: "active",
+      tokenExpiresAt: "2099-01-01T00:00:00.000Z",
+    });
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+
+    expect(await screen.findByDisplayValue("Ready for AI")).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Trigger type" }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Regenerate" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Update" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Delete/ }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("TriggerForm — event picker", () => {
   it("offers no Trigger run events, which only a Webhook can subscribe to", async () => {
     await renderEventTriggerForm();
 
-    expect(screen.getByLabelText("card.updated")).toBeInTheDocument();
+    expect(screen.getByLabelText("Card updated")).toBeInTheDocument();
     expect(screen.queryByText("Trigger runs")).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText("trigger_run.failed"),
@@ -287,12 +502,12 @@ describe("TriggerForm — event picker", () => {
 describe("TriggerForm — switching type", () => {
   it("keeps what was entered under a type when the user switches away and back", async () => {
     await renderEventTriggerForm();
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
 
     await selectOption("Event", "Cron");
     await selectOption("Cron", "Event");
 
-    expect(screen.getByLabelText("card.updated")).toBeChecked();
+    expect(screen.getByLabelText("Card updated")).toBeChecked();
   });
 });
 
@@ -300,7 +515,7 @@ describe("TriggerForm — board and column filters", () => {
   it("hides the column filter until a board is selected", async () => {
     await renderEventTriggerForm();
 
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
 
     expect(
       screen.queryByText("Only cards in this Column"),
@@ -317,13 +532,13 @@ describe("TriggerForm — changed-fields filter", () => {
     await renderEventTriggerForm();
 
     expect(
-      screen.queryByText("Only when these fields change (card.updated)"),
+      screen.queryByText("Only when these fields change (Card updated)"),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
 
     expect(
-      screen.getByText("Only when these fields change (card.updated)"),
+      screen.getByText("Only when these fields change (Card updated)"),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Assignees")).toBeInTheDocument();
     // why: card.moved is the Column event, so Column is not a changed field
@@ -333,10 +548,10 @@ describe("TriggerForm — changed-fields filter", () => {
   it("clears the changed-fields filter when card.updated is deselected", async () => {
     await renderEventTriggerForm();
 
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
     fireEvent.click(screen.getByLabelText("Assignees"));
-    fireEvent.click(screen.getByLabelText("card.updated"));
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
 
     expect(screen.getByLabelText("Assignees")).not.toBeChecked();
   });
@@ -351,7 +566,7 @@ describe("TriggerForm — changed-fields filter", () => {
     fireEvent.change(screen.getByLabelText("Instruction"), {
       target: { value: "Do something" },
     });
-    fireEvent.click(screen.getByLabelText("card.updated"));
+    fireEvent.click(screen.getByLabelText("Card updated"));
     fireEvent.click(screen.getByLabelText("Assignees"));
 
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
@@ -364,13 +579,13 @@ describe("TriggerForm — changed-fields filter", () => {
   });
 });
 
-describe("TriggerForm — Include Memories", () => {
+describe("TriggerForm — Include memories", () => {
   it("keeps the control behind a collapsed Advanced settings panel and saves it off", async () => {
     const fetchMock = stubAcceptedSave({ id: "trigger-1" });
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);
     expect(await screen.findByText("Agent")).toBeInTheDocument();
 
-    expect(screen.queryByLabelText(/Include Memories/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Include memories/)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "My Trigger" },
@@ -390,7 +605,12 @@ describe("TriggerForm — Include Memories", () => {
     expect(await screen.findByText("Agent")).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Advanced settings"));
-    fireEvent.click(screen.getByLabelText(/Include Memories/));
+    expect(
+      screen.getByText(
+        "Give runs your User facts and the Agent's recent Session recaps, and let it search and open its past Sessions.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/Include memories/));
 
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "My Trigger" },
@@ -405,15 +625,20 @@ describe("TriggerForm — Include Memories", () => {
   });
 });
 
-describe("TriggerForm — Extract Memories", () => {
+describe("TriggerForm — Extract memories", () => {
   it("saves it off by default, and on once Advanced settings is expanded and the switch turned on", async () => {
     const fetchMock = stubAcceptedSave({ id: "trigger-1" });
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);
     expect(await screen.findByText("Agent")).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Extract Memories/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Extract memories/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Advanced settings"));
-    fireEvent.click(screen.getByLabelText(/Extract Memories/));
+    expect(
+      screen.getByText(
+        "Write a recap of each run for the Agent to find later. Runs never create User facts.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/Extract memories/));
 
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "My Trigger" },
@@ -560,6 +785,7 @@ describe("TriggerForm — editing a saved trigger", () => {
     expect(
       screen.getByText(/This One-off Trigger has fired/),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Clone it to run it again/)).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: /Enabled/ })).toBeDisabled();
     expect(
       screen.getByRole("switch", { name: /One-off Trigger/ }),
@@ -583,7 +809,7 @@ describe("TriggerForm — editing a saved trigger", () => {
       <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
     );
 
-    expect(screen.getByLabelText("card.updated")).toBeChecked();
+    expect(screen.getByLabelText("Card updated")).toBeChecked();
     expect(screen.getByLabelText("Assignees")).toBeChecked();
     update();
 
@@ -651,6 +877,19 @@ describe("TriggerForm — default agent", () => {
     ).not.toHaveTextContent("Agent One");
   });
 
+  it("keeps a hidden Agent in the Agent picker", async () => {
+    setDataFor("/agents", {
+      results: [{ id: "agent-1", name: "Hidden Helper", isHidden: true }],
+    });
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(await screen.findByText("Agent")).toBeInTheDocument();
+
+    await setupUser().click(screen.getByRole("combobox", { name: "Agent" }));
+    expect(
+      await screen.findByRole("option", { name: /Hidden Helper/ }),
+    ).toBeInTheDocument();
+  });
+
   it("saves the first agent when the user picks none", async () => {
     const fetchMock = stubAcceptedSave({ id: "t1" });
     render(<TriggerForm orgId="org1" workspaceId="ws1" />);
@@ -669,6 +908,31 @@ describe("TriggerForm — default agent", () => {
   });
 });
 
+describe("TriggerForm — no Agents", () => {
+  beforeEach(() => setDataFor("/agents", { results: [] }));
+
+  it("asks for an Agent instead of showing a create form that can't be saved", async () => {
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+
+    expect(await screen.findByText("No agents yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create agent" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/create",
+    );
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  });
+
+  it("offers a non-Owner no Create agent link", async () => {
+    authState.ownsWorkspace = false;
+    render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+
+    expect(await screen.findByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Create agent" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("TriggerForm loading gate", () => {
   it("holds the form back until the boards land, so a saved filter isn't blank", () => {
     setLoading("/boards");
@@ -679,6 +943,27 @@ describe("TriggerForm loading gate", () => {
     expect(
       screen.queryByRole("button", { name: "Save" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("draws the Enabled switch skeleton only when editing", () => {
+    const switchSkeletons = (region: HTMLElement) => {
+      /* eslint-disable testing-library/no-node-access */
+      return region.querySelectorAll('[data-slot="skeleton"].rounded-full')
+        .length;
+      /* eslint-enable testing-library/no-node-access */
+    };
+    setLoading("/boards");
+
+    const creating = render(<TriggerForm orgId="org1" workspaceId="ws1" />);
+    expect(switchSkeletons(screen.getByLabelText("Loading trigger"))).toBe(0);
+    creating.unmount();
+
+    setLoading("/boards");
+    setLoading("/triggers/trigger-1");
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+    expect(switchSkeletons(screen.getByLabelText("Loading trigger"))).toBe(1);
   });
 });
 
@@ -810,6 +1095,16 @@ describe("TriggerForm — Inbound Triggers", () => {
     });
 
     expect(screen.getByText(/is not a valid input name/)).toBeInTheDocument();
+    const nameInput = screen.getByLabelText("Input 1 name");
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(nameInput).toHaveAccessibleDescription(/is not a valid input name/);
+    expect(screen.getByLabelText("Input 1 description")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(
+      screen.getByRole("button", { name: "Remove input 1" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
   });
 
@@ -884,6 +1179,88 @@ describe("TriggerForm — Inbound Triggers", () => {
       ),
     );
     expect(await screen.findByDisplayValue("pit_regenerated")).toBeVisible();
+  });
+
+  it("marks a token regeneration destructive and pending, and an issue neutral", async () => {
+    setDataFor("/triggers/trigger-1", {
+      id: "trigger-1",
+      workspaceId: "ws1",
+      agentId: "agent-1",
+      name: "Ready for AI",
+      instruction: "Work the issue",
+      type: "inbound",
+      config: { inputs: [], tokenExpiryDays: 90 },
+      enabled: true,
+      maxRunsToKeep: 10,
+      tokenStatus: "active",
+      tokenExpiresAt: "2099-01-01T00:00:00.000Z",
+    });
+    const { resolve } = stubPendingSave({
+      token: "pit_regenerated",
+      tokenExpiresAt: "2099-04-01T00:00:00.000Z",
+    });
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", {
+      name: "Regenerate",
+    });
+    expect(confirm).toHaveClass("bg-destructive");
+
+    fireEvent.click(confirm);
+    expect(
+      await within(dialog).findByRole("button", { name: "Regenerating..." }),
+    ).toBeDisabled();
+
+    resolve();
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("pit_regenerated")).toBeVisible(),
+    );
+  });
+
+  it("keeps Issue token non-destructive and shows it pending", async () => {
+    setDataFor("/triggers/trigger-1", {
+      id: "trigger-1",
+      workspaceId: "ws1",
+      agentId: "agent-1",
+      name: "Ready for AI",
+      instruction: "Work the issue",
+      type: "inbound",
+      config: { inputs: [], tokenExpiryDays: 90 },
+      enabled: true,
+      maxRunsToKeep: 10,
+      tokenStatus: "none",
+      tokenExpiresAt: null,
+    });
+    const { resolve } = stubPendingSave({
+      token: "pit_issued",
+      tokenExpiresAt: "2099-04-01T00:00:00.000Z",
+    });
+    render(
+      <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Issue token" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", {
+      name: "Issue token",
+    });
+    expect(confirm).not.toHaveClass("bg-destructive");
+
+    fireEvent.click(confirm);
+    expect(
+      await within(dialog).findByRole("button", {
+        name: "Issuing token...",
+      }),
+    ).toBeDisabled();
+
+    resolve();
+    await waitFor(() =>
+      expect(screen.getByDisplayValue("pit_issued")).toBeVisible(),
+    );
   });
 
   it("keeps a refused token regenerate in the dialog with the backend's message", async () => {

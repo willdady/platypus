@@ -8,14 +8,13 @@ const orgScope = { orgId };
 
 const provider = (
   id: string,
-  scope: { organizationId?: string; workspaceId?: string },
+  organizationId: string,
   models: { memoryExtractionModelId?: string; embeddingModelId?: string },
   providerType = "OpenAI",
 ) => ({
   id,
   providerType,
-  organizationId: scope.organizationId ?? null,
-  workspaceId: scope.workspaceId ?? null,
+  organizationId,
   memoryExtractionModelId: models.memoryExtractionModelId ?? null,
   embeddingModelId: models.embeddingModelId ?? null,
 });
@@ -25,37 +24,61 @@ describe("requireMemoryProviderCapable", () => {
     resetMockDb();
     seedDb({
       provider: [
-        provider(
-          "ws-capable",
-          { workspaceId: "ws-1" },
-          { memoryExtractionModelId: "m", embeddingModelId: "e" },
-        ),
-        provider("ws-bare", { workspaceId: "ws-1" }, {}),
-        provider(
-          "shared-capable",
-          { organizationId: orgId },
-          { memoryExtractionModelId: "m", embeddingModelId: "e" },
-        ),
-        provider("shared-bare", { organizationId: orgId }, {}),
+        provider("ws-capable", orgId, {
+          memoryExtractionModelId: "m",
+          embeddingModelId: "e",
+        }),
+        provider("ws-bare", orgId, {}),
+        provider("shared-capable", orgId, {
+          memoryExtractionModelId: "m",
+          embeddingModelId: "e",
+        }),
+        provider("shared-bare", orgId, {}),
         provider(
           "legacy-anthropic",
-          { organizationId: orgId },
+          orgId,
           { embeddingModelId: "old-embedding" },
           "Anthropic",
         ),
+        provider("other-workspace-only", orgId, {
+          memoryExtractionModelId: "m",
+          embeddingModelId: "e",
+        }),
+        provider("other-org", "org-2", {
+          memoryExtractionModelId: "m",
+          embeddingModelId: "e",
+        }),
       ],
       attachment: [
         {
           id: "att-1",
           workspaceId: "ws-1",
           resourceType: "provider",
-          resourceId: "shared-capable",
+          resourceId: "ws-capable",
         },
         {
           id: "att-2",
           workspaceId: "ws-1",
           resourceType: "provider",
+          resourceId: "ws-bare",
+        },
+        {
+          id: "att-3",
+          workspaceId: "ws-1",
+          resourceType: "provider",
+          resourceId: "shared-capable",
+        },
+        {
+          id: "att-4",
+          workspaceId: "ws-1",
+          resourceType: "provider",
           resourceId: "legacy-anthropic",
+        },
+        {
+          id: "att-5",
+          workspaceId: "ws-2",
+          resourceType: "provider",
+          resourceId: "other-workspace-only",
         },
       ],
     });
@@ -79,7 +102,7 @@ describe("requireMemoryProviderCapable", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("passes for a shared provider with the model in org scope", async () => {
+  it("passes for an Organization provider with the model in org scope", async () => {
     await expect(
       requireMemoryProviderCapable(
         { memoryEmbeddingProviderId: "shared-capable" },
@@ -113,13 +136,24 @@ describe("requireMemoryProviderCapable", () => {
     );
   });
 
-  it("rejects a workspace-private provider in org scope", async () => {
+  it("rejects a provider of another Organization in org scope", async () => {
     await expect(
       requireMemoryProviderCapable(
-        { memoryEmbeddingProviderId: "ws-capable" },
+        { memoryEmbeddingProviderId: "other-org" },
         orgScope,
       ),
-    ).rejects.toThrow("memoryEmbeddingProviderId ws-capable not found");
+    ).rejects.toThrow("memoryEmbeddingProviderId other-org not found");
+  });
+
+  it("rejects a provider attached only to another Workspace in workspace scope", async () => {
+    await expect(
+      requireMemoryProviderCapable(
+        { memoryExtractionProviderId: "other-workspace-only" },
+        workspaceScope,
+      ),
+    ).rejects.toThrow(
+      "Invalid memory provider settings: memoryExtractionProviderId other-workspace-only not found",
+    );
   });
 
   it("rejects a provider without the model its slot needs", async () => {

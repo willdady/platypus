@@ -52,7 +52,7 @@ describe("the 0100 backfill", () => {
   });
 
   // why: stops at 0100, before 0104 drops chat.tags
-  it("gives Chat tags an empty array", async () => {
+  it("gives Session tags an empty array", async () => {
     expect(await rows(`SELECT "tags" FROM "chat" ORDER BY "id"`)).toEqual([
       { tags: [] },
       { tags: [] },
@@ -281,7 +281,7 @@ describe("an unrepairable Trigger config", () => {
 describe("a row a new constraint would refuse", () => {
   it.each([
     [
-      "a Chat status outside the set",
+      "a Session status outside the set",
       `UPDATE "chat" SET "status" = 'bogus' WHERE "id" = 'chat-1'`,
       /schema hardening: chat chat-1 has a status outside the allowed set/,
     ],

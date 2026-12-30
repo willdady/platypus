@@ -18,8 +18,11 @@ import type {
   ArtifactAuthor,
   ArtifactType,
   AttachmentResourceType,
-  ChatMessageMetadata,
-  ChatStatus,
+  AgentSessionInboxDelivery,
+  AgentSessionInboxKind,
+  AgentSessionInboxState,
+  AgentSessionMessageMetadata,
+  AgentSessionStatus,
   EventTriggerEvent,
   EventTriggerEventPayload,
   JobSettings,
@@ -29,6 +32,7 @@ import type {
   KanbanLabel,
   McpResponse,
   ModelConfig,
+  ModelUsage,
   OrgGate,
   OrgRole,
   PlatypusUIMessage,
@@ -39,12 +43,14 @@ import type {
   ModelSwitch,
   RunEventStatus,
   RunEventType,
+  TaskRequest,
   TranscriptSummaryStats,
   TriggerRunStats,
   TriggerRunStatus,
   triggerSchema,
   TriggerType,
   UnloadedToolSet,
+  UserFactAuthor,
 } from "@platypus/schemas";
 import type {
   ListToolsResult,
@@ -111,12 +117,8 @@ export const provider = pgTable(
     id: t.text("id").primaryKey(),
     organizationId: t
       .text("organization_id")
+      .notNull()
       .references(() => organization.id, {
-        onDelete: "cascade",
-      }),
-    workspaceId: t
-      .text("workspace_id")
-      .references((): AnyPgColumn => workspace.id, {
         onDelete: "cascade",
       }),
     name: t.text("name").notNull(),
@@ -139,26 +141,17 @@ export const provider = pgTable(
     searchSource: t.text("search_source").notNull().default("native"),
     securityGuardrails: t.text("security_guardrails"),
     modelIds: t.jsonb().$type<ModelConfig[]>().notNull(),
-    taskModelId: t.text("task_model_id").notNull(),
     memoryExtractionModelId: t.text("memory_extraction_model_id").notNull(),
-    taskModelSettings: t.jsonb("task_model_settings").$type<JobSettings>(),
     memoryExtractionModelSettings: t
       .jsonb("memory_extraction_model_settings")
       .$type<JobSettings>(),
     embeddingModelId: t.text("embedding_model_id"),
-    embeddingDimensions: t.integer("embedding_dimensions"),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
   }),
   (t) => [
-    check(
-      "provider_scope_exclusive",
-      sql`(${t.organizationId} is null) <> (${t.workspaceId} is null)`,
-    ),
-    index("idx_provider_workspace_id").on(t.workspaceId),
     index("idx_provider_organization_id").on(t.organizationId),
     unique("unique_provider_name_org").on(t.organizationId, t.name),
-    unique("unique_provider_name_workspace").on(t.workspaceId, t.name),
   ],
 );
 
@@ -180,12 +173,6 @@ export const workspace = pgTable(
       }),
     name: t.text("name").notNull(),
     context: t.text("context"),
-    taskModelProviderId: t
-      .text("task_model_provider_id")
-      .references(() => provider.id, {
-        onDelete: "set null",
-      }),
-
     memoryExtractionProviderId: t
       .text("memory_extraction_provider_id")
       .references(() => provider.id, { onDelete: "set null" }),
@@ -193,12 +180,11 @@ export const workspace = pgTable(
     memoryEmbeddingProviderId: t
       .text("memory_embedding_provider_id")
       .references(() => provider.id, { onDelete: "set null" }),
-    maxDailySummaries: t.integer("max_daily_summaries").notNull().default(90),
-
-    providerSelfManagement: t
-      .boolean("provider_self_management")
+    memoryNoteDismissed: t
+      .boolean("memory_note_dismissed")
       .notNull()
       .default(false),
+
     mcpSelfManagement: t
       .boolean("mcp_self_management")
       .notNull()
@@ -219,7 +205,6 @@ export const workspace = pgTable(
   (t) => [
     index("idx_workspace_organization_id").on(t.organizationId),
     index("idx_workspace_owner_id").on(t.ownerId),
-    index("idx_workspace_task_model_provider_id").on(t.taskModelProviderId),
     index("idx_workspace_memory_extraction_provider_id").on(
       t.memoryExtractionProviderId,
     ),
@@ -229,8 +214,8 @@ export const workspace = pgTable(
   ],
 );
 
-export const chat = pgTable(
-  "chat",
+export const agentSession = pgTable(
+  "agent_session",
   (t) => ({
     id: t.text("id").primaryKey(),
     workspaceId: t
@@ -239,32 +224,26 @@ export const chat = pgTable(
       .references(() => workspace.id, {
         onDelete: "cascade",
       }),
-    title: t.text("title").notNull(),
     activeLeafId: t.text("active_leaf_id"),
-    status: t.text("status").$type<ChatStatus>().notNull().default("succeeded"),
-    isPinned: t.boolean("is_pinned").notNull().default(false),
-    titleFailures: t.integer("title_failures").notNull().default(0),
-    // why: no FK; a dangling id is how the Chat shows its Agent or Provider is gone
-    agentId: t.text("agent_id"),
-    providerId: t.text("provider_id"),
-    modelId: t.text("model_id"),
-    instructions: t.text("instructions"),
-    temperature: t.real("temperature"),
-    topP: t.real("top_p"),
-    topK: t.real("top_k"),
-    seed: t.real("seed"),
-    presencePenalty: t.real("presence_penalty"),
-    frequencyPenalty: t.real("frequency_penalty"),
-    reasoningThinking: t.boolean("reasoning_thinking"),
-    reasoningEffort: t.text("reasoning_effort").$type<ReasoningEffort>(),
-    thinkingBudget: t.integer("thinking_budget"),
-    maxSteps: t.integer("max_steps"),
+    status: t
+      .text("status")
+      .$type<AgentSessionStatus>()
+      .notNull()
+      .default("succeeded"),
+    // why: the foreign key cascades when the Agent or its Workspace goes, and an archived Agent keeps its Sessions
+    agentId: t
+      .text("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
 
     lastMemoryProcessedAt: t.timestamp("last_memory_processed_at"),
     memoryExtractionStatus: t
       .text("memory_extraction_status")
       .default("pending"),
     memoryCursorId: t.text("memory_cursor_id"),
+    memoryAttempts: t.integer("memory_attempts").notNull().default(0),
+    memoryClaim: t.text("memory_claim"),
+    memoryClaimedAt: t.timestamp("memory_claimed_at"),
 
     memorySnapshot: t.text("memory_snapshot"),
 
@@ -272,88 +251,259 @@ export const chat = pgTable(
     lastTurnAt: t.timestamp("last_turn_at"),
 
     runHeartbeatAt: t.timestamp("run_heartbeat_at").notNull().defaultNow(),
-    // why: a run writes the Chat only while it still holds the claim this token names
+    // why: a run writes the Session only while it still holds the claim this token names
     runClaim: t.text("run_claim"),
 
     a2aTokenId: t
       .text("a2a_token_id")
       .references((): AnyPgColumn => a2aToken.id, { onDelete: "set null" }),
     a2aClientName: t.text("a2a_client_name"),
-    // why: no FK; the id outlives its endpoint, so those Chats stay out of extraction
+    // why: no FK; the id outlives its endpoint, so those Sessions stay out of extraction
     a2aEndpointId: t.text("a2a_endpoint_id"),
     triggerRunId: t
       .text("trigger_run_id")
       .references((): AnyPgColumn => triggerRun.id, { onDelete: "cascade" }),
+    // why: set for a delegated Session, whose parent is the Session whose Agent delegated the task
+    parentAgentSessionId: t
+      .text("parent_agent_session_id")
+      .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
 
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
   }),
   (t) => [
     check(
-      "chat_status_allowed",
+      "agent_session_status_allowed",
       sql`${t.status} in ('running', 'succeeded', 'failed', 'cancelled')`,
     ),
-    index("idx_chat_workspace_pinned_created").on(
+    index("idx_agent_session_agent_id").on(t.agentId, t.workspaceId),
+    index("idx_agent_session_workspace_created").on(
       t.workspaceId,
-      t.isPinned.desc().nullsFirst(),
       t.createdAt.desc().nullsFirst(),
     ),
-    index("idx_chat_workspace_updated_at").on(t.workspaceId, t.updatedAt),
-    index("idx_chat_running")
+    index("idx_agent_session_workspace_updated_at").on(
+      t.workspaceId,
+      t.updatedAt,
+    ),
+    index("idx_agent_session_workspace_last_active").on(
+      t.workspaceId,
+      sql`coalesce(${t.lastTurnAt}, ${t.createdAt}) desc`,
+      t.id,
+    ),
+    index("idx_agent_session_workspace_agent_last_active")
+      .on(
+        t.workspaceId,
+        t.agentId,
+        sql`coalesce(${t.lastTurnAt}, ${t.createdAt}) desc`,
+      )
+      .where(
+        sql`${t.triggerRunId} is null and ${t.a2aEndpointId} is null and ${t.parentAgentSessionId} is null`,
+      ),
+    index("idx_agent_session_running")
       .on(t.id)
       .where(sql`${t.status} = 'running'`),
-    index("idx_chat_provider_id").on(t.providerId),
-    index("idx_chat_a2a_token_id").on(t.a2aTokenId),
-    index("idx_chat_trigger_run_id").on(t.triggerRunId),
+    index("idx_agent_session_a2a_token_id").on(t.a2aTokenId),
+    index("idx_agent_session_trigger_run_id").on(t.triggerRunId),
+    index("idx_agent_session_parent_agent_session_id").on(
+      t.parentAgentSessionId,
+    ),
     check(
-      "chat_one_binding",
-      sql`${t.a2aEndpointId} is null or ${t.triggerRunId} is null`,
+      "agent_session_one_binding",
+      sql`num_nonnulls(${t.a2aEndpointId}, ${t.triggerRunId}, ${t.parentAgentSessionId}) <= 1`,
     ),
     foreignKey({
+      name: "agent_session_active_leaf_fk",
       columns: [t.id, t.activeLeafId],
-      foreignColumns: [chatMessage.chatId, chatMessage.id],
+      foreignColumns: [
+        agentSessionMessage.agentSessionId,
+        agentSessionMessage.id,
+      ],
     }),
     foreignKey({
+      name: "agent_session_memory_cursor_fk",
       columns: [t.id, t.memoryCursorId],
-      foreignColumns: [chatMessage.chatId, chatMessage.id],
+      foreignColumns: [
+        agentSessionMessage.agentSessionId,
+        agentSessionMessage.id,
+      ],
     }),
   ],
 );
 
-export const chatMessage = pgTable(
-  "chat_message",
+export type TurnRequester = "user" | "automatic" | "agent";
+
+// why: the only foreign key is the Turn's own Session; it goes with that Session and must outlive any message it names
+export const agentSessionTurn = pgTable(
+  "agent_session_turn",
   (t) => ({
-    chatId: t
-      .text("chat_id")
+    // why: the Session run's claim token, the only id a regenerate or an approval answer does not reuse
+    id: t.text("id").primaryKey(),
+    agentSessionId: t
+      .text("agent_session_id")
       .notNull()
-      .references((): AnyPgColumn => chat.id, { onDelete: "cascade" }),
-    // why: client-generated, so unique only within its Chat
+      .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
+    messageId: t.text("message_id"),
+    requestedBy: t.text("requested_by").$type<TurnRequester>().notNull(),
+    parentAgentSessionId: t.text("parent_agent_session_id"),
+    parentTurnId: t.text("parent_turn_id"),
+    parentToolCallId: t.text("parent_tool_call_id"),
+    causingAgentIds: t.jsonb("causing_agent_ids").$type<string[]>().notNull(),
+    originatingTriggerId: t.text("originating_trigger_id"),
+    status: t.text("status").$type<AgentSessionStatus>().notNull(),
+    replyId: t.text("reply_id"),
+    error: t.text("error"),
+    truncatedByTokenLimit: t
+      .boolean("truncated_by_token_limit")
+      .notNull()
+      .default(false),
+    stoppedAtStepLimit: t
+      .boolean("stopped_at_step_limit")
+      .notNull()
+      .default(false),
+    usageByModel: t.jsonb("usage_by_model").$type<ModelUsage[]>(),
+    startedAt: t.timestamp("started_at").notNull(),
+    endedAt: t.timestamp("ended_at"),
+  }),
+  (t) => [
+    index("idx_agent_session_turn_agent_session_id_started_at").on(
+      t.agentSessionId,
+      t.startedAt,
+    ),
+    uniqueIndex("idx_agent_session_turn_running")
+      .on(t.agentSessionId)
+      .where(sql`${t.status} = 'running'`),
+    check(
+      "agent_session_turn_status_allowed",
+      sql`${t.status} in ('running', 'succeeded', 'failed', 'cancelled')`,
+    ),
+    check(
+      "agent_session_turn_requested_by_allowed",
+      sql`${t.requestedBy} in ('user', 'automatic', 'agent')`,
+    ),
+    check(
+      "agent_session_turn_parent_session",
+      sql`(${t.requestedBy} = 'agent') = (${t.parentAgentSessionId} is not null)`,
+    ),
+    check(
+      "agent_session_turn_ended",
+      sql`(${t.status} = 'running') = (${t.endedAt} is null)`,
+    ),
+  ],
+);
+
+export const agentSessionMessage = pgTable(
+  "agent_session_message",
+  (t) => ({
+    agentSessionId: t
+      .text("agent_session_id")
+      .notNull()
+      .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
+    // why: client-generated, so unique only within its Session
     id: t.text("id").notNull(),
     parentId: t.text("parent_id"),
     role: t.text("role").$type<"user" | "assistant">().notNull(),
     parts: t.jsonb("parts").$type<PlatypusUIMessage["parts"]>().notNull(),
-    metadata: t.jsonb("metadata").$type<ChatMessageMetadata>(),
+    metadata: t.jsonb("metadata").$type<AgentSessionMessageMetadata>(),
     deletedAt: t.timestamp("deleted_at"),
+    memoryExcluded: t.boolean("memory_excluded").notNull().default(false),
+    memoryFactsReadAt: t.timestamp("memory_facts_read_at"),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
   }),
   (t) => [
-    primaryKey({ columns: [t.chatId, t.id] }),
-    index("idx_chat_message_chat_id_parent_id").on(t.chatId, t.parentId),
+    primaryKey({ columns: [t.agentSessionId, t.id] }),
+    index("idx_agent_session_message_agent_session_id_parent_id").on(
+      t.agentSessionId,
+      t.parentId,
+    ),
+    index("idx_agent_session_message_deleted")
+      .on(t.agentSessionId, t.deletedAt)
+      .where(sql`${t.deletedAt} is not null`),
     foreignKey({
-      columns: [t.chatId, t.parentId],
-      foreignColumns: [t.chatId, t.id],
+      name: "agent_session_message_parent_fk",
+      columns: [t.agentSessionId, t.parentId],
+      foreignColumns: [t.agentSessionId, t.id],
     }),
   ],
 );
 
-export const chatSummary = pgTable(
-  "chat_summary",
+export const agentSessionInbox = pgTable(
+  "agent_session_inbox",
+  (t) => ({
+    agentSessionId: t
+      .text("agent_session_id")
+      .notNull()
+      .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
+    // why: client-chosen like a message id, unique within its Session
+    id: t.text("id").notNull(),
+    // why: always increasing within a Session, so entries are read in stable order
+    position: t.integer("position").notNull(),
+    kind: t
+      .text("kind")
+      .$type<AgentSessionInboxKind>()
+      .notNull()
+      .default("user"),
+    delivery: t.text("delivery").$type<AgentSessionInboxDelivery>(),
+    parts: t.jsonb("parts").$type<PlatypusUIMessage["parts"]>().notNull(),
+    state: t
+      .text("state")
+      .$type<AgentSessionInboxState>()
+      .notNull()
+      .default("waiting"),
+    // why: only taken while this equals the Session's live run_claim; on a parent Agent's request it stays, naming the Turn that read it or was stopped before it did
+    takenBy: t.text("taken_by"),
+    // why: the parent's Turn that asked, which the loop chain is read from; null under a Trigger run or A2A Session
+    parentTurnId: t.text("parent_turn_id"),
+    // why: set only on a parent Agent's request to a delegated Session
+    parentToolCallId: t.text("parent_tool_call_id"),
+    taskAgentSessionId: t
+      .text("task_agent_session_id")
+      .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
+    taskOutcome: t.text("task_outcome"),
+    // why: null on a result saved before each Turn had its own
+    taskTurnId: t.text("task_turn_id"),
+    // why: null when the requests are not known, so the result follows its Session
+    taskRequests: t.jsonb("task_requests").$type<TaskRequest[]>(),
+    createdAt: t.timestamp("created_at").notNull().defaultNow(),
+    updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+  }),
+  (t) => [
+    primaryKey({ columns: [t.agentSessionId, t.id] }),
+    unique("unique_agent_session_inbox_task_turn_id").on(t.taskTurnId),
+    index("idx_agent_session_inbox_task_agent_session_id").on(
+      t.taskAgentSessionId,
+    ),
+    index("idx_agent_session_inbox_state").on(
+      t.state,
+      t.agentSessionId,
+      t.position,
+    ),
+    check(
+      "agent_session_inbox_kind_allowed",
+      sql`${t.kind} in ('user', 'task_result')`,
+    ),
+    check(
+      "agent_session_inbox_delivery_allowed",
+      sql`${t.delivery} is null or ${t.delivery} in ('steer', 'queue')`,
+    ),
+    check(
+      "agent_session_inbox_state_allowed",
+      sql`${t.state} in ('waiting', 'delivered', 'removed')`,
+    ),
+    check(
+      "agent_session_inbox_kind_fields",
+      sql`(${t.kind} = 'user' and ${t.delivery} is not null and ${t.taskAgentSessionId} is null and ${t.taskOutcome} is null and ${t.taskTurnId} is null and ${t.taskRequests} is null) or (${t.kind} = 'task_result' and ${t.delivery} is null and ${t.taskAgentSessionId} is not null and ${t.parentToolCallId} is null and ${t.parentTurnId} is null)`,
+    ),
+  ],
+);
+
+export const agentSessionSummary = pgTable(
+  "agent_session_summary",
   (t) => ({
     id: t.text("id").primaryKey(),
-    chatId: t
-      .text("chat_id")
+    agentSessionId: t
+      .text("agent_session_id")
       .notNull()
-      .references((): AnyPgColumn => chat.id, { onDelete: "cascade" }),
+      .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
     anchorId: t.text("anchor_id").notNull(),
     coveredIds: t.jsonb("covered_ids").$type<string[]>().notNull(),
     text: t.text("text").notNull(),
@@ -361,17 +511,76 @@ export const chatSummary = pgTable(
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
   }),
   (t) => [
-    index("idx_chat_summary_chat_id_created_at").on(
-      t.chatId,
+    index("idx_agent_session_summary_agent_session_id_created_at").on(
+      t.agentSessionId,
       t.createdAt.desc().nullsFirst(),
     ),
-    index("idx_chat_summary_chat_id_anchor_id").on(t.chatId, t.anchorId),
+    index("idx_agent_session_summary_agent_session_id_anchor_id").on(
+      t.agentSessionId,
+      t.anchorId,
+    ),
     foreignKey({
-      columns: [t.chatId, t.anchorId],
-      foreignColumns: [chatMessage.chatId, chatMessage.id],
+      name: "agent_session_summary_anchor_fk",
+      columns: [t.agentSessionId, t.anchorId],
+      foreignColumns: [
+        agentSessionMessage.agentSessionId,
+        agentSessionMessage.id,
+      ],
     }).onDelete("cascade"),
   ],
 );
+
+export type AgentSessionRecapCoveredMessage = { id: string; chars: number };
+
+export const agentSessionRecap = pgTable("agent_session_recap", (t) => ({
+  agentSessionId: t
+    .text("agent_session_id")
+    .primaryKey()
+    .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
+  recap: t.text("recap").notNull(),
+  coveredMessages: t
+    .jsonb("covered_messages")
+    .$type<AgentSessionRecapCoveredMessage[]>()
+    .notNull(),
+  // why: no fixed dimensions and no HNSW index; vectors of different lengths share the column and search filters by length before measuring distance
+  embedding: unboundVector("embedding"),
+  embeddingProviderId: t.text("embedding_provider_id"),
+  embeddingModelId: t.text("embedding_model_id"),
+  createdAt: t.timestamp("created_at").notNull().defaultNow(),
+  updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}));
+
+export const userFact = pgTable(
+  "user_fact",
+  (t) => ({
+    id: t.text("id").primaryKey(),
+    workspaceId: t
+      .text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    text: t.text("text").notNull(),
+    author: t.text("author").$type<UserFactAuthor>().notNull(),
+    agentSessionId: t
+      .text("agent_session_id")
+      .references(() => agentSession.id, { onDelete: "set null" }),
+    createdAt: t.timestamp("created_at").notNull().defaultNow(),
+    updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+  }),
+  (t) => [
+    check(
+      "user_fact_author_allowed",
+      sql`${t.author} in ('user', 'agent', 'job')`,
+    ),
+    index("idx_user_fact_workspace_id").on(t.workspaceId),
+    index("idx_user_fact_agent_session_id").on(t.agentSessionId),
+  ],
+);
+
+// why: the upgrade that deleted a Session cannot reach storage, so the prefix waits here until the backend removes it
+export const storedFileCleanup = pgTable("stored_file_cleanup", (t) => ({
+  prefix: t.text("prefix").primaryKey(),
+  createdAt: t.timestamp("created_at").notNull().defaultNow(),
+}));
 
 export const artifact = pgTable(
   "artifact",
@@ -381,9 +590,9 @@ export const artifact = pgTable(
       .text("workspace_id")
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
-    sourceChatId: t
-      .text("source_chat_id")
-      .references(() => chat.id, { onDelete: "set null" }),
+    sourceAgentSessionId: t
+      .text("source_agent_session_id")
+      .references(() => agentSession.id, { onDelete: "set null" }),
     createdByAgentId: t
       .text("created_by_agent_id")
       .references(() => agent.id, { onDelete: "set null" }),
@@ -395,7 +604,7 @@ export const artifact = pgTable(
   }),
   (t) => [
     index("idx_artifact_workspace_id").on(t.workspaceId),
-    index("idx_artifact_source_chat_id").on(t.sourceChatId),
+    index("idx_artifact_source_agent_session_id").on(t.sourceAgentSessionId),
     index("idx_artifact_created_by_agent_id").on(t.createdByAgentId),
     index("idx_artifact_workspace_updated_at").on(
       t.workspaceId,
@@ -459,14 +668,15 @@ export const agent = pgTable(
     reasoningEffort: t.text("reasoning_effort").$type<ReasoningEffort>(),
     thinkingBudget: t.integer("thinking_budget"),
     toolSetIds: t.jsonb("tool_set_ids").$type<string[]>().notNull().default([]),
+    search: t.boolean("search").notNull().default(false),
     skillIds: t.jsonb("skill_ids").$type<string[]>().notNull().default([]),
     subAgentIds: t
       .jsonb("sub_agent_ids")
       .$type<string[]>()
       .notNull()
       .default([]),
-    inputPlaceholder: t.text("input_placeholder"),
     avatarKey: t.text("avatar_key"),
+    archivedAt: t.timestamp("archived_at"),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
   }),
@@ -601,9 +811,6 @@ export const blueprint = pgTable(
     name: t.text("name").notNull(),
     description: t.text("description"),
 
-    taskModelProviderId: t
-      .text("task_model_provider_id")
-      .references(() => provider.id, { onDelete: "set null" }),
     memoryExtractionProviderId: t
       .text("memory_extraction_provider_id")
       .references(() => provider.id, { onDelete: "set null" }),
@@ -617,7 +824,6 @@ export const blueprint = pgTable(
   }),
   (t) => [
     index("idx_blueprint_organization_id").on(t.organizationId),
-    index("idx_blueprint_task_model_provider_id").on(t.taskModelProviderId),
     index("idx_blueprint_memory_extraction_provider_id").on(
       t.memoryExtractionProviderId,
     ),
@@ -857,51 +1063,11 @@ export const context = pgTable(
       .text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    workspaceId: t
-      .text("workspace_id")
-      .references(() => workspace.id, { onDelete: "cascade" }),
     content: t.text("content").notNull(),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
   }),
-  (t) => [
-    index("idx_context_user_id").on(t.userId),
-    index("idx_context_workspace_id").on(t.workspaceId),
-    unique("unique_context_user_workspace")
-      .on(t.userId, t.workspaceId)
-      .nullsNotDistinct(),
-  ],
-);
-
-export const memoryDailySummary = pgTable(
-  "memory_daily_summary",
-  (t) => ({
-    id: t.text("id").primaryKey(),
-    userId: t
-      .text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    workspaceId: t
-      .text("workspace_id")
-      .notNull()
-      .references(() => workspace.id, { onDelete: "cascade" }),
-    summaryDate: t.date("summary_date").notNull(),
-    summary: t.text("summary").notNull(),
-    // why: no HNSW index; dimensions vary per Workspace, and reads are scoped per user
-    embedding: unboundVector("embedding"),
-    createdAt: t.timestamp("created_at").notNull().defaultNow(),
-    updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-  }),
-  (t) => [
-    unique("unique_daily_summary_user_workspace_date").on(
-      t.userId,
-      t.workspaceId,
-      t.summaryDate,
-    ),
-    index("idx_daily_summary_user_workspace").on(t.userId, t.workspaceId),
-    index("idx_daily_summary_date").on(t.summaryDate),
-    index("idx_daily_summary_workspace_id").on(t.workspaceId),
-  ],
+  (t) => [unique("unique_context_user_id").on(t.userId)],
 );
 
 export const trigger = pgTable(
@@ -922,7 +1088,6 @@ export const trigger = pgTable(
     instruction: t.text("instruction").notNull(),
     enabled: t.boolean("enabled").notNull().default(true),
     maxRunsToKeep: t.integer("max_runs_to_keep").notNull().default(10),
-    search: t.boolean("search").notNull().default(false),
     includeMemories: t.boolean("include_memories").notNull().default(false),
     extractMemories: t.boolean("extract_memories").notNull().default(false),
     config: t
@@ -1152,9 +1317,9 @@ export const notification = pgTable(
       .references(() => agent.id, { onDelete: "cascade" }),
     title: t.text("title"),
     body: t.text("body").notNull(),
-    sourceChatId: t
-      .text("source_chat_id")
-      .references(() => chat.id, { onDelete: "set null" }),
+    sourceAgentSessionId: t
+      .text("source_agent_session_id")
+      .references(() => agentSession.id, { onDelete: "set null" }),
     sourceTriggerRunId: t
       .text("source_trigger_run_id")
       .references(() => triggerRun.id, { onDelete: "set null" }),
@@ -1165,7 +1330,9 @@ export const notification = pgTable(
     index("idx_notification_workspace_id").on(t.workspaceId),
     index("idx_notification_agent_id").on(t.agentId),
     index("idx_notification_created_at").on(t.createdAt),
-    index("idx_notification_source_chat_id").on(t.sourceChatId),
+    index("idx_notification_source_agent_session_id").on(
+      t.sourceAgentSessionId,
+    ),
     index("idx_notification_source_trigger_run_id").on(t.sourceTriggerRunId),
   ],
 );
@@ -1278,6 +1445,25 @@ export const workspaceAgentPin = pgTable(
   ],
 );
 
+export const workspaceAgentHidden = pgTable(
+  "workspace_agent_hidden",
+  (t) => ({
+    workspaceId: t
+      .text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    agentId: t
+      .text("agent_id")
+      .notNull()
+      .references(() => agent.id, { onDelete: "cascade" }),
+    createdAt: t.timestamp("created_at").notNull().defaultNow(),
+  }),
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.agentId] }),
+    index("idx_workspace_agent_hidden_agent_id").on(t.agentId),
+  ],
+);
+
 export const a2aEndpoint = pgTable(
   "a2a_endpoint",
   (t) => ({
@@ -1331,7 +1517,7 @@ export const a2aTask = pgTable(
   "a2a_task",
   (t) => ({
     id: t.text("id").primaryKey(),
-    chatId: t.text("chat_id").notNull(),
+    agentSessionId: t.text("agent_session_id").notNull(),
     contextId: t.text("context_id"),
     messageId: t.text("message_id").notNull(),
     endpointId: t
@@ -1348,7 +1534,10 @@ export const a2aTask = pgTable(
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
   }),
   (t) => [
-    uniqueIndex("idx_a2a_task_chat_id_message_id").on(t.chatId, t.messageId),
+    uniqueIndex("idx_a2a_task_agent_session_id_message_id").on(
+      t.agentSessionId,
+      t.messageId,
+    ),
     index("idx_a2a_task_endpoint_id").on(t.endpointId),
     index("idx_a2a_task_token_id_status_at_id").on(
       t.tokenId,
@@ -1358,15 +1547,25 @@ export const a2aTask = pgTable(
     index("idx_a2a_task_token_id_unended")
       .on(t.tokenId)
       .where(sql`${t.state} IS NULL`),
-    index("idx_a2a_task_chat_id_reply_id").on(t.chatId, t.replyId),
+    index("idx_a2a_task_agent_session_id_reply_id").on(
+      t.agentSessionId,
+      t.replyId,
+    ),
     foreignKey({
-      columns: [t.chatId, t.messageId],
-      foreignColumns: [chatMessage.chatId, chatMessage.id],
+      name: "a2a_task_message_fk",
+      columns: [t.agentSessionId, t.messageId],
+      foreignColumns: [
+        agentSessionMessage.agentSessionId,
+        agentSessionMessage.id,
+      ],
     }).onDelete("cascade"),
     foreignKey({
       name: "a2a_task_reply_fk",
-      columns: [t.chatId, t.replyId],
-      foreignColumns: [chatMessage.chatId, chatMessage.id],
+      columns: [t.agentSessionId, t.replyId],
+      foreignColumns: [
+        agentSessionMessage.agentSessionId,
+        agentSessionMessage.id,
+      ],
     }).onDelete("set null"),
   ],
 );

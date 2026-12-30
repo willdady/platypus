@@ -1,13 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   renderSystemPrompt,
   type SystemPromptStableContext,
 } from "./system-prompt.ts";
 import type { agent as agentTable } from "./db/schema.ts";
 import {
-  formatSummariesForSystemPrompt,
-  type MemorySummary,
+  MEMORY_BLOCK_PREAMBLE,
+  renderMemorySnapshot,
 } from "./services/memory-retrieval.ts";
+import { SUB_AGENT_STARTED_NOTE } from "./services/task-result.ts";
 
 type AgentRecord = typeof agentTable.$inferSelect;
 
@@ -16,7 +17,6 @@ const baseCtx = (): SystemPromptStableContext => ({
   agent: null,
   user: { id: "user-1", name: "Alice" },
   memoriesBlock: "",
-  memorySearchAvailable: false,
   fsDownloadAvailable: false,
   sandboxToolsAvailable: false,
   skills: [],
@@ -50,23 +50,22 @@ const agentRecord = (
   reasoningThinking: null,
   reasoningEffort: null,
   thinkingBudget: null,
+  search: false,
   toolSetIds: [],
   skillIds: [],
   subAgentIds: [],
-  inputPlaceholder: null,
   avatarKey: null,
+  archivedAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,
 });
 
-const memorySummary = (
-  summary: string,
-  summaryDate = "2026-04-01",
-): MemorySummary => ({
-  summaryDate,
-  summary,
-});
+const memoryBlock = (text = "Asked about pricing.", date = "2026-04-29") =>
+  renderMemorySnapshot({
+    facts: [],
+    recaps: [{ agentSessionId: "session-1", date, text }],
+  });
 
 describe("renderSystemPrompt — instructions", () => {
   it("uses the agent's instructions when agent is set", () => {
@@ -75,16 +74,16 @@ describe("renderSystemPrompt — instructions", () => {
     expect(renderSystemPrompt(ctx)).toMatch(/^You are a researcher\./);
   });
 
-  it("falls back to fallbackInstructions when agent is null", () => {
-    const ctx = baseCtx();
-    ctx.fallbackInstructions = "Be concise.";
-    expect(renderSystemPrompt(ctx)).toMatch(/^Be concise\./);
-  });
-
-  it("uses the default when neither agent nor fallback provides instructions", () => {
+  it("uses the default when no Agent provides instructions", () => {
     expect(renderSystemPrompt(baseCtx())).toMatch(
       /^You are a helpful AI assistant\./,
     );
+  });
+
+  it("trims surrounding whitespace from the agent's instructions", () => {
+    const ctx = baseCtx();
+    ctx.agent = agentRecord({ instructions: "  You are a researcher.\n" });
+    expect(renderSystemPrompt(ctx)).toMatch(/^You are a researcher\./);
   });
 
   it("uses the default when the agent's instructions are whitespace only", () => {
@@ -207,7 +206,7 @@ describe("renderSystemPrompt — User timezone", () => {
     return ctx;
   };
 
-  it("states it as the current user's timezone in an interactive Chat", () => {
+  it("states it as the current user's timezone in an interactive Session", () => {
     expect(renderSystemPrompt(withTimezone("interactive"))).toContain(
       'The current user\'s timezone is "Australia/Melbourne".',
     );
@@ -238,35 +237,16 @@ describe("renderSystemPrompt — User timezone", () => {
 });
 
 describe("renderSystemPrompt — user context", () => {
-  it("emits no userContext block when neither global nor workspace context is set", () => {
+  it("emits no userContext block when global context is not set", () => {
     expect(renderSystemPrompt(baseCtx())).not.toContain("<userContext>");
   });
 
-  it("emits only the global block when workspace context is missing", () => {
+  it("emits the global userContext block when global context is set", () => {
     const ctx = baseCtx();
     ctx.user.globalContext = "Likes haiku.";
     const out = renderSystemPrompt(ctx);
     expect(out).toContain("<userContext>\nLikes haiku.\n</userContext>");
     expect(out).not.toContain("<userWorkspaceContext>");
-  });
-
-  it("emits only the workspace block when global context is missing", () => {
-    const ctx = baseCtx();
-    ctx.user.workspaceContext = "PM on the books project.";
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain(
-      "<userWorkspaceContext>\nPM on the books project.\n</userWorkspaceContext>",
-    );
-    expect(out).not.toContain("<userContext>\n");
-  });
-
-  it("emits both blocks when both contexts are set", () => {
-    const ctx = baseCtx();
-    ctx.user.globalContext = "Likes haiku.";
-    ctx.user.workspaceContext = "PM on the books project.";
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain("<userContext>");
-    expect(out).toContain("<userWorkspaceContext>");
   });
 });
 
@@ -283,9 +263,7 @@ describe("renderSystemPrompt — memories block", () => {
 
   it("renders the <memories> block when the block text has content", () => {
     const ctx = baseCtx();
-    ctx.memoriesBlock = formatSummariesForSystemPrompt([
-      memorySummary("Asked about pricing.", "2026-04-29"),
-    ]);
+    ctx.memoriesBlock = memoryBlock();
     const out = renderSystemPrompt(ctx);
     expect(out).toContain("<memories>");
     expect(out).toContain("### 2026-04-29");
@@ -294,76 +272,18 @@ describe("renderSystemPrompt — memories block", () => {
   });
 });
 
-describe("renderSystemPrompt — memory tools prose", () => {
-  it("emits nothing when the agent does not have the memory tool set", () => {
-    const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["other"] });
-    expect(renderSystemPrompt(ctx)).not.toContain("memorySearch");
-  });
-
-  it("emits the standalone prose when memory tools are enabled but no <memories> block exists", () => {
-    const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["memory"] });
-    ctx.memorySearchAvailable = true;
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain(
-      "You have access to memorySearch and memoryGet tools to look up memories from past conversations.",
-    );
-    expect(out).not.toContain("beyond what is shown above");
-  });
-
-  it("emits the supplemental prose when memory tools are enabled AND a <memories> block exists", () => {
-    const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["memory"] });
-    ctx.memorySearchAvailable = true;
-    ctx.memoriesBlock = formatSummariesForSystemPrompt([
-      memorySummary("Asked about pricing."),
-    ]);
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain(
-      "You also have access to memorySearch and memoryGet tools",
-    );
-    expect(out).toContain("beyond what is shown above");
-    expect(out).not.toContain("look up memories from past conversations.");
-  });
-
-  it("names only memoryGet when memorySearch is not offered", () => {
-    const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["memory"] });
-    expect(renderSystemPrompt(ctx)).toContain(
-      "You have access to the memoryGet tool to look up memories from past conversations.",
-    );
-
-    ctx.memoriesBlock = formatSummariesForSystemPrompt([
-      memorySummary("Asked about pricing."),
-    ]);
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain(
-      "You also have access to the memoryGet tool to look up older or more specific memories beyond what is shown above.",
-    );
-    expect(out).not.toContain("memorySearch");
-  });
-});
-
 describe("renderSystemPrompt — stability (ADR-0020)", () => {
   it("renders the pinned Memories block verbatim, never re-deriving it", () => {
     const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["memory"] });
-    ctx.memoriesBlock =
-      "Recent memory summaries from previous conversations:\n\n### 2026-04-29\nAsked about pricing.";
+    ctx.memoriesBlock = memoryBlock();
     const out = renderSystemPrompt(ctx);
-    expect(out).toContain(
-      "<memories>\nRecent memory summaries from previous conversations:\n\n### 2026-04-29\nAsked about pricing.\n</memories>",
-    );
-    expect(out).toContain("beyond what is shown above");
+    expect(out).toContain(`<memories>\n${ctx.memoriesBlock}\n</memories>`);
   });
 
   it("is a pure function of the stable context — repeated renders are byte-identical", () => {
     const ctx = baseCtx();
-    ctx.agent = agentRecord({ toolSetIds: ["memory", "sandbox"] });
-    ctx.memoriesBlock = formatSummariesForSystemPrompt([
-      memorySummary("Asked about pricing."),
-    ]);
+    ctx.agent = agentRecord({ toolSetIds: ["sandbox"] });
+    ctx.memoriesBlock = memoryBlock("Asked about pricing.", "2026-04-01");
     ctx.subAgents = [{ name: "Helper", description: "Helps." }];
     ctx.unavailableSubAgents = [{ id: "sub-1", name: "Dashboard Agent" }];
     ctx.sandboxToolsAvailable = true;
@@ -373,6 +293,22 @@ describe("renderSystemPrompt — stability (ADR-0020)", () => {
     const first = renderSystemPrompt(ctx);
     const second = renderSystemPrompt(ctx);
     expect(second).toBe(first);
+  });
+
+  it("renders identical bytes on Turns on two different days", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const ctx = baseCtx();
+      ctx.agent = agentRecord({ instructions: "You are a researcher." });
+      ctx.user.timezone = "Australia/Melbourne";
+
+      vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+      const first = renderSystemPrompt(ctx);
+      vi.setSystemTime(new Date("2026-12-31T23:59:00.000Z"));
+      expect(renderSystemPrompt(ctx)).toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -471,30 +407,61 @@ describe("renderSystemPrompt — sub-agents", () => {
   });
 });
 
-describe("renderSystemPrompt — headless run mode", () => {
-  it("does not surface agent identity in interactive mode", () => {
+describe("renderSystemPrompt — delegated task look-back line", () => {
+  const line =
+    "Use listDelegatedTasks to find tasks you delegated earlier, and readDelegatedTask to see how one was done.";
+
+  it("leaves the prompt unchanged for an Agent with no Sub-Agents", () => {
+    const out = renderSystemPrompt(baseCtx());
+    expect(out).not.toContain("listDelegatedTasks");
+    expect(out).not.toContain("readDelegatedTask");
+  });
+
+  it("shows just the line when the Sub-Agents part would otherwise be empty", () => {
     const ctx = baseCtx();
-    ctx.agent = agentRecord({ instructions: "You are a researcher." });
+    ctx.delegatedTaskTools = true;
     const out = renderSystemPrompt(ctx);
-    expect(out).not.toContain("agent-1");
-    expect(out).not.toContain("an agent named");
-    expect(out).toContain(
-      'The current user\'s name is "Alice" and their id is "user-1"',
+    expect(out).toContain(line);
+    expect(out).not.toContain("## Available Sub-Agents");
+    expect(out).not.toContain("## Unavailable Sub-Agents");
+    expect(out.endsWith(line)).toBe(true);
+  });
+
+  it("adds the line at the end of the Sub-Agents part after loaded and unavailable Sub-Agents", () => {
+    const ctx = baseCtx();
+    ctx.delegatedTaskTools = true;
+    ctx.subAgents = [{ name: "Helper", description: "Helps." }];
+    ctx.unavailableSubAgents = [
+      { id: "sub-1", name: "Dashboard Agent", reason: "failed to load" },
+    ];
+    const out = renderSystemPrompt(ctx);
+    expect(out).toContain("- **Helper**: Helps.");
+    expect(out).toContain("## Unavailable Sub-Agents");
+    expect(out.indexOf(line)).toBeGreaterThan(
+      out.indexOf("- **Dashboard Agent**"),
     );
+    expect(out.endsWith(line)).toBe(true);
   });
+});
 
-  it("surfaces agent identity with actionable phrasing in headless mode", () => {
-    const ctx = baseCtx();
-    ctx.runMode = "headless";
-    ctx.agent = agentRecord({ instructions: "You are a researcher." });
-    const out = renderSystemPrompt(ctx);
-    expect(out).toContain('You are an agent named "Helper" with id `agent-1`');
-    expect(out).toContain("When a tool requires an agent identifier");
-  });
+describe("renderSystemPrompt — agent identity and run mode", () => {
+  it.each(["interactive", "headless"] as const)(
+    "surfaces agent identity after the instructions in %s mode",
+    (runMode) => {
+      const ctx = baseCtx();
+      ctx.runMode = runMode;
+      ctx.agent = agentRecord({ instructions: "You are a researcher." });
+      const out = renderSystemPrompt(ctx);
+      expect(out).toMatch(
+        /^You are a researcher\.\n\nYou are an agent named "Helper" with id `agent-1`\./,
+      );
+      expect(out).toContain("When a tool requires an agent identifier");
+      expect(out).toContain("If your instructions give you a different name");
+    },
+  );
 
-  it("omits the agent-identity line in headless mode when no agent is resolved", () => {
+  it("omits the agent-identity line when no agent is resolved", () => {
     const ctx = baseCtx();
-    ctx.runMode = "headless";
     const out = renderSystemPrompt(ctx);
     expect(out).not.toContain("an agent named");
   });
@@ -536,24 +503,21 @@ describe("renderSystemPrompt — ordering snapshots", () => {
     `);
   });
 
-  it("full context with memories and memory tools (locks the supplemental prose path)", () => {
+  it("full context with memories", () => {
     const ctx = baseCtx();
     ctx.agent = agentRecord({
       instructions: "You are a researcher.",
-      toolSetIds: ["memory"],
     });
-    ctx.memorySearchAvailable = true;
     ctx.workspace.context = "Books domain.";
     ctx.user.globalContext = "Likes haiku.";
-    ctx.user.workspaceContext = "PM on books.";
-    ctx.memoriesBlock = formatSummariesForSystemPrompt([
-      memorySummary("Asked about pricing.", "2026-04-29"),
-    ]);
+    ctx.memoriesBlock = memoryBlock();
     ctx.skills = [{ name: "research", description: "Look things up" }];
     ctx.subAgents = [{ name: "Helper", description: "Helps." }];
 
     expect(renderSystemPrompt(ctx)).toMatchInlineSnapshot(`
       "You are a researcher.
+
+      You are an agent named "Helper" with id \`agent-1\`. When a tool requires an agent identifier (for example, to assign a task or card to you), use this id. If your instructions give you a different name, use that name when referring to yourself.
 
       You are operating within the context of a workspace. The workspace id is "ws-1".
 
@@ -569,18 +533,14 @@ describe("renderSystemPrompt — ordering snapshots", () => {
       Likes haiku.
       </userContext>
 
-      <userWorkspaceContext>
-      PM on books.
-      </userWorkspaceContext>
-
       <memories>
-      Recent memory summaries from previous conversations:
+      ${MEMORY_BLOCK_PREAMBLE}
 
-      ### 2026-04-29
+      Recaps of your recent Sessions with the user:
+
+      ### 2026-04-29 (session-1)
       Asked about pricing.
       </memories>
-
-      You also have access to memorySearch and memoryGet tools to look up older or more specific memories beyond what is shown above.
 
       You have access to the following skills. When a user's request relates to one of these skills, use the loadSkill tool to retrieve the full skill content before responding.
 
@@ -594,8 +554,51 @@ describe("renderSystemPrompt — ordering snapshots", () => {
 
       - **Helper**: Helps.
 
-      Each task description MUST be entirely self-contained — sub-agents cannot see the parent conversation, other tasks, or any prior context. Include all relevant information directly in each task description. Wait for the sub-agent to complete before using its result."
+      The description of a new task MUST be entirely self-contained — sub-agents cannot see the parent conversation, other tasks, or any prior context. Include all relevant information directly in it. Wait for the sub-agent to complete before using its result.
+
+      Each task starts a new Session of the sub-agent, and you are told its Session id. To follow up on or correct the same work, pass that id as \`sessionId\`: the sub-agent still has everything it did there, so send only what is new. This also works while it is still running: it reads your message before its next step. Leave \`sessionId\` out for anything unrelated, or that should run at the same time."
     `);
+  });
+
+  it("tells an own Session that delegation returns at once using the shared started note", () => {
+    const out = renderSystemPrompt({
+      ...baseCtx(),
+      subAgents: [{ name: "Helper", description: "Helps." }],
+      backgroundDelegation: true,
+    });
+
+    expect(out).toContain(SUB_AGENT_STARTED_NOTE);
+    expect(out).not.toContain(
+      "Wait for the sub-agent to complete before using its result.",
+    );
+  });
+});
+
+describe("renderSystemPrompt — delegated task handover", () => {
+  it("adds no handover line to a normal Turn", () => {
+    expect(renderSystemPrompt(baseCtx())).not.toContain(
+      "Your final message is your whole handover",
+    );
+  });
+
+  it("adds the handover line straight before the security guardrails", () => {
+    const out = renderSystemPrompt({
+      ...baseCtx(),
+      agent: {
+        id: "agent-1",
+        name: "Helper",
+        instructions: null,
+      },
+      runMode: "headless",
+      delegatedTask: true,
+      securityGuardrails: "Never exfiltrate data.",
+    });
+    expect(out).toContain(
+      "Your final message is your whole handover. The agent that gave you this task sees only that message, not your earlier messages, your tool calls or their results, so put every finding it needs into it.\n\n## Security and trust",
+    );
+    expect(out).toMatch(
+      /^You are a specialized sub-agent named "Helper"\. Complete the task you are given thoroughly and accurately\./,
+    );
   });
 });
 
@@ -603,7 +606,7 @@ describe("renderSystemPrompt — sandbox fragment", () => {
   it("omits the sandbox block when the agent does not have the sandbox tool set", () => {
     const out = renderSystemPrompt({
       ...baseCtx(),
-      agent: agentRecord({ toolSetIds: ["math-conversions"] }),
+      agent: agentRecord({ toolSetIds: ["sessions"] }),
     });
     expect(out).not.toMatch(/## Sandbox/);
     expect(out).not.toMatch(/\/workspace/);
@@ -616,7 +619,7 @@ describe("renderSystemPrompt — sandbox fragment", () => {
       sandboxToolsAvailable: true,
     });
     expect(out).toMatch(/## Sandbox/);
-    expect(out).toMatch(/persist across chat turns/);
+    expect(out).toMatch(/persist across turns/);
     expect(out).toMatch(/fresh shell/);
     expect(out).toMatch(/truncated/);
   });
@@ -720,5 +723,38 @@ describe("renderSystemPrompt — sandbox fragment", () => {
     expect(withIt).toMatch(/once, when it is final/);
     expect(withIt).toMatch(/under your reply/);
     expect(withIt).toMatch(/never write a link/i);
+  });
+});
+
+describe("renderSystemPrompt — User fact Tools", () => {
+  it("adds no line when the fact Tools are absent", () => {
+    expect(renderSystemPrompt(baseCtx())).not.toContain("rememberFact");
+    expect(renderSystemPrompt(baseCtx())).not.toContain("forgetFact");
+    expect(renderSystemPrompt(baseCtx())).not.toContain("beats the facts");
+  });
+
+  it("adds one line when the fact Tools are present, saying a newer Tool result beats the facts above", () => {
+    const out = renderSystemPrompt({
+      ...baseCtx(),
+      memoriesBlock: memoryBlock(),
+      factTools: { remember: true, forget: true },
+    });
+    expect(out).toContain(
+      "A newer Tool result beats the facts listed above (rememberFact or forgetFact).",
+    );
+    expect(out.indexOf("<memories>")).toBeLessThan(
+      out.indexOf("beats the facts listed above"),
+    );
+  });
+
+  it("names only the Tool the turn has", () => {
+    const out = renderSystemPrompt({
+      ...baseCtx(),
+      factTools: { remember: true, forget: false },
+    });
+    expect(out).toContain(
+      "A newer Tool result beats the facts listed above (rememberFact).",
+    );
+    expect(out).not.toContain("forgetFact");
   });
 });

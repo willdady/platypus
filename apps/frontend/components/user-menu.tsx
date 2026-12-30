@@ -4,7 +4,8 @@ import { adminRoutes, appRoutes } from "@/lib/routes";
 import { useAuth, useAuthClient } from "@/components/auth-provider";
 import { isOperator } from "@/lib/authorization";
 import { useRouter } from "next/navigation";
-import { LogOut, User, Users } from "lucide-react";
+import { LogOut, Monitor, Moon, Sun, User, Users } from "lucide-react";
+import { useTheme } from "next-themes";
 import Link from "next/link";
 import {
   DropdownMenu,
@@ -12,6 +13,8 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -19,10 +22,17 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { userSettingsLinks } from "@/lib/settings-links";
 
+const themes = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "System", icon: Monitor },
+] as const;
+
 export function UserMenu() {
   const { user, actor, isPending } = useAuth();
   const authClient = useAuthClient();
   const router = useRouter();
+  const { theme, setTheme } = useTheme();
 
   const handleSignOut = async () => {
     await authClient.signOut();
@@ -79,6 +89,21 @@ export function UserMenu() {
             </DropdownMenuItem>
           </>
         )}
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup
+          aria-label="Theme"
+          value={theme}
+          onValueChange={setTheme}
+        >
+          <DropdownMenuLabel className="text-xs text-muted-foreground">
+            Theme
+          </DropdownMenuLabel>
+          {themes.map(({ value, label, icon: Icon }) => (
+            <DropdownMenuRadioItem key={value} value={value}>
+              <Icon className="size-4" /> {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleSignOut}>
           <LogOut className="size-4" /> Sign out

@@ -7,17 +7,20 @@ import { FormSwitchField } from "@/components/form-switch-field";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
+import { ListError } from "@/components/list-state";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import {
   FieldSkeleton,
   FooterSkeleton,
   FormSkeletonGroup,
   FormSkeletonSet,
+  SkillBundleSkeleton,
   SwitchCardSkeleton,
   SwitchRowSkeleton,
   TextareaSkeleton,
 } from "@/components/form-skeleton";
 import { useState } from "react";
+import Link from "next/link";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useRouter } from "next/navigation";
 import {
@@ -36,6 +39,9 @@ import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { SkillBundleCard } from "@/components/skill-bundle";
 import type { Serialized } from "@/lib/api-write";
 import { toggleInList } from "@/lib/toggle-in-list";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
+import { useAuth } from "@/components/auth-provider";
+import { canManageOrgSharedResource } from "@/lib/authorization";
 
 const RETRACTABLE_FIELDS = [
   "name",
@@ -81,8 +87,9 @@ function SkillFormSkeleton({
           <FieldSkeleton description={1} counter />
           <SwitchRowSkeleton />
         </FormSkeletonGroup>
+        {agents && <SwitchCardSkeleton rows={2} description />}
+        {editing && <SkillBundleSkeleton />}
       </FormSkeletonSet>
-      {agents && <SwitchCardSkeleton className="mb-6" rows={2} description />}
       <FooterSkeleton buttons={editing ? 2 : 1} />
     </div>
   );
@@ -104,10 +111,17 @@ function SkillForm({
     : orgRoutes(orgId).settings.skills;
   const scope = workspaceId ? { orgId, workspaceId } : { orgId };
 
-  const { results: agents, isLoading: agentsLoading } =
-    useScopedList<AgentResponse>("agents", workspaceId ? scope : null);
+  const {
+    data: agentsData,
+    results: agents,
+    error: agentsError,
+    isLoading: agentsLoading,
+    mutate: mutateAgents,
+  } = useScopedList<AgentResponse>("agents", workspaceId ? scope : null);
+  const agentsFailed = Boolean(agentsError && !agentsData);
 
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
+  const { actor } = useAuth();
 
   const router = useRouter();
 
@@ -163,6 +177,9 @@ function SkillForm({
     (agent) => agent.scope !== "organization",
   );
 
+  const readOnly = !!workspaceId && record?.scope === "organization";
+  const canEditShared = canManageOrgSharedResource(actor);
+
   const savedAgentIds = record?.agentIds ?? [];
   const agentsDirty =
     savedAgentIds.length !== selectedAgentIds.length ||
@@ -177,6 +194,25 @@ function SkillForm({
         void submit();
       }}
     >
+      {readOnly && (
+        <ReadOnlyAlert>
+          {canEditShared ? (
+            <>
+              This is a shared Organization Skill and is read-only here. Edit it
+              in{" "}
+              <Link
+                href={orgRoutes(orgId).settings.skillDetail(skillId!)}
+                className="underline"
+              >
+                Organization settings
+              </Link>
+              .
+            </>
+          ) : (
+            "This is a shared Organization Skill and is read-only here. Only an Organization admin can edit it."
+          )}
+        </ReadOnlyAlert>
+      )}
       <FieldSet className="mb-6">
         <FieldGroup className="gap-4">
           <FormTextField
@@ -185,8 +221,9 @@ function SkillForm({
             placeholder="skill-name"
             value={formData.name}
             onChange={toFieldChange("name")}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             error={validationErrors.name}
+            maxLength={SKILL_NAME_MAX_LENGTH}
             initialFocus
             trailing={
               <p className="text-xs text-muted-foreground">
@@ -200,7 +237,7 @@ function SkillForm({
             placeholder="A brief description of what this skill does..."
             value={formData.description}
             onChange={handleChange}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             maxLength={SKILL_DESCRIPTION_MAX_LENGTH}
             error={validationErrors.description}
           />
@@ -210,7 +247,7 @@ function SkillForm({
             placeholder="Instructions for this skill..."
             value={formData.body}
             onChange={handleChange}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             className="min-h-[200px] !font-mono"
             maxLength={SKILL_BODY_MAX_LENGTH}
             error={validationErrors.body}
@@ -220,9 +257,9 @@ function SkillForm({
             name="argumentHint"
             value={formData.argumentHint}
             onChange={toFieldChange("argumentHint")}
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
             error={validationErrors.argumentHint}
-            description="Text shown after the command name when a person invokes this Skill."
+            description="Text shown after the command when someone invokes this Skill."
             placeholder="What should follow the command?"
             maxLength={SKILL_ARGUMENT_HINT_MAX_LENGTH}
             trailing={
@@ -234,7 +271,7 @@ function SkillForm({
           <FormSwitchField
             name="disableModelInvocation"
             label="User-invocable only"
-            description="Keep this Skill out of the model catalogue. People can still invoke it directly."
+            description="Agents aren't told about this Skill. People can still invoke it directly."
             checked={formData.disableModelInvocation}
             onCheckedChange={(checked) =>
               setFormData((previous) => ({
@@ -242,47 +279,64 @@ function SkillForm({
                 disableModelInvocation: checked,
               }))
             }
-            disabled={isSubmitting}
+            disabled={isSubmitting || readOnly}
           />
         </FieldGroup>
       </FieldSet>
 
-      {assignableAgents.length > 0 && (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>Agents</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <FieldDescription className="mb-4">
-              Select which agents this skill is enabled for.
-            </FieldDescription>
-            <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {assignableAgents.map((agent) => (
-                <FormSwitchField
-                  key={agent.id}
-                  name={`agent-${agent.id}`}
-                  label={agent.name}
-                  description={agent.description || "No description"}
-                  descriptionClassName="line-clamp-6"
-                  leading={<AgentAvatar agent={agent} className="size-6" />}
-                  checked={selectedAgentIds.includes(agent.id)}
-                  onCheckedChange={(checked) =>
-                    setSelectedAgentIds((prev) =>
-                      toggleInList(prev, agent.id, checked),
-                    )
-                  }
-                  disabled={isSubmitting}
-                />
-              ))}
-            </FieldGroup>
-          </CardContent>
-        </Card>
+      {agentsFailed ? (
+        <div className="mb-6">
+          <ListError
+            error={agentsError}
+            subject="agents"
+            onRetry={() => void mutateAgents()}
+          />
+        </div>
+      ) : (
+        assignableAgents.length > 0 && (
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle>Agents</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <FieldDescription className="mb-4">
+                Agents this Skill is enabled for.
+              </FieldDescription>
+              <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {assignableAgents.map((agent) => (
+                  <FormSwitchField
+                    key={agent.id}
+                    name={`agent-${agent.id}`}
+                    label={agent.name}
+                    description={agent.description || "No description"}
+                    descriptionClassName="line-clamp-6"
+                    leading={
+                      <AgentAvatar
+                        agent={agent}
+                        className="size-6"
+                        decorative
+                      />
+                    }
+                    checked={selectedAgentIds.includes(agent.id)}
+                    onCheckedChange={(checked) =>
+                      setSelectedAgentIds((prev) =>
+                        toggleInList(prev, agent.id, checked),
+                      )
+                    }
+                    disabled={isSubmitting || readOnly}
+                  />
+                ))}
+              </FieldGroup>
+            </CardContent>
+          </Card>
+        )
       )}
 
       {record && (
         <SkillBundleCard
           scope={scope}
           skill={record}
+          readOnly={readOnly}
           onReplaced={(replaced) => {
             // why: a bundle replace rewrites the fields, so the form re-seeds
             seedFormData(toForm(replaced));
@@ -291,16 +345,18 @@ function SkillForm({
         />
       )}
 
-      <FormFooterButtons
-        type="submit"
-        submitText={skillId ? "Update" : "Save"}
-        pending={isSubmitting}
-        submitDisabled={isSubmitting || !canSubmit}
-        deleteVisible={!!skillId}
-        deleteDisabled={isSubmitting || agentsDirty}
-        onDelete={openDeleteDialog}
-      />
-      {skillId && agentsDirty && (
+      {!readOnly && (
+        <FormFooterButtons
+          type="submit"
+          submitText={skillId ? "Update" : "Save"}
+          pending={isSubmitting}
+          submitDisabled={isSubmitting || !canSubmit}
+          deleteVisible={!!skillId}
+          deleteDisabled={isSubmitting || agentsDirty}
+          onDelete={openDeleteDialog}
+        />
+      )}
+      {!readOnly && skillId && agentsDirty && (
         <p className="mt-2 text-sm text-muted-foreground">
           This skill has unsaved agent changes. Update first.
         </p>
@@ -324,7 +380,7 @@ function SkillForm({
         />
       }
       backHref={returnPath}
-      backLabel={workspaceId ? "Back to workspace" : "Back to skills"}
+      backLabel={workspaceId ? "Back to Workspace" : "Back to Skills"}
     >
       {form}
     </DetailFormState>

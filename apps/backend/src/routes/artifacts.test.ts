@@ -31,7 +31,7 @@ describe("Artifact Routes", () => {
       { id: workspaceId, organizationId: orgId, ownerId: owner },
       { id: "ws-2", organizationId: orgId, ownerId: "other-user" },
     ],
-    chat: [
+    agent_session: [
       { id: "chat-1", workspaceId, title: "Source", status: "succeeded" },
       {
         id: "chat-2",
@@ -59,7 +59,7 @@ describe("Artifact Routes", () => {
         {
           id: artifactId,
           workspaceId,
-          sourceChatId: "chat-1",
+          sourceAgentSessionId: "chat-1",
           createdByAgentId: "agent-1",
           title: "Plan",
           type: "markdown",
@@ -70,7 +70,7 @@ describe("Artifact Routes", () => {
         {
           id: "artifact-2",
           workspaceId: "ws-2",
-          sourceChatId: "chat-2",
+          sourceAgentSessionId: "chat-2",
           title: "Theirs",
           type: "code",
           language: "ts",
@@ -143,6 +143,7 @@ describe("Artifact Routes", () => {
       id: artifactId,
       title: "Plan",
       type: "markdown",
+      sourceAgentSessionId: "chat-1",
       createdByAgentId: "agent-1",
     });
     expect(body.version).toMatchObject({
@@ -150,6 +151,58 @@ describe("Artifact Routes", () => {
       content: "Second",
       author: "user",
     });
+  });
+
+  it("joins the creating Agent's name, or null when there is no Agent", async () => {
+    const fake = world();
+    fake.tables.agent = [
+      {
+        id: "agent-1",
+        workspaceId,
+        organizationId: null,
+        name: "Helper",
+      },
+    ];
+    mockSession();
+
+    const read = await app.request(`${baseUrl}/${artifactId}`);
+    expect(read.status).toBe(200);
+    expect((await read.json()) as unknown).toMatchObject({
+      artifact: { createdByAgentName: "Helper" },
+    });
+
+    const list = await app.request(baseUrl);
+    expect(list.status).toBe(200);
+    expect((await list.json()) as unknown).toMatchObject({
+      results: [{ id: artifactId, createdByAgentName: "Helper" }],
+    });
+
+    fake.tables.artifact.push({
+      id: "artifact-no-agent",
+      workspaceId,
+      sourceAgentSessionId: null,
+      createdByAgentId: null,
+      title: "No creator",
+      type: "markdown",
+      language: null,
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    fake.tables.artifact_version.push({
+      id: "v-no-agent",
+      artifactId: "artifact-no-agent",
+      version: 1,
+      content: "Body",
+      author: "user",
+      createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+    const listed = (await (await app.request(baseUrl)).json()) as {
+      results: { id: string; createdByAgentName: string | null }[];
+    };
+    expect(
+      listed.results.find((a) => a.id === "artifact-no-agent")
+        ?.createdByAgentName,
+    ).toBeNull();
   });
 
   it("reads a named version", async () => {
@@ -256,7 +309,7 @@ describe("Artifact Routes", () => {
           {
             id: "older-plan",
             workspaceId,
-            sourceChatId: "chat-1",
+            sourceAgentSessionId: "chat-1",
             title: "Old plan",
             type: "markdown",
             language: null,
@@ -266,7 +319,7 @@ describe("Artifact Routes", () => {
           {
             id: "script",
             workspaceId,
-            sourceChatId: "chat-1",
+            sourceAgentSessionId: "chat-1",
             createdByAgentId: "agent-1",
             title: "Deploy script",
             type: "code",
@@ -277,7 +330,7 @@ describe("Artifact Routes", () => {
           {
             id: "new-plan",
             workspaceId,
-            sourceChatId: "chat-2",
+            sourceAgentSessionId: "chat-2",
             title: "New plan",
             type: "markdown",
             language: null,
@@ -287,7 +340,7 @@ describe("Artifact Routes", () => {
           {
             id: "theirs",
             workspaceId: "ws-2",
-            sourceChatId: "chat-other",
+            sourceAgentSessionId: "chat-other",
             title: "Theirs",
             type: "markdown",
             language: null,
@@ -359,6 +412,7 @@ describe("Artifact Routes", () => {
       expect(body.results).toContainEqual(
         expect.objectContaining({
           id: "script",
+          sourceAgentSessionId: "chat-1",
           createdByAgentId: "agent-1",
         }),
       );
@@ -368,7 +422,7 @@ describe("Artifact Routes", () => {
       listWorld();
       mockSession();
 
-      const res = await app.request(`${baseUrl}?sourceChatId=chat-1`);
+      const res = await app.request(`${baseUrl}?sourceAgentSessionId=chat-1`);
 
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
@@ -431,11 +485,11 @@ describe("Artifact Routes", () => {
       expect(body.totalCount).toBe(1);
     });
 
-    it("filters by source Chat, with a matching totalCount", async () => {
+    it("filters by source Session, with a matching totalCount", async () => {
       listWorld();
       mockSession();
 
-      const res = await app.request(`${baseUrl}?sourceChatId=chat-1`);
+      const res = await app.request(`${baseUrl}?sourceAgentSessionId=chat-1`);
 
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
@@ -449,12 +503,12 @@ describe("Artifact Routes", () => {
       expect(body.totalCount).toBe(2);
     });
 
-    it("combines the source Chat filter with type and search", async () => {
+    it("combines the source Session filter with type and search", async () => {
       listWorld();
       mockSession();
 
       const byType = await app.request(
-        `${baseUrl}?sourceChatId=chat-1&type=code`,
+        `${baseUrl}?sourceAgentSessionId=chat-1&type=code`,
       );
       const byTypeBody = (await byType.json()) as {
         results: Array<{ id: string }>;
@@ -464,7 +518,7 @@ describe("Artifact Routes", () => {
       expect(byTypeBody.totalCount).toBe(1);
 
       const bySearch = await app.request(
-        `${baseUrl}?sourceChatId=chat-1&search=plan`,
+        `${baseUrl}?sourceAgentSessionId=chat-1&search=plan`,
       );
       const bySearchBody = (await bySearch.json()) as {
         results: Array<{ id: string }>;
@@ -474,11 +528,13 @@ describe("Artifact Routes", () => {
       expect(bySearchBody.totalCount).toBe(1);
     });
 
-    it("returns no rows for a source Chat of another Workspace", async () => {
+    it("returns no rows for a source Session of another Workspace", async () => {
       listWorld();
       mockSession();
 
-      const res = await app.request(`${baseUrl}?sourceChatId=chat-other`);
+      const res = await app.request(
+        `${baseUrl}?sourceAgentSessionId=chat-other`,
+      );
 
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
@@ -507,7 +563,7 @@ describe("Artifact Routes", () => {
         artifact: ["tie-a", "tie-b"].map((id) => ({
           id,
           workspaceId,
-          sourceChatId: null,
+          sourceAgentSessionId: null,
           title: id,
           type: "markdown",
           language: null,
@@ -553,8 +609,10 @@ describe("Artifact Routes", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { title: string };
-      expect(body.title).toBe("Renamed");
+      expect(await res.json()).toMatchObject({
+        title: "Renamed",
+        sourceAgentSessionId: "chat-1",
+      });
     });
 
     it("refuses a title over the limit, naming the rule", async () => {
@@ -626,7 +684,7 @@ describe("Artifact Routes", () => {
         body: JSON.stringify(body),
       });
 
-    it("writes version 1 as the User, with no source Chat", async () => {
+    it("writes version 1 as the User, with no source Session", async () => {
       const fake = uploadWorld();
       mockSession();
 
@@ -637,13 +695,12 @@ describe("Artifact Routes", () => {
         id: string;
         title: string;
         type: string;
-        sourceChatId: string | null;
         createdByAgentId: string | null;
       };
       expect(body).toMatchObject({
         title: "Release notes",
         type: "markdown",
-        sourceChatId: null,
+        sourceAgentSessionId: null,
         createdByAgentId: null,
       });
 
@@ -651,7 +708,7 @@ describe("Artifact Routes", () => {
         expect.objectContaining({
           id: body.id,
           workspaceId,
-          sourceChatId: null,
+          sourceAgentSessionId: null,
           createdByAgentId: null,
           title: "Release notes",
           type: "markdown",

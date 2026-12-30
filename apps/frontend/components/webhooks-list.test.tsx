@@ -58,7 +58,7 @@ describe("WebhooksList", () => {
     await render();
 
     const url = screen.getByText("https://hooks.example.com/deploy");
-    expect(url).toHaveClass("line-clamp-1", "min-h-[1lh]");
+    expect(url).toHaveClass("line-clamp-1");
     expect(url).toHaveAttribute("title", "https://hooks.example.com/deploy");
   });
 

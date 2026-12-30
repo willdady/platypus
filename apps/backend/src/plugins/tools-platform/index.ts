@@ -7,8 +7,7 @@ import { createAgentDiscoveryTools } from "../../tools/agent-discovery.ts";
 import { createSkillManagementTools } from "../../tools/skill-management.ts";
 import { createAgentManagementTools } from "../../tools/agent-management.ts";
 import { createNotificationTools } from "../../tools/notification.ts";
-import { createMemoryTools } from "../../tools/memory.ts";
-import { createChatTools } from "../../tools/chats.ts";
+import { createAgentSessionTools } from "../../tools/sessions.ts";
 import { createArtifactTools } from "../../tools/artifacts.ts";
 
 export const plugin: PlatypusPlugin = {
@@ -40,7 +39,7 @@ export const plugin: PlatypusPlugin = {
         name: "Triggers",
         category: "Automation",
         description:
-          "Manage triggers (cron schedules, one-off runs and event-based) including listing agents, creating, editing, and viewing triggers, and getting the current time",
+          "Manage triggers (cron schedules, one-off runs and event-based) including listing agents, creating, editing, and viewing triggers",
         tools: ({ workspaceId, orgId, frontendUrl, timezone }) =>
           createTriggerTools(workspaceId, orgId, frontendUrl, timezone),
       },
@@ -66,7 +65,8 @@ export const plugin: PlatypusPlugin = {
         id: "agent-management",
         name: "Agent Management",
         category: "Productivity",
-        description: "Create, update, and delete agents in this workspace",
+        description:
+          "Discover agents, providers and tool sets, and create, update and archive agents in this workspace",
         tools: ({ workspaceId, orgId, frontendUrl }) =>
           createAgentManagementTools(workspaceId, orgId, frontendUrl),
       },
@@ -80,13 +80,18 @@ export const plugin: PlatypusPlugin = {
           createNotificationTools(workspaceId, agentId, orgId),
       },
       {
-        id: "chats",
-        name: "Chats",
+        id: "sessions",
+        name: "Sessions",
         category: "Productivity",
         description:
-          "Read-only tools for listing the workspace's chats and reading a chat's transcript",
+          "Read-only tools for listing the workspace's sessions and reading a session's transcript",
         tools: ({ orgId, workspaceId, sessionId, textBudgetChars }) =>
-          createChatTools(orgId, workspaceId, sessionId, textBudgetChars),
+          createAgentSessionTools(
+            orgId,
+            workspaceId,
+            sessionId,
+            textBudgetChars,
+          ),
       },
       {
         id: "artifacts",
@@ -96,14 +101,6 @@ export const plugin: PlatypusPlugin = {
           "Create, change, read and list standalone, versioned content — documents, code, Mermaid diagrams, HTML pages and SVG images — in this workspace",
         tools: ({ workspaceId, agentId, sessionId }) =>
           createArtifactTools(workspaceId, sessionId, agentId),
-      },
-      {
-        id: "memory",
-        name: "Memory",
-        category: "Memory",
-        description: "Look up memories from past conversations",
-        tools: ({ workspaceId, userId, sessionId, textBudgetChars }) =>
-          createMemoryTools(workspaceId, userId, sessionId, textBudgetChars),
       },
     ],
   },

@@ -75,6 +75,24 @@ describe("validateSubAgentAssignment", () => {
     ).resolves.toEqual(UNAVAILABLE);
   });
 
+  it("rejects an archived Agent as a newly assigned Sub-Agent", async () => {
+    seedDb({
+      agent: [
+        { id: "agent-1", workspaceId: "ws-1", organizationId: null },
+        {
+          id: "archived",
+          workspaceId: "ws-1",
+          organizationId: null,
+          archivedAt: new Date("2026-01-01"),
+        },
+      ],
+    });
+
+    await expect(
+      validateSubAgentAssignment(ctx, "agent-1", ["archived"]),
+    ).resolves.toEqual(UNAVAILABLE);
+  });
+
   it("returns valid for empty subAgentIds array without querying", async () => {
     const fake = world();
     const select = vi.spyOn(

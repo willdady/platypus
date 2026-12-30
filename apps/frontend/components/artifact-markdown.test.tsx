@@ -36,14 +36,14 @@ describe("ArtifactMarkdown images", () => {
   });
 
   it.each([
-    ["https://app.example.com/files/org/ws/chat/message/0-a.png"],
-    ["/files/org/ws/chat/message/0-a.png"],
+    ["https://app.example.com/files/org/ws/session/message/0-a.png"],
+    ["/files/org/ws/session/message/0-a.png"],
   ])("loads an image from the app's own file storage: %s", (src) => {
     render(<ArtifactMarkdown content={`![Chart](${src})`} />);
 
     expect(screen.getByRole("img")).toHaveAttribute(
       "src",
-      "https://app.example.com/files/org/ws/chat/message/0-a.png",
+      "https://app.example.com/files/org/ws/session/message/0-a.png",
     );
   });
 
@@ -58,7 +58,7 @@ describe("ArtifactMarkdown images", () => {
     render(
       <ArtifactMarkdown
         content={
-          "![Chart](https://cdn.example.com/org/ws/chat/message/0-a.png)"
+          "![Chart](https://cdn.example.com/org/ws/session/message/0-a.png)"
         }
         storageBaseUrl="https://cdn.example.com"
       />,
@@ -66,7 +66,7 @@ describe("ArtifactMarkdown images", () => {
 
     expect(screen.getByRole("img")).toHaveAttribute(
       "src",
-      "https://cdn.example.com/org/ws/chat/message/0-a.png",
+      "https://cdn.example.com/org/ws/session/message/0-a.png",
     );
   });
 
@@ -74,7 +74,7 @@ describe("ArtifactMarkdown images", () => {
     render(
       <ArtifactMarkdown
         content={
-          "![Chart](https://cdn.example.com/org/ws/chat/message/0-a.png)"
+          "![Chart](https://cdn.example.com/org/ws/session/message/0-a.png)"
         }
       />,
     );

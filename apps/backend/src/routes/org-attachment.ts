@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { and, eq } from "drizzle-orm";
-import { attachmentListQuerySchema } from "@platypus/schemas";
+import { orgAttachmentListQuerySchema } from "@platypus/schemas";
 import { db } from "../index.ts";
 import {
   attachment as attachmentTable,
@@ -9,6 +9,7 @@ import {
 import { requireAuth } from "../middleware/authentication.ts";
 import { orgScopeOf, requireOrgAccess } from "../middleware/authorization.ts";
 import { validate } from "../validate.ts";
+import { missingNeedsByWorkspace } from "../services/attachment-needs.ts";
 import type { Variables } from "../server.ts";
 
 const orgAttachment = new Hono<{ Variables: Variables }>();
@@ -17,10 +18,10 @@ orgAttachment.get(
   "/",
   requireAuth,
   requireOrgAccess(["admin"]),
-  validate("query", attachmentListQuerySchema),
+  validate("query", orgAttachmentListQuerySchema),
   async (c) => {
     const { orgId } = orgScopeOf(c);
-    const { resourceType, resourceId } = c.req.valid("query");
+    const { resourceType, resourceId, includeMissing } = c.req.valid("query");
 
     const rows = await db
       .select({
@@ -41,7 +42,21 @@ orgAttachment.get(
         ),
       );
 
-    return c.json({ results: rows });
+    if (includeMissing !== "true" || resourceType !== "agent") {
+      return c.json({ results: rows });
+    }
+    const missingByWorkspace = await missingNeedsByWorkspace(
+      db,
+      orgId,
+      rows.map((row) => row.workspaceId),
+      { resourceType, resourceId },
+    );
+    return c.json({
+      results: rows.map((row) => ({
+        ...row,
+        missing: missingByWorkspace.get(row.workspaceId) ?? [],
+      })),
+    });
   },
 );
 

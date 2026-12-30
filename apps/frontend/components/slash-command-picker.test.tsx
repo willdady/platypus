@@ -5,7 +5,6 @@ import type { Skill } from "@platypus/schemas";
 import { Composer } from "./composer";
 import { SlashCommandPicker } from "./slash-command-picker";
 import { useSlashCommands } from "@/hooks/use-slash-commands";
-import { composerProvider } from "@/test/chat-test-fixtures";
 import type { Serialized } from "@/lib/api-write";
 
 function skill(
@@ -46,15 +45,6 @@ function renderPicker({
         <Composer
           onSubmit={onSubmit}
           passthroughFileTypes={[]}
-          modelSelection={{
-            agents: [],
-            providers: [composerProvider],
-            agentId: "",
-            modelId: "gpt-4o",
-            providerId: composerProvider.id,
-            isResolved: true,
-            onModelChange: vi.fn(),
-          }}
           textarea={{
             ref: textareaRef,
             value,
@@ -161,6 +151,35 @@ describe("SlashCommandPicker", () => {
       "aria-activedescendant",
       "slash-command-option-deploy-staging",
     );
+  });
+
+  it("keeps the highlighted option in view", () => {
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(function (this: Element) {
+        scrolled.push(this);
+      });
+    try {
+      const { textarea } = renderPicker({
+        commands: Array.from({ length: 20 }, (_, index) =>
+          skill(`command-${index}`),
+        ),
+      });
+      type(textarea, "/");
+
+      const firstId = textarea.getAttribute("aria-activedescendant")!;
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
+      expect(scrolled.at(-1)).toBe(screen.getAllByRole("option")[0]);
+
+      fireEvent.keyDown(textarea, { key: "ArrowDown" });
+
+      const secondId = textarea.getAttribute("aria-activedescendant")!;
+      expect(secondId).not.toBe(firstId);
+      expect(scrolled.at(-1)).toBe(screen.getAllByRole("option")[1]);
+    } finally {
+      scrollIntoView.mockRestore();
+    }
   });
 
   it("accepts the highlighted command on Enter without sending the message", () => {

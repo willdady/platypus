@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/field";
 import { FormSelectField } from "@/components/form-select-field";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { Switch } from "@/components/ui/switch";
 import { SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -86,6 +87,7 @@ function TriggerInboundFields({
   clearErrors,
   onChange,
   mutateRecord,
+  readOnly = false,
 }: TriggerFieldsProps) {
   const saved = trigger?.type === "inbound" ? trigger.config : undefined;
   const backendUrl = useBackendUrl();
@@ -208,14 +210,13 @@ function TriggerInboundFields({
         <>
           <Field
             aria-labelledby="trigger-inputs-label"
-            data-invalid={inboundConfigErrors.length > 0}
+            data-invalid={inboundConfigErrors.length > 0 || !!inputsProblem}
           >
             <FieldTitle id="trigger-inputs-label">Inputs</FieldTitle>
             <FieldDescription>
-              The values a caller sends as{" "}
-              <code>{`{ "inputs": { ... } }`}</code>. Every value is a string. A
-              call with a missing required input, an undeclared one, or a value
-              that isn&apos;t a string is refused.
+              Values a caller sends as <code>{`{ "inputs": { ... } }`}</code>,
+              all strings. Calls with missing required, undeclared or non-string
+              inputs are refused.
             </FieldDescription>
             <div className="flex flex-col gap-3 mt-2">
               {inboundInputs.map((input, index) => (
@@ -225,6 +226,10 @@ function TriggerInboundFields({
                 >
                   <Input
                     aria-label={`Input ${index + 1} name`}
+                    aria-invalid={!!inputsProblem || undefined}
+                    aria-describedby={
+                      inputsProblem ? "trigger-inputs-error" : undefined
+                    }
                     placeholder="issueKey"
                     className="font-mono sm:w-44"
                     value={input.name}
@@ -238,6 +243,10 @@ function TriggerInboundFields({
                   />
                   <Input
                     aria-label={`Input ${index + 1} description`}
+                    aria-invalid={!!inputsProblem || undefined}
+                    aria-describedby={
+                      inputsProblem ? "trigger-inputs-error" : undefined
+                    }
                     placeholder="What the agent should know about it"
                     className="flex-1"
                     value={input.description}
@@ -265,12 +274,8 @@ function TriggerInboundFields({
                         Required
                       </FieldLabel>
                     </Field>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="shrink-0"
-                      aria-label={`Remove input ${index + 1}`}
+                    <IconAction
+                      label={`Remove input ${index + 1}`}
                       onClick={() =>
                         updateInboundInputs((prev) =>
                           prev.filter((_, i) => i !== index),
@@ -279,7 +284,7 @@ function TriggerInboundFields({
                       disabled={disabled}
                     >
                       <X />
-                    </Button>
+                    </IconAction>
                   </div>
                 </div>
               ))}
@@ -302,7 +307,9 @@ function TriggerInboundFields({
                 </Button>
               </div>
             </div>
-            {inputsProblem && <FieldError>{inputsProblem}</FieldError>}
+            {inputsProblem && (
+              <FieldError id="trigger-inputs-error">{inputsProblem}</FieldError>
+            )}
             {inboundConfigErrors.map((message) => (
               <FieldError key={message}>{message}</FieldError>
             ))}
@@ -316,7 +323,7 @@ function TriggerInboundFields({
               setRecordKey(value === "__none__" ? "" : value)
             }
             disabled={disabled}
-            description="The required input that says which record a call is about, such as an issue key. Only one run per record is active at a time, and the run-rate limit counts each record separately. With none, the limit counts the whole trigger. Marking one is the expected setup."
+            description="Required input that identifies the record, e.g. an issue key. Each record gets one active run at a time and its own rate limit. With None, the limit covers the whole Trigger. Recommended."
           >
             <SelectItem value="__none__">None</SelectItem>
             {requiredInputNames.map((name) => (
@@ -339,8 +346,8 @@ function TriggerInboundFields({
             disabled={disabled}
             description={
               trigger
-                ? "Applies to the next token you issue. The current token keeps its expiry date."
-                : "How long the token works. You get a notification 30 and 7 days before it expires."
+                ? "Applies to the next token. The current token keeps its expiry date."
+                : "How long the token lasts. You'll be notified 30 and 7 days before it expires."
             }
           >
             {BEARER_TOKEN_EXPIRY_DAYS.map((days) => (
@@ -358,14 +365,16 @@ function TriggerInboundFields({
                   <Badge variant={TOKEN_STATUS_VARIANTS[tokenStatus]}>
                     {TOKEN_STATUS_LABELS[tokenStatus]}
                   </Badge>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => regenerateToken.request(trigger)}
-                    disabled={disabled}
-                  >
-                    <RefreshCw /> {hasToken ? "Regenerate" : "Issue token"}
-                  </Button>
+                  {!readOnly && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => regenerateToken.request(trigger)}
+                      disabled={disabled}
+                    >
+                      <RefreshCw /> {hasToken ? "Regenerate" : "Issue token"}
+                    </Button>
+                  )}
                 </div>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-muted-foreground">
                   <dt>Issued</dt>
@@ -402,24 +411,28 @@ function TriggerInboundFields({
               </div>
               <FieldDescription>
                 {hasToken
-                  ? "The token was shown once, when it was issued. Regenerating stops the current one working straight away."
-                  : "This trigger has no token, so every call is refused. An Org Admin may have revoked it. Issue a new one and update the system that calls it."}
+                  ? "Token shown once at issue. Regenerating revokes the current token immediately."
+                  : "No token, so every call is refused. An Org Admin may have revoked it. Issue a new token and update the caller."}
               </FieldDescription>
             </Field>
           )}
         </>
       )}
 
-      <ConfirmDialog
-        title={hasToken ? "Regenerate token" : "Issue token"}
-        description={
-          hasToken
-            ? "The current token stops working straight away. Update the system that calls this trigger with the new one."
-            : "A new token is issued and shown once."
-        }
-        confirmLabel={hasToken ? "Regenerate" : "Issue token"}
-        {...regenerateToken.dialogProps}
-      />
+      {!readOnly && (
+        <ConfirmDialog
+          title={hasToken ? "Regenerate token" : "Issue token"}
+          description={
+            hasToken
+              ? "The current token stops working straight away. Update the system that calls this trigger with the new one."
+              : "A new token is issued and shown once."
+          }
+          confirmLabel={hasToken ? "Regenerate" : "Issue token"}
+          loadingLabel={hasToken ? "Regenerating..." : "Issuing token..."}
+          confirmVariant={hasToken ? "destructive" : "default"}
+          {...regenerateToken.dialogProps}
+        />
+      )}
 
       {shownToken && (
         <InboundTokenDialog

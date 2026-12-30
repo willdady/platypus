@@ -1,9 +1,26 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { ThemeProvider, useTheme } from "next-themes";
 import { installClipboardFallback } from "@/lib/clipboard";
-import { MessageAttachment, MessageResponse } from "./message";
+import { MessageAction, MessageAttachment, MessageResponse } from "./message";
+
+// why: jsdom has no SVG layout, so Mermaid itself cannot draw here
+vi.mock("@streamdown/mermaid", () => ({
+  mermaid: {
+    getMermaid: (config: {
+      theme: string;
+      themeVariables?: { primaryBorderColor: string };
+    }) => ({
+      render: () =>
+        Promise.resolve({
+          svg: `<svg><text>${config.themeVariables?.primaryBorderColor ?? config.theme}</text></svg>`,
+        }),
+    }),
+  },
+}));
 
 afterEach(() => {
+  localStorage.clear();
   Reflect.deleteProperty(window, "isSecureContext");
   Reflect.deleteProperty(navigator, "clipboard");
   Reflect.deleteProperty(document, "execCommand");
@@ -143,6 +160,25 @@ describe("MessageAttachment", () => {
   );
 });
 
+describe("MessageAction", () => {
+  it("shows its label as a tooltip by default", () => {
+    render(
+      <MessageAction label="Copy">
+        <span aria-hidden="true" />
+      </MessageAction>,
+    );
+    const button = screen.getByRole("button", { name: "Copy" });
+    const matches = button.matches.bind(button);
+    vi.spyOn(button, "matches").mockImplementation((selector) =>
+      selector === ":focus-visible" ? true : matches(selector),
+    );
+
+    fireEvent.focus(button);
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Copy");
+  });
+});
+
 describe("MessageResponse code-block copy over plain HTTP", () => {
   it("copies through the clipboard fallback", async () => {
     Object.defineProperty(window, "isSecureContext", {
@@ -163,5 +199,95 @@ describe("MessageResponse code-block copy over plain HTTP", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Copy Code" }));
 
     await waitFor(() => expect(copied.trim()).toBe("const a = 1;"));
+  });
+});
+
+describe("MessageResponse diagrams", () => {
+  function stubIntersectionObserver() {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          this.callback(
+            [{ isIntersecting: true, target } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+        }
+        takeRecords() {
+          return [];
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  }
+
+  function ThemeButtons() {
+    const { setTheme } = useTheme();
+    return (
+      <>
+        <button type="button" onClick={() => setTheme("dark")}>
+          Dark
+        </button>
+        <button type="button" onClick={() => setTheme("light")}>
+          Light
+        </button>
+      </>
+    );
+  }
+
+  it("draws in the app's theme and redraws when it changes", async () => {
+    stubIntersectionObserver();
+    localStorage.setItem("theme", "dark");
+    render(
+      <ThemeProvider attribute="class">
+        <ThemeButtons />
+        <MessageResponse>{"```mermaid\ngraph TD; A-->B;\n```"}</MessageResponse>
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText("#00c7a9")).toBeInTheDocument();
+    expect(screen.getByRole("img")).toContainHTML("background-color:#141617");
+
+    fireEvent.click(screen.getByRole("button", { name: "Light" }));
+    expect(await screen.findByText("#008465")).toBeInTheDocument();
+    expect(screen.getByRole("img")).not.toContainHTML("background-color");
+
+    fireEvent.click(screen.getByRole("button", { name: "Dark" }));
+    expect(await screen.findByText("#00c7a9")).toBeInTheDocument();
+  });
+
+  it("leaves a diagram that names a stock theme in that theme's colours", async () => {
+    stubIntersectionObserver();
+    render(
+      <MessageResponse>
+        {"```mermaid\n%%{init: {'theme':'forest'}}%%\ngraph TD; A-->B;\n```"}
+      </MessageResponse>,
+    );
+    expect(await screen.findByText("default")).toBeInTheDocument();
+  });
+
+  it("zooms a diagram by how far the wheel moves", async () => {
+    stubIntersectionObserver();
+    render(
+      <MessageResponse>{"```mermaid\ngraph TD; A-->B;\n```"}</MessageResponse>,
+    );
+    const diagram = await screen.findByRole("img");
+    const zoom = () =>
+      Number(
+        /scale\((.+)\)/.exec(
+          screen.getByRole("application").style.transform,
+        )?.[1],
+      );
+    expect(zoom()).toBe(1);
+
+    for (let i = 0; i < 10; i++) fireEvent.wheel(diagram, { deltaY: -10 });
+    expect(zoom()).toBeCloseTo(1.162, 2);
+
+    fireEvent.wheel(diagram, { deltaY: 100 });
+    expect(zoom()).toBeCloseTo(1, 2);
+
+    fireEvent.wheel(diagram, { deltaY: -10, ctrlKey: true });
+    expect(zoom()).toBeCloseTo(1.105, 2);
   });
 });

@@ -28,8 +28,8 @@ export function reasoningControlsFor(
 
 export type ModelSelectionInput = {
   agentId?: string;
-  modelId: string;
-  providerId: string;
+  modelId?: string;
+  providerId?: string;
 };
 
 export type ResolvedModel = {
@@ -41,7 +41,6 @@ export type ResolvedModel = {
   passthroughFileTypes: string[];
   canSearch: boolean;
   reasoning: ReasoningMap | undefined;
-  providerScope: "organization" | "workspace";
 };
 
 export function resolveModel(input: {
@@ -82,6 +81,5 @@ export function resolveModel(input: {
     passthroughFileTypes: entry?.passthroughFileTypes ?? [],
     canSearch: getSearchCapability(provider),
     reasoning: reasoningControlsFor(provider, entry),
-    providerScope: provider.workspaceId ? "workspace" : "organization",
   };
 }

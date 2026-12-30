@@ -9,7 +9,7 @@ const providersConfig: ResourceListConfig = {
   settingsKey: "providers",
   labels: {
     add: "Add provider",
-    attach: "Attach shared provider",
+    attach: "Attach a provider",
     noun: "provider",
     plural: "providers",
   },

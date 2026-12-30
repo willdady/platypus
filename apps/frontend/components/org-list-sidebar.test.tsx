@@ -1,15 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { SidebarProvider } from "@/components/ui/sidebar";
 
 const read = vi.hoisted(() => ({
   data: undefined as { results: { id: string; name: string }[] } | undefined,
   error: undefined as { status: number; message: string } | undefined,
   mutate: vi.fn(),
+  actor: "operator",
 }));
 
 vi.mock("@/components/auth-provider", () => ({
   useBackendUrl: () => "http://test",
+  useAuth: () => ({ actor: read.actor }),
 }));
 
 vi.mock("swr", () => ({ preload: vi.fn(() => Promise.resolve()) }));
@@ -36,6 +38,7 @@ beforeEach(() => {
   read.data = undefined;
   read.error = undefined;
   read.mutate.mockReset();
+  read.actor = "operator";
 });
 
 describe("OrgListSidebar", () => {
@@ -66,6 +69,22 @@ describe("OrgListSidebar", () => {
     ).toHaveAttribute("href", "/create");
   });
 
+  it("offers no Create organization or loading placeholder to a non-Operator", () => {
+    read.actor = "org-admin";
+    read.data = { results: [] };
+
+    renderSidebar();
+    expect(
+      screen.queryByRole("link", { name: "Create organization" }),
+    ).not.toBeInTheDocument();
+
+    read.data = undefined;
+    renderSidebar();
+    expect(
+      screen.queryByRole("status", { name: "Loading create organization" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("lists organizations by name without reordering the cached results", () => {
     read.data = {
       results: [
@@ -94,5 +113,24 @@ describe("OrgListSidebar", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(read.mutate).toHaveBeenCalledOnce();
+  });
+
+  it("labels the organizations nav and marks the current organization", () => {
+    read.data = {
+      results: [
+        { id: "org1", name: "Acme" },
+        { id: "org2", name: "Globex" },
+      ],
+    };
+    renderSidebar();
+
+    const nav = screen.getByRole("navigation", { name: "Organizations" });
+    expect(within(nav).getByRole("link", { name: "Acme" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      within(nav).getByRole("link", { name: "Globex" }),
+    ).not.toHaveAttribute("aria-current");
   });
 });

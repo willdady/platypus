@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
 import type { FileUIPart, UIMessage } from "ai";
 import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
-import type { TurnMessage } from "@/hooks/use-chat-turn";
+import type { TurnMessage } from "@/hooks/use-turn";
 import {
   messageAttachments,
+  messageDisplayText,
   messageSandboxUploads,
-  messageText,
 } from "@/lib/message-parts";
 
 export type MessageBeingEdited = {
@@ -26,7 +26,7 @@ export function useMessageEditing<T extends UIMessage = UIMessage>(
     if (!message) return null;
     return {
       messageId: message.id,
-      text: messageText(message.parts),
+      text: messageDisplayText(message.parts, message.role),
       attachments: messageAttachments(message.parts),
     };
   }, [editingMessageId, messages]);

@@ -14,6 +14,15 @@ const withNextra = nextra({
 // index is produced post-`next build` into `public/_pagefind` (see package.json).
 export default withNextra({
   reactStrictMode: true,
+  redirects() {
+    return Promise.resolve([
+      {
+        source: "/building-with-platypus/chat",
+        destination: "/building-with-platypus/sessions",
+        permanent: true,
+      },
+    ]);
+  },
 });
 
 // Enables Cloudflare bindings (env, assets) during `next dev`.

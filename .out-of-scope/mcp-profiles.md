@@ -37,7 +37,7 @@ already address for most cases:
    in as a sub-agent. The orchestrator's context then carries only the
    sub-agent's name + description, not the MCP catalog — most of what Profiles
    buys, using primitives that ship today (`loadSubAgents` /
-   `createSubAgentTools`). **Known limit:** this is not good for sustained,
+   `createDelegateTools`). **Known limit:** this is not good for sustained,
    high-frequency repeated calls to the same MCP — each sub-agent hop has
    overhead, and it relocates the catalog cost off the orchestrator rather than
    reducing its absolute size.

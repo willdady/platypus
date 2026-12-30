@@ -51,7 +51,7 @@ import {
   touchToken,
 } from "./bearer-token.ts";
 import { isRecord } from "../utils/is-record.ts";
-import { withExecutor } from "../db/executor-context.ts";
+import { transactionWithFollowUp } from "../db/transaction.ts";
 
 export type InboundTriggerSettings = {
   maxConcurrentRuns: number;
@@ -59,7 +59,7 @@ export type InboundTriggerSettings = {
 };
 
 const DEFAULT_INBOUND_TRIGGER_MAX_CONCURRENT_RUNS = 10;
-const DEFAULT_INBOUND_TRIGGER_MAX_BODY_BYTES = 65536;
+export const INBOUND_TRIGGER_MAX_BODY_BYTES = 65536;
 
 export const inboundTriggerSettings = (
   env: NodeJS.ProcessEnv = process.env,
@@ -69,11 +69,7 @@ export const inboundTriggerSettings = (
     DEFAULT_INBOUND_TRIGGER_MAX_CONCURRENT_RUNS,
     env,
   ),
-  maxBodyBytes: readPositiveInt(
-    "INBOUND_TRIGGER_MAX_BODY_BYTES",
-    DEFAULT_INBOUND_TRIGGER_MAX_BODY_BYTES,
-    env,
-  ),
+  maxBodyBytes: INBOUND_TRIGGER_MAX_BODY_BYTES,
 });
 
 export const validateInboundTriggerSettings = (): InboundTriggerSettings => {
@@ -310,7 +306,6 @@ export type InboundAcceptance =
   | { outcome: "suppressed"; runId: string }
   | { outcome: "rate_limited" };
 
-// why: suppressed row is settled after commit, never inside the tx, which could still roll back
 type AcceptanceDecision =
   | { outcome: "accepted"; runId: string }
   | { outcome: "deduplicated"; runId: string }
@@ -330,7 +325,7 @@ export const acceptInboundCall = async (
   let decision: AcceptanceDecision;
   try {
     decision = await inLocalTurn(lockKey, () =>
-      db.transaction(async (tx) => {
+      transactionWithFollowUp(db, async (tx) => {
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
         );
@@ -371,7 +366,7 @@ export const acceptInboundCall = async (
             entityId,
             eventData: { inputs },
           });
-          await withExecutor(tx, () => triggerRunsEnded([suppressed]));
+          await triggerRunsEnded(tx, [suppressed]);
           return { outcome: "suppressed" as const, runId, suppressed };
         }
         await acceptInboundTriggerRun(tx, {

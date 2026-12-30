@@ -5,7 +5,8 @@ import { MockLanguageModelV3 } from "ai/test";
 import { z } from "zod";
 import { startRun } from "./run-lifecycle.ts";
 import { RunEventRecorder } from "./run-events.ts";
-import { driveDelegate, driveOnce } from "./drive.ts";
+import { driveAgentSession, driveOnce } from "./drive.ts";
+import type { PlatypusUIMessage } from "../types.ts";
 import type { RunPlan } from "./run-plan.ts";
 import type { RunStatus } from "./types.ts";
 import { TEST_USAGE_MODEL } from "./run-plan.test-fixtures.ts";
@@ -105,7 +106,7 @@ describe("driveOnce with a Fallback model", () => {
       },
       run,
       events,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(text).toBe("fallback answer");
@@ -151,7 +152,7 @@ describe("driveOnce with a Fallback model", () => {
         system: "fallback prompt",
       },
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(attempts).toBe(2);
@@ -173,7 +174,7 @@ describe("driveOnce with a Fallback model", () => {
           system: "fallback prompt",
         },
         run,
-        prompt: "hi",
+        modelMessages: [{ role: "user", content: "hi" }],
       }),
     ).rejects.toThrow();
 
@@ -197,7 +198,7 @@ describe("driveOnce with a Fallback model", () => {
           system: "fallback prompt",
         },
         run,
-        prompt: "hi",
+        modelMessages: [{ role: "user", content: "hi" }],
       }),
     ).rejects.toThrow(/primary.*fallback/i);
 
@@ -282,7 +283,7 @@ describe("driveOnce with a Fallback model", () => {
         system: "fallback prompt",
       },
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     const prompt = JSON.stringify(seenPrompts[0]);
@@ -376,7 +377,7 @@ describe("driveOnce with a Fallback model", () => {
         system: "fallback prompt",
       },
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(stats.steps).toBe(2);
@@ -392,7 +393,7 @@ describe("driveOnce with a Fallback model", () => {
       const { run, outcome } = startRecorded(id);
       const events = new RunEventRecorder({ runId: id });
 
-      const drive = driveDelegate({
+      const drive = driveAgentSession({
         plan: planOf(failingModel(apiError(503)), {
           usageModel: { providerId: "p1", model: "m1" },
         }),
@@ -403,8 +404,9 @@ describe("driveOnce with a Fallback model", () => {
           system: "fallback prompt",
         },
         run,
-        prompt: "do the task",
-        agentId: "sub-1",
+        modelMessages: [{ role: "user", content: "do the task" }],
+        delegated: true,
+        facts: { agentId: "sub-1" },
         events: { recorder: events, parentEventId: null },
       });
 
@@ -421,4 +423,55 @@ describe("driveOnce with a Fallback model", () => {
       );
     },
   );
+
+  describe("driveAgentSession with startNewMessage and a Fallback model", () => {
+    it("keeps the existing path and gives the new message a fresh id", async () => {
+      const id = runId();
+      const { run, outcome } = startRecorded(id);
+      const originalMessages: PlatypusUIMessage[] = [
+        { id: "u-1", role: "user", parts: [{ type: "text", text: "Start" }] },
+        {
+          id: "a-1",
+          role: "assistant",
+          parts: [{ type: "text", text: "Done." }],
+        },
+        {
+          id: "auto-1",
+          role: "assistant",
+          metadata: { automatic: true },
+          parts: [{ type: "text", text: "Auto one." }],
+        },
+      ];
+      const drive = driveAgentSession({
+        plan: planOf(failingModel(apiError(503)), {
+          usageModel: { providerId: "p1", model: "m1" },
+        }),
+        fallback: {
+          plan: planOf(textModel(), {
+            usageModel: { providerId: "p2", model: "m2" },
+          }),
+          system: "fallback prompt",
+        },
+        run,
+        modelMessages: [{ role: "user", content: "continue" }],
+        originalMessages,
+        startNewMessage: true,
+        facts: { automatic: true },
+      });
+      for await (const _message of drive.snapshots) void _message;
+      const result = await drive.done;
+      await drive.response.cancel();
+
+      expect(result.status).toBe("succeeded");
+      const messages = result.messages ?? [];
+      expect(messages).toHaveLength(4);
+      expect(messages.slice(0, 3)).toEqual(originalMessages);
+      const reply = messages[3];
+      expect(reply.role).toBe("assistant");
+      expect(reply.id).not.toBe("a-1");
+      expect(reply.id).not.toBe("auto-1");
+      expect(reply.metadata?.automatic).toBe(true);
+      expect(outcome[0]?.status).toBe("succeeded");
+    });
+  });
 });

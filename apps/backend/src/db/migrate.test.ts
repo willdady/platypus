@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 
@@ -12,10 +13,9 @@ const journal = JSON.parse(
 
 describe("the shipped migrations", () => {
   it("apply cleanly to a fresh database", async () => {
-    const pg = await PGlite.create();
+    const pg = await PGlite.create({ extensions: { vector } });
     try {
-      // why: PGlite bundles no pgvector; the migrations only name the type
-      await pg.exec("CREATE DOMAIN vector AS real[]");
+      await pg.exec("CREATE EXTENSION vector;");
 
       await migrate(drizzle(pg), {
         migrationsFolder: fileURLToPath(drizzleDir),

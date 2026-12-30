@@ -518,7 +518,10 @@ describe("NotificationsDropdown source link", () => {
   };
 
   it.each([
-    [{ kind: "chat", chatId: "chat-1" }, "/org1/workspace/ws1/chat/chat-1"],
+    [
+      { kind: "session", agentSessionId: "agent-session-1" },
+      "/org1/workspace/ws1/sessions/agent-session-1",
+    ],
     [
       { kind: "triggerRun", triggerRunId: "run-1" },
       "/org1/workspace/ws1/trigger-runs/run-1",
@@ -556,7 +559,10 @@ describe("NotificationsDropdown source link", () => {
   it("marks it read and closes the bell when the link is followed", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {}));
     vi.stubGlobal("fetch", fetchMock);
-    await renderWithSource({ kind: "chat", chatId: "chat-1" });
+    await renderWithSource({
+      kind: "session",
+      agentSessionId: "agent-session-1",
+    });
 
     fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
 

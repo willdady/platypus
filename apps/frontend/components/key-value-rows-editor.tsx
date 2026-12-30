@@ -2,6 +2,7 @@
 
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -140,11 +141,8 @@ export function KeyValueRowsEditor({
                 className={cn(mono && "font-mono")}
               />
               {!readOnly && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label={ariaLabels.remove(idx + 1)}
+                <IconAction
+                  label={ariaLabels.remove(idx + 1)}
                   className="shrink-0"
                   disabled={disabled}
                   onClick={() =>
@@ -155,7 +153,7 @@ export function KeyValueRowsEditor({
                   }
                 >
                   <X />
-                </Button>
+                </IconAction>
               )}
             </div>
             {error && <FieldError>{error}</FieldError>}

@@ -163,8 +163,10 @@ describe("prompt cache wire shape", () => {
     })("anthropic/claude-3.5-sonnet");
     const result = await runOne(model, "hello");
 
-    const chat = captured.find((c) => c.url.includes("chat/completions"));
-    expect(chat?.body.cache_control).toEqual({ type: "ephemeral" });
+    const agentSession = captured.find((c) =>
+      c.url.includes("chat/completions"),
+    );
+    expect(agentSession?.body.cache_control).toEqual({ type: "ephemeral" });
     expect(result.warnings ?? []).toEqual([]);
   });
 
@@ -315,7 +317,6 @@ describe("Reasoning map wire shape", () => {
         id: "p1",
         name: "local-vllm",
         organizationId: "org-1",
-        workspaceId: "ws-1",
         providerType: "OpenAI",
         apiMode: "chat",
         baseUrl: "http://vllm.test/v1",
@@ -323,7 +324,7 @@ describe("Reasoning map wire shape", () => {
         modelIds: [{ id: "m", passthroughFileTypes: [], reasoning }],
       });
       const { plan } = await resolveGenerationPlan(
-        { providerId: "p1", modelId: "m", ...choice },
+        { agent: { providerId: "p1", modelId: "m", ...choice } },
         { orgId: "org-1", workspaceId: "ws-1", sessionId: "chat-1" },
         { getProvider: () => Promise.resolve(provider) },
       );
@@ -484,7 +485,6 @@ describe("Reasoning map wire shape", () => {
       id: "p1",
       name: "openai",
       organizationId: "org-1",
-      workspaceId: "ws-1",
       providerType: "OpenAI",
       apiMode: "responses",
       apiKey: "sk-x",
@@ -493,7 +493,7 @@ describe("Reasoning map wire shape", () => {
       ],
     });
     const { plan } = await resolveGenerationPlan(
-      { providerId: "p1", modelId: "m" },
+      { agent: { providerId: "p1", modelId: "m" } },
       { orgId: "org-1", workspaceId: "ws-1", sessionId: "chat-1" },
       { getProvider: () => Promise.resolve(provider) },
     );
@@ -549,7 +549,6 @@ describe("native Reasoning wire shape", () => {
         id: "p1",
         name: "native",
         organizationId: "org-1",
-        workspaceId: "ws-1",
         providerType: vendor.providerType,
         apiMode: "responses",
         region: "us-east-1",
@@ -557,7 +556,7 @@ describe("native Reasoning wire shape", () => {
         modelIds: [{ id: vendor.modelId, passthroughFileTypes: [] }],
       });
       const { plan } = await resolveGenerationPlan(
-        { providerId: "p1", modelId: vendor.modelId, ...choice },
+        { agent: { providerId: "p1", modelId: vendor.modelId, ...choice } },
         { orgId: "org-1", workspaceId: "ws-1", sessionId: "chat-1" },
         { getProvider: () => Promise.resolve(provider) },
       );
@@ -678,13 +677,12 @@ describe("native Reasoning wire shape", () => {
     const provider = makeProviderRow({
       id: "p1",
       organizationId: "org-1",
-      workspaceId: "ws-1",
       providerType: "OpenAI",
       apiMode: "chat",
       modelIds: [{ id: "m", passthroughFileTypes: [] }],
     });
     const { plan } = await resolveGenerationPlan(
-      { providerId: "p1", modelId: "m", reasoningEffort: "high" },
+      { agent: { providerId: "p1", modelId: "m", reasoningEffort: "high" } },
       { orgId: "org-1", workspaceId: "ws-1", sessionId: "chat-1" },
       { getProvider: () => Promise.resolve(provider) },
     );

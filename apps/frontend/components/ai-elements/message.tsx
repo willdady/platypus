@@ -12,13 +12,11 @@ import { attachmentKind } from "@/lib/message-parts";
 import { useStreamdownControls } from "@/hooks/use-streamdown-controls";
 import { cn } from "@/lib/utils";
 import type { FileUIPart, UIMessage } from "ai";
+import { useTheme } from "next-themes";
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
 import { memo } from "react";
 import { Streamdown } from "streamdown";
-import { lazyCode, lazyMermaid } from "./lazy-streamdown-plugins";
-
-// why: one object per module, so the memoised response keeps its plugin identity
-const plugins = { code: lazyCode, mermaid: lazyMermaid };
+import { darkPlugins, lightPlugins } from "./lazy-streamdown-plugins";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -35,9 +33,11 @@ export function Message({
   return (
     <div
       className={cn(
-        // why: 85% on a phone — 80% of a narrow column costs more than the gutter
-        "group flex w-full max-w-[85%] gap-2 sm:max-w-[80%]",
-        from === "user" ? "is-user ml-auto justify-end" : "is-assistant",
+        "group flex w-full gap-2 sm:max-w-[80%]",
+        // why: on a phone only the User's bubble keeps a gutter, to show whose it is
+        from === "user"
+          ? "is-user ml-auto max-w-[95%] justify-end"
+          : "is-assistant",
         className,
       )}
       {...props}
@@ -87,7 +87,7 @@ export function MessageActions({
 }
 
 export type MessageActionProps = ComponentProps<typeof Button> & {
-  tooltip?: string;
+  tooltip?: string | false;
   label?: string;
 };
 
@@ -99,6 +99,7 @@ export function MessageAction({
   size = "icon-sm",
   ...props
 }: MessageActionProps) {
+  const tooltipText = tooltip === false ? undefined : (tooltip ?? label);
   const button = (
     <Button size={size} type="button" variant={variant} {...props}>
       {children}
@@ -106,12 +107,12 @@ export function MessageAction({
     </Button>
   );
 
-  if (tooltip) {
+  if (tooltipText) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>{button}</TooltipTrigger>
         <TooltipContent>
-          <p>{tooltip}</p>
+          <p>{tooltipText}</p>
         </TooltipContent>
       </Tooltip>
     );
@@ -125,11 +126,12 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 export const MessageResponse = memo(
   ({ className, ...props }: MessageResponseProps) => {
     const controls = useStreamdownControls();
+    const { resolvedTheme } = useTheme();
     return (
       <Streamdown
         linkSafety={linkSafety}
         controls={controls}
-        plugins={plugins}
+        plugins={resolvedTheme === "dark" ? darkPlugins : lightPlugins}
         {...props}
         className={cn(
           "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",

@@ -170,10 +170,31 @@ describe("ToolCallGroup", () => {
     renderGroup({});
     const header = screen.getByRole("button");
     expect(header).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("child call")).not.toBeVisible();
+    expect(screen.queryByText("child call")).not.toBeInTheDocument();
     fireEvent.click(header);
     expect(header).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("child call")).toBeVisible();
+  });
+
+  it("keeps a call's own state when closed and opened again", () => {
+    render(
+      <ToolCallGroup names={names} errored={false} active={false}>
+        <input aria-label="call" />
+      </ToolCallGroup>,
+    );
+    const header = screen.getByRole("button");
+    fireEvent.click(header);
+    fireEvent.change(screen.getByLabelText("call"), {
+      target: { value: "kept" },
+    });
+    fireEvent.click(header);
+    fireEvent.click(header);
+    expect(screen.getByLabelText("call")).toHaveValue("kept");
+  });
+
+  it("draws its calls while active, so a thought can time itself", () => {
+    renderGroup({ active: true });
+    expect(screen.getByText("child call")).not.toBeVisible();
   });
 
   it("shows only a verb while active, with the same accessible name", () => {

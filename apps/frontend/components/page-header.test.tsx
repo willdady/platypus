@@ -52,10 +52,4 @@ describe("PageHeader", () => {
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
   });
-
-  it("drops the title's bottom margin where a parent column spaces it", () => {
-    render(<PageHeader title="Board Settings" titleSpacing="flush" />);
-
-    expect(screen.getByRole("heading", { level: 1 })).not.toHaveClass("mb-4");
-  });
 });

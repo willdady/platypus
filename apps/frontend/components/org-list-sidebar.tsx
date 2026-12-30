@@ -13,9 +13,10 @@ import Link from "next/link";
 import { preload } from "swr";
 import { useEffect } from "react";
 import { fetcher, sortByName } from "@/lib/utils";
-import { useBackendUrl } from "@/components/auth-provider";
+import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { scopedUrl } from "@/lib/api-write";
+import { isOperator } from "@/lib/authorization";
 import { ListError } from "@/components/list-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
@@ -28,6 +29,8 @@ type OrgListSidebarProps = {
 
 export function OrgListSidebar({ currentOrgId }: OrgListSidebarProps) {
   const backendUrl = useBackendUrl();
+  const { actor } = useAuth();
+  const canCreateOrganization = isOperator(actor);
 
   const { data, results, error, mutate } = useScopedList<Organization>(
     "organizations",
@@ -53,78 +56,85 @@ export function OrgListSidebar({ currentOrgId }: OrgListSidebarProps) {
 
   return (
     <SidebarContent>
-      <SidebarGroup>
-        <SidebarGroupContent>
-          {!isReady ? (
-            <LoadingRegion label="Loading organizations">
+      <nav aria-label="Organizations" className="flex flex-1 flex-col gap-2">
+        <SidebarGroup>
+          <SidebarGroupContent>
+            {!isReady ? (
+              <LoadingRegion label="Loading organizations">
+                <SidebarMenu>
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <SidebarMenuItem key={i}>
+                      <div className="flex h-8 items-center gap-2 rounded-md px-2">
+                        <Skeleton className="size-4 shrink-0" />
+                        <Skeleton className="h-4 flex-1" />
+                      </div>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </LoadingRegion>
+            ) : (
               <SidebarMenu>
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <SidebarMenuItem key={i}>
-                    <div className="flex h-8 items-center gap-2 rounded-md px-2">
-                      <Skeleton className="size-4 shrink-0" />
-                      <Skeleton className="h-4 flex-1" />
-                    </div>
+                {error && !data ? (
+                  <SidebarMenuItem>
+                    <ListError
+                      error={error}
+                      subject="organizations"
+                      onRetry={() => void mutate()}
+                    />
                   </SidebarMenuItem>
-                ))}
+                ) : (
+                  organizations.map((org) => (
+                    <SidebarMenuItem key={org.id}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={currentOrgId === org.id}
+                        aria-current={
+                          currentOrgId === org.id ? "page" : undefined
+                        }
+                      >
+                        <Link href={orgRoutes(org.id).root}>
+                          <Building className="size-4" />
+                          <span>{org.name}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))
+                )}
               </SidebarMenu>
-            </LoadingRegion>
-          ) : (
-            <SidebarMenu>
-              {error && !data ? (
-                <SidebarMenuItem>
-                  <ListError
-                    error={error}
-                    subject="organizations"
-                    onRetry={() => void mutate()}
-                  />
-                </SidebarMenuItem>
-              ) : (
-                organizations.map((org) => (
-                  <SidebarMenuItem key={org.id}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={currentOrgId === org.id}
-                    >
-                      <Link href={orgRoutes(org.id).root}>
-                        <Building className="size-4" />
-                        <span>{org.name}</span>
+            )}
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        {canCreateOrganization && (
+          <SidebarGroup>
+            <SidebarGroupContent>
+              {isReady ? (
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild>
+                      <Link href={appRoutes.createOrganization}>
+                        <Plus className="size-4" />
+                        <span>Create organization</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                ))
+                </SidebarMenu>
+              ) : (
+                <LoadingRegion label="Loading create organization">
+                  <SidebarMenu>
+                    <SidebarMenuItem>
+                      <div className="flex h-8 items-center gap-2 rounded-md px-2">
+                        <Skeleton className="size-4 shrink-0" />
+                        <Skeleton className="h-4 w-28" />
+                      </div>
+                    </SidebarMenuItem>
+                  </SidebarMenu>
+                </LoadingRegion>
               )}
-            </SidebarMenu>
-          )}
-        </SidebarGroupContent>
-      </SidebarGroup>
-
-      <SidebarGroup>
-        <SidebarGroupContent>
-          {isReady ? (
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild>
-                  <Link href={appRoutes.createOrganization}>
-                    <Plus className="size-4" />
-                    <span>Create organization</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          ) : (
-            <LoadingRegion label="Loading create organization">
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <div className="flex h-8 items-center gap-2 rounded-md px-2">
-                    <Skeleton className="size-4 shrink-0" />
-                    <Skeleton className="h-4 w-28" />
-                  </div>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </LoadingRegion>
-          )}
-        </SidebarGroupContent>
-      </SidebarGroup>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+      </nav>
     </SidebarContent>
   );
 }

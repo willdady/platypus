@@ -1,22 +1,4 @@
-import {
-  scopedUrl,
-  writeAt,
-  writeEntity,
-  type Scope,
-  type WriteOutcome,
-} from "./api-write";
-
-export function pinChat(
-  backendUrl: string,
-  scope: Scope,
-  id: string,
-  pinned: boolean,
-): Promise<WriteOutcome<unknown>> {
-  return writeEntity(backendUrl, "chat", scope, {
-    id,
-    data: { isPinned: pinned },
-  });
-}
+import { scopedUrl, writeAt, type Scope, type WriteOutcome } from "./api-write";
 
 export function pinAgent(
   backendUrl: string,

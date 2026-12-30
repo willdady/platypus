@@ -2,7 +2,6 @@ import { db } from "../index.ts";
 import {
   agent as agentTable,
   mcp as mcpTable,
-  provider as providerTable,
   skill as skillTable,
   workspace as workspaceTable,
 } from "../db/schema.ts";
@@ -11,14 +10,12 @@ import { hasToolSet } from "../tools/index.ts";
 import { isSharedRow } from "./scoped-resource.ts";
 
 export type ReferenceBlocker = {
-  type: "provider" | "skill" | "subAgent" | "mcp";
+  type: "skill" | "subAgent" | "mcp";
   id: string;
   name: string;
 };
 
 type AgentReferences = {
-  providerId: string;
-  fallbackProviderId?: string | null;
   skillIds?: string[] | null;
   subAgentIds?: string[] | null;
   toolSetIds?: string[] | null;
@@ -34,49 +31,6 @@ export const findNonSharedReferences = async (
     blocker: ReferenceBlocker,
     row?: { workspaceId: string | null },
   ) => pending.push({ blocker, workspaceId: row?.workspaceId });
-
-  const providerRows = await db
-    .select({
-      id: providerTable.id,
-      name: providerTable.name,
-      organizationId: providerTable.organizationId,
-      workspaceId: providerTable.workspaceId,
-    })
-    .from(providerTable)
-    .where(eq(providerTable.id, refs.providerId));
-  const prov = providerRows[0];
-  if (!isSharedRow(prov, orgId)) {
-    block(
-      {
-        type: "provider",
-        id: refs.providerId,
-        name: prov?.name ?? refs.providerId,
-      },
-      prov,
-    );
-  }
-
-  if (refs.fallbackProviderId) {
-    const [fallback] = await db
-      .select({
-        id: providerTable.id,
-        name: providerTable.name,
-        organizationId: providerTable.organizationId,
-        workspaceId: providerTable.workspaceId,
-      })
-      .from(providerTable)
-      .where(eq(providerTable.id, refs.fallbackProviderId));
-    if (!isSharedRow(fallback, orgId)) {
-      block(
-        {
-          type: "provider",
-          id: refs.fallbackProviderId,
-          name: fallback?.name ?? refs.fallbackProviderId,
-        },
-        fallback,
-      );
-    }
-  }
 
   const skillIds = refs.skillIds ?? [];
   if (skillIds.length > 0) {

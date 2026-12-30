@@ -217,6 +217,27 @@ describe("skill write model", () => {
       expect(mockDb.update).not.toHaveBeenCalled();
     });
 
+    it("marks an archived workspace agent in the conflict", async () => {
+      mockDb.limit.mockResolvedValueOnce([{ id: "s1", workspaceId: "ws-1" }]);
+      mockDb.orderBy.mockResolvedValueOnce([
+        {
+          id: "agent-1",
+          name: "Helper",
+          archivedAt: new Date("2026-01-01"),
+        },
+      ]);
+
+      const deleting = deleteSkill(
+        { kind: "workspace", ctx: workspaceCtx },
+        "s1",
+      );
+      await expect(deleting).rejects.toThrow(ConflictError);
+      await expect(deleting).rejects.toThrow(
+        'Cannot delete: this skill is enabled for 1 agent ("Helper (archived)"). Turn it off for that agent first.',
+      );
+      expect(mockDb.delete).not.toHaveBeenCalled();
+    });
+
     it("throws LockedError for an attached Shared skill on the workspace surface", async () => {
       mockDb.limit
         .mockResolvedValueOnce([
@@ -308,7 +329,7 @@ describe("skill write model", () => {
       expect(mockDb.update).toHaveBeenCalledTimes(3);
       expect(renderedWheres()).toContainEqual({
         sql:
-          `("agent"."workspace_id" = $1 and "agent"."skill_ids" @> $2::jsonb and ` +
+          `("agent"."workspace_id" = $1 and "agent"."archived_at" is null and "agent"."skill_ids" @> $2::jsonb and ` +
           `"agent"."id" not in ($3))`,
         params: ["ws-1", '["s1"]', "agent-1"],
       });
@@ -333,7 +354,7 @@ describe("skill write model", () => {
 
       expect(mockDb.update).toHaveBeenCalledTimes(2);
       expect(renderedWheres()).toContainEqual({
-        sql: `("agent"."workspace_id" = $1 and "agent"."skill_ids" @> $2::jsonb)`,
+        sql: `("agent"."workspace_id" = $1 and "agent"."archived_at" is null and "agent"."skill_ids" @> $2::jsonb)`,
         params: ["ws-1", '["s1"]'],
       });
     });

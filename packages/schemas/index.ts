@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { PlatypusUIMessage } from "./chat-ui-message.ts";
-import { transcriptSummarySchema } from "./chat-summary.ts";
+import type { PlatypusUIMessage } from "./agent-session-ui-message.ts";
+import { transcriptSummarySchema } from "./agent-session-summary.ts";
 
 // Every partial update schema is built with this rather than `.partial()`: in
 // Zod 4 a `.default()` still fills an absent key after `.partial()`, so an
@@ -33,6 +33,14 @@ export const strictRequest = <Shape extends z.ZodRawShape>(
   schema: z.ZodObject<Shape>,
 ): z.ZodObject<Shape> => schema.strict();
 
+// Zod's own wording ("expected string to have >=3 characters") reaches the form.
+const tooShort = (label: string) => ({
+  error: ({ minimum }: { minimum?: number | bigint }) =>
+    minimum === 1
+      ? `${label} cannot be empty`
+      : `${label} must be at least ${minimum} characters`,
+});
+
 // Scoped-resource responses (ADR-0007). A Provider, MCP, Agent or Skill lives at
 // exactly one scope; every response that returns one says which, so a caller
 // never has to infer it from the endpoint it called.
@@ -51,6 +59,9 @@ export const ORGANIZATION_IDENTITY_CONTEXT_MAX_LENGTH = 4000;
 // Every free-text Workspace context field (Workspace, Blueprint, Workspace
 // context).
 export const CONTEXT_MAX_LENGTH = 1000;
+// User facts: one short statement, and how many a Workspace may hold.
+export const USER_FACT_TEXT_MAX_LENGTH = 500;
+export const USER_FACT_MAX_PER_WORKSPACE = 100;
 
 // Organization
 
@@ -94,7 +105,7 @@ const organizationIdentityContextSchema = z
 
 export const organizationSchema = z.object({
   id: z.string(),
-  name: z.string().min(3).max(30),
+  name: z.string().min(3, tooShort("Name")).max(30),
   identityContext: organizationIdentityContextSchema.optional(),
   // Which Workspaces may take calls on an Inbound Trigger (ADR-0030). `off`
   // by default; `selected` defers to each Workspace's
@@ -170,32 +181,24 @@ export type OrgGateAccess = z.infer<typeof orgGateAccessSchema>;
 export const WORKSPACE_NAME_MIN_LENGTH = 3;
 export const WORKSPACE_NAME_MAX_LENGTH = 30;
 
-// Daily memory-summary retention bounds, shared with the Workspace form.
-export const WORKSPACE_MAX_DAILY_SUMMARIES_MIN = 7;
-export const WORKSPACE_MAX_DAILY_SUMMARIES_MAX = 365;
-export const DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES = 90;
-
 export const workspaceSchema = z.object({
   id: z.string(),
   organizationId: z.string(),
   ownerId: z.string(),
   name: z
     .string()
-    .min(WORKSPACE_NAME_MIN_LENGTH)
+    .min(WORKSPACE_NAME_MIN_LENGTH, tooShort("Name"))
     .max(WORKSPACE_NAME_MAX_LENGTH),
   context: z.string().max(CONTEXT_MAX_LENGTH).nullable().optional(),
-  taskModelProviderId: z.string().nullable().optional(),
   memoryExtractionProviderId: z.string().nullable().optional(),
   memoryEmbeddingProviderId: z.string().nullable().optional(),
-  maxDailySummaries: z
-    .number()
-    .int()
-    .min(WORKSPACE_MAX_DAILY_SUMMARIES_MIN)
-    .max(WORKSPACE_MAX_DAILY_SUMMARIES_MAX),
-  // Per-workspace delegation flags (ADR-0006). Settable only by an org admin
-  // (enforced in the workspace route); when true the owner may self-manage the
-  // respective resource.
-  providerSelfManagement: z.boolean().optional(),
+  // Whether the shortcut note shown to the Owner and Org Admins in new
+  // Sessions with Memory off has been dismissed for this Workspace. A transfer
+  // clears it so the new Owner sees it again.
+  memoryNoteDismissed: z.boolean().optional(),
+  // Per-workspace delegation flag (ADR-0006). Settable only by an org admin
+  // (enforced in the workspace route); when true the owner may self-manage MCP
+  // servers.
   mcpSelfManagement: z.boolean().optional(),
   // Whether this Workspace's Inbound Triggers are reachable while the
   // Organization gate is `selected` (ADR-0030). Settable only by an org admin;
@@ -216,65 +219,41 @@ export const workspaceSchema = z.object({
 export type Workspace = z.infer<typeof workspaceSchema>;
 
 export const workspaceUpdateSchema = strictRequest(
-  workspaceSchema
-    .pick({
-      name: true,
-      context: true,
-      taskModelProviderId: true,
-      memoryExtractionProviderId: true,
-      memoryEmbeddingProviderId: true,
-      maxDailySummaries: true,
-      providerSelfManagement: true,
-      mcpSelfManagement: true,
-      inboundTriggersAllowed: true,
-    })
-    // A read always carries the cap; an update may leave it alone.
-    .extend({
-      maxDailySummaries: workspaceSchema.shape.maxDailySummaries.optional(),
-    }),
+  workspaceSchema.pick({
+    name: true,
+    context: true,
+    memoryExtractionProviderId: true,
+    memoryEmbeddingProviderId: true,
+    memoryNoteDismissed: true,
+    mcpSelfManagement: true,
+    inboundTriggersAllowed: true,
+  }),
 );
 
 /**
  * A Workspace transfer (ADR-0035): the member who becomes its Owner, and
- * whether its Chats and Memories go with it.
+ * whether its Sessions and Memories go with it.
  */
 export const workspaceTransferSchema = z.strictObject({
   newOwnerId: z.string().min(1),
   keepHistory: z.boolean(),
 });
 
-// Chat
+// Session
 
-export const chatStatusSchema = z.enum([
+export const agentSessionStatusSchema = z.enum([
   "running",
   "succeeded",
   "failed",
   "cancelled",
 ]);
 
-export type ChatStatus = z.infer<typeof chatStatusSchema>;
+export type AgentSessionStatus = z.infer<typeof agentSessionStatusSchema>;
 
 /**
- * Bounds on the per-chat Max steps setting (`chatSchema.maxSteps`). Exported
- * because the documentation contract test pins the numbers the
- * Operator-facing docs quote to these, and the Chat settings input enforces
- * the same pair.
- */
-export const CHAT_MAX_STEPS_MIN = 1;
-export const CHAT_MAX_STEPS_MAX = 50;
-
-/**
- * Placeholder title a chat is created with until it is titled. Load-bearing on
- * both sides: the backend only ever generates a title while the row still holds
- * this value (idempotent, first-wins), and the client only polls for a
- * generated title while it sees this value. Keep it here so both trees agree.
- */
-export const UNTITLED_CHAT_TITLE = "Untitled";
-
-/**
- * Bounds on the sampling parameters an Agent or a Chat can set. Temperature has
- * no ceiling because it varies by Provider. Exported so the Agent form and the
- * Chat settings inputs enforce the same numbers the API does.
+ * Bounds on the sampling parameters an Agent can set. Temperature has no
+ * ceiling because it varies by Provider. Exported so the Agent form enforces
+ * the same numbers the API does.
  */
 export const TEMPERATURE_MIN = 0;
 export const TOP_P_MIN = 0;
@@ -313,9 +292,9 @@ export type ReasoningEffort = (typeof REASONING_EFFORT_STEPS)[number];
 export const reasoningEffortSchema = z.enum(REASONING_EFFORT_STEPS);
 
 /**
- * The Reasoning controls an Agent or a Direct Chat turn carries (ADR-0040).
- * Nullable like the sampling fields, so a form clears one by writing `null`
- * (#263); null means "the model's default".
+ * The Reasoning controls an Agent carries (ADR-0040). Nullable like the
+ * sampling fields, so a form clears one by writing `null` (#263); null means
+ * "the model's default".
  */
 const reasoningFields = {
   reasoningThinking: z.boolean().nullable().optional(),
@@ -330,7 +309,7 @@ export type ReasoningChoice = {
 };
 
 /**
- * The Job settings a Provider applies to one of its own background jobs
+ * The Job settings a Provider applies to its memory extraction job
  * (ADR-0045): an Agent's sampling parameters and Reasoning controls, without
  * Max steps. Nullable for the same reason as those (#263); an empty block
  * sends nothing.
@@ -347,127 +326,125 @@ export const jobSettingsSchema = z.object({
 
 export type JobSettings = z.infer<typeof jobSettingsSchema>;
 
-/**
- * Wide enough for a Trigger-run Chat's derived title: the longest Trigger name
- * plus ` · YYYY-MM-DD HH:MM UTC` (ADR-0044). Model-generated titles stay at 30
- * characters by their prompt.
- */
-export const CHAT_TITLE_MAX_LENGTH = 128;
+export type SamplingField = keyof typeof samplingFields;
 
-export const chatSchema = z.object({
+/**
+ * Wide enough for a Trigger-run Session's derived label: the longest Trigger name
+ * plus ` · YYYY-MM-DD HH:MM UTC` (ADR-0044).
+ */
+export const AGENT_SESSION_LABEL_MAX_LENGTH = 128;
+
+/** The most characters of a normal Session's first-line preview: longer than any list row, which cuts it to fit. */
+export const AGENT_SESSION_LABEL_TEXT_MAX_LENGTH = 120;
+
+const agentSessionLabelTextSchema = z
+  .string()
+  .min(1)
+  .max(AGENT_SESSION_LABEL_TEXT_MAX_LENGTH);
+
+// The Session's recap (ADR-0060), returned only on `GET /:agentSessionId`.
+export const agentSessionRecapSchema = z.object({
+  text: z.string(),
+  updatedAt: z.date(),
+});
+
+export type AgentSessionRecap = z.infer<typeof agentSessionRecapSchema>;
+
+/**
+ * The parent Session and its Agent that delegated a delegated Session, with
+ * the parent's Trigger run when the parent is a Trigger run's Session.
+ */
+export const agentSessionDelegatedBySchema = z.object({
+  agentSessionId: z.string(),
+  agentId: z.string(),
+  agentName: z.string(),
+  triggerRunId: z.string().nullable(),
+});
+
+export type AgentSessionDelegatedBy = z.infer<
+  typeof agentSessionDelegatedBySchema
+>;
+
+// One request a parent made to a delegated Session, by the Turn that answers it.
+export const delegatedRequestSchema = z.object({
+  // The message that asked.
+  messageId: z.string().nullable(),
+  // Null while it waits, and when it was stopped before a Turn could take it.
+  turnId: z.string().nullable(),
+  toolCallId: z.string().nullable(),
+  // Its Turn's, until or unless no Turn reads it.
+  status: z.enum([...agentSessionStatusSchema.options, "waiting", "not_done"]),
+  // Set when it was added to a Turn another request opened.
+  joined: z.literal(true).optional(),
+  // The start of what was asked; set only while it waits or runs.
+  task: z.string().optional(),
+});
+export type DelegatedRequest = z.infer<typeof delegatedRequestSchema>;
+
+export const agentSessionSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  title: z.string().min(3).max(CHAT_TITLE_MAX_LENGTH),
-  // The Active path, as `GET /:chatId` returns it (ADR-0026). Typed, not
+  // Normal Sessions: the text the browser shows after formatting the date locally.
+  labelText: agentSessionLabelTextSchema.optional(),
+  // Trigger-run Sessions: the Trigger's name and the run's UTC start time, complete.
+  label: z.string().min(1).max(AGENT_SESSION_LABEL_MAX_LENGTH).optional(),
+  // The Active path, as `GET /:agentSessionId` returns it (ADR-0026). Typed, not
   // checked: the server writes every stored message, and the AI SDK's
   // `validateUIMessages` owns their part shapes, so a Zod restatement would
   // only drift from it.
   messages: z.custom<PlatypusUIMessage[]>().optional(),
-  // Every live message's place in the Chat's tree, oldest first. Returned
+  // Every live message's place in the Session's tree, oldest first. Returned
   // beside `messages` so a client can tell which messages have Alternatives.
   tree: z
     .array(z.object({ id: z.string(), parentId: z.string().nullable() }))
     .optional(),
-  // The Chat's Transcript summaries (ADR-0041), newest first, beside `messages`
-  // so the Chat can render a divider at each summary's anchor and read whether
+  // The Session's Transcript summaries (ADR-0041), newest first, beside `messages`
+  // so the Session can render a divider at each summary's anchor and read whether
   // the composer meter's last reading predates a summary. Read-only in the
-  // product: nothing here is ever edited or deleted except with the Chat.
+  // product: nothing here is ever edited or deleted except with the Session.
   summaries: z.array(transcriptSummarySchema).optional(),
-  status: chatStatusSchema,
-  isPinned: z.boolean(),
+  // The Session's recap, or null when it has none. Left out of the Sessions
+  // list.
+  recap: agentSessionRecapSchema.nullable().optional(),
+  // Why an automatic reply is paused while a Task result waits, or null. Left
+  // out of the Sessions list.
+  automaticRepliesPaused: z.enum(["limit", "stopped"]).nullable().optional(),
+  status: agentSessionStatusSchema,
   agentId: z.string().optional(),
-  providerId: z.string().optional(),
-  modelId: z.string().optional(),
-  instructions: z.string().optional(),
-  temperature: samplingFields.temperature.optional(),
-  topP: samplingFields.topP.optional(),
-  topK: samplingFields.topK.optional(),
-  seed: samplingFields.seed.optional(),
-  presencePenalty: samplingFields.presencePenalty.optional(),
-  frequencyPenalty: samplingFields.frequencyPenalty.optional(),
-  ...reasoningFields,
-  // Per-chat step ceiling for Direct (no-Agent) turns (#539). Nullable like
-  // its six sampling neighbours rather than shaped like the Agent's own
-  // `maxSteps`, so a client that clears a field by sending an explicit null
-  // — as the Agent form does — cannot hit #263, where a dropped key leaves
-  // the column's previous value standing. A chat turn happens to clear by
-  // omission instead and survives it only because every turn rewrites all
-  // generation columns; accepting null keeps the seam honest either way.
-  // Bounded above because a Direct turn never meets the no-progress detector
-  // — this ceiling is its only backstop — while the Agent form's field is
-  // deliberately left unbounded by its author.
-  maxSteps: z
-    .number()
-    .int()
-    .min(CHAT_MAX_STEPS_MIN)
-    .max(CHAT_MAX_STEPS_MAX)
-    .nullable()
+  // The name of the A2A token whose client started this Session (ADR-0032),
+  // kept after the token is deleted. Absent for a Session started in the UI,
+  // null for an A2A Session whose client name was never recorded.
+  a2aClientName: z.string().nullable().optional(),
+  // The Session that delegated this delegated task, with its Agent and Trigger
+  // run. Present only on a delegated Session.
+  delegatedBy: agentSessionDelegatedBySchema.optional(),
+  // Why the Session cannot be changed from the app (ADR-0059), left out when
+  // it can. `a2a_client` means it belongs to the A2A client that started it;
+  // `trigger_run` means it belongs to a Trigger run; `delegated_task` means it
+  // belongs to a delegated task; `agent_detached` means its Agent is no longer
+  // attached to the Workspace; `agent_archived` means its Agent is archived.
+  readOnlyReason: z
+    .enum([
+      "a2a_client",
+      "trigger_run",
+      "delegated_task",
+      "agent_detached",
+      "agent_archived",
+    ])
     .optional(),
-  // The name of the A2A token whose client started this Chat (ADR-0032),
-  // kept after the token is deleted. Absent for a Chat started in the UI.
-  a2aClientName: z.string().optional(),
-  // Whether upgrading to 5.0 deletes this Chat: it has no Agent, or its Agent
-  // no longer exists. A Shared Agent only detached from the Workspace still
-  // exists, so it does not make the Chat affected.
-  affectedByUpgrade: z.boolean().optional(),
+  lastActiveAt: z.date(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
 
-export type Chat = z.infer<typeof chatSchema>;
+export type AgentSession = z.infer<typeof agentSessionSchema>;
 
-/**
- * Whether a per-chat Max steps value is one the turn endpoint will accept.
- *
- * Shared so the Chat settings input, the send guard and the request validator
- * all decide from `chatSchema.maxSteps` itself. Restating `int/min/max` in the
- * UI is how the field's inline error and its 400 drift apart. "Unset" (null or
- * undefined) is valid — it means fall back to the Direct default.
- */
-export const isValidChatMaxSteps = (
-  value: number | null | undefined,
-): boolean => chatSchema.shape.maxSteps.safeParse(value).success;
-
-/** Whether a Chat's Thinking budget is one the turn endpoint will accept. */
-export const isValidThinkingBudget = (
-  value: number | null | undefined,
-): boolean => chatSchema.shape.thinkingBudget.safeParse(value).success;
-
-export type ChatSamplingField = keyof typeof samplingFields;
-
-/**
- * Whether a Chat sampling value is one the turn endpoint will accept. Like
- * {@link isValidChatMaxSteps}, decided by `chatSchema` itself so the settings
- * inputs and the send guard cannot drift from the request validator. Unset
- * (undefined) is valid — it means the Provider or model default.
- */
-export const isValidChatSampling = (
-  field: ChatSamplingField,
-  value: number | undefined,
-): boolean => chatSchema.shape[field].safeParse(value).success;
-
-// The Chat is addressed in the path (`POST …/chat/:chatId/turns`), so the body
-// carries only the turn's generation settings and what it is doing.
-const chatTurnSchema = chatSchema
-  .pick({
-    instructions: true,
-    temperature: true,
-    topP: true,
-    topK: true,
-    seed: true,
-    presencePenalty: true,
-    frequencyPenalty: true,
-    reasoningThinking: true,
-    reasoningEffort: true,
-    thinkingBudget: true,
-    maxSteps: true,
-  })
-  .extend({
-    agentId: z.string().optional(),
-    providerId: z.string().optional(),
-    modelId: z.string().optional(),
-    search: z.boolean().optional(),
-  });
+// The Session is addressed in the path (`POST …/sessions/:agentSessionId/turns`), so the body
+// carries only the Agent the turn runs against and what it is doing.
+export const AGENT_REQUIRED_MESSAGE = "An Agent is required to send a turn.";
+const turnInputSchema = z.object({
+  agentId: z.string().min(1, AGENT_REQUIRED_MESSAGE).optional(),
+});
 
 /**
  * The most bytes a Sandbox file transfer moves, either way. Mirrors the plugin
@@ -477,8 +454,15 @@ const chatTurnSchema = chatSchema
 export const SANDBOX_TRANSFER_MAX_BYTES = 25 * 1024 * 1024;
 
 /**
+ * The text that stands in for an attachment-only message when it is sent to
+ * the model. Stored messages from before it was hidden on read still carry it
+ * as a text part, so readers filter it out whenever attachments are present.
+ */
+export const ATTACHMENTS_ONLY_TEXT = "Sent with attachments";
+
+/**
  * A Sandbox upload: a file a User placed in the Workspace's Sandbox from the
- * chat composer, recorded on the message as a `data-sandbox-upload` part. The
+ * composer, recorded on the message as a `data-sandbox-upload` part. The
  * model is told its path and size, never its bytes.
  */
 export const sandboxUploadSchema = z.object({
@@ -501,8 +485,14 @@ export const formatFileSize = (bytes: number): string => {
   return `${value.toFixed(1).replace(/\.0$/, "")} ${units[unit]}`;
 };
 
+const turnMessagePartsSchema = z.array(
+  z.looseObject({
+    type: z.enum(["text", "file", "data-sandbox-upload"]),
+  }),
+);
+
 /**
- * A Chat turn: a new user message and the id it follows, the id of a reply
+ * A Turn: a new user message and the id it follows, the id of a reply
  * to regenerate, or the answers to a reply's tool approvals. An answer is only
  * whether the call may run: the server writes it onto its own stored part.
  *
@@ -510,106 +500,182 @@ export const formatFileSize = (bytes: number): string => {
  * metadata, which only the server writes. The backend also runs it through the
  * AI SDK's `validateUIMessages`, which knows each part's shape.
  */
-export const chatSubmitSchema = z
-  .discriminatedUnion("trigger", [
-    chatTurnSchema
-      .extend({
-        trigger: z.literal("submit"),
-        message: z.strictObject({
-          id: z.string().min(1),
-          role: z.literal("user"),
-          parts: z.array(
-            z.looseObject({
-              type: z.enum(["text", "file", "data-sandbox-upload"]),
-            }),
-          ),
-        }),
-        // Always stated, null for a Chat's first message: the server never
-        // guesses what a message follows.
-        parentId: z.string().nullable(),
-      })
-      .strict(),
-    chatTurnSchema
-      .extend({
-        trigger: z.literal("regenerate-message"),
-        messageId: z.string().min(1),
-      })
-      .strict(),
-    chatTurnSchema
-      .extend({
-        trigger: z.literal("respond-to-approvals"),
-        messageId: z.string().min(1),
-        responses: z
-          .array(
-            z.strictObject({
-              approvalId: z.string().min(1),
-              approved: z.boolean(),
-            }),
-          )
-          .min(1),
-      })
-      .strict(),
-  ])
-  .refine(
-    (data) => {
-      const hasAgent = Boolean(data.agentId);
-      const hasProviderModel = Boolean(data.providerId && data.modelId);
-      return hasAgent || hasProviderModel;
-    },
-    {
-      message: "Must provide either agentId or (providerId and modelId)",
-      path: ["agentId"],
-    },
-  );
+export const turnSubmitSchema = z.discriminatedUnion("trigger", [
+  turnInputSchema
+    .extend({
+      trigger: z.literal("submit"),
+      message: z.strictObject({
+        id: z.string().min(1),
+        role: z.literal("user"),
+        parts: turnMessagePartsSchema,
+      }),
+      // Always stated, null for a Session's first message: the server never
+      // guesses what a message follows.
+      parentId: z.string().nullable(),
+    })
+    .strict(),
+  turnInputSchema
+    .extend({
+      trigger: z.literal("regenerate-message"),
+      messageId: z.string().min(1),
+    })
+    .strict(),
+  turnInputSchema
+    .extend({
+      trigger: z.literal("respond-to-approvals"),
+      messageId: z.string().min(1),
+      responses: z
+        .array(
+          z.strictObject({
+            approvalId: z.string().min(1),
+            approved: z.boolean(),
+          }),
+        )
+        .min(1),
+    })
+    .strict(),
+]);
 
 /**
  * A switch between Alternatives: the message to show, which the Active path
  * then follows down to the newest message under it (ADR-0026).
  */
-export const chatActiveLeafSchema = z.strictObject({
+export const agentSessionActiveLeafSchema = z.strictObject({
   messageId: z.string().min(1),
 });
 
-export const CHAT_COMPACT_INSTRUCTION_MAX_LENGTH = 2000;
+export const AGENT_SESSION_COMPACT_INSTRUCTION_MAX_LENGTH = 2000;
 
 /**
  * A `/compact` request (issue #1111): the User's optional instruction steering
  * what the Transcript summary keeps.
  */
-export const chatCompactSchema = z.strictObject({
+export const agentSessionCompactSchema = z.strictObject({
   instruction: z
     .string()
     .trim()
     .min(1)
-    .max(CHAT_COMPACT_INSTRUCTION_MAX_LENGTH)
+    .max(AGENT_SESSION_COMPACT_INSTRUCTION_MAX_LENGTH)
     .optional(),
 });
 
-export const chatUpdateSchema = strictRequest(
-  partialWithoutDefaults(
-    chatSchema.pick({
-      title: true,
-      isPinned: true,
-    }),
-  ),
-);
+export type TurnSubmitData = z.infer<typeof turnSubmitSchema>;
 
-export type ChatSubmitData = z.infer<typeof chatSubmitSchema>;
+// A delegated task's result, delivered to its parent Session as a message from
+// Platypus rather than as a User message.
 
-export const chatListItemSchema = chatSchema.pick({
-  id: true,
-  title: true,
-  status: true,
-  isPinned: true,
-  agentId: true,
-  providerId: true,
-  modelId: true,
-  a2aClientName: true,
-  createdAt: true,
-  updatedAt: true,
+export const taskResultOutcomeSchema = z.enum([
+  "succeeded",
+  "failed",
+  "stopped",
+]);
+export type TaskResultOutcome = z.infer<typeof taskResultOutcomeSchema>;
+
+export const taskRequestSchema = z.object({
+  // The parent's Tool call that asked.
+  toolCallId: z.string().min(1),
+  // The start of what it asked, so the Agent can tell its requests apart.
+  text: z.string(),
+  // Set when nothing read this request before the task was stopped or refused.
+  notDone: z.literal(true).optional(),
+});
+export type TaskRequest = z.infer<typeof taskRequestSchema>;
+
+export const taskResultDataSchema = z.object({
+  // Both absent on a result saved before each Turn had its own.
+  turnId: z.string().min(1).optional(),
+  requests: z.array(taskRequestSchema).optional(),
+  agentSessionId: z.string().min(1),
+  agentName: z.string().min(1),
+  outcome: taskResultOutcomeSchema,
+  text: z.string(),
 });
 
-export type ChatListItem = z.infer<typeof chatListItemSchema>;
+export type TaskResultData = z.infer<typeof taskResultDataSchema>;
+
+// Agent Session inbox: a message saved for a Session while its Agent is
+// replying, to become a Turn of its own when the reply ends.
+
+export const agentSessionInboxKindSchema = z.enum(["user", "task_result"]);
+export type AgentSessionInboxKind = z.infer<typeof agentSessionInboxKindSchema>;
+
+export const agentSessionInboxDeliverySchema = z.enum(["steer", "queue"]);
+export type AgentSessionInboxDelivery = z.infer<
+  typeof agentSessionInboxDeliverySchema
+>;
+
+export const agentSessionInboxStateSchema = z.enum([
+  "waiting",
+  "delivered",
+  "removed",
+]);
+export type AgentSessionInboxState = z.infer<
+  typeof agentSessionInboxStateSchema
+>;
+
+export const agentSessionInboxEntrySchema = z.object({
+  id: z.string(),
+  agentSessionId: z.string(),
+  position: z.number().int(),
+  kind: agentSessionInboxKindSchema,
+  delivery: agentSessionInboxDeliverySchema.nullable(),
+  // Typed like a stored message, not restated: the AI SDK validates part shapes.
+  parts: z.custom<PlatypusUIMessage["parts"]>(),
+  state: agentSessionInboxStateSchema,
+  taskAgentSessionId: z.string().nullable(),
+  taskOutcome: z.string().nullable(),
+  taskTurnId: z.string().nullable(),
+  taskRequests: z.array(taskRequestSchema).nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+
+export type AgentSessionInboxEntry = z.infer<
+  typeof agentSessionInboxEntrySchema
+>;
+
+export const agentSessionInboxListSchema = z.object({
+  results: z.array(agentSessionInboxEntrySchema),
+});
+
+export const agentSessionInboxCreateSchema = strictRequest(
+  z.object({
+    id: z.string().min(1),
+    parts: turnMessagePartsSchema,
+    delivery: agentSessionInboxDeliverySchema,
+  }),
+);
+
+export const agentSessionInboxUpdateSchema = strictRequest(
+  z.object({
+    parts: turnMessagePartsSchema.optional(),
+    delivery: agentSessionInboxDeliverySchema.optional(),
+  }),
+).refine((data) => data.parts !== undefined || data.delivery !== undefined, {
+  message: "Provide the parts or the delivery to change.",
+});
+
+export const agentSessionListItemSchema = agentSessionSchema
+  .pick({
+    id: true,
+    labelText: true,
+    status: true,
+    agentId: true,
+    a2aClientName: true,
+    delegatedBy: true,
+    createdAt: true,
+    updatedAt: true,
+  })
+  .extend({
+    lastActiveAt: z.date(),
+    // The Trigger's name; set only for a Trigger run's Session.
+    triggerName: z.string().optional(),
+    // Oldest first; set only when the list is asked for one parent's delegated
+    // Sessions, and absent from one started before Turns were recorded.
+    requests: z.array(delegatedRequestSchema).optional(),
+  });
+
+export type AgentSessionListItem = z.infer<typeof agentSessionListItemSchema>;
 
 // Agent
 
@@ -619,41 +685,18 @@ export type ChatListItem = z.infer<typeof chatListItemSchema>;
  * single step never lets a tool-calling agent finish its work) while staying
  * low enough to bound a model that fails to converge.
  *
- * Lives here rather than beside either consumer: both the Chat-turn path and
+ * Lives here rather than beside either consumer: both the Turn path and
  * the Sub-Agent delegation path resolve an unset `maxSteps` through it, and
  * homing it in one of them makes the other import a module it has no other
  * reason to load.
  */
 export const DEFAULT_AGENT_MAX_STEPS = 15;
 
-/**
- * Default agentic step ceiling for a Direct (no-Agent) Chat turn — a bare
- * Provider+model selection with no `agent` row to declare its own `maxSteps`.
- *
- * Deliberately BELOW `DEFAULT_AGENT_MAX_STEPS`: a Direct chat is a
- * conversation, not a configured workflow, and — unlike an unattended run — it
- * is never guarded by the no-progress detector. The ceiling itself is the only
- * guard here, so do not raise it to match the Agent default. It is the value
- * the per-chat Max steps setting (#539) falls back to when left unset; do not
- * derive that setting's maximum from this constant, whose job is to bound the
- * conversation nobody has tuned.
- *
- * 10 rather than something smaller because the page-reader tool a Web-search
- * backend contributes is meant to be called repeatedly: it slices a long page
- * and tells the model to keep reading with a continuation index. A realistic
- * turn looks like search → read → continuation → continuation → answer — five
- * steps already, so a ceiling of 5 sits right on that boundary and would fail
- * in the same silent way as the bug this constant fixes. 10 leaves headroom
- * above it.
- */
-export const DEFAULT_DIRECT_MAX_STEPS = 10;
-
 // The bounds the Agent form's counters and `maxLength` attributes read.
 export const AGENT_NAME_MIN_LENGTH = 3;
 export const AGENT_NAME_MAX_LENGTH = 30;
 export const AGENT_DESCRIPTION_MIN_LENGTH = 1;
 export const AGENT_DESCRIPTION_MAX_LENGTH = 1024;
-export const AGENT_INPUT_PLACEHOLDER_MAX_LENGTH = 100;
 export const AGENT_MAX_STEPS_MIN = 1;
 
 // An Agent is scoped to either a Workspace or an Organization (mutually
@@ -666,7 +709,10 @@ export const agentBaseSchema = z.object({
   organizationId: z.string().optional(),
   workspaceId: z.string().optional(),
   providerId: z.string(),
-  name: z.string().min(AGENT_NAME_MIN_LENGTH).max(AGENT_NAME_MAX_LENGTH),
+  name: z
+    .string()
+    .min(AGENT_NAME_MIN_LENGTH, tooShort("Name"))
+    .max(AGENT_NAME_MAX_LENGTH),
   description: z
     .string()
     .min(AGENT_DESCRIPTION_MIN_LENGTH)
@@ -698,17 +744,26 @@ export const agentBaseSchema = z.object({
   presencePenalty: samplingFields.presencePenalty.nullable().optional(),
   frequencyPenalty: samplingFields.frequencyPenalty.nullable().optional(),
   ...reasoningFields,
+  // Whether the Agent can search the web, when its Provider can. Off by
+  // default; an A2A endpoint narrows it further, never widens it.
+  search: z.boolean().default(false),
   toolSetIds: z.array(z.string()).optional(),
   skillIds: z.array(z.string()).optional(),
   subAgentIds: z.array(z.string()).optional(),
-  inputPlaceholder: z
-    .string()
-    .max(AGENT_INPUT_PLACEHOLDER_MAX_LENGTH)
-    .optional(),
   avatarUrl: z.string().optional(),
   // Whether the Workspace Owner pinned this Agent in the Workspace being
   // listed. Per-Workspace, so present only on a Workspace's agents list.
   isPinned: z.boolean().optional(),
+  // Whether the Workspace Owner hid this Agent in the Workspace being listed.
+  // Per-Workspace, so present only on a Workspace's agents list.
+  isHidden: z.boolean().optional(),
+  // The newest activity among this Workspace's interactive Sessions with the
+  // Agent, or null when it has none. Per-Workspace, so present only on a
+  // Workspace's agents list.
+  lastActiveAt: z.date().nullable().optional(),
+  // Whether the Agent is replying in any Session in the Workspace being listed.
+  // Per-Workspace, so present only on a Workspace's agents list.
+  isRunning: z.boolean().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -801,39 +856,60 @@ export const agentResponseSchema = agentBaseSchema.extend({
 
 export type AgentResponse = z.infer<typeof agentResponseSchema>;
 
+/**
+ * An archived or detached Agent as the Workspace's archived list returns it:
+ * enough to show the row and open its History, and nothing else.
+ */
+export const archivedAgentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  avatarUrl: z.string().optional(),
+  reason: z.enum(["archived", "detached"]),
+});
+
+export type ArchivedAgent = z.infer<typeof archivedAgentSchema>;
+
+const agentWriteFields = {
+  providerId: true,
+  name: true,
+  description: true,
+  instructions: true,
+  modelId: true,
+  fallbackProviderId: true,
+  fallbackModelId: true,
+  maxSteps: true,
+  temperature: true,
+  topP: true,
+  topK: true,
+  seed: true,
+  presencePenalty: true,
+  frequencyPenalty: true,
+  reasoningThinking: true,
+  reasoningEffort: true,
+  thinkingBudget: true,
+  search: true,
+  toolSetIds: true,
+  skillIds: true,
+  subAgentIds: true,
+} as const;
+
 export const agentCreateSchema = strictRequest(
-  agentBaseSchema.pick({
-    providerId: true,
-    name: true,
-    description: true,
-    instructions: true,
-    modelId: true,
-    fallbackProviderId: true,
-    fallbackModelId: true,
-    maxSteps: true,
-    temperature: true,
-    topP: true,
-    topK: true,
-    seed: true,
-    presencePenalty: true,
-    frequencyPenalty: true,
-    reasoningThinking: true,
-    reasoningEffort: true,
-    thinkingBudget: true,
-    toolSetIds: true,
-    skillIds: true,
-    subAgentIds: true,
-    inputPlaceholder: true,
-  }),
+  agentBaseSchema.pick(agentWriteFields),
 ).superRefine(checkFallbackPair);
 
-export const agentUpdateSchema = agentCreateSchema;
+// why: the create schema defaults search off; an update must leave it alone
+// when the caller omits it
+export const agentUpdateSchema = strictRequest(
+  agentBaseSchema.pick(agentWriteFields).extend({
+    search: z.optional(agentBaseSchema.shape.search.unwrap()),
+  }),
+).superRefine(checkFallbackPair);
 
 // Skill
 
 /**
  * A Skill name's shape, as a source fragment rather than a finished pattern:
- * the name is matched whole here, and anchored differently by the Chat input's
+ * the name is matched whole here, and anchored differently by the composer's
  * slash command, which reads it after a leading `/` and greedily — so
  * `/deploy-staging` can never resolve as `/deploy`. One source, so the two
  * cannot drift into disagreeing about what the user typed.
@@ -853,28 +929,29 @@ export const SKILL_ARGUMENT_HINT_MAX_LENGTH = 120;
 const skillNameRegex = new RegExp(`^${SKILL_NAME_SOURCE}$`);
 
 /**
- * The commands the Chat input runs itself rather than resolving to a Skill
+ * The commands the composer runs itself rather than resolving to a Skill
  * (issue #1111). Their names are reserved: a Skill may not take one, so a
  * typed `/compact` can never mean two things and neither hides the other.
  */
-export const BUILT_IN_CHAT_COMMANDS = [
+export const BUILT_IN_AGENT_SESSION_COMMANDS = [
   {
     name: "compact",
     argumentHint: "[what the summary should keep]",
   },
 ] as const;
 
-export type BuiltInChatCommandName =
-  (typeof BUILT_IN_CHAT_COMMANDS)[number]["name"];
+export type BuiltInAgentSessionCommandName =
+  (typeof BUILT_IN_AGENT_SESSION_COMMANDS)[number]["name"];
 
-const BUILT_IN_CHAT_COMMAND_NAMES = new Set<string>(
-  BUILT_IN_CHAT_COMMANDS.map((command) => command.name),
+const BUILT_IN_AGENT_SESSION_COMMAND_NAMES = new Set<string>(
+  BUILT_IN_AGENT_SESSION_COMMANDS.map((command) => command.name),
 );
 
-/** Whether `name` is a built-in chat command's, and so no Skill's. */
-export const isBuiltInChatCommandName = (
+/** Whether `name` is a built-in command's, and so no Skill's. */
+export const isBuiltInAgentSessionCommandName = (
   name: string,
-): name is BuiltInChatCommandName => BUILT_IN_CHAT_COMMAND_NAMES.has(name);
+): name is BuiltInAgentSessionCommandName =>
+  BUILT_IN_AGENT_SESSION_COMMAND_NAMES.has(name);
 
 /**
  * One file bundled with a Skill other than `SKILL.md`, as the API lists it.
@@ -900,12 +977,12 @@ export const skillBaseSchema = z.object({
   workspaceId: z.string().optional(),
   name: z
     .string()
-    .min(SKILL_NAME_MIN_LENGTH)
+    .min(SKILL_NAME_MIN_LENGTH, tooShort("Name"))
     .max(SKILL_NAME_MAX_LENGTH)
     .regex(skillNameRegex, "Skill name must be kebab-case")
     .refine(
-      (name) => !isBuiltInChatCommandName(name),
-      "This name is reserved for a built-in chat command",
+      (name) => !isBuiltInAgentSessionCommandName(name),
+      "This name is reserved for a built-in Session command",
     ),
   description: z
     .string()
@@ -1173,8 +1250,6 @@ export const toolSchema = z.object({
   category: z.string().optional(),
 });
 
-export type Tool = z.infer<typeof toolSchema>;
-
 // Tool Set
 
 export const toolSetSchema = z.object({
@@ -1335,7 +1410,7 @@ const mcpBaseSchema = z.object({
   id: z.string(),
   organizationId: z.string().optional(),
   workspaceId: z.string().optional(),
-  name: z.string().min(3).max(30),
+  name: z.string().min(3, tooShort("Name")).max(30),
   slug: z.string(),
   url: z.url(),
   headers: z.record(z.string(), z.string()).optional(),
@@ -1394,8 +1469,6 @@ export const mcpRecordSchema = mcpBaseSchema.extend({
   oauthRequestedScope: z.string().max(1024).nullish(),
   oauthIssuer: z.string().nullish(),
 });
-
-export type McpRecord = z.infer<typeof mcpRecordSchema>;
 
 /**
  * An MCP as a route returns one — one shape for every reader, writes included.
@@ -1481,7 +1554,7 @@ const mcpTestBaseSchema = mcpBaseSchema
  */
 export const mcpTestSchema = strictRequest(
   mcpTestBaseSchema
-    .extend({ name: z.string().min(1) })
+    .extend({ name: z.string().min(1, tooShort("Name")) })
     .refine((data) => data.authType !== "OAuth", {
       message: "OAuth requires a saved MCP",
       path: ["authType"],
@@ -1510,6 +1583,16 @@ export type AttachmentResourceType = z.infer<
   typeof attachmentResourceTypeSchema
 >;
 
+export const ATTACHMENT_RESOURCE_TITLES: Record<
+  AttachmentResourceType,
+  string
+> = {
+  mcp: "MCP server",
+  provider: "Provider",
+  skill: "Skill",
+  agent: "Agent",
+};
+
 const attachmentBaseSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
@@ -1519,14 +1602,31 @@ const attachmentBaseSchema = z.object({
 });
 
 export const attachmentSchema = attachmentBaseSchema;
-export type Attachment = z.infer<typeof attachmentSchema>;
 
 export const attachmentCreateSchema = strictRequest(
-  attachmentBaseSchema.pick({
-    resourceType: true,
-    resourceId: true,
-  }),
+  attachmentBaseSchema
+    .pick({
+      resourceType: true,
+      resourceId: true,
+    })
+    .extend({
+      // why: attaching an Agent normally refuses while its needs are unattached;
+      // this asks the server to attach the whole set in one transaction
+      includeNeeds: z.boolean().optional(),
+    }),
 );
+
+// A Shared resource the server worked out an Agent needs in a Workspace.
+export const attachmentNeedSchema = z.object({
+  resourceType: attachmentResourceTypeSchema,
+  resourceId: z.string(),
+  name: z.string(),
+});
+export type AttachmentNeed = z.infer<typeof attachmentNeedSchema>;
+
+export const attachmentNeedsResponseSchema = z.object({
+  results: z.array(attachmentNeedSchema),
+});
 
 /**
  * Which Shared resource's attachments to list: the list filter is a query
@@ -1536,6 +1636,10 @@ export const attachmentCreateSchema = strictRequest(
 export const attachmentListQuerySchema = z.strictObject({
   resourceType: attachmentResourceTypeSchema,
   resourceId: z.string().min(1),
+});
+
+export const orgAttachmentListQuerySchema = attachmentListQuerySchema.extend({
+  includeMissing: z.literal("true").optional(),
 });
 
 // Blueprint — a named, Organization-scoped macro that, applied to a Workspace,
@@ -1556,12 +1660,18 @@ const blueprintItemSchema = z.object({
 });
 export type BlueprintItem = z.infer<typeof blueprintItemSchema>;
 
+// Why a Blueprint or Agent attach would carry extra Attachments: the form asks
+// the server which Shared resources the selected items need but do not list.
+export const blueprintNeedsQuerySchema = z.strictObject({
+  items: z.string(),
+});
+
 const blueprintBaseSchema = z.object({
   id: z.string(),
   organizationId: z.string(),
   name: z
     .string()
-    .min(BLUEPRINT_NAME_MIN_LENGTH)
+    .min(BLUEPRINT_NAME_MIN_LENGTH, tooShort("Name"))
     .max(BLUEPRINT_NAME_MAX_LENGTH),
   description: z
     .string()
@@ -1572,10 +1682,9 @@ const blueprintBaseSchema = z.object({
   // route; each must be an org-scoped resource in the same organization.
   items: z.array(blueprintItemSchema),
   // Tier 2 pointer-settings (ADR-0008) stamped onto the Workspace on apply.
-  // The three provider references must be org-scoped (Shared) — validated by
+  // The two provider references must be org-scoped (Shared) — validated by
   // the route. `context` is the default Workspace context text. All optional;
   // a null/omitted slot leaves the Workspace's existing value untouched.
-  taskModelProviderId: z.string().nullable().optional(),
   memoryExtractionProviderId: z.string().nullable().optional(),
   memoryEmbeddingProviderId: z.string().nullable().optional(),
   context: z.string().max(CONTEXT_MAX_LENGTH).nullable().optional(),
@@ -1591,7 +1700,6 @@ export const blueprintCreateSchema = strictRequest(
     name: true,
     description: true,
     items: true,
-    taskModelProviderId: true,
     memoryExtractionProviderId: true,
     memoryEmbeddingProviderId: true,
     context: true,
@@ -1629,7 +1737,7 @@ export const providerApiModeSchema = z.enum(["chat", "responses"]);
 //
 // `contextWindow` is the vendor's published TOTAL token capacity for this
 // model, declared by an Org Admin because nothing can discover it — see
-// ADR-0018. Optional always: where it is absent, the Chat's context meter is
+// ADR-0018. Optional always: where it is absent, the context meter is
 // hidden and nothing else changes.
 //
 // `maxOutputTokens` caps a SINGLE reply, and unlike `contextWindow` it is
@@ -1652,11 +1760,11 @@ export const providerApiModeSchema = z.enum(["chat", "responses"]);
 // --- Model aliases (issue #386, ADR-0017) ---
 //
 // A Model alias is a stable name a Provider gives one of its enabled models, so
-// an Agent or Chat can reference the name instead of the concrete vendor id and
+// an Agent or Session can reference the name instead of the concrete vendor id and
 // repointing the alias upgrades every reference at once.
 //
 // The prefix marks REFERENCES, never DEFINITIONS. `modelIds[].alias` holds the
-// bare name (`flagship`); `agent.modelId` / `chat.modelId` hold
+// bare name (`flagship`); `agent.modelId` / `session.modelId` hold
 // `alias:flagship`. Those two fields are the only places a string could mean
 // either thing, so they are the only ones that need marking — and the marking
 // makes a stored row readable on its own, without cross-referencing the
@@ -1665,7 +1773,7 @@ export const MODEL_ALIAS_PREFIX = "alias:";
 
 /**
  * A model id that has been resolved against a Provider's `modelIds` — never a
- * raw `agent.modelId` / `chat.modelId`, which may hold an alias reference.
+ * raw `agent.modelId` / `session.modelId`, which may hold an alias reference.
  *
  * Nominal on purpose. Every bug this feature keeps producing has one shape:
  * logic answering "did the model change?" or "which entry is this?" by
@@ -1747,7 +1855,6 @@ export const aliasRepointSchema = z.object({
   /** The concrete id its references were rewritten to. */
   modelId: z.string(),
   agents: z.number().int().nonnegative(),
-  chats: z.number().int().nonnegative(),
 });
 
 export type AliasRepoint = z.infer<typeof aliasRepointSchema>;
@@ -1819,13 +1926,19 @@ export const CLEARABLE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "readSkillFile",
   "loadSkill",
   "delegate",
+  "listSessions",
+  // why: kept so stored messages with old calls stay clearable
   "listChats",
   "readTranscript",
   "readArtifact",
+  "searchPastSessions",
+  "readPastSession",
+  "listDelegatedTasks",
+  "readDelegatedTask",
 ]);
 
 /**
- * Bounds on one page of a Chat's Transcript, read by the **Chats** Tool set's
+ * Bounds on one page of a Session's Transcript, read by the **Sessions** Tool set's
  * `readTranscript` (issue #1005). A page holds at most this many messages and
  * at most this many bytes of them. An oversized message is reduced on its
  * own page and includes a notice.
@@ -1835,8 +1948,8 @@ export const CLEARABLE_TOOL_NAMES: ReadonlySet<string> = new Set([
  * capped at 1 MB — while keeping a long Transcript a handful of pages rather
  * than hundreds.
  */
-export const CHAT_TRANSCRIPT_PAGE_MAX_MESSAGES = 50;
-export const CHAT_TRANSCRIPT_PAGE_MAX_BYTES = 32 * 1024;
+export const AGENT_SESSION_TRANSCRIPT_PAGE_MAX_MESSAGES = 50;
+export const AGENT_SESSION_TRANSCRIPT_PAGE_MAX_BYTES = 32 * 1024;
 
 /**
  * The fraction of the declared Context window at which Tool-result clearing
@@ -1935,7 +2048,7 @@ export const clearingPrefixLength = (input: {
 };
 
 /**
- * The Context occupancy readings already persisted on a Chat's Active path, in
+ * The Context occupancy readings already persisted on a Session's Active path, in
  * transcript order. Only assistant messages carrying the key count: an absent
  * key means the turn reported no reading, while `null` is an erased reading
  * and reads as unknown, like `nextTurnOccupancy` treats it.
@@ -1959,7 +2072,7 @@ export const occupancyReadingsOf = (
 
 /**
  * Transcript summarising (ADR-0041, issue #1716): a durable **Transcript
- * summary** of a Chat's older Transcript, sent to the model in place of the
+ * summary** of a Session's older Transcript, sent to the model in place of the
  * messages it covers.
  *
  * Constants, deliberately not env knobs — the same shape as Tool-result
@@ -1976,7 +2089,7 @@ export const occupancyReadingsOf = (
 export const TRANSCRIPT_SUMMARY_TRIGGER = 0.8;
 
 /**
- * The fraction at which the pre-turn **backstop** engages: a Chat whose
+ * The fraction at which the pre-turn **backstop** engages: a Session whose
  * Projected occupancy is already this full, with no usable summary, waits for
  * a summary before calling the model rather than risking a Provider overflow.
  */
@@ -2002,16 +2115,16 @@ export const TRANSCRIPT_SUMMARY_KEEP_TURNS_WITH_SUMMARY = 1;
 /**
  * The summary-handoff call's output ceiling, the same as memory extraction's.
  * On a thinking model it counts the reasoning too, and a reply that reaches it
- * is a failed summary, not a stored one — so it leaves room for a long Chat's
+ * is a failed summary, not a stored one — so it leaves room for a long Session's
  * summary after the model's thinking. A fixed constant, not derived from a
- * Context window; the task model's Job settings add their Thinking budget on
- * top, and the Chat's own model is held to its declared Max output tokens.
+ * Context window; the Agent's own model is held to its declared Max output
+ * tokens.
  */
 export const TRANSCRIPT_SUMMARY_MAX_OUTPUT_TOKENS = 8_192;
 
 /**
  * A Context occupancy reading as it is stored on an assistant message
- * (`ChatMessageMetadata.contextOccupancy`): the input-token count the vendor
+ * (`AgentSessionMessageMetadata.contextOccupancy`): the input-token count the vendor
  * reported for the last model call of a turn, and that call's output count.
  *
  * Both figures are the vendor's own. Nothing here is estimated, and no reading
@@ -2024,7 +2137,7 @@ export type ContextOccupancyReading = {
 
 /**
  * The size the NEXT model call starts at, given the last one's reading:
- * everything that call was sent, plus the reply it produced, because a Chat
+ * everything that call was sent, plus the reply it produced, because a Session
  * re-sends its Transcript in full and that reply is now part of it.
  *
  * Distinct from Context occupancy itself, which is one call's input count and
@@ -2090,7 +2203,7 @@ export const clearingEngaged = (input: {
  * `max_tokens`/`max_completion_tokens` belong to the Output ceiling and
  * `response_format` to structured output; the rest are the request's own
  * shape. Sampling keys are not here: a fragment may default them, and the run
- * drops any the Agent or Chat already set (#1521).
+ * drops any the Agent or Session already set (#1521).
  */
 export const REASONING_RESERVED_KEYS = [
   "model",
@@ -2459,6 +2572,41 @@ export const extractableDocumentFormat = (
  */
 export const DEFAULT_MAX_EXTRACTED_TEXT_CHARS = 50_000;
 
+// why: allow roughly four full-budget contributions before clearing or summarising when no Context window is declared (ADR-0018 / ADR-0041)
+const FALLBACK_CONTEXT_BUDGET_MULTIPLIER = 4;
+
+export const fallbackContextBudgetChars = (textBudgetChars: number): number =>
+  textBudgetChars * FALLBACK_CONTEXT_BUDGET_MULTIPLIER;
+
+export const contextTextSize = (value: unknown): number => {
+  const json: string | undefined = JSON.stringify(
+    value,
+    (_key, part: unknown) => {
+      if (typeof part !== "object" || part === null || !("type" in part))
+        return part;
+      if (
+        part.type === "file" &&
+        "data" in part &&
+        part.data &&
+        typeof part.data === "object" &&
+        "type" in part.data &&
+        part.data.type === "text"
+      )
+        return part;
+      if (
+        part.type === "file" ||
+        part.type === "image" ||
+        part.type === "file-data"
+      ) {
+        return { type: part.type };
+      }
+      return part;
+    },
+  );
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- JSON.stringify returns undefined for undefined, functions, or symbols, though typed string
+  return json === undefined ? 0 : json.length;
+};
+
 /**
  * The effective character cap for a declared (or absent) per-model value. One
  * place decides what a missing, zero, or otherwise nonsense value means, so the
@@ -2519,9 +2667,11 @@ export const SEARCH_SOURCE_NATIVE = "native";
 // The bound the Provider form's `maxLength` attribute reads.
 export const PROVIDER_SECURITY_GUARDRAILS_MAX_LENGTH = 8000;
 
+export const PROVIDER_NAME_MAX_LENGTH = 80;
+
 /**
  * The only placeholder a Provider custom Header **value** may contain. Every
- * occurrence is replaced, on every request, with the Chat's id — or, for a
+ * occurrence is replaced, on every request, with the Session's id — or, for a
  * headless Trigger run, that run's id — so an upstream can route by a stable
  * per-session value. Header names are never substituted.
  */
@@ -2560,7 +2710,6 @@ const providerHeadersSchema = z
 const providerSecurityGuardrailsSchema = z
   .string()
   .max(PROVIDER_SECURITY_GUARDRAILS_MAX_LENGTH);
-const embeddingDimensionsSchema = z.number().int().min(256).max(4096);
 
 // Provider endpoints are called by the SDK verbatim, so a value without an
 // http(s) scheme fails on every turn. The empty string stays the "unset"
@@ -2572,9 +2721,8 @@ export const providerBaseUrlSchema = z.union([
 
 const providerBaseSchema = z.object({
   id: z.string(),
-  organizationId: z.string().optional(),
-  workspaceId: z.string().optional(),
-  name: z.string().min(3).max(32),
+  organizationId: z.string(),
+  name: z.string().min(3, tooShort("Name")).max(PROVIDER_NAME_MAX_LENGTH),
   providerType: z.enum([
     "OpenAI",
     "OpenRouter",
@@ -2596,7 +2744,7 @@ const providerBaseSchema = z.object({
   project: z.string().optional(),
   apiMode: providerApiModeSchema,
   // Which of "no search" / this provider's own tool / a plugin Web-search
-  // backend serves the chat search toggle (ADR-0014). Replaces the old
+  // backend serves the search toggle (ADR-0014). Replaces the old
   // `nativeSearchEnabled` + `webBackend` pair — a switch and
   // a select cannot both gate the same slot without one of them being
   // unreachable-false from the other. `SEARCH_SOURCE_NATIVE` is offered only
@@ -2619,19 +2767,16 @@ const providerBaseSchema = z.object({
   // Length-bounded against abuse; nullable so existing providers are unchanged.
   securityGuardrails: providerSecurityGuardrailsSchema.nullable().optional(),
   modelIds: modelIdsSchema,
-  // The three pointer-settings hold a concrete model id and never an alias —
+  // The pointer-settings hold a concrete model id and never an alias —
   // enforced on the FIELD, not in a `providerSchema.refine`, because
   // `providerCreateSchema` / `providerUpdateSchema` pick from
   // `providerRequestSchema` (derived from this base) and so never see
   // `providerSchema`'s refinements. The API routes validate with those schemas,
   // which is exactly where the guard has to bite.
-  taskModelId: pointerModelIdSchema,
   memoryExtractionModelId: pointerModelIdSchema,
-  // Job settings for each of the two pointers above (ADR-0045).
-  taskModelSettings: jobSettingsSchema.nullable().optional(),
+  // Job settings for the memory extraction pointer above (ADR-0045).
   memoryExtractionModelSettings: jobSettingsSchema.nullable().optional(),
   embeddingModelId: pointerModelIdSchema.nullable().optional(),
-  embeddingDimensions: embeddingDimensionsSchema.nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -2798,7 +2943,6 @@ type ProviderCapabilityFields = ProviderMode & {
   project?: string | null;
   searchSource?: string;
   embeddingModelId?: string | null;
-  embeddingDimensions?: number | null;
 };
 
 /**
@@ -2820,7 +2964,6 @@ export const stripUnsupportedProviderFields = <
   project: T["project"] | TEmpty;
   apiMode: Provider["apiMode"];
   embeddingModelId: T["embeddingModelId"] | TEmpty;
-  embeddingDimensions: T["embeddingDimensions"] | TEmpty;
 } => {
   const { providerType } = data;
   const usesOpenAI = providerUsesOpenAISettings(providerType);
@@ -2835,7 +2978,6 @@ export const stripUnsupportedProviderFields = <
     project: usesOpenAI ? data.project : empty,
     apiMode: usesOpenAI ? data.apiMode : "responses",
     embeddingModelId: hasEmbeddings ? data.embeddingModelId : empty,
-    embeddingDimensions: hasEmbeddings ? data.embeddingDimensions : empty,
   };
 };
 
@@ -2893,7 +3035,6 @@ const checkProviderCapabilities = (
   if (!providerHasEmbeddings(providerType)) {
     const message = providerEmbeddingsUnsupportedMessage(providerType);
     if (data.embeddingModelId) issue("embeddingModelId", message);
-    if (data.embeddingDimensions != null) issue("embeddingDimensions", message);
   }
 };
 
@@ -2905,23 +3046,10 @@ const providerRequestSchema = providerBaseSchema.extend({
   project: providerBaseSchema.shape.project.nullable(),
 });
 
-export const providerSchema = providerBaseSchema
-  .refine(
-    (data) => !providerUsesRegion(data.providerType) || Boolean(data.region),
-    { message: BEDROCK_REGION_REQUIRED_MESSAGE, path: ["region"] },
-  )
-  .refine(
-    (data) => {
-      const hasOrg = Boolean(data.organizationId);
-      const hasWorkspace = Boolean(data.workspaceId);
-      return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
-    },
-    {
-      message:
-        "Provider must have either organizationId or workspaceId, but not both",
-      path: ["organizationId"],
-    },
-  );
+export const providerSchema = providerBaseSchema.refine(
+  (data) => !providerUsesRegion(data.providerType) || Boolean(data.region),
+  { message: BEDROCK_REGION_REQUIRED_MESSAGE, path: ["region"] },
+);
 
 export type Provider = z.infer<typeof providerSchema>;
 
@@ -2932,8 +3060,6 @@ export type Provider = z.infer<typeof providerSchema>;
  * what the database actually returns.
  */
 export const providerRecordSchema = providerBaseSchema.extend({
-  organizationId: z.string().nullish(),
-  workspaceId: z.string().nullish(),
   region: z.string().nullish(),
   baseUrl: z.string().nullish(),
   headers: providerHeadersSchema.nullish(),
@@ -2941,10 +3067,8 @@ export const providerRecordSchema = providerBaseSchema.extend({
   organization: z.string().nullish(),
   project: z.string().nullish(),
   securityGuardrails: providerSecurityGuardrailsSchema.nullish(),
-  taskModelSettings: jobSettingsSchema.nullish(),
   memoryExtractionModelSettings: jobSettingsSchema.nullish(),
   embeddingModelId: pointerModelIdSchema.nullish(),
-  embeddingDimensions: embeddingDimensionsSchema.nullish(),
 });
 
 /**
@@ -3158,12 +3282,9 @@ const providerCreateRequestSchema = providerRequestSchema.pick({
   searchSource: true,
   securityGuardrails: true,
   modelIds: true,
-  taskModelId: true,
   memoryExtractionModelId: true,
-  taskModelSettings: true,
   memoryExtractionModelSettings: true,
   embeddingModelId: true,
-  embeddingDimensions: true,
 });
 
 export const providerCreateSchemaFor = (
@@ -3202,7 +3323,7 @@ export type ProviderTestFailureClass = z.infer<
  * definitions before request-specific refinements are applied.
  *
  * A chat test names a model the Provider's own `modelIds` list contains; an
- * embedding test does not, because the Embedding Model ID is typed rather than
+ * embedding test does not, because the Embedding model ID is typed rather than
  * picked from that list. The `kind` discriminator decides which rule applies.
  */
 const providerTestRequestSchema = providerRequestSchema
@@ -3218,7 +3339,6 @@ const providerTestRequestSchema = providerRequestSchema
     apiMode: true,
     modelIds: true,
     embeddingModelId: true,
-    embeddingDimensions: true,
   })
   .extend({
     name: providerBaseSchema.shape.name.optional(),
@@ -3275,9 +3395,6 @@ export type ProviderTestResponse = z.infer<typeof providerTestResponseSchema>;
 // The id of the tool set that gives an Agent the Workspace's Sandbox tools.
 export const SANDBOX_TOOLSET_ID = "sandbox";
 
-// The id of the tool set that gives an Agent the Memory tools.
-export const MEMORY_TOOLSET_ID = "memory";
-
 // Workspace-default environment variables merged into every sandbox shell.exec
 // call. See docs/adr/0004-sandbox-workspace-default-env-vars.md for rationale,
 // threat model, and merge precedence.
@@ -3307,7 +3424,7 @@ export const sandboxEnvSchema = z
 const sandboxBaseSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  name: z.string().min(3).max(30),
+  name: z.string().min(3, tooShort("Name")).max(30),
   backend: z.string().min(1),
   config: z.record(z.string(), z.unknown()).optional(),
   credentials: z.record(z.string(), z.unknown()).optional(),
@@ -3344,6 +3461,16 @@ export const sandboxCreateSchema = strictRequest(
   }),
 );
 
+// How a Workspace turns Memory on during creation: through the Provider the
+// same request creates, or through one of the Shared Providers it attaches.
+export const workspaceMemoryCreateSchema = z.discriminatedUnion("source", [
+  z.strictObject({ source: z.literal("new") }),
+  z.strictObject({
+    source: z.literal("shared"),
+    providerId: z.string().min(1),
+  }),
+]);
+
 // Declared after the Provider and Sandbox schemas it nests.
 export const workspaceCreateSchemaFor = (
   options: ProviderCapabilityOptions = {},
@@ -3359,14 +3486,37 @@ export const workspaceCreateSchemaFor = (
         // handler defaults the owner to the calling admin.
         ownerId: z.string().optional(),
         // Optional resources created with the Workspace in one transaction, so a
-        // Workspace can be provisioned ready to use in a single write. Their
-        // scope is the new Workspace, never the body.
+        // Workspace can be provisioned ready to use in a single write. The
+        // Provider is created in the Organization and attached to the new
+        // Workspace.
         provider: providerCreateSchemaFor(options).optional(),
         // Shared Providers of this Organization to attach (ADR-0007).
         sharedProviderIds: z.array(z.string()).optional(),
+        // Turn Memory on as part of creation, using the Provider above or one
+        // of the Shared Providers attached above.
+        memory: workspaceMemoryCreateSchema.optional(),
         sandbox: sandboxCreateSchema.omit({ workspaceId: true }).optional(),
       }),
-  );
+  ).superRefine((data, ctx) => {
+    if (!data.memory) return;
+    if (data.memory.source === "new" && !data.provider) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["memory"],
+        message: "Creating Memory requires creating a Provider",
+      });
+    }
+    if (
+      data.memory.source === "shared" &&
+      !data.sharedProviderIds?.includes(data.memory.providerId)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["memory", "providerId"],
+        message: "Memory provider must be one of sharedProviderIds",
+      });
+    }
+  });
 
 export const workspaceCreateSchema = workspaceCreateSchemaFor();
 
@@ -3402,7 +3552,7 @@ export const invitationSchema = z.object({
   // "<member name>'s Workspace".
   workspaceName: z
     .string()
-    .min(WORKSPACE_NAME_MIN_LENGTH)
+    .min(WORKSPACE_NAME_MIN_LENGTH, tooShort("Workspace name"))
     .max(WORKSPACE_NAME_MAX_LENGTH)
     .nullable()
     .optional(),
@@ -3451,7 +3601,7 @@ export type InvitationLinkResolution = z.infer<
 // (#549, ADR-0019). The email is deliberately absent: it comes only from
 // the token server-side, matching the frontend's non-editable email field.
 export const invitationRedemptionRegisterSchema = z.strictObject({
-  name: z.string().min(1),
+  name: z.string().min(1, tooShort("Name")),
   password: z.string().min(8),
 });
 
@@ -3505,7 +3655,7 @@ export const organizationMemberUpdateSchema = strictRequest(
 );
 
 /**
- * What Remove from Org does with one Workspace the member owns: transfer it
+ * What Remove from org does with one Workspace the member owns: transfer it
  * to another member, or delete it (ADR-0035).
  */
 export const memberWorkspaceDecisionSchema = z.discriminatedUnion("action", [
@@ -3521,7 +3671,7 @@ export type MemberWorkspaceDecision = z.infer<
 >;
 
 /**
- * Remove from Org: one decision for each Workspace the member owns. The array
+ * Remove from org: one decision for each Workspace the member owns. The array
  * is required — `[]` states "owns none", while a missing key is a 400 rather
  * than a guess.
  */
@@ -3555,9 +3705,6 @@ export type OrgMemberListItem = z.infer<typeof orgMemberListItemSchema>;
 export const contextSchema = z.object({
   id: z.string(),
   userId: z.string(),
-  // Required and nullable: a null Workspace means the Organization-wide
-  // context. The empty string is never a second way to say the same thing.
-  workspaceId: z.string().min(1).nullable(),
   content: z.string().max(CONTEXT_MAX_LENGTH),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -3567,7 +3714,6 @@ export type Context = z.infer<typeof contextSchema>;
 
 export const contextCreateSchema = strictRequest(
   contextSchema.pick({
-    workspaceId: true,
     content: true,
   }),
 );
@@ -3575,6 +3721,43 @@ export const contextCreateSchema = strictRequest(
 export const contextUpdateSchema = strictRequest(
   contextSchema.pick({
     content: true,
+  }),
+);
+
+// User fact
+
+export const userFactAuthorSchema = z.enum(["user", "agent", "job"]);
+export type UserFactAuthor = z.infer<typeof userFactAuthorSchema>;
+
+export const userFactTextSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(USER_FACT_TEXT_MAX_LENGTH);
+
+export const userFactSchema = z.object({
+  id: z.string(),
+  workspaceId: z.string(),
+  text: userFactTextSchema,
+  author: userFactAuthorSchema,
+  agentSessionId: z.string().nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+export type UserFact = z.infer<typeof userFactSchema>;
+
+export const userFactListSchema = z.object({
+  results: z.array(userFactSchema),
+});
+
+export const userFactCreateSchema = strictRequest(
+  z.object({
+    text: userFactTextSchema,
+  }),
+);
+export const userFactUpdateSchema = strictRequest(
+  z.object({
+    text: userFactTextSchema,
   }),
 );
 
@@ -3749,10 +3932,12 @@ export const inboundTriggerConfigSchema = z
 
 export type InboundTriggerConfig = z.infer<typeof inboundTriggerConfigSchema>;
 
-// The bounds the Trigger form's `maxLength` / `min` / `max` attributes read.
+// The bounds the Trigger form, shared schemas and Tool read.
 export const TRIGGER_NAME_MIN_LENGTH = 1;
 export const TRIGGER_NAME_MAX_LENGTH = 100;
+export const TRIGGER_DESCRIPTION_MIN_LENGTH = 1;
 export const TRIGGER_DESCRIPTION_MAX_LENGTH = 500;
+export const TRIGGER_INSTRUCTION_MIN_LENGTH = 1;
 export const TRIGGER_INSTRUCTION_MAX_LENGTH = 10000;
 export const TRIGGER_MAX_RUNS_TO_KEEP_MIN = 1;
 export const TRIGGER_MAX_RUNS_TO_KEEP_MAX = 1000;
@@ -3773,13 +3958,19 @@ export const triggerBaseSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
   agentId: z.string(),
-  name: z.string().min(TRIGGER_NAME_MIN_LENGTH).max(TRIGGER_NAME_MAX_LENGTH),
+  name: z
+    .string()
+    .min(TRIGGER_NAME_MIN_LENGTH, tooShort("Name"))
+    .max(TRIGGER_NAME_MAX_LENGTH),
   description: z
     .string()
     .max(TRIGGER_DESCRIPTION_MAX_LENGTH)
     .nullable()
     .optional(),
-  instruction: z.string().min(1).max(TRIGGER_INSTRUCTION_MAX_LENGTH),
+  instruction: z
+    .string()
+    .min(TRIGGER_INSTRUCTION_MIN_LENGTH)
+    .max(TRIGGER_INSTRUCTION_MAX_LENGTH),
   enabled: z.boolean().default(true),
   maxRunsToKeep: z
     .number()
@@ -3787,12 +3978,11 @@ export const triggerBaseSchema = z.object({
     .min(TRIGGER_MAX_RUNS_TO_KEEP_MIN)
     .max(TRIGGER_MAX_RUNS_TO_KEEP_MAX)
     .default(10),
-  search: z.boolean().default(false),
   // Whether a firing composes the `<memories>` block. Off by default: a
   // headless run should not have a system prompt that drifts with the
-  // Workspace User's unrelated interactive-chat activity.
+  // Workspace User's unrelated interactive-turn activity.
   includeMemories: z.boolean().default(false),
-  // Whether memory extraction reads this Trigger's run Chats. Off by default:
+  // Whether memory extraction reads this Trigger's run Sessions. Off by default:
   // a run has no User whose preferences a Memory would capture.
   extractMemories: z.boolean().default(false),
   lastRunAt: z.date().nullable().optional(),
@@ -3845,7 +4035,6 @@ const triggerCreateBaseSchema = triggerBaseSchema.pick({
   instruction: true,
   enabled: true,
   maxRunsToKeep: true,
-  search: true,
   includeMemories: true,
   extractMemories: true,
 });
@@ -3889,7 +4078,6 @@ export const triggerUpdateSchema = strictRequest(
         agentId: true,
         enabled: true,
         maxRunsToKeep: true,
-        search: true,
         includeMemories: true,
         extractMemories: true,
       })
@@ -4008,7 +4196,7 @@ export const triggerRunStatsSchema = z.object({
   /**
    * Set only when the run stopped because it hit the model's output ceiling.
    * Absent rather than `false` so an untruncated run stores nothing, matching
-   * the equivalent marker on a Chat message.
+   * the equivalent marker on a Session message.
    */
   truncatedByTokenLimit: z.literal(true).optional(),
   /**
@@ -4196,12 +4384,13 @@ export const runEventSchema = z.object({
 export type RunEvent = z.infer<typeof runEventSchema>;
 
 /**
- * A run as its detail page reads it: the list row's shape plus the two fields
- * the list never selects — the final assistant text, and whether the run's
- * timeline was cut at the event ceiling.
+ * A run as its detail page reads it: the list row's shape plus the fields the
+ * list never selects — the final assistant text, whether the run has a
+ * Session, and whether the run's timeline was cut at the event ceiling.
  */
 export const triggerRunDetailSchema = triggerRunWithTriggerSchema.extend({
   finalText: z.string().nullable().optional(),
+  hasSession: z.boolean(),
   eventsTruncated: z.boolean(),
 });
 
@@ -4224,12 +4413,12 @@ export type TriggerRunDetailResponse = z.infer<
 // Notification
 
 /**
- * The Chat or Trigger run a Notification was posted from; null outside a run,
- * or once that Chat is deleted or that run is pruned.
+ * The Session or Trigger run a Notification was posted from; null outside a run,
+ * or once that Session is deleted or that run is pruned.
  */
 export const notificationSourceSchema = z
   .discriminatedUnion("kind", [
-    z.object({ kind: z.literal("chat"), chatId: z.string() }),
+    z.object({ kind: z.literal("session"), agentSessionId: z.string() }),
     z.object({ kind: z.literal("triggerRun"), triggerRunId: z.string() }),
   ])
   .nullable();
@@ -4248,8 +4437,6 @@ export const notificationSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
 });
-
-export type Notification = z.infer<typeof notificationSchema>;
 
 export const notificationListItemSchema = notificationSchema.extend({
   agentName: z.string().nullable(),
@@ -4278,7 +4465,7 @@ export const KANBAN_LABEL_COLORS = [
 
 export const kanbanLabelSchema = z.object({
   id: z.string(),
-  name: z.string().min(1).max(50),
+  name: z.string().min(1, tooShort("Name")).max(50),
   color: z.enum(
     KANBAN_LABEL_COLORS.map((c) => c.value) as [string, ...string[]],
   ),
@@ -4293,7 +4480,7 @@ const kanbanBoardDescriptionSchema = z.string().max(500).nullable();
 export const kanbanBoardSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  name: z.string().min(1).max(100),
+  name: z.string().min(1, tooShort("Name")).max(100),
   description: kanbanBoardDescriptionSchema.optional(),
   labels: z.array(kanbanLabelSchema).default([]),
   createdAt: z.date(),
@@ -4331,7 +4518,7 @@ export const kanbanBoardUpdateSchema = strictRequest(
 export const kanbanColumnSchema = z.object({
   id: z.string(),
   boardId: z.string(),
-  name: z.string().min(1).max(100),
+  name: z.string().min(1, tooShort("Name")).max(100),
   position: z.number(),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -4597,7 +4784,7 @@ export const WEBHOOK_NAME_MAX_LENGTH = 100;
 export const webhookSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  name: z.string().min(1).max(WEBHOOK_NAME_MAX_LENGTH),
+  name: z.string().min(1, tooShort("Name")).max(WEBHOOK_NAME_MAX_LENGTH),
   url: z.url().refine((url) => url.startsWith("https://"), {
     message: "Webhook URL must use HTTPS",
   }),
@@ -4615,7 +4802,7 @@ export type Webhook = z.infer<typeof webhookSchema>;
 // handler has no fallback of its own; an update is the same shape with every
 // key optional, so a PATCH touches exactly what it sends.
 const webhookWriteSchema = z.object({
-  name: z.string().min(1).max(WEBHOOK_NAME_MAX_LENGTH),
+  name: z.string().min(1, tooShort("Name")).max(WEBHOOK_NAME_MAX_LENGTH),
   url: z.url().refine((url) => url.startsWith("https://"), {
     message: "Webhook URL must use HTTPS",
   }),
@@ -4644,14 +4831,15 @@ export const webhookUpdateSchema = strictRequest(webhookWriteSchema.partial());
 // are what outside callers see on the Agent Card; they default to the Agent's.
 
 export const A2A_ENDPOINT_NAME_MAX_LENGTH = 100;
-export const A2A_ENDPOINT_DESCRIPTION_MAX_LENGTH = 1000;
+// why: a blank description copies the Agent's, so it must fit
+export const A2A_ENDPOINT_DESCRIPTION_MAX_LENGTH = AGENT_DESCRIPTION_MAX_LENGTH;
 export const A2A_TOKEN_NAME_MAX_LENGTH = 100;
 
 export const a2aEndpointSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
   agentId: z.string(),
-  name: z.string().min(1).max(A2A_ENDPOINT_NAME_MAX_LENGTH),
+  name: z.string().min(1, tooShort("Name")).max(A2A_ENDPOINT_NAME_MAX_LENGTH),
   description: z.string().min(1).max(A2A_ENDPOINT_DESCRIPTION_MAX_LENGTH),
   enabled: z.boolean(),
   // Off by default: an outside caller cannot turn search on for an Agent it
@@ -4720,7 +4908,7 @@ export type A2aEndpointUpdate = z.infer<typeof a2aEndpointUpdateSchema>;
 export const a2aTokenSchema = z.object({
   id: z.string(),
   endpointId: z.string(),
-  name: z.string().min(1).max(A2A_TOKEN_NAME_MAX_LENGTH),
+  name: z.string().min(1, tooShort("Name")).max(A2A_TOKEN_NAME_MAX_LENGTH),
   tokenStatus: bearerTokenStatusSchema,
   tokenCreatedAt: z.date(),
   tokenExpiresAt: z.date(),
@@ -4734,6 +4922,8 @@ export type A2aToken = z.infer<typeof a2aTokenSchema>;
 /** A row of a Workspace's endpoint list: the endpoint, its Agent's name and its live token count. */
 export const a2aEndpointListItemSchema = a2aEndpointSchema.extend({
   agentName: z.string(),
+  /** Whether the endpoint's Agent is archived, so the endpoint answers nothing. */
+  agentArchived: z.boolean(),
   /** Its tokens that have not expired; `0` means no client can call it. */
   liveTokenCount: z.number().int().nonnegative(),
 });
@@ -4756,6 +4946,7 @@ export const orgA2aEndpointSchema = a2aEndpointSchema
   })
   .extend({
     agentName: z.string(),
+    agentArchived: z.boolean(),
     workspaceName: z.string(),
     ownerId: z.string(),
     ownerName: z.string(),
@@ -5087,10 +5278,12 @@ export const artifactContentSchema = z
 export const artifactSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
-  /** The Chat that first produced the Artifact; null once that Chat is gone. */
-  sourceChatId: z.string().nullable().optional(),
+  /** The Session that made the Artifact; null for an upload, or once that Session is deleted. */
+  sourceAgentSessionId: z.string().nullable().optional(),
   /** The Agent whose Tool call created the Artifact; null once that Agent is gone. */
   createdByAgentId: z.string().nullable().optional(),
+  /** The creating Agent's name, joined by id; null when there is no Agent. */
+  createdByAgentName: z.string().nullable().optional(),
   title: artifactTitleSchema,
   type: artifactTypeSchema,
   /** Set for `code` Artifacts only; null for every other type. */
@@ -5158,14 +5351,29 @@ export const paginationQuerySchema = (defaultLimit: number) =>
   });
 
 /**
+ * Which Sessions a list shows: one Agent's, one kind, one parent Session's, or
+ * only the running ones. `automated` holds Trigger runs, delegated tasks and
+ * A2A Sessions together; omitting `kind` holds the Owner's own and A2A ones.
+ */
+export const agentSessionListQuerySchema = paginationQuerySchema(100).extend({
+  agentId: z.string().min(1).optional(),
+  kind: z
+    .enum(["interactive", "a2a", "delegated", "trigger_run", "automated"])
+    .optional(),
+  /** Only the delegated Sessions of this parent Session, whatever `kind` says. */
+  parentAgentSessionId: z.string().min(1).optional(),
+  status: z.literal("running").optional(),
+});
+
+/**
  * Which page of a Workspace's Artifacts to list, optionally narrowed to the
- * titles containing some text, to one type, or to one source Chat.
+ * titles containing some text, to one type, or to one source Session.
  */
 export const artifactListQuerySchema = paginationQuerySchema(50).extend({
   search: z.string().optional(),
   type: artifactTypeSchema.optional(),
-  /** Narrow the list to Artifacts first produced by one Chat. */
-  sourceChatId: z.string().optional(),
+  /** Narrow the list to Artifacts first produced by one Session. */
+  sourceAgentSessionId: z.string().optional(),
 });
 
 /** The body that renames an Artifact; the title obeys the same bound as create. */
@@ -5175,7 +5383,7 @@ export const artifactUpdateSchema = z.strictObject({
 
 /**
  * A version to read; omitted means the latest. Named in the query string so a
- * Chat card can open the version its turn produced.
+ * Session card can open the version its turn produced.
  */
 export const artifactVersionQuerySchema = z.strictObject({
   version: z.coerce.number().int().positive().optional(),
@@ -5217,5 +5425,5 @@ export const artifactVersionListSchema = z.object({
 
 export type ArtifactVersionList = z.infer<typeof artifactVersionListSchema>;
 
-export * from "./chat-ui-message.ts";
-export * from "./chat-summary.ts";
+export * from "./agent-session-ui-message.ts";
+export * from "./agent-session-summary.ts";

@@ -10,7 +10,7 @@ import {
   skillGithubUpdateRequestSchema,
   skillUpdateSchema,
 } from "@platypus/schemas";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, isNull, and, sql } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
   requireOrgAccess,
@@ -88,6 +88,7 @@ skill.get(
       .where(
         and(
           eq(agentTable.workspaceId, scope.workspaceId),
+          isNull(agentTable.archivedAt),
           sql`${agentTable.skillIds} @> ${JSON.stringify([skillId])}::jsonb`,
         ),
       );

@@ -114,19 +114,22 @@ describe("isAllowedArtifactImageSource", () => {
     ).toBe(true);
     expect(
       isAllowedArtifactImageSource(
-        "https://app.example.com/files/org/ws/chat/msg/0-a.png",
+        "https://app.example.com/files/org/ws/session/msg/0-a.png",
         backend,
       ),
     ).toBe(true);
     expect(
-      isAllowedArtifactImageSource("/files/org/ws/chat/msg/0-a.png", backend),
+      isAllowedArtifactImageSource(
+        "/files/org/ws/session/msg/0-a.png",
+        backend,
+      ),
     ).toBe(true);
   });
 
   it("refuses another host, even one under a lookalike path", () => {
     expect(
       isAllowedArtifactImageSource(
-        "https://elsewhere.test/files/org/ws/chat/msg/0-a.png",
+        "https://elsewhere.test/files/org/ws/session/msg/0-a.png",
         backend,
       ),
     ).toBe(false);
@@ -159,14 +162,14 @@ describe("isAllowedArtifactImageSource", () => {
 
   it("resolves a stored-file path to the absolute backend URL", () => {
     expect(
-      resolveArtifactImageSource("/files/org/ws/chat/msg/0-a.png", backend),
-    ).toBe("https://app.example.com/files/org/ws/chat/msg/0-a.png");
+      resolveArtifactImageSource("/files/org/ws/session/msg/0-a.png", backend),
+    ).toBe("https://app.example.com/files/org/ws/session/msg/0-a.png");
     expect(
       resolveArtifactImageSource(
-        "https://app.example.com/files/org/ws/chat/msg/0-a.png",
+        "https://app.example.com/files/org/ws/session/msg/0-a.png",
         backend,
       ),
-    ).toBe("https://app.example.com/files/org/ws/chat/msg/0-a.png");
+    ).toBe("https://app.example.com/files/org/ws/session/msg/0-a.png");
   });
 });
 
@@ -177,28 +180,28 @@ describe("isAllowedArtifactImageSource with a storage base", () => {
   it("allows a file under the storage base", () => {
     expect(
       isAllowedArtifactImageSource(
-        "https://cdn.example.com/org/ws/chat/msg/0-a.png",
+        "https://cdn.example.com/org/ws/session/msg/0-a.png",
         backend,
         storage,
       ),
     ).toBe(true);
     expect(
       resolveArtifactImageSource(
-        "https://cdn.example.com/org/ws/chat/msg/0-a.png",
+        "https://cdn.example.com/org/ws/session/msg/0-a.png",
         backend,
         storage,
       ),
-    ).toBe("https://cdn.example.com/org/ws/chat/msg/0-a.png");
+    ).toBe("https://cdn.example.com/org/ws/session/msg/0-a.png");
   });
 
   it("still allows this deployment's own /files route beside the base", () => {
     expect(
       resolveArtifactImageSource(
-        "/files/org/ws/chat/msg/0-a.png",
+        "/files/org/ws/session/msg/0-a.png",
         backend,
         storage,
       ),
-    ).toBe("https://app.example.com/files/org/ws/chat/msg/0-a.png");
+    ).toBe("https://app.example.com/files/org/ws/session/msg/0-a.png");
   });
 
   it("allows a file under the path a shared host mounts the bucket on", () => {

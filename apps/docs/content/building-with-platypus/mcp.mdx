@@ -1,6 +1,6 @@
 ---
 title: MCP servers
-description: Register an MCP server in your Workspace (or attach a Shared one), authenticate it, and grant its tool set to an Agent. How an MCP resolves to a tool set at Chat-turn time.
+description: Register an MCP server in your Workspace (or attach a Shared one), authenticate it, and grant its tool set to an Agent. How an MCP resolves to a tool set at Turn time.
 ---
 
 import { Callout, Steps } from "nextra/components";
@@ -31,40 +31,42 @@ set** you can grant to any Agent. For the concept, see
 
 ### Open the MCP form
 
-Go to **Workspace settings → MCP Servers** and click **Add MCP server**.
+Go to **Workspace settings → MCP servers** and click **Add MCP server**.
 
 ### Enter the connection
 
 - **Name** — a label for this server (3–30 characters). It must contain at
   least one letter or digit, because it also becomes this server's
   **tool-namespace prefix** — see below.
-- **URL** — the server's HTTP endpoint, e.g. `https://example.com/mcp`.
+- **URL** — the server's HTTP endpoint, e.g. `https://example.com/mcp`. It must
+  pass the deployment's [egress guard](/self-hosting/configuration#the-egress-guard),
+  which refuses `localhost` unless your Operator allows it.
 
 ### Choose how it authenticates
 
 The **Auth** dropdown controls the credential fields:
 
 - **None** — no authentication.
-- **Bearer** — reveals a **Bearer Token** field; sent as an `Authorization`
+- **Bearer** — reveals a **Bearer token** field; sent as an `Authorization`
   header on every request.
 - **OAuth** — reveals a **Grant type** select and the OAuth fields. The grant
   decides who the MCP acts as:
   - **Authorization code (user)** — the default: a person signs in with
-    **Authorize**. **Client ID**, **Client Secret** and **OAuth Scopes** (a
+    **Authorize**. **Client ID**, **Client secret** and **OAuth scopes** (a
     space-separated list — required by some providers, e.g. Google) are
-    optional. Leave both **Client ID** and **Client Secret** blank to use the
+    optional. Leave both **Client ID** and **Client secret** blank to use the
     server's dynamic client registration; registration runs only when **Client
     ID** is empty. Fill in **Client ID** alone for a public client.
   - **Client credentials (service account)** — nobody signs in: Platypus gets
     its own token with a client ID and secret issued to a service account.
-    **Issuer**, **Client ID** and **Client Secret** are required; leave
-    **OAuth Scopes** empty to get the scopes the provider granted the client.
+    **Issuer**, **Client ID** and **Client secret** are required; leave
+    **OAuth scopes** empty to get the scopes the provider granted the client.
     **Issuer** is the authorization server that issued the client, e.g.
     `https://auth.atlassian.com` for Atlassian; Platypus finds its token endpoint there
     and gets a new token when the old one expires or the server rejects it.
     There is no **Authorize** step.
 
-  Changing the grant clears the **Client ID** and **Client Secret**: enter the
+  Changing the grant clears the **Client ID** and **Client secret**: enter the
   ones for the new grant.
 
 <Callout type="warning">
@@ -77,8 +79,10 @@ The **Auth** dropdown controls the credential fields:
 
 ### Add custom headers (optional)
 
-Under **Custom Headers**, add any extra HTTP headers to send with every request
-— use **Add header** for each name/value pair.
+Expand **Advanced settings** to reach **Custom headers**, then add any extra
+HTTP headers to send with every request — use **Add header** for each
+name/value pair. **Advanced settings** opens automatically when the MCP server
+already has saved headers.
 
 </Steps>
 
@@ -87,18 +91,18 @@ Under **Custom Headers**, add any extra HTTP headers to send with every request
 - On an **Authorization code (user)** MCP, an authorization panel shows the
   status (**Not authorized** / **Authorized**). Click **Authorize** to complete the OAuth flow
   — it saves the MCP first, including any credentials you just entered. Use **Re-authorize** or **Revoke** later as needed. Changing its **URL** also
-  clears its **Client ID**, **Client Secret** and authorization — re-enter them
-  and click **Authorize** again. Changing or emptying **OAuth Scopes** clears
+  clears its **Client ID**, **Client secret** and authorization — re-enter them
+  and click **Authorize** again. Changing or emptying **OAuth scopes** clears
   the authorization too: click **Authorize** again.
-- Changing the **Client ID** clears the authorization, and the stored **Client
-  Secret** too unless you enter a new one in the same save. Click **Authorize**
+- Changing the **Client ID** clears the authorization, and the stored **Client secret** too unless you enter a new one in the same save. Click **Authorize**
   again.
 - **Re-authorize** keeps a **Client ID** you entered.
 - Click **Test connection** to verify the server responds — on success it lists
   the tools the server exposes, already shown under the namespaced names
   described below. On an **Authorization code (user)** MCP the button stays
-  disabled until the MCP is saved and **Authorized**. A **Client credentials (service account)** MCP
-  is tested with what the form holds, saved or not; a blank **Client Secret**
+  disabled until the MCP is saved and **Authorized**, and it tests the saved MCP,
+  so save your edits first. A **Client credentials (service account)** MCP
+  is tested with what the form holds, saved or not; a blank **Client secret**
   uses the saved one, unless the **URL**, **Client ID** or **Issuer** changed:
   then enter it again, to test and to save. Then **Save** (**Update** on an MCP that already exists).
 
@@ -111,14 +115,14 @@ Under **Custom Headers**, add any extra HTTP headers to send with every request
 
 ## How an MCP resolves to a tool set
 
-At the start of each Chat turn, Platypus connects to every MCP the Agent was
+At the start of each Turn, Platypus connects to every MCP the Agent was
 granted, using the auth and headers you configured, and fetches its tools live.
 They join the Agent's other tool sets for that turn.
 
 <Callout type="info">
   Resolution is **fail-soft**: if an MCP server is unreachable when a turn runs,
   or too slow to list its tools, the turn continues rather than failing the
-  whole Chat.
+  whole Session.
 </Callout>
 
 If a server that answered recently goes down, Platypus keeps offering its tools
@@ -128,12 +132,12 @@ day, or for a server that has never answered, the MCP contributes no tools until
 it is reachable again.
 
 A server that rejects the MCP's credentials gets no such grace: reconnecting
-won't fix it, so the MCP contributes no tools until you click **Re-authorize**
-or update its token or headers. A remembered tool that meets the rejection
+won't fix it, so the MCP contributes no tools until you click **Authorize** or
+**Re-authorize**, whichever it shows, or update its token or headers. A remembered tool that meets the rejection
 mid-turn fails saying the MCP needs re-authorizing. On a **Client credentials
 (service account)** MCP the error says what went wrong with the token instead:
 fix the service account's access or scopes, or the **Issuer**, **Client ID** or
-**Client Secret**.
+**Client secret**.
 
 A server that doesn't answer within **20 seconds** counts as unreachable. Once a
 server fails, Platypus serves its remembered tools for **one minute** without
@@ -145,16 +149,16 @@ so the next turn lists them fresh.
 <Callout type="warning">
   An **Authorized** panel means Platypus holds a token, not that the server
   still accepts it. The symptom is an Agent that quietly stops using an MCP's
-  tools: nothing in the Chat says the MCP was dropped. A Trigger run does record
-  it, as a [run warning](/building-with-platypus/triggers#run-warnings). Open
-  the MCP and click **Test connection**. If it fails, click **Re-authorize**,
-  replace the Bearer token or header, or for a service account check its access
-  and credentials.
+  tools: nothing in the Session says the MCP was dropped. A Trigger run does
+  record it, as a [run warning](/building-with-platypus/triggers#run-warnings).
+  Open the MCP and click **Test connection**. If it fails, click
+  **Re-authorize**, replace the Bearer token or header, or for a service account
+  check its access and credentials.
 </Callout>
 
 ### Tool names are namespaced by MCP
 
-Every tool an MCP server contributes enters a Chat turn under
+Every tool an MCP server contributes enters a Turn under
 `<slug>__<toolName>` — a prefix derived from the MCP's **Name**, followed by
 the server's own tool name. A server exposing a tool called `search` registered on an MCP named
 "Docs Search" contributes `docs_search__search`, never bare `search` — so it
@@ -178,10 +182,10 @@ flags it under the same _too long_ message — but renaming won't help.
 
 An MCP server can mark a tool as read-only — meaning it only looks things up
 and never changes anything. Platypus honours that declaration: once a long
-Chat turn is using a lot of its **Context window**, older results from a
+Turn is using a lot of its **Context window**, older results from a
 read-only tool stop being sent to the model to make room, the same way the
 built-in read tools already do (see
-[Freeing up space during a long tool-using turn](/building-with-platypus/chat#freeing-up-space-during-a-long-tool-using-turn)).
+[Freeing up space during a long tool-using turn](/building-with-platypus/sessions#freeing-up-space-during-a-long-tool-using-turn)).
 
 This only ever affects a tool the server itself has declared read-only. A
 server that declares nothing gets no benefit from this for that tool — nothing
@@ -190,9 +194,9 @@ is guessed on its behalf.
 ## Grant an MCP to an Agent
 
 Open the [Agent form](/building-with-platypus/agents) and find the **Tools** card.
-Registered MCP servers appear there grouped under the **MCP** category, alongside
-the built-in tool sets.
-Flip a switch to grant the server's tool set to that Agent.
+Click **Add** to open the searchable dialog. Registered MCP servers appear there
+grouped under the **MCP** category, alongside the built-in tool sets. Turn on
+one or more, then click **Add** to grant them to that Agent.
 
 ## Workspace vs Shared scope
 
@@ -219,7 +223,7 @@ someone who can manage it, **Delete**.
 
 An MCP has **no Promote action** — unlike an Agent or a Skill, it can't be
 re-scoped after the fact. An Org Admin creates it at Organization scope in the
-first place, under **Organization settings → MCP Servers → Add MCP server**. If you already
+first place, under **Organization settings → MCP servers → Add MCP server**. If you already
 registered one in your Workspace and now want it shared, it has to be created
 again at the Organization level.
 

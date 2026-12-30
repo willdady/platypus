@@ -106,3 +106,53 @@ when no Sandbox is configured no longer produces the orientation block, because
 the tools are absent from the turn. The fragment's wording is byte-identical on
 the turns where it still appears, so the stable-prefix argument above is
 unaffected.
+
+## Note: delegated Agents and User facts after ADR-0060
+
+ADR-0060 narrows the rule above that a Sub-Agent is given only its Instructions
+(or the canned line) and its guardrails. When the run that delegates was given
+Memory, a Sub-Agent is also given the Workspace's **User facts**, rendered as a
+`<memories>` block straight after its Instructions with the same opening line as
+the main prompt, but with no recaps. The facts are the ones the delegating
+run used, fitted to the Sub-Agent's own text budget by leaving out whole facts,
+and sit before the handover line and the guardrails, which remain last. A Sub-Agent still gets none of the other fragments, no past-Session
+Tools, and creates no recap or User fact. The text above is left as written.
+
+## Note: delegated Agents and the shared fragment list after issue #2574
+
+A Delegated Agent now builds its prompt with `renderSystemPrompt` and the shared
+fragment list rather than a separate composer. It receives its own Instructions
+(or, with none, a line telling it to complete the task it is given), its own
+Agent identity, the Organization and Workspace context, the User line saying who
+the run is for (headless or A2A wording), the same
+User Contexts and timezone, only the User facts the delegating run was given, its
+own Skills catalogue and catalogue Tools, Sandbox orientation only when it has
+the Sandbox Tools, a handover line straight before its Provider's guardrails, and
+the guardrails last. It still gets no Sub-Agent catalogue, no Session recaps, no
+past-Session or fact Tools, and never the parent's messages. Delegation stays one
+level deep. ADR-0059 is why this is the contract: a delegated Agent runs its own
+Skills and works with the same context as the Agent it is, not as a reduced copy.
+The text above is left as written.
+
+## Note: Agent identity on every run
+
+Fragment 2's recorded condition — "headless runs with an Agent only" — is
+widened to every run with an Agent. No reason for leaving interactive runs out
+was recorded, and the omission meant an Agent asked in a Session to assign a
+card to itself did not know its own id. The fragment also tells the Agent to
+refer to itself by the name its Instructions give it when that differs from its
+record. The Session id stays out: no Tool takes the current Session's id. The
+text above is left as written.
+
+## Note: one User Context after issue #2672
+
+Fragment 6's recorded condition — "a global Context, a per-Workspace Context, or
+both" — is narrowed to the global Context. Per-Workspace Contexts no longer
+exist: only the Workspace Owner runs Sessions there, so they duplicated the
+Workspace's own Context. The text above is left as written.
+
+## Note: one place renders a Sub-Agent's prompt after issue #2709
+
+`createSubAgentDelegate` is gone: a delegated task is a normal Turn (ADR-0063),
+so its prompt, guardrails last, is rendered where every Turn's is. The text
+above is left as written.

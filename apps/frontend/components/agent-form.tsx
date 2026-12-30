@@ -1,41 +1,34 @@
 "use client";
 
-import {
-  FieldGroup,
-  FieldSet,
-  FieldLegend,
-  FieldDescription,
-} from "@/components/ui/field";
+import { FieldGroup, FieldSet, FieldLegend } from "@/components/ui/field";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { FormTextField } from "@/components/form-text-field";
 import { AgentModelSelect } from "@/components/agent-model-select";
 import { FormSwitchField } from "@/components/form-switch-field";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { FormAdvancedSection } from "@/components/form-advanced-section";
-import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
-import { SearchInput } from "@/components/search-input";
-import { ListState } from "@/components/list-state";
-import { defaultFilter } from "cmdk";
+import { ReadErrorAlert } from "@/components/read-error-alert";
+import {
+  ReferenceSection,
+  type ReferenceOption,
+} from "@/components/agent-reference-picker";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import { AgentFormSkeleton } from "@/components/agent-form-skeleton";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
-import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
+import { useEntityForm } from "@/hooks/use-entity-form";
 import Link from "next/link";
-import { ImageIcon, Camera, X, Building } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ImageIcon, Camera, X } from "lucide-react";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
 import {
   AGENT_DESCRIPTION_MAX_LENGTH,
-  AGENT_INPUT_PLACEHOLDER_MAX_LENGTH,
   AGENT_MAX_STEPS_MIN,
   DEFAULT_AGENT_MAX_STEPS,
   type ToolSet,
   type Agent,
   type AgentResponse,
   type Provider,
-  MEMORY_TOOLSET_ID,
   SANDBOX_TOOLSET_ID,
   type Sandbox,
   type Skill,
@@ -52,6 +45,7 @@ import { toastGuidanceOrError } from "@/lib/apply-write-outcome";
 import {
   defaultAgentModel,
   findModelOption,
+  getSearchCapability,
   type AgentModelSelection,
 } from "@/lib/model-config";
 import { optionalFetcher } from "@/lib/utils";
@@ -66,18 +60,17 @@ import { ModelCapabilityNotice } from "@/components/model-capability-notice";
 import { FieldWarning } from "@/components/field-warning";
 import { toast } from "sonner";
 import { useSWRConfig } from "swr";
-import { useBackendUrl } from "@/components/auth-provider";
+import { useAuth, useBackendUrl } from "@/components/auth-provider";
+import { canManageOrgSharedResource } from "@/lib/authorization";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { ToolSetsUnavailableNotice } from "@/components/tool-sets-unavailable-notice";
 import type { ToolSetsFailureReason } from "@/lib/tool-sets-request";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { sortByName } from "@/lib/utils";
-import { toggleInList } from "@/lib/toggle-in-list";
 
 const RETRACTABLE_FIELDS = [
   "name",
   "description",
-  "inputPlaceholder",
   "instructions",
   "providerId",
   "modelId",
@@ -98,7 +91,6 @@ const RETRACTABLE_FIELDS = [
 type AgentFormData = {
   name: string;
   description: string;
-  inputPlaceholder: string;
   instructions: string;
   providerId: string;
   modelId: string;
@@ -106,6 +98,7 @@ type AgentFormData = {
   fallbackModelId: string;
   maxSteps: number;
   temperature?: number;
+  search: boolean;
   toolSetIds: string[];
   skillIds: string[];
   subAgentIds: string[];
@@ -136,6 +129,7 @@ function AgentForm({
   orgScoped?: boolean;
 }) {
   const backendUrl = useBackendUrl();
+  const { actor } = useAuth();
   const { mutate } = useSWRConfig();
 
   const scope = orgScoped ? { orgId } : { orgId, workspaceId: workspaceId! };
@@ -159,22 +153,33 @@ function AgentForm({
     !workspaceSandboxError &&
     workspaceSandbox === null;
 
-  const { results: providers, isLoading: providersLoading } =
-    useScopedList<Provider>("providers", scope);
+  const {
+    data: providersData,
+    results: providers,
+    error: providersError,
+    isLoading: providersLoading,
+    mutate: mutateProviders,
+  } = useScopedList<Provider>("providers", scope);
+  const providersFailed = Boolean(providersError && !providersData);
 
-  const { results: allSkills, isLoading: skillsLoading } = useScopedList<Skill>(
-    "skills",
-    scope,
-  );
+  const {
+    data: skillsData,
+    results: allSkills,
+    error: skillsError,
+    isLoading: skillsLoading,
+    mutate: mutateSkills,
+  } = useScopedList<Skill>("skills", scope);
+  const skillsFailed = Boolean(skillsError && !skillsData);
   const skills = sortByName(allSkills);
-  const [skillQuery, setSkillQuery] = useState("");
-  const query = skillQuery.trim();
-  const shownSkills = skills.filter(
-    (skill) => !query || defaultFilter(skill.name, query) > 0,
-  );
 
-  const { results: fetchedAgents, isLoading: agentsLoading } =
-    useScopedList<Agent>("agents", propAgents ? null : scope);
+  const {
+    data: agentsData,
+    results: fetchedAgents,
+    error: agentsError,
+    isLoading: agentsLoading,
+    mutate: mutateAgents,
+  } = useScopedList<Agent>("agents", propAgents ? null : scope);
+  const agentsFailed = Boolean(agentsError && !agentsData);
   const agents = propAgents || fetchedAgents;
 
   const router = useRouter();
@@ -202,13 +207,13 @@ function AgentForm({
     initialData: {
       name: "",
       description: "",
-      inputPlaceholder: "",
       instructions: "",
       providerId: "",
       modelId: "",
       fallbackProviderId: "",
       fallbackModelId: "",
       maxSteps: DEFAULT_AGENT_MAX_STEPS,
+      search: false,
       toolSetIds: [],
       skillIds: [],
       subAgentIds: [],
@@ -219,7 +224,6 @@ function AgentForm({
     fromRecord: (agent) => ({
       name: agent.name,
       description: agent.description,
-      inputPlaceholder: agent.inputPlaceholder || "",
       instructions: agent.instructions || "",
       providerId: agent.providerId,
       modelId: agent.modelId,
@@ -235,9 +239,10 @@ function AgentForm({
       reasoningThinking: agent.reasoningThinking ?? undefined,
       reasoningEffort: agent.reasoningEffort ?? undefined,
       thinkingBudget: agent.thinkingBudget ?? undefined,
-      toolSetIds: agent.toolSetIds,
-      skillIds: agent.skillIds,
-      subAgentIds: agent.subAgentIds,
+      search: agent.search ?? false,
+      toolSetIds: agent.toolSetIds ?? [],
+      skillIds: agent.skillIds ?? [],
+      subAgentIds: agent.subAgentIds ?? [],
     }),
     sideState: { avatarFile, avatarDeleted },
     onSeed: (agent) => {
@@ -268,7 +273,6 @@ function AgentForm({
         providerId: data.providerId,
         name: data.name,
         description: data.description,
-        inputPlaceholder: data.inputPlaceholder || undefined,
         instructions: data.instructions,
         modelId: submittedModelId,
         fallbackProviderId: data.fallbackProviderId || null,
@@ -284,6 +288,7 @@ function AgentForm({
         reasoningThinking: data.reasoningThinking ?? null,
         reasoningEffort: data.reasoningEffort ?? null,
         thinkingBudget: data.thinkingBudget ?? null,
+        search: data.search,
         toolSetIds: data.toolSetIds,
         skillIds: data.skillIds,
         subAgentIds: data.subAgentIds,
@@ -328,15 +333,6 @@ function AgentForm({
     },
   });
 
-  const { dialogProps, openDeleteDialog } = useEntityDelete<Agent>({
-    entity: "agents",
-    scope,
-    id: agentId,
-    successMessage: "Agent deleted",
-    onSuccess: () => router.push(doneHref),
-    guidanceOnForbidden: true,
-  });
-
   useResetOnChange(
     `${providers.length}:${formData.modelId ?? ""}:${formData.providerId ?? ""}:${agentId ?? ""}`,
     () => {
@@ -358,6 +354,18 @@ function AgentForm({
 
   const isOrgScoped = agent?.scope === "organization";
   const readOnly = isOrgScoped && !orgScoped;
+  const readOwner = orgScoped ? "Organization" : "Workspace";
+  const referenceReadNote = (
+    subject: string,
+    choices: string,
+    createChoice: string,
+  ) =>
+    `The ${subject} for this ${readOwner} are unavailable. ${
+      agentId
+        ? `You can still edit and save this Agent; its existing ${choices} are left unchanged.`
+        : `You can still create this Agent, then ${createChoice} once they load.`
+    }`;
+  const canEditShared = canManageOrgSharedResource(actor);
 
   const setAvatarFromFile = useCallback(
     (file: File) => {
@@ -407,10 +415,21 @@ function AgentForm({
 
   const handleModelChange = (selection: AgentModelSelection | null) => {
     clearErrors("providerId", "modelId");
+    const nextProvider = selection
+      ? providers.find((p) => p.id === selection.providerId)
+      : undefined;
+    const nextCanSearch = nextProvider
+      ? getSearchCapability(nextProvider)
+      : false;
     setFormData((prevData) => ({
       ...prevData,
       providerId: selection?.providerId ?? "",
       modelId: selection?.modelId ?? "",
+      ...(selection &&
+      selection.providerId !== prevData.providerId &&
+      !nextCanSearch
+        ? { search: false }
+        : {}),
     }));
   };
 
@@ -433,6 +452,81 @@ function AgentForm({
     selection: { providerId: formData.providerId, modelId: formData.modelId },
   });
   const reasoningMap = selectedModel?.reasoning;
+  const selectedProvider = providers.find((p) => p.id === formData.providerId);
+  const canSearch = selectedProvider
+    ? getSearchCapability(selectedProvider)
+    : false;
+  const searchDescription = !selectedProvider
+    ? "Choose a Provider that can search the web."
+    : !canSearch
+      ? "This Provider can't search the web. Choose another or set up Web search on it."
+      : "Let this Agent search the web using the Provider's Web search setting.";
+
+  const toolSetOptions: ReferenceOption[] = (() => {
+    const toolSetsByCategory = toolSets.reduce(
+      (acc, toolSet) => {
+        const category = toolSet.category || "Uncategorized";
+        if (!acc[category]) acc[category] = [];
+        acc[category].push(toolSet);
+        return acc;
+      },
+      {} as Record<string, ToolSet[]>,
+    );
+    const sortedCategories = Object.keys(toolSetsByCategory).sort((a, b) => {
+      if (a === "Uncategorized") return 1;
+      if (b === "Uncategorized") return -1;
+      return a.localeCompare(b);
+    });
+    return sortedCategories.flatMap((category) =>
+      toolSetsByCategory[category].map((toolSet) => ({
+        id: toolSet.id,
+        name: toolSet.name,
+        description: toolSet.description || undefined,
+        category,
+        warning:
+          toolSet.id === SANDBOX_TOOLSET_ID && workspaceHasNoSandbox ? (
+            <FieldWarning className="mt-1 text-sm">
+              No Sandbox is configured for this workspace, so the Sandbox tools
+              will not be available in turns here.
+            </FieldWarning>
+          ) : undefined,
+      })),
+    );
+  })();
+
+  const skillOptions: ReferenceOption[] = skills.map((skill) => ({
+    id: skill.id,
+    name: skill.name,
+    description: skill.description || undefined,
+  }));
+
+  const subAgentOptions: ReferenceOption[] = agents
+    .filter((candidate) => candidate.id !== agentId)
+    .map((candidate) => ({
+      id: candidate.id,
+      name: candidate.name,
+      description: candidate.description || "No description",
+      leading: <AgentAvatar agent={candidate} className="size-6" decorative />,
+    }));
+
+  const addReferences =
+    (field: "toolSetIds" | "skillIds" | "subAgentIds") => (ids: string[]) => {
+      setFormData((prev) => {
+        const next = [...prev[field]];
+        for (const id of ids) {
+          if (!next.includes(id)) next.push(id);
+        }
+        return { ...prev, [field]: next };
+      });
+    };
+
+  const removeReference =
+    (field: "toolSetIds" | "skillIds" | "subAgentIds") => (id: string) => {
+      setFormData((prev) => ({
+        ...prev,
+        [field]: prev[field].filter((item) => item !== id),
+      }));
+    };
 
   const form = (
     <form
@@ -444,12 +538,10 @@ function AgentForm({
       }}
     >
       {readOnly && (
-        <Alert className="mb-6">
-          <Building />
-          <AlertTitle>Read-only</AlertTitle>
-          <AlertDescription>
-            <span>
-              This is a shared organization agent and is read-only here. Edit it
+        <ReadOnlyAlert>
+          {canEditShared ? (
+            <>
+              This is a shared Organization Agent and is read-only here. Edit it
               in{" "}
               <Link
                 href={orgRoutes(orgId).settings.agentDetail(agentId!)}
@@ -458,9 +550,11 @@ function AgentForm({
                 Organization settings
               </Link>
               .
-            </span>
-          </AlertDescription>
-        </Alert>
+            </>
+          ) : (
+            "This is a shared Organization Agent and is read-only here. Clone it to make an Agent of your own."
+          )}
+        </ReadOnlyAlert>
       )}
       <FieldSet className="mb-6">
         <div className="flex flex-col items-center">
@@ -468,7 +562,8 @@ function AgentForm({
             <button
               type="button"
               onClick={() => avatarInputRef.current?.click()}
-              className="relative group flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative group flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Choose avatar image"
               disabled={isSubmitting || readOnly}
             >
               <div className="size-20 rounded-full bg-muted flex items-center justify-center overflow-hidden border-2 border-dashed border-muted-foreground/20 hover:border-muted-foreground/40 transition-colors">
@@ -541,22 +636,11 @@ function AgentForm({
             error={validationErrors.description}
             description={
               <>
-                What this Agent does, what to give it, and what it returns. It
-                goes into the system prompt of every Agent that uses this one as
-                a Sub-Agent, so a longer description costs tokens.
+                What this Agent does, what to give it, and what it returns.
+                Added to the system prompt of every Agent that uses it as a
+                Sub-Agent, so longer text costs more tokens.
               </>
             }
-          />
-          <FormTextField
-            label="Input Placeholder"
-            name="inputPlaceholder"
-            placeholder="What would you like to know?"
-            value={formData.inputPlaceholder}
-            onChange={toFieldChange("inputPlaceholder")}
-            disabled={isSubmitting || readOnly}
-            maxLength={AGENT_INPUT_PLACEHOLDER_MAX_LENGTH}
-            error={validationErrors.inputPlaceholder}
-            description="Custom placeholder text shown in the chat input when this agent is selected"
           />
           <ExpandableTextarea
             id="instructions"
@@ -569,13 +653,24 @@ function AgentForm({
             error={validationErrors.instructions}
             description={
               <>
-                How this Agent should behave. Platypus builds the full system
-                prompt around it, adding workspace and user context, memories,
-                Skills, Sub-Agents, and your Provider&apos;s security
-                guardrails.
+                How this Agent should behave. Platypus adds Workspace and user
+                context, memories, Skills, Sub-Agents and the Provider&apos;s
+                security guardrails around it.
               </>
             }
           />
+          {providersFailed && (
+            <ReadErrorAlert
+              error={providersError}
+              subject="providers"
+              note={referenceReadNote(
+                "providers",
+                "Provider choices",
+                "choose a Provider",
+              )}
+              onRetry={() => void mutateProviders()}
+            />
+          )}
           <div className="flex flex-col gap-3">
             <AgentModelSelect
               allowNone={false}
@@ -597,232 +692,185 @@ function AgentForm({
               />
             )}
           </div>
-          <AgentModelSelect
-            allowNone
-            label="Fallback model"
-            modelFieldId="fallbackModelId"
-            providerFieldId="fallbackProviderId"
-            selection={{
-              providerId: formData.fallbackProviderId,
-              modelId: formData.fallbackModelId,
-            }}
-            providers={providers}
-            errors={validationErrors}
-            disabled={isSubmitting || readOnly}
-            onChange={handleFallbackModelChange}
-            description="Used by Trigger runs when this Agent's primary Provider is unavailable. Chat turns never switch models."
-          />
-          <FormTextField
-            className="w-1/2"
-            label="Max steps"
-            name="maxSteps"
-            type="number"
-            min={AGENT_MAX_STEPS_MIN}
-            value={String(formData.maxSteps)}
-            onChange={(value) => setNumberField("maxSteps", value)}
-            disabled={isSubmitting || readOnly}
-            error={validationErrors.maxSteps}
-            description="Controls when a tool-calling loop should stop based on the number of steps executed"
-          />
-          {hasReasoningControls(reasoningMap) && (
-            <FieldSet>
-              <FieldLegend variant="label">Reasoning</FieldLegend>
-              <ReasoningControls
-                map={reasoningMap}
-                value={formData}
-                onChange={applyControlPatch}
-                disabled={isSubmitting || readOnly}
-                budgetError={validationErrors.thinkingBudget}
-              />
-            </FieldSet>
-          )}
         </FieldGroup>
 
-        {toolSetsError && (
-          <ToolSetsUnavailableNotice
-            reason={toolSetsError}
-            scope={orgScoped ? "organization" : "workspace"}
-            hasExistingSelections={Boolean(agentId)}
-          />
-        )}
-
-        {!toolSetsError && toolSets.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Tools</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(() => {
-                const toolSetsByCategory = toolSets.reduce(
-                  (acc, toolSet) => {
-                    const category = toolSet.category || "Uncategorized";
-                    if (!acc[category]) {
-                      acc[category] = [];
-                    }
-                    acc[category].push(toolSet);
-                    return acc;
-                  },
-                  {} as Record<string, ToolSet[]>,
-                );
-
-                const sortedCategories = Object.keys(toolSetsByCategory).sort(
-                  (a, b) => {
-                    if (a === "Uncategorized") return 1;
-                    if (b === "Uncategorized") return -1;
-                    return a.localeCompare(b);
-                  },
-                );
-
-                return sortedCategories.map((category) => (
-                  <FieldSet key={category} className="mb-4">
-                    <FieldLegend variant="label">{category}</FieldLegend>
-                    <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {toolSetsByCategory[category].map((toolSet) => (
-                        <FormSwitchField
-                          key={toolSet.id}
-                          name={toolSet.id}
-                          label={toolSet.name}
-                          description={
-                            toolSet.id === MEMORY_TOOLSET_ID ? (
-                              <>
-                                {toolSet.description}
-                                <FieldWarning className="mt-1">
-                                  The Memory Tool set goes away in 5.0. Agents
-                                  will recall their own past conversations
-                                  wherever Memory is on, without this Tool set.
-                                </FieldWarning>
-                              </>
-                            ) : toolSet.id === SANDBOX_TOOLSET_ID &&
-                              workspaceHasNoSandbox ? (
-                              <>
-                                {toolSet.description}
-                                <FieldWarning className="mt-1">
-                                  No Sandbox is configured for this workspace,
-                                  so the Sandbox tools will not be available in
-                                  turns here.
-                                </FieldWarning>
-                              </>
-                            ) : (
-                              toolSet.description
-                            )
-                          }
-                          checked={formData.toolSetIds.includes(toolSet.id)}
-                          onCheckedChange={(checked) =>
-                            setFormData((prevData) => ({
-                              ...prevData,
-                              toolSetIds: toggleInList(
-                                prevData.toolSetIds,
-                                toolSet.id,
-                                checked,
-                              ),
-                            }))
-                          }
-                          disabled={isSubmitting || readOnly}
-                        />
-                      ))}
-                    </FieldGroup>
-                  </FieldSet>
-                ));
-              })()}
-            </CardContent>
-          </Card>
-        )}
-
-        {skills.length > 0 && (
-          <Card className="mb-6">
-            <CardHeader>
-              <CardTitle>Skills</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <SearchInput
-                placeholder="Search skills..."
-                aria-label="Search skills"
-                value={skillQuery}
-                onValueChange={setSkillQuery}
-                className="mb-4 w-full sm:w-64"
-                disabled={isSubmitting}
+        <ReferenceSection
+          title="Tools"
+          emptyText="No tools chosen."
+          addLabel="tools"
+          dialogTitle="Add tools"
+          dialogDescription="Choose one or more tool sets to add to this Agent."
+          searchLabel="Search tools"
+          searchPlaceholder="Search tools..."
+          dialogEmptyText="No tools are available to add."
+          allChosenText="Every tool is already chosen."
+          noMatchesText="No tools match your search."
+          unavailableNoun="tool"
+          place={readOwner}
+          options={toolSetOptions}
+          selectedIds={formData.toolSetIds}
+          disabled={isSubmitting || readOnly}
+          onAdd={addReferences("toolSetIds")}
+          onRemove={removeReference("toolSetIds")}
+          error={
+            toolSetsError ? (
+              <ToolSetsUnavailableNotice
+                reason={toolSetsError}
+                scope={orgScoped ? "organization" : "workspace"}
+                hasExistingSelections={Boolean(agentId)}
               />
-              {shownSkills.length === 0 ? (
-                <ListState variant="empty">
-                  No skills match your search.
-                </ListState>
-              ) : (
-                <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {shownSkills.map((skill) => (
-                    <FormSwitchField
-                      key={skill.id}
-                      name={`skill-${skill.id}`}
-                      label={skill.name}
-                      description={skill.description}
-                      descriptionClassName="line-clamp-6"
-                      checked={formData.skillIds.includes(skill.id)}
-                      onCheckedChange={(checked) =>
-                        setFormData((prevData) => ({
-                          ...prevData,
-                          skillIds: toggleInList(
-                            prevData.skillIds,
-                            skill.id,
-                            checked,
-                          ),
-                        }))
-                      }
-                      disabled={isSubmitting || readOnly}
-                    />
-                  ))}
-                </FieldGroup>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {agents.filter((a) => a.id !== agentId).length > 0 && (
-          <Card className="mb-6">
-            <CardHeader>
-              <CardTitle>Sub-Agents</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <FieldDescription className="mb-4">
-                Select agents that this agent can delegate tasks to. When
-                running as a Sub-Agent, these agents will not be able to
-                delegate further.
-              </FieldDescription>
-              <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {agents
-                  .filter((a) => a.id !== agentId)
-                  .map((agent) => (
-                    <FormSwitchField
-                      key={agent.id}
-                      name={`subagent-${agent.id}`}
-                      label={agent.name}
-                      description={agent.description || "No description"}
-                      descriptionClassName="line-clamp-6"
-                      leading={<AgentAvatar agent={agent} className="size-6" />}
-                      checked={formData.subAgentIds.includes(agent.id)}
-                      onCheckedChange={(checked) =>
-                        setFormData((prevData) => ({
-                          ...prevData,
-                          subAgentIds: toggleInList(
-                            prevData.subAgentIds,
-                            agent.id,
-                            checked,
-                          ),
-                        }))
-                      }
-                      disabled={isSubmitting || readOnly}
-                    />
-                  ))}
-              </FieldGroup>
-            </CardContent>
-          </Card>
-        )}
-
-        <FormAdvancedSection contentClassName="mb-6">
-          <SamplingControls
-            value={formData}
-            onChange={applyControlPatch}
-            errors={validationErrors}
-            disabled={isSubmitting || readOnly}
+            ) : undefined
+          }
+        >
+          <FormSwitchField
+            name="search"
+            label="Web search"
+            description={searchDescription}
+            checked={formData.search}
+            onCheckedChange={(checked) =>
+              setFormData((prevData) => ({
+                ...prevData,
+                search: checked,
+              }))
+            }
+            disabled={
+              isSubmitting || readOnly || (!canSearch && !formData.search)
+            }
           />
+        </ReferenceSection>
+
+        <ReferenceSection
+          title="Skills"
+          emptyText="No skills chosen."
+          addLabel="skills"
+          dialogTitle="Add skills"
+          dialogDescription="Choose one or more Skills to attach to this Agent."
+          searchLabel="Search skills"
+          searchPlaceholder="Search skills..."
+          dialogEmptyText="No Skills in this Workspace yet."
+          allChosenText="Every Skill is already chosen."
+          noMatchesText="No skills match your search."
+          unavailableNoun="Skill"
+          place={readOwner}
+          options={skillOptions}
+          selectedIds={formData.skillIds}
+          disabled={isSubmitting || readOnly}
+          onAdd={addReferences("skillIds")}
+          onRemove={removeReference("skillIds")}
+          error={
+            skillsFailed ? (
+              <ReadErrorAlert
+                error={skillsError}
+                subject="skills"
+                note={referenceReadNote(
+                  "skills",
+                  "Skill choices",
+                  "choose Skills",
+                )}
+                onRetry={() => void mutateSkills()}
+              />
+            ) : undefined
+          }
+        />
+
+        <ReferenceSection
+          title="Sub-Agents"
+          description="Agents this Agent can delegate to. Sub-Agents can't delegate further."
+          emptyText="No sub-agents chosen."
+          addLabel="sub-agents"
+          dialogTitle="Add sub-agents"
+          dialogDescription="Choose one or more Agents this Agent can delegate tasks to."
+          searchLabel="Search sub-agents"
+          searchPlaceholder="Search sub-agents..."
+          dialogEmptyText="No other Agents to add."
+          allChosenText="Every other Agent is already chosen."
+          noMatchesText="No sub-agents match your search."
+          unavailableNoun="Sub-Agent"
+          place={readOwner}
+          options={subAgentOptions}
+          selectedIds={formData.subAgentIds}
+          disabled={isSubmitting || readOnly}
+          onAdd={addReferences("subAgentIds")}
+          onRemove={removeReference("subAgentIds")}
+          error={
+            agentsFailed ? (
+              <ReadErrorAlert
+                error={agentsError}
+                subject="agents"
+                note={referenceReadNote(
+                  "sub-agents",
+                  "Sub-Agent choices",
+                  "choose Sub-Agents",
+                )}
+                onRetry={() => void mutateAgents()}
+              />
+            ) : undefined
+          }
+        />
+
+        <FormAdvancedSection
+          hasError={Boolean(
+            validationErrors.fallbackProviderId ||
+            validationErrors.fallbackModelId ||
+            validationErrors.maxSteps ||
+            validationErrors.reasoningThinking ||
+            validationErrors.reasoningEffort ||
+            validationErrors.thinkingBudget ||
+            validationErrors.temperature ||
+            validationErrors.topP ||
+            validationErrors.topK ||
+            validationErrors.seed ||
+            validationErrors.presencePenalty ||
+            validationErrors.frequencyPenalty,
+          )}
+        >
+          <FieldGroup>
+            <AgentModelSelect
+              allowNone
+              label="Fallback model"
+              modelFieldId="fallbackModelId"
+              providerFieldId="fallbackProviderId"
+              selection={{
+                providerId: formData.fallbackProviderId,
+                modelId: formData.fallbackModelId,
+              }}
+              providers={providers}
+              errors={validationErrors}
+              disabled={isSubmitting || readOnly}
+              onChange={handleFallbackModelChange}
+              description="Used by Trigger runs when the primary Provider is unavailable. Turns never switch models."
+            />
+            <FormTextField
+              className="w-1/2"
+              label="Max steps"
+              name="maxSteps"
+              type="number"
+              min={AGENT_MAX_STEPS_MIN}
+              value={String(formData.maxSteps)}
+              onChange={(value) => setNumberField("maxSteps", value)}
+              disabled={isSubmitting || readOnly}
+              error={validationErrors.maxSteps}
+              description="Most model calls the Agent can make in one Turn or run, including its final answer."
+            />
+            {hasReasoningControls(reasoningMap) && (
+              <FieldSet>
+                <FieldLegend variant="label">Reasoning</FieldLegend>
+                <ReasoningControls
+                  map={reasoningMap}
+                  value={formData}
+                  onChange={applyControlPatch}
+                  disabled={isSubmitting || readOnly}
+                  budgetError={validationErrors.thinkingBudget}
+                />
+              </FieldSet>
+            )}
+            <SamplingControls
+              value={formData}
+              onChange={applyControlPatch}
+              errors={validationErrors}
+              disabled={isSubmitting || readOnly}
+            />
+          </FieldGroup>
         </FormAdvancedSection>
       </FieldSet>
 
@@ -831,12 +879,7 @@ function AgentForm({
         submitText={agentId ? "Update" : "Save"}
         pending={isSubmitting}
         submitDisabled={isSubmitting || readOnly || !canSubmit}
-        deleteVisible={!!agentId && !isOrgScoped}
-        deleteDisabled={isSubmitting}
-        onDelete={openDeleteDialog}
       />
-
-      <DeleteConfirmDialog noun="agent" {...dialogProps} />
     </form>
   );
 
@@ -852,14 +895,10 @@ function AgentForm({
       subject="agent"
       loadingLabel={agentId ? "Loading agent" : "Loading form"}
       skeleton={
-        <AgentFormSkeleton
-          className={classNames}
-          editing={!!agentId}
-          tools={!toolSetsError && toolSets.length > 0}
-        />
+        <AgentFormSkeleton className={classNames} editing={!!agentId} />
       }
       backHref={doneHref}
-      backLabel={orgScoped ? "Back to agents" : "Back to workspace"}
+      backLabel={orgScoped ? "Back to Agents" : "Back to Workspace"}
     >
       {form}
     </DetailFormState>

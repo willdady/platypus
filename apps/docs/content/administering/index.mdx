@@ -11,21 +11,21 @@ This section is for the **Org Admin** — the person who holds the credentials a
 decides what each Workspace can see. You reach all of it from **Organization
 settings**.
 
-A Workspace Owner composes things: Agents, Skills, Chats. You control what they
+A Workspace Owner composes things: Agents, Skills, Sessions. You control what they
 have to compose with. Anything carrying a credential, external reach, or code
-execution — **Providers**, **MCP** servers, **Sandboxes** — is yours by default,
-and you can hand some of it back per Workspace.
+execution — **Providers**, **MCP** servers, **Sandboxes** — is yours. You can
+hand **Owner-managed MCP servers** back per Workspace; Providers and Sandboxes
+stay Org Admin managed.
 
 ## Providers come first
 
-A new installation has no Workspace and no **Provider**. Creating the first
-Workspace asks for one: add it there, scoped to that Workspace, or first add a
-Shared one here so the Workspace can attach it. Until a Shared Provider exists,
-the Workspace form's **Shared provider** tab has nothing to offer.
-
-Go to **Organization settings → Providers → Add provider**. A Provider created
-here is available to every Workspace it's attached to; one created inside a
-Workspace is private to it.
+A new installation has no Workspace and no **Provider**. Every Provider belongs
+to the Organization. Creating the first Workspace asks for one: **New provider**
+creates a Provider and attaches it to the new Workspace in the
+same save, so it can run an Agent at once and can be attached to other
+Workspaces later. You can also create one first under **Organization settings →
+Providers → Add provider**; the Workspace form's **Existing provider** tab lists
+the Organization's Providers.
 
 The Provider types, the form's fields, what each model needs declared about the
 file types it accepts, and the guardrails field are all covered once in
@@ -50,11 +50,11 @@ Org Admins and Operators see either link.
 
 | Screen               | For                                                                                                                                       |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **General**          | The Organization's name, its **Organization ID**, and its identity / context text, folded into every Chat in the Org                      |
-| **Members**          | Who is in the Organization, and their **Org Role**                                                                                        |
+| **General**          | The Organization's name, its **Organization ID**, and its **About this Organization** text, folded into every Session in the Org          |
+| **Members**          | Who is in the Organization, and their **Org role**                                                                                        |
 | **Invitations**      | Inviting people in — see [Users & access](/self-hosting/users-and-access)                                                                 |
 | **Providers**        | The credential-bearing model connections                                                                                                  |
-| **MCP Servers**      | Organization-scoped MCP servers                                                                                                           |
+| **MCP servers**      | Organization-scoped MCP servers                                                                                                           |
 | **Skills**           | Shared Skills, where a promoted one is edited, and [who can import Skills](/building-with-platypus/skills#who-can-import-skills)          |
 | **Agents**           | Shared Agents, same                                                                                                                       |
 | **Blueprints**       | Named bundles of Shared resources you apply to a Workspace in one step                                                                    |
@@ -64,8 +64,8 @@ Org Admins and Operators see either link.
 
 ### Members and roles
 
-**Members** lists everyone in the Organization with their **Org Role**. A row's
-menu offers **Edit org role** and **Remove from Org**.
+**Members** lists everyone in the Organization with their **Org role**. A row's
+menu offers **Edit org role** and **Remove from org**.
 
 A member with the `admin` role is an Org Admin — they can do everything on this
 page, including to you. A **Super Admin** row is the platform-level account and
@@ -73,7 +73,7 @@ has no actions available here at all; an Org Admin can't change or remove it.
 You can't change your own role or remove yourself, and the Organization's last
 Org Admin can't be demoted or removed: the change is refused.
 
-**Remove from Org** lists every Workspace the person owns here, and each one
+**Remove from org** lists every Workspace the person owns here, and each one
 needs **Transfer** or **Delete** before **Remove** unlocks. A transfer hands
 the Workspace to another member, as [Transferring a
 Workspace](/administering/workspaces#transferring-a-workspace) describes; pick
@@ -83,7 +83,7 @@ first Workspace's choice to the rest. If nobody else can receive a Workspace,
 
 The removal and every choice in it happen together or not at all: if one
 transfer is refused, nothing changes and the person stays a member. A deleted
-Workspace stops any Chat reply, Trigger run or A2A task still running in it
+Workspace stops any Session reply, Trigger run or A2A task still running in it
 before it is removed. Someone who owns no Workspaces here gets a plain
 confirmation.
 
@@ -150,15 +150,14 @@ switch.
 Organization: its Workspace and that Workspace's Owner, whom the run acts as,
 when it was created, when its token expires, when it was **Last used** and
 **Last rejected**, and a **Disabled** badge if its Owner turned it off. A token
-that needs a look is flagged **Expiring soon** (within 7 days), **Expired** or **No token**; an active one shows only its
-expiry. It never shows a token.
+that needs a look is flagged **Expiring soon** (within 7 days), **Expired** or
+**No token**; an active one shows only its expiry. It never shows a token.
 
 **Last rejected** is the column to watch. A Trigger rejecting calls it used to
 accept has lost its way in: an expired or revoked token, a **Disabled** badge,
 this Organization setting no longer admitting its Workspace, or its Workspace
-Owner having left the Organization or been banned. A Trigger
-rejecting calls it never accepted may be someone guessing. It also moves when a
-caller sends inputs that don't match the Trigger's, but not when the server
+Owner having been banned. A Trigger rejecting calls it never accepted may be
+someone guessing. It also moves when a caller sends inputs that don't match the Trigger's, but not when the server
 turns calls away because it is already running as many inbound runs as it
 allows, or because a call's body is over the size limit. The
 [inbound call log](/reference/backend-configuration#the-inbound-call-log) names
@@ -184,9 +183,9 @@ An [A2A endpoint](/building-with-platypus/a2a-endpoints) makes an Agent
 reachable from outside Platypus over the A2A protocol, by any client holding a
 token its Workspace Owner issues. Its runs act as that Owner with the Agent's
 Tools. No one is there to approve a Tool call that needs approval, so those
-calls are refused, and Memory Tools are withheld unless the endpoint's
-**Include Memories** is on. Whether a Workspace may have endpoints is your
-decision.
+calls are refused, and the Owner's User facts and recent Session recaps are
+withheld unless the endpoint's **Include memories** is on. Whether a Workspace
+may have endpoints is your decision.
 
 **Organization settings → A2A endpoints → Allow A2A endpoints in** decides it,
 separately from Inbound Triggers:
@@ -204,29 +203,29 @@ them. Under **Selected workspaces**, the screen lists every
 Workspace with its Owner, how many A2A endpoints it holds and a switch, and
 names the Workspaces with endpoints that a save would cut off.
 
-An endpoint also stops answering once its Workspace Owner leaves the
-Organization or is banned. Its running Tasks are canceled within a few seconds,
-not at once.
+An endpoint also stops answering once its Workspace Owner is banned. Its running
+Tasks are canceled within a few seconds, not at once. It stops while its Agent
+is archived too, until the Agent is restored.
 
 ### See and revoke endpoints
 
 **Organization settings → A2A endpoints** also lists every A2A endpoint in the
 Organization: its Agent, its Workspace and that Workspace's Owner, whom the runs
-act as, when it was created, and a **Disabled** badge if its Owner turned it
-off. Each endpoint's tokens are listed beneath it by name, with when each
-was created and expires, and when it was **Last used** and **Last rejected**. A
-token that needs a look is flagged **Expiring soon** (within 7 days) or **Expired**; an active
-one shows only its expiry. It never shows a token. Both times update at most
+act as, when it was created, a **Disabled** badge if its Owner turned it off,
+and an **Agent archived** badge if its Agent is archived. Each endpoint's tokens
+are listed beneath it by name, with when each was created and expires, and when
+it was **Last used** and **Last rejected**. A token that needs a look is flagged
+**Expiring soon** (within 7 days) or **Expired**; an active one shows only its expiry. It never shows a token. Both times update at most
 once a minute.
 
 **Last rejected** here is narrower than on Inbound Triggers: it moves only when
 a client presents a token after it expired. A wrong or revoked token can't be
 traced to a token, and a call refused because the Workspace isn't allowed, the
-endpoint is **Disabled** or its Owner has left never reaches the token check,
-so none of those move it.
+endpoint is **Disabled**, its Agent is archived or its Owner is banned never
+reaches the token check, so none of those move it.
 
 **Revoke endpoint** in an endpoint's **⋮** menu deletes it with all of its tokens,
-so its URL stops answering at once. Its Chats are kept. **Revoke token** in a
+so its URL stops answering at once. Its Sessions are kept. **Revoke token** in a
 token's own **⋮** menu deletes one token and leaves the endpoint's other tokens
 working. Either also stops the work
 already running: the revoked clients' running Tasks are canceled, their open
@@ -248,8 +247,8 @@ new token before revoking it too.
 
 - **[Shared resources](/administering/shared-resources)** — Promote, attach, and
   Blueprints, with the buttons named.
-- **[Workspace settings](/administering/workspaces)** — per-Workspace Providers,
-  memory retention, the two switches that delegate work to an owner, and which
-  Workspaces take Inbound Trigger calls.
+- **[Workspace settings](/administering/workspaces)** — the memory Providers,
+  the switch that hands MCP servers to the owner, and which Workspaces take
+  Inbound Trigger calls.
 - **[Users & access](/self-hosting/users-and-access)** — how people get accounts
   in the first place.

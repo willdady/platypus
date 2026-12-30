@@ -97,6 +97,14 @@ describe("OrgSettingsLayout metadata", () => {
 });
 
 describe("OrgSettingsLayout header", () => {
+  it("keeps Home in the current organization", async () => {
+    await renderLayout();
+
+    expect(
+      screen.getByRole("link", { name: "Organization home" }),
+    ).toHaveAttribute("href", "/org1");
+  });
+
   it("gives the header Back the settings root as its fallback", async () => {
     await renderLayout();
 

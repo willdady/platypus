@@ -6,6 +6,14 @@ import {
   eventTriggerEventSchema,
   timezoneSchema,
   triggerCreateSchema,
+  TRIGGER_DESCRIPTION_MAX_LENGTH,
+  TRIGGER_DESCRIPTION_MIN_LENGTH,
+  TRIGGER_INSTRUCTION_MAX_LENGTH,
+  TRIGGER_INSTRUCTION_MIN_LENGTH,
+  TRIGGER_MAX_RUNS_TO_KEEP_MAX,
+  TRIGGER_MAX_RUNS_TO_KEEP_MIN,
+  TRIGGER_NAME_MAX_LENGTH,
+  TRIGGER_NAME_MIN_LENGTH,
   type CronTriggerConfig,
   type EventTriggerConfig,
 } from "@platypus/schemas";
@@ -24,7 +32,6 @@ import {
   type TriggerRow,
 } from "../services/trigger.ts";
 import { formatIssues } from "../zod-issues.ts";
-import { createGetCurrentTime } from "./time.ts";
 import { toToolError } from "./tool-result.ts";
 import { NotFoundError } from "../errors.ts";
 import type { ScopeContext } from "../scope.ts";
@@ -179,35 +186,31 @@ export function createTriggerTools(
   const triggerFields = {
     description: z
       .string()
-      .min(1)
-      .max(500)
+      .min(TRIGGER_DESCRIPTION_MIN_LENGTH)
+      .max(TRIGGER_DESCRIPTION_MAX_LENGTH)
       .optional()
       .describe("Description of what this trigger does"),
     enabled: z.boolean().optional().describe("Whether the trigger is enabled"),
     maxRunsToKeep: z
       .number()
       .int()
-      .min(1)
-      .max(1000)
+      .min(TRIGGER_MAX_RUNS_TO_KEEP_MIN)
+      .max(TRIGGER_MAX_RUNS_TO_KEEP_MAX)
       .optional()
       .describe(
         "Minimum number of recent run records to keep; runs inside the run-rate breaker's window are retained beyond it",
       ),
-    search: z
-      .boolean()
-      .optional()
-      .describe("If true, enables web search for the LLM"),
     includeMemories: z
       .boolean()
       .optional()
       .describe(
-        "If true, the trigger's runs include the user's recent memory summaries in the system prompt. Defaults to false, so a run's prompt does not vary with unrelated chat activity.",
+        "Give this trigger's runs your User facts and the agent's recent session recaps, and let the agent search and open its past sessions.",
       ),
     extractMemories: z
       .boolean()
       .optional()
       .describe(
-        "If true, memories are extracted from the trigger's run transcripts as they are from chats. Defaults to false: a run has no user whose preferences a memory would capture.",
+        "Write a recap of each run, which this agent can find later. Runs never create User facts.",
       ),
   };
 
@@ -246,8 +249,8 @@ export function createTriggerTools(
       label: z.string().describe("The trigger name (for display purposes)"),
       name: z
         .string()
-        .min(1)
-        .max(100)
+        .min(TRIGGER_NAME_MIN_LENGTH)
+        .max(TRIGGER_NAME_MAX_LENGTH)
         .describe("A descriptive name for the trigger"),
       agentId: z
         .string()
@@ -256,8 +259,8 @@ export function createTriggerTools(
         ),
       instruction: z
         .string()
-        .min(1)
-        .max(10000)
+        .min(TRIGGER_INSTRUCTION_MIN_LENGTH)
+        .max(TRIGGER_INSTRUCTION_MAX_LENGTH)
         .describe(
           "The instruction/prompt to send to the agent when the trigger fires",
         ),
@@ -300,8 +303,8 @@ export function createTriggerTools(
       label: z.string().describe("The trigger name (for display purposes)"),
       name: z
         .string()
-        .min(1)
-        .max(100)
+        .min(TRIGGER_NAME_MIN_LENGTH)
+        .max(TRIGGER_NAME_MAX_LENGTH)
         .optional()
         .describe("A descriptive name for the trigger"),
       agentId: z
@@ -312,8 +315,8 @@ export function createTriggerTools(
         ),
       instruction: z
         .string()
-        .min(1)
-        .max(10000)
+        .min(TRIGGER_INSTRUCTION_MIN_LENGTH)
+        .max(TRIGGER_INSTRUCTION_MAX_LENGTH)
         .optional()
         .describe(
           "The instruction/prompt to send to the agent when the trigger fires",
@@ -381,6 +384,5 @@ export function createTriggerTools(
     createTrigger: createTriggerTool,
     updateTrigger: updateTriggerTool,
     deleteTrigger,
-    getCurrentTime: createGetCurrentTime(timezone),
   };
 }

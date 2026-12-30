@@ -1,141 +1,48 @@
-import { useCallback, useMemo, useState } from "react";
-import type { Provider, Agent, Chat } from "@platypus/schemas";
-import { decodeSelectionReference } from "@/lib/selection-reference";
+import { useMemo } from "react";
+import type { Agent, AgentSession } from "@platypus/schemas";
 import {
   resolveRestoredSelection,
   type RestoredSelection,
-  type SelectionSubstitution,
-  type StoredSelection,
 } from "@/lib/restore-selection";
 import type { Serialized } from "@/lib/api-write";
 
-function readStoredSelection(key: string): StoredSelection | null {
-  try {
-    const item = localStorage.getItem(key);
-    if (!item) return null;
-    const stored = JSON.parse(item) as { value?: StoredSelection } | null;
-    return stored?.value ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredSelection(key: string, value: StoredSelection): void {
-  try {
-    localStorage.setItem(key, JSON.stringify({ value }));
-  } catch {
-    // why: nothing to recover and nothing the user could act on
-  }
-}
-
 export type ModelSelection = {
   agentId: string;
-  modelId: string;
-  providerId: string;
 };
 
 export type UseModelSelectionInput = {
-  chatData: Serialized<Chat> | undefined;
-  providers: Serialized<Provider>[];
+  agentSessionData: Serialized<AgentSession> | undefined;
   agents: Serialized<Agent>[] | undefined;
-  isChatLoading?: boolean;
-  workspaceId: string;
+  isAgentSessionLoading?: boolean;
   initialAgentId?: string;
 };
 
-const EMPTY_SELECTION: ModelSelection = {
-  agentId: "",
-  modelId: "",
-  providerId: "",
-};
+const EMPTY_SELECTION: ModelSelection = { agentId: "" };
 
 export function useModelSelection({
-  chatData,
-  providers,
+  agentSessionData,
   agents,
-  isChatLoading = false,
-  workspaceId,
+  isAgentSessionLoading = false,
   initialAgentId,
 }: UseModelSelectionInput) {
-  const STORAGE_KEY = `platypus:workspace:${workspaceId}:lastSelection`;
-
-  // why: read once per mount; the Chat page remounts when its Workspace changes
-  const [storedSelection] = useState(() => readStoredSelection(STORAGE_KEY));
-
-  const [chosen, setChosen] = useState<ModelSelection | null>(null);
-
   const restored = useMemo<RestoredSelection | null>(() => {
-    if (isChatLoading) return null;
-    if (providers.length === 0) return null;
-
-    const stored = chatData ? null : storedSelection;
-
-    const needsAgents =
-      Boolean(chatData?.agentId) ||
-      Boolean(initialAgentId) ||
-      stored?.type === "agent";
-    if (agents === undefined && needsAgents) return null;
-
-    if (
-      initialAgentId &&
-      !chatData?.agentId &&
-      agents?.some((a) => a.id === initialAgentId)
-    ) {
-      return { agentId: initialAgentId, modelId: "", providerId: "" };
-    }
+    if (isAgentSessionLoading) return null;
+    if (agentSessionData?.agentId && agents === undefined) return null;
+    if (!agentSessionData && agents === undefined) return null;
 
     return resolveRestoredSelection({
-      chatData,
-      storedSelection: stored,
-      providers,
+      agentSessionData,
       agents: agents ?? [],
+      initialAgentId,
     });
-  }, [
-    chatData,
-    providers,
-    agents,
-    isChatLoading,
-    storedSelection,
-    initialAgentId,
-  ]);
+  }, [agentSessionData, agents, isAgentSessionLoading, initialAgentId]);
 
   // why: memoised, so consumers see one identity per actual selection
-  const selection = useMemo<ModelSelection>(() => {
-    if (chosen) return chosen;
-    if (!restored) return EMPTY_SELECTION;
-    const { agentId, modelId, providerId } = restored;
-    return { agentId, modelId, providerId };
-  }, [chosen, restored]);
-  const substitution: SelectionSubstitution | undefined = chosen
-    ? undefined
-    : restored?.substitution;
-  const isResolved = chosen !== null || restored !== null;
-
-  const handleModelChange = useCallback(
-    (value: string) => {
-      const decoded = decodeSelectionReference(value);
-      if (!decoded) return;
-      const stored: StoredSelection =
-        decoded.type === "agent"
-          ? { type: "agent", id: decoded.agentId }
-          : {
-              type: "provider",
-              providerId: decoded.providerId,
-              modelId: decoded.modelReference,
-            };
-      setChosen(
-        stored.type === "agent"
-          ? { agentId: stored.id, modelId: "", providerId: "" }
-          : {
-              agentId: "",
-              providerId: stored.providerId,
-              modelId: stored.modelId,
-            },
-      );
-      writeStoredSelection(STORAGE_KEY, stored);
-    },
-    [STORAGE_KEY],
+  const selection = useMemo<ModelSelection>(
+    () => restored ?? EMPTY_SELECTION,
+    [restored],
   );
+  const isResolved = restored !== null;
 
-  return { selection, isResolved, substitution, handleModelChange };
+  return { selection, isResolved };
 }

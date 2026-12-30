@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { InferUIMessageChunk, Tool } from "ai";
 import {
+  isStoppedByUser,
   RUN_EVENT_ERROR_MAX_BYTES,
   type ModelSwitch,
   type RunEvent,
   type RunEventError,
   type RunEventStatus,
   type RunEventType,
+  type SubAgentActivity,
 } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
 import { storable } from "../utils/storable.ts";
@@ -267,6 +269,13 @@ const toolSpec = (toolName: string, input: unknown): OpenSpec => {
   };
 };
 
+// why: a failed delegation returns its reason as output, so only its own shape is read as a failure
+const failureOf = (output: unknown): string | undefined => {
+  if (typeof output !== "object" || output === null) return undefined;
+  const { entries, failed, text } = output as Partial<SubAgentActivity>;
+  return Array.isArray(entries) && failed === true ? (text ?? "") : undefined;
+};
+
 export const recordUiChunk = (
   scope: RunEventScope,
   chunk: InferUIMessageChunk<PlatypusUIMessage>,
@@ -327,12 +336,20 @@ export const recordUiChunk = (
         error: chunk.errorText,
       });
       return;
-    case "tool-output-available":
+    case "tool-output-available": {
       if (chunk.preliminary) return;
+      const failure = failureOf(chunk.output);
       recorder.closeKeyed(toolKey(scope, chunk.toolCallId), {
-        status: "completed",
+        status:
+          failure !== undefined
+            ? "error"
+            : isStoppedByUser(chunk.output)
+              ? "cancelled"
+              : "completed",
+        error: failure,
       });
       return;
+    }
     case "tool-output-error":
       recorder.closeKeyed(toolKey(scope, chunk.toolCallId), {
         status: "error",

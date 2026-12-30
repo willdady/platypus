@@ -5,7 +5,7 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
 import { startRun } from "../runs/run-lifecycle.ts";
 import { runRegistry } from "../runs/run-registry.ts";
-import { driveDelegate } from "../runs/drive.ts";
+import { driveAgentSession } from "../runs/drive.ts";
 import type { RunStatus } from "../runs/types.ts";
 import { TEST_USAGE_MODEL } from "../runs/run-plan.test-fixtures.ts";
 import { createSandboxTools } from "./tools.ts";
@@ -93,7 +93,7 @@ const driveAgainst = (
   backend: SandboxBackend,
   run: ReturnType<typeof startRun>,
 ) => {
-  const drive = driveDelegate({
+  const drive = driveAgentSession({
     plan: {
       model: shellExecModel(),
       usageModel: TEST_USAGE_MODEL,
@@ -106,8 +106,9 @@ const driveAgainst = (
       maxSteps: 3,
     },
     run,
-    prompt: "run something long",
-    agentId: "sub-1",
+    modelMessages: [{ role: "user", content: "run something long" }],
+    delegated: true,
+    facts: { agentId: "sub-1" },
   });
   const drained = (async () => {
     for await (const _ of drive.snapshots) void _;

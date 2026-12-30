@@ -1,18 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
-import type { Agent, Provider, Skill, ToolSet } from "@platypus/schemas";
+import type {
+  AgentResponse,
+  Provider,
+  Skill,
+  ToolSet,
+} from "@platypus/schemas";
 import type { Serialized } from "@/lib/api-write";
-import { navigationMock, push, setupUser } from "@/test/test-utils";
+import {
+  authMock,
+  authState,
+  navigationMock,
+  push,
+  setupUser,
+} from "@/test/test-utils";
 
 vi.mock("next/navigation", () => ({
   ...navigationMock,
   useParams: () => ({ orgId: "org1", workspaceId: "ws1" }),
 }));
+vi.mock("@/components/auth-provider", () => authMock);
 
 import { Dialog } from "./ui/dialog";
 import { AgentInfoDialog } from "./agent-info-dialog";
 
-function agent(overrides: Partial<Serialized<Agent>> = {}) {
+function agent(
+  overrides: Partial<Serialized<AgentResponse>> = {},
+): Serialized<AgentResponse> {
   return {
     id: "agent-1",
     name: "Helper",
@@ -21,8 +35,9 @@ function agent(overrides: Partial<Serialized<Agent>> = {}) {
     toolSetIds: [],
     skillIds: [],
     subAgentIds: [],
+    scope: "workspace",
     ...overrides,
-  } as Serialized<Agent>;
+  } as Serialized<AgentResponse>;
 }
 
 const providers = [
@@ -36,7 +51,7 @@ const skills = [{ id: "skill-1", name: "Summarise" }] as Serialized<Skill>[];
 const agents = [
   { id: "agent-1", name: "Helper" },
   { id: "agent-2", name: "Researcher" },
-] as Serialized<Agent>[];
+] as Serialized<AgentResponse>[];
 
 function renderDialog(
   props: Partial<Parameters<typeof AgentInfoDialog>[0]> = {},
@@ -55,7 +70,10 @@ function renderDialog(
   );
 }
 
-beforeEach(() => push.mockReset());
+beforeEach(() => {
+  push.mockReset();
+  authState.actor = "org-admin";
+});
 
 describe("AgentInfoDialog", () => {
   it("shows the provider, model, instructions and max steps", () => {
@@ -75,13 +93,6 @@ describe("AgentInfoDialog", () => {
     expect(screen.getByText("Unknown")).toBeInTheDocument();
     expect(screen.getByText("No instructions set")).toBeInTheDocument();
     expect(screen.getByText("Not set")).toBeInTheDocument();
-    expect(screen.queryByText("Input Placeholder")).not.toBeInTheDocument();
-  });
-
-  it("shows the input placeholder when the agent sets one", () => {
-    renderDialog({ agent: agent({ inputPlaceholder: "Ask me anything" }) });
-
-    expect(screen.getByText("Ask me anything")).toBeInTheDocument();
   });
 
   it("lists the agent's tools, skills and sub-agents by name", () => {
@@ -113,7 +124,7 @@ describe("AgentInfoDialog", () => {
 
     expect(screen.queryByText("Temperature")).not.toBeInTheDocument();
     await setupUser().click(
-      screen.getByRole("button", { name: "Toggle advanced settings" }),
+      screen.getByRole("button", { name: "Advanced settings" }),
     );
 
     expect(screen.getByText("0")).toBeInTheDocument();
@@ -121,7 +132,7 @@ describe("AgentInfoDialog", () => {
     expect(screen.getAllByText("Not set")).toHaveLength(5);
   });
 
-  it("opens the agent's edit page and closes on request", async () => {
+  it("opens a workspace agent's edit page and closes on request", async () => {
     const onClose = vi.fn();
     renderDialog({ onClose });
     const user = setupUser();
@@ -131,5 +142,35 @@ describe("AgentInfoDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("sends an Org Admin editing a Shared Agent to Organization settings", async () => {
+    renderDialog({ agent: agent({ scope: "organization" }) });
+
+    await setupUser().click(screen.getByRole("button", { name: "Edit agent" }));
+    expect(push).toHaveBeenCalledWith("/org1/settings/agents/agent-1");
+  });
+
+  it("offers a Workspace Owner Edit for a Workspace Agent, not a Shared one", async () => {
+    authState.actor = "workspace-owner";
+    const { rerender } = renderDialog({ agent: agent({ scope: "workspace" }) });
+    expect(
+      screen.getByRole("button", { name: "Edit agent" }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <Dialog open>
+        <AgentInfoDialog
+          agent={agent({ scope: "organization" })}
+          agents={agents}
+          toolSets={toolSets}
+          skills={skills}
+          providers={providers}
+        />
+      </Dialog>,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Edit agent" }),
+    ).not.toBeInTheDocument();
   });
 });

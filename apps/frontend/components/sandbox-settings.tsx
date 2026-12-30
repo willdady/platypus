@@ -51,12 +51,14 @@ import {
 } from "@/components/ui/field";
 import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import { EmptyCard } from "@/components/empty-card";
+import { FetchErrorNotice } from "@/components/fetch-error-notice";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import {
   FormFooterButtons,
   PENDING_SUBMIT_TEXT,
 } from "@/components/form-footer-buttons";
+import { FormAdvancedSection } from "@/components/form-advanced-section";
 import { FormSelectField } from "@/components/form-select-field";
 import { FormTextField } from "@/components/form-text-field";
 import { ListError } from "@/components/list-state";
@@ -74,6 +76,7 @@ import {
   SandboxSshFields,
   type SandboxKeyState,
 } from "@/components/sandbox-ssh-fields";
+import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 
 type SandboxBackend = {
   backend: string;
@@ -504,11 +507,21 @@ function SandboxSettings({
     setIsConfiguring(false);
   }
 
+  function seedDefaultForm() {
+    seedFormData({ ...DEFAULT_FORM, backend: backends[0]?.backend ?? "" });
+    setValidationErrors({});
+  }
+
   async function clearDeleted() {
     await mutate(null, { revalidate: false });
     setIsConfiguring(false);
-    seedFormData(DEFAULT_FORM);
+    seedDefaultForm();
     void mutate();
+  }
+
+  function resetToDefault() {
+    setIsConfiguring(false);
+    seedDefaultForm();
   }
 
   const handleSave = () => {
@@ -544,11 +557,16 @@ function SandboxSettings({
 
   if (error && data === undefined) {
     return (
-      <EmptyCard
-        icon={<Box />}
-        title="Couldn't load sandbox"
-        description="The sandbox settings could not be read. Try again in a moment."
-        action={<Button onClick={() => void mutate()}>Retry</Button>}
+      <FetchErrorNotice
+        error={error}
+        subject="sandbox"
+        backHref={
+          workspaceId
+            ? workspaceRoutes(orgId, workspaceId).root
+            : orgRoutes(orgId).root
+        }
+        backLabel={workspaceId ? "Back to Workspace" : "Back to Organization"}
+        onRetry={() => void mutate()}
       />
     );
   }
@@ -564,17 +582,17 @@ function SandboxSettings({
   const noBackends = backends.length === 0;
   const backendsFailed = Boolean(backendsError && !backendsData);
 
-  if (!showForm) {
-    if (backendsFailed) {
-      return (
-        <ListError
-          error={backendsError}
-          subject="sandbox backends"
-          onRetry={() => void mutateBackends()}
-        />
-      );
-    }
+  if (backendsFailed) {
+    return (
+      <ListError
+        error={backendsError}
+        subject="sandbox backends"
+        onRetry={() => void mutateBackends()}
+      />
+    );
+  }
 
+  if (!showForm) {
     return (
       <EmptyCard
         icon={<Box />}
@@ -630,7 +648,7 @@ function SandboxSettings({
             placeholder="Select a backend"
             description={
               <>
-                The runtime that hosts the sandbox environment.
+                Runtime that hosts the sandbox.
                 {!canConfigure && " Managed by an organization admin."}
               </>
             }
@@ -645,16 +663,6 @@ function SandboxSettings({
               ))}
             </SelectGroup>
           </FormSelectField>
-
-          {canConfigure && isDocker && (
-            <SandboxDockerFields
-              orgId={orgId}
-              formData={formData}
-              setConfigField={setConfigField}
-              errors={validationErrors}
-              disabled={isSubmitting}
-            />
-          )}
 
           {canConfigure && isSsh && (
             <SandboxSshFields
@@ -703,9 +711,9 @@ function SandboxSettings({
                 Admin environment variables
               </FieldTitle>
               <FieldDescription>
-                Org-admin-managed. Merged into every shell command and take
-                precedence over workspace-owner variables. Kept server-side,
-                never sent to the model.
+                Managed by Org Admins. Added to every shell command, overriding
+                the Workspace Owner&apos;s variables. Values are never sent to
+                the model.
               </FieldDescription>
               <KeyValueRowsEditor
                 rows={formData.adminEnv}
@@ -731,9 +739,8 @@ function SandboxSettings({
               Environment variables
             </FieldTitle>
             <FieldDescription>
-              Merged into every shell command the agent runs in this sandbox.
-              Values are kept server-side and never sent to the model. Cannot
-              override an admin-managed key.
+              Added to every shell command in this sandbox. Values are never
+              sent to the model. Can&apos;t override admin-managed keys.
             </FieldDescription>
             {!canConfigure && formData.adminEnv.length > 0 && (
               <div className="mb-2">
@@ -766,6 +773,25 @@ function SandboxSettings({
               <FieldError>{validationErrors.userEnv}</FieldError>
             )}
           </Field>
+
+          {canConfigure && isDocker && (
+            <FormAdvancedSection
+              hasError={Boolean(
+                validationErrors["config.extraHosts"] ||
+                validationErrors["config.networks"],
+              )}
+            >
+              <FieldGroup>
+                <SandboxDockerFields
+                  orgId={orgId}
+                  formData={formData}
+                  setConfigField={setConfigField}
+                  errors={validationErrors}
+                  disabled={isSubmitting}
+                />
+              </FieldGroup>
+            </FormAdvancedSection>
+          )}
         </FieldGroup>
       </FieldSet>
 
@@ -801,11 +827,7 @@ function SandboxSettings({
             <Button
               type="button"
               variant="ghost"
-              onClick={() => {
-                setIsConfiguring(false);
-                setFormData(DEFAULT_FORM);
-                setValidationErrors({});
-              }}
+              onClick={resetToDefault}
               disabled={isSubmitting}
             >
               Cancel

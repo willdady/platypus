@@ -11,7 +11,7 @@ A **Notification** is a short message an Agent posts to your Workspace. It is ho
 an Agent that ran while you weren't watching tells you what happened.
 
 **Why you'd want them:** a Trigger fires at 6am, the Agent works through
-something, and there is no Chat you were watching for it to reply into. A
+something, and there is no Session you were watching for it to reply into. A
 Notification is the reply.
 
 ## Reading them
@@ -26,8 +26,8 @@ they show the Agent that endpoint or Trigger runs.
 
 - Clicking a Notification marks it read and expands it; **Show more** and **Show
   less** toggle the full text.
-- **Open**, under the entry, takes you to the Chat or Trigger run the Agent
-  posted it from. A Notification posted outside either, or whose Chat has been
+- **Open**, under the entry, takes you to the Session or Trigger run the Agent
+  posted it from. A Notification posted outside either, or whose Session has been
   deleted or whose run has been pruned, has no **Open** link.
 - The close button in an entry's top-right corner dismisses it for the whole
   Workspace: the Notification is deleted, so it disappears for everyone. Read
@@ -46,7 +46,7 @@ text. That is deliberately narrow: a Notification is a line or two, not a
 report.
 
 <Callout type="info">
-  The same bell also carries **Organization Invitation** entries, which are not
+  The same bell also carries **Organization invitation** entries, which are not
   Agent Notifications — they take you to **My invitations** to accept or
   decline. They appear only once your account has redeemed an invitation link,
   or for the first admin account. See [Users &
@@ -57,7 +57,8 @@ report.
 
 Platypus posts a Notification whenever a Trigger run ends _Failed_. It names the
 Trigger, gives the run's error as the message, shows as from **Platypus**, and
-its **Open** link goes to the run's page. One is posted for each failed run, with
+its **Open** link goes to the run's Session, or to the run's page when it failed
+before starting. One is posted for each failed run, with
 no setting to turn them off; a Trigger that fails every hour posts every hour.
 A run that ends _Success_, is _Cancelled_, or is dropped by the [run
 limit](/building-with-platypus/triggers#run-limits) posts nothing.

@@ -29,3 +29,21 @@ release candidate). No fixed `0.31.x` release exists.
 apply to another version). After upgrading, run `pnpm drizzle-kit-push` twice
 against an up-to-date database; the second run must print "No changes
 detected". If it doesn't, re-create the patch for the new version.
+
+## `streamdown@2.7.1.patch`
+
+**Fixes:** scrolling over a Mermaid diagram zooming far too fast, especially
+on a trackpad.
+
+**Cause:** Streamdown's wheel handler adds or removes a fixed 10 points of zoom
+per wheel event, ignoring how far the wheel moved, and a trackpad sends dozens
+of events a second. It has no setting for this. The patch scales the zoom by
+the distance scrolled: about 16% per mouse wheel notch (100 px), with a
+stronger factor for a pinch, which browsers report as much smaller distances.
+
+**Upstream:** not reported. `2.8.4` still uses the fixed step.
+
+**Drop when:** a Streamdown release zooms by scroll distance. The patch is
+pinned to `2.7.1` and won't apply to another version, so re-create it on
+upgrade; "zooms a diagram by how far the wheel moves" in
+`apps/frontend/components/ai-elements/message.test.tsx` fails without it.

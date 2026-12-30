@@ -511,5 +511,44 @@ describe("Skill Routes", () => {
       ]);
       expect(fake.tables.skill[0]).toMatchObject({ name: "my-skill" });
     });
+
+    it("saves a skill an archived agent uses, and keeps it on that agent", async () => {
+      mockSession();
+      const fake = world({
+        rows: {
+          skill: [workspaceSkill()],
+          agent: [
+            {
+              id: "agent-1",
+              workspaceId,
+              skillIds: ["skill-1"],
+              archivedAt: null,
+            },
+            {
+              id: "agent-archived",
+              workspaceId,
+              skillIds: ["skill-1"],
+              archivedAt: new Date(),
+            },
+          ],
+        },
+      });
+
+      const read = await app.request(`${baseUrl}/skill-1`);
+      const { agentIds } = (await read.json()) as { agentIds: string[] };
+      expect(agentIds).toEqual(["agent-1"]);
+
+      const res = await send("PUT", `${baseUrl}/skill-1`, {
+        name: "renamed-skill",
+        description: skillDescription,
+        body: skillBody,
+        agentIds,
+      });
+      expect(res.status).toBe(200);
+      expect(fake.tables.agent.map((a) => a.skillIds)).toEqual([
+        ["skill-1"],
+        ["skill-1"],
+      ]);
+    });
   });
 });

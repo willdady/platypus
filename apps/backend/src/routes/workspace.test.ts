@@ -62,7 +62,6 @@ describe("Workspace Routes", () => {
     name: "WS 1",
     organizationId: "org-1",
     ownerId: "user-1",
-    providerSelfManagement: false,
     mcpSelfManagement: false,
     inboundTriggersAllowed: false,
     ...over,
@@ -100,7 +99,19 @@ describe("Workspace Routes", () => {
         ],
         ...rows,
       },
-      options.db,
+      {
+        ...options.db,
+        unique: {
+          ...options.db?.unique,
+          provider: [
+            ...(options.db?.unique?.provider ?? []),
+            {
+              name: "unique_provider_name_org",
+              columns: ["organizationId", "name"],
+            },
+          ],
+        },
+      },
     );
   };
 
@@ -220,7 +231,6 @@ describe("Workspace Routes", () => {
       apiMode: "responses" as const,
       searchSource: "native",
       modelIds: [{ id: "gpt-5" }],
-      taskModelId: "gpt-5",
       memoryExtractionModelId: "gpt-5",
     };
 
@@ -251,39 +261,239 @@ describe("Workspace Routes", () => {
       expect(created).not.toHaveProperty("sandbox");
       expect(fake.tables.provider.at(-1)).toMatchObject({
         name: "OpenAI",
-        workspaceId: created.id,
-        organizationId: null,
+        organizationId: "org-1",
       });
-      expect(fake.tables.attachment).toEqual([
-        expect.objectContaining({
-          workspaceId: created.id,
-          resourceType: "provider",
-          resourceId: "shared-1",
-        }),
-      ]);
+      expect(fake.tables.provider.at(-1)).not.toHaveProperty("workspaceId");
+      expect(fake.tables.attachment).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            workspaceId: created.id,
+            resourceType: "provider",
+            resourceId: "shared-1",
+          }),
+          expect.objectContaining({
+            workspaceId: created.id,
+            resourceType: "provider",
+            resourceId: fake.tables.provider.at(-1)!.id,
+          }),
+        ]),
+      );
+      expect(fake.tables.attachment).toHaveLength(2);
       expect(fake.tables.sandbox).toEqual([
         expect.objectContaining({ name: "Local", workspaceId: created.id }),
       ]);
     });
 
-    it("keeps the provisioned Provider's Job settings", async () => {
+    it("creates neither the Workspace nor the Provider when the Provider name is already used in the Organization", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({
+        role: "admin",
+        rows: {
+          provider: [
+            { ...sharedProviders.provider[0], name: "OpenAI" },
+            sharedProviders.provider[1],
+          ],
+        },
+      });
+
+      const res = await post(provisioned);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: [
+          {
+            path: ["provider", "name"],
+            message:
+              'A Provider named "OpenAI" already exists in this Organization',
+          },
+        ],
+      });
+      expect(fake.tables.workspace).toHaveLength(2);
+      expect(fake.tables.provider).toHaveLength(2);
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
+      expect(fake.tables.attachment ?? []).toEqual([]);
+    });
+
+    const memorySharedProviders = {
+      provider: [
+        {
+          id: "shared-memory",
+          organizationId: "org-1",
+          workspaceId: null,
+          name: "Shared Memory",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "gpt-5",
+          embeddingModelId: "text-embedding-3-small",
+        },
+        {
+          id: "shared-bare",
+          organizationId: "org-1",
+          workspaceId: null,
+          name: "Shared Bare",
+          providerType: "OpenAI",
+          memoryExtractionModelId: "",
+          embeddingModelId: null,
+        },
+      ],
+    };
+
+    it("turns Memory on with the Provider created in the same request", async () => {
       mockSession({ id: "user-1", role: "user" });
       const fake = world({ role: "admin", rows: sharedProviders });
-      const taskModelSettings = { reasoningThinking: false };
+
+      const res = await post({
+        name: "Remembering",
+        provider: {
+          ...provider,
+          embeddingModelId: "text-embedding-3-small",
+        },
+        memory: { source: "new" },
+      });
+
+      expect(res.status).toBe(201);
+      const createdProvider = fake.tables.provider.at(-1)!;
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body).toMatchObject({
+        memoryExtractionProviderId: createdProvider.id,
+        memoryEmbeddingProviderId: createdProvider.id,
+      });
+      expect(fake.tables.workspace.at(-1)).toMatchObject({
+        memoryExtractionProviderId: createdProvider.id,
+        memoryEmbeddingProviderId: createdProvider.id,
+      });
+    });
+
+    it("leaves the embedding Provider unset when the new Provider has no embedding model", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: sharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        provider,
+        memory: { source: "new" },
+      });
+
+      expect(res.status).toBe(201);
+      const createdProvider = fake.tables.provider.at(-1)!;
+      expect(await res.json()).toMatchObject({
+        memoryExtractionProviderId: createdProvider.id,
+        memoryEmbeddingProviderId: null,
+      });
+    });
+
+    it("turns Memory on with a chosen Shared Provider", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: memorySharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        sharedProviderIds: ["shared-memory", "shared-bare"],
+        memory: { source: "shared", providerId: "shared-memory" },
+      });
+
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({
+        memoryExtractionProviderId: "shared-memory",
+        memoryEmbeddingProviderId: "shared-memory",
+      });
+      expect(fake.tables.workspace.at(-1)).toMatchObject({
+        memoryExtractionProviderId: "shared-memory",
+        memoryEmbeddingProviderId: "shared-memory",
+      });
+    });
+
+    it("refuses Memory from a new Provider when the request creates none, writing nothing", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: memorySharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        memory: { source: "new" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(fake.queries.some((query) => query.kind === "insert")).toBe(false);
+      expect(fake.tables.workspace).toHaveLength(2);
+    });
+
+    it("refuses Memory from a Shared Provider that is not attached, writing nothing", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: memorySharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        sharedProviderIds: ["shared-bare"],
+        memory: { source: "shared", providerId: "shared-memory" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(fake.queries.some((query) => query.kind === "insert")).toBe(false);
+      expect(fake.tables.workspace).toHaveLength(2);
+    });
+
+    it("refuses Memory from the new Provider when it has no Memory extraction model, writing nothing", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      let insertedProviderId = "";
+      const fake = world({
+        role: "admin",
+        rows: sharedProviders,
+        db: {
+          onInsert: (table, row) => {
+            if (table === "provider") insertedProviderId = String(row.id);
+          },
+        },
+      });
+
+      const res = await post({
+        name: "Remembering",
+        provider: { ...provider, memoryExtractionModelId: "" },
+        memory: { source: "new" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: `Invalid memory provider settings: memoryExtractionProviderId ${insertedProviderId} does not have a memory extraction model configured`,
+      });
+      expect(fake.tables.workspace).toHaveLength(2);
+      expect(fake.tables.provider).toHaveLength(2);
+    });
+
+    it("refuses Memory from a Shared Provider with no Memory extraction model, writing nothing", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: memorySharedProviders });
+
+      const res = await post({
+        name: "Remembering",
+        sharedProviderIds: ["shared-bare"],
+        memory: { source: "shared", providerId: "shared-bare" },
+      });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error:
+          "Invalid memory provider settings: memoryExtractionProviderId shared-bare does not have a memory extraction model configured",
+      });
+      expect(fake.tables.workspace).toHaveLength(2);
+      expect(fake.tables.provider).toHaveLength(2);
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
+      expect(fake.tables.attachment ?? []).toEqual([]);
+    });
+
+    it("keeps the provisioned Provider's memory extraction Job settings", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin", rows: sharedProviders });
       const memoryExtractionModelSettings = { temperature: 0.1 };
 
       const res = await post({
         name: "Ready",
         provider: {
           ...provider,
-          taskModelSettings,
           memoryExtractionModelSettings,
         },
       });
 
       expect(res.status).toBe(201);
       expect(fake.tables.provider.at(-1)).toMatchObject({
-        taskModelSettings,
         memoryExtractionModelSettings,
       });
     });
@@ -517,18 +727,73 @@ describe("Workspace Routes", () => {
     const ownProvider = (over: Store[string][number] = {}) => ({
       id: "provider-1",
       providerType: "OpenAI",
-      organizationId: null,
-      workspaceId: "ws-1",
+      organizationId: "org-1",
       ...over,
     });
+
+    const ownAttachment = {
+      id: "att-provider-1",
+      workspaceId: "ws-1",
+      resourceType: "provider",
+      resourceId: "provider-1",
+    };
 
     const otherOrgProvider = {
       id: "provider-other-org",
       organizationId: "org-2",
-      workspaceId: null,
       memoryExtractionModelId: "model-x",
       embeddingModelId: "embed-x",
     };
+
+    it("lets the owner dismiss the Memory note", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world();
+
+      const res = await put({ memoryNoteDismissed: true });
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ memoryNoteDismissed: true });
+      expect(fake.tables.workspace[0]).toMatchObject({
+        memoryNoteDismissed: true,
+      });
+      expect(fake.tables.workspace[1]).not.toHaveProperty(
+        "memoryNoteDismissed",
+        true,
+      );
+    });
+
+    it("dismisses the Memory note without changing other settings", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({
+        role: "admin",
+        workspace: {
+          context: "Keep me",
+          memoryExtractionProviderId: "provider-1",
+          memoryEmbeddingProviderId: "provider-1",
+          mcpSelfManagement: true,
+          inboundTriggersAllowed: true,
+        },
+      });
+
+      const res = await put({
+        context: undefined,
+        memoryExtractionProviderId: undefined,
+        memoryEmbeddingProviderId: undefined,
+        mcpSelfManagement: undefined,
+        inboundTriggersAllowed: undefined,
+        memoryNoteDismissed: true,
+      });
+
+      expect(res.status).toBe(200);
+      expect(fake.tables.workspace[0]).toMatchObject({
+        context: "Keep me",
+        memoryExtractionProviderId: "provider-1",
+        memoryEmbeddingProviderId: "provider-1",
+        memoryNoteDismissed: true,
+        mcpSelfManagement: true,
+        inboundTriggersAllowed: true,
+      });
+    });
 
     it("should update workspace if owner", async () => {
       mockSession({ id: "user-1", role: "user" });
@@ -552,7 +817,6 @@ describe("Workspace Routes", () => {
       const fake = world();
 
       const res = await put({
-        providerSelfManagement: true,
         mcpSelfManagement: true,
         inboundTriggersAllowed: true,
       });
@@ -560,10 +824,19 @@ describe("Workspace Routes", () => {
       expect(res.status).toBe(200);
       expect(fake.tables.workspace[0]).toMatchObject({
         name: "My Workspace",
-        providerSelfManagement: false,
         mcpSelfManagement: false,
         inboundTriggersAllowed: false,
       });
+    });
+
+    it("refuses the removed providerSelfManagement field", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({ role: "admin" });
+
+      const res = await put({ providerSelfManagement: true });
+
+      expect(res.status).toBe(400);
+      expect(fake.tables.workspace[0]).toEqual(ws1());
     });
 
     it("lets an org admin set delegation flags", async () => {
@@ -607,22 +880,6 @@ describe("Workspace Routes", () => {
       },
     );
 
-    it.each(["provider-other-org", "no-such-provider"])(
-      "rejects task model provider %s with the same answer",
-      async (id) => {
-        mockSession({ id: "user-1", role: "user" });
-        const fake = world({ rows: { provider: [otherOrgProvider] } });
-
-        const res = await put({ taskModelProviderId: id });
-
-        expect(res.status).toBe(400);
-        expect(await res.json()).toEqual({
-          error: `Invalid task model provider: ${id} not found`,
-        });
-        expect(fake.tables.workspace[0]).toEqual(ws1());
-      },
-    );
-
     it.each([
       [
         "extraction",
@@ -638,7 +895,9 @@ describe("Workspace Routes", () => {
       "rejects a memory %s provider without the needed model",
       async (_kind, field, error) => {
         mockSession({ id: "user-1", role: "user" });
-        const fake = world({ rows: { provider: [ownProvider()] } });
+        const fake = world({
+          rows: { provider: [ownProvider()], attachment: [ownAttachment] },
+        });
 
         const res = await put({ [field]: "provider-1" });
 
@@ -651,7 +910,10 @@ describe("Workspace Routes", () => {
     it("names both memory providers when both are invalid", async () => {
       mockSession({ id: "user-1", role: "user" });
       const fake = world({
-        rows: { provider: [ownProvider(), otherOrgProvider] },
+        rows: {
+          provider: [ownProvider(), otherOrgProvider],
+          attachment: [ownAttachment],
+        },
       });
 
       const res = await put({
@@ -682,7 +944,12 @@ describe("Workspace Routes", () => {
       "accepts a workspace-visible memory %s provider that has the model",
       async (_kind, field, models) => {
         mockSession({ id: "user-1", role: "user" });
-        const fake = world({ rows: { provider: [ownProvider(models)] } });
+        const fake = world({
+          rows: {
+            provider: [ownProvider(models)],
+            attachment: [ownAttachment],
+          },
+        });
 
         const res = await put({ [field]: "provider-1" });
 
@@ -692,6 +959,25 @@ describe("Workspace Routes", () => {
         });
       },
     );
+
+    it("rejects a memory provider attached only to another Workspace", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({
+        rows: {
+          provider: [ownProvider({ memoryExtractionModelId: "model-x" })],
+          attachment: [{ ...ownAttachment, workspaceId: "ws-2" }],
+        },
+      });
+
+      const res = await put({ memoryExtractionProviderId: "provider-1" });
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error:
+          "Invalid memory provider settings: memoryExtractionProviderId provider-1 not found",
+      });
+      expect(fake.tables.workspace[0]).toEqual(ws1());
+    });
   });
 
   describe("DELETE /organizations/:orgId/workspaces/:workspaceId", () => {
@@ -711,12 +997,40 @@ describe("Workspace Routes", () => {
       ).toEqual(["trigger", "agent", "workspace"]);
     });
 
+    it("leaves the Workspace's Providers in the Organization and deletes no Provider rows", async () => {
+      mockSession({ id: "user-1", role: "user" });
+      const fake = world({
+        rows: {
+          provider: [{ id: "provider-1", organizationId: "org-1" }],
+          attachment: [
+            {
+              id: "att-provider-1",
+              workspaceId: "ws-1",
+              resourceType: "provider",
+              resourceId: "provider-1",
+            },
+          ],
+        },
+      });
+
+      const res = await app.request("/organizations/org-1/workspaces/ws-1", {
+        method: "DELETE",
+      });
+
+      expect(res.status).toBe(200);
+      expect(fake.tables.provider.map((p) => p.id)).toContain("provider-1");
+      expect(
+        fake.queries.some((q) => q.kind === "delete" && q.table === "provider"),
+      ).toBe(false);
+    });
+
     describe("stored files", () => {
       useTempDiskStorage();
 
       const inside = [
         "org-1/ws-1/chat-1/msg-1/0-aaaaaaaa.png",
         "org-1/ws-1/chat-2/msg-1/0-bbbbbbbb.png",
+        "org-1/ws-1/del-1/msg-1/0-dddddddd.png",
       ];
       const avatar = "agents/agent-1/avatar-a.webp";
       const outside = [
@@ -766,6 +1080,22 @@ describe("Workspace Routes", () => {
         }
       });
 
+      it("removes a delegated Session's files with its Workspace, and leaves another Workspace's alone", async () => {
+        mockSession({ id: "user-1", role: "user" });
+        seed();
+        const delegated = "org-1/ws-1/del-1/msg-1/0-dddddddd.png";
+        const other = "org-1/ws-10/del-2/msg-1/0-eeeeeeee.png";
+        await putStoredFiles([delegated, other]);
+
+        const res = await app.request("/organizations/org-1/workspaces/ws-1", {
+          method: "DELETE",
+        });
+
+        expect(res.status).toBe(200);
+        expect(await isStored(delegated)).toBe(false);
+        expect(await isStored(other)).toBe(true);
+      });
+
       it("leaves storage untouched when the DB delete fails", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed({
@@ -789,10 +1119,10 @@ describe("Workspace Routes", () => {
         }
       });
 
-      it("cancels a live Chat run, waits for it to stop, then clears everything it wrote", async () => {
+      it("cancels a live Session run, waits for it to stop, then clears everything it wrote", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
-        fake.tables.chat = [
+        fake.tables.agent_session = [
           {
             id: "chat-live",
             workspaceId: "ws-1",
@@ -813,7 +1143,7 @@ describe("Workspace Routes", () => {
             );
             void putStoredFiles([duringGrace]).then(() => {
               stopped = true;
-              fake.tables.chat[0].status = "cancelled";
+              fake.tables.agent_session[0].status = "cancelled";
             });
           }, 30);
           return Promise.resolve();
@@ -825,7 +1155,9 @@ describe("Workspace Routes", () => {
 
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ message: "Workspace deleted" });
-        expect(mockCancelRun).toHaveBeenCalledWith("chat-live");
+        expect(mockCancelRun).toHaveBeenCalledWith("chat-live", {
+          workspaceId: "ws-1",
+        });
         expect(stopped).toBe(true);
         expect(deletedBeforeStop).toBe(false);
         expect(await isStored(duringGrace)).toBe(false);
@@ -863,14 +1195,16 @@ describe("Workspace Routes", () => {
         expect(res.status).toBe(200);
         expect(await res.json()).toEqual({ message: "Workspace deleted" });
         expect(stopped).toBe(true);
-        expect(mockCancelRun).toHaveBeenCalledWith("run-live");
+        expect(mockCancelRun).toHaveBeenCalledWith("run-live", {
+          workspaceId: "ws-1",
+        });
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
 
-      it("cancels a live A2A Task by its Chat turn and waits for it to stop", async () => {
+      it("cancels a live A2A Task by its Turn and waits for it to stop", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
-        fake.tables.chat = [
+        fake.tables.agent_session = [
           {
             id: "chat-a2a",
             workspaceId: "ws-1",
@@ -882,7 +1216,7 @@ describe("Workspace Routes", () => {
         fake.tables.a2a_task = [
           {
             id: "task-1",
-            chatId: "chat-a2a",
+            agentSessionId: "chat-a2a",
             messageId: "msg-a",
             state: null,
           },
@@ -890,10 +1224,10 @@ describe("Workspace Routes", () => {
         let stopped = false;
         mockCancelRun.mockImplementation((runId: string, options?: unknown) => {
           expect(runId).toBe("chat-a2a");
-          expect(options).toEqual({ turnId: "msg-a" });
+          expect(options).toEqual({ turnId: "msg-a", workspaceId: "ws-1" });
           setTimeout(() => {
             stopped = true;
-            fake.tables.chat[0].status = "cancelled";
+            fake.tables.agent_session[0].status = "cancelled";
           }, 30);
           return Promise.resolve();
         });
@@ -907,14 +1241,15 @@ describe("Workspace Routes", () => {
         expect(stopped).toBe(true);
         expect(mockCancelRun).toHaveBeenCalledWith("chat-a2a", {
           turnId: "msg-a",
+          workspaceId: "ws-1",
         });
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
 
-      it("does not cancel a Chat run whose heartbeat has gone stale", async () => {
+      it("does not cancel a Session run whose heartbeat has gone stale", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
-        fake.tables.chat = [
+        fake.tables.agent_session = [
           {
             id: "chat-stale",
             workspaceId: "ws-1",
@@ -934,7 +1269,7 @@ describe("Workspace Routes", () => {
         expect(fake.tables.workspace.map((row) => row.id)).toEqual(["ws-10"]);
       });
 
-      it("does not wait for a Trigger run that never started a Chat", async () => {
+      it("does not wait for a Trigger run that never started a Session", async () => {
         mockSession({ id: "user-1", role: "user" });
         const fake = seed();
         fake.tables.trigger = [{ id: "t-1", workspaceId: "ws-1" }];

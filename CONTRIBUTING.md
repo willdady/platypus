@@ -68,7 +68,7 @@ This is the from-source workflow for contributors. (To simply run Platypus, use 
 
 5. **Sign in** at `http://localhost:3001` using the admin credentials from your `.env`.
 
-6. **Optionally, run the end-to-end smoke test** (with `pnpm dev` running). It signs in, sends a chat to a stub model and waits for the streamed reply, in a throwaway Organization it deletes afterwards. Install Chromium once with `pnpm exec playwright install chromium`; set `FRONTEND_URL` / `BACKEND_URL` if you don't use `localhost`.
+6. **Optionally, run the end-to-end smoke test** (with `pnpm dev` running). It signs in, opens a session, sends a message to a stub model and waits for the streamed reply, in a throwaway Organization it deletes afterwards. Install Chromium once with `pnpm exec playwright install chromium`; set `FRONTEND_URL` / `BACKEND_URL` if you don't use `localhost`.
 
    ```bash
    pnpm smoke
@@ -106,7 +106,7 @@ All branches must use one of the following prefixes:
 
 ```
 feature/user-authentication
-fix/memory-leak-in-chat
+fix/memory-leak-in-session
 chore/update-dependencies
 ```
 
@@ -129,7 +129,7 @@ translation.
 ```
 feat: add user authentication
 feat(backend): implement JWT token refresh
-fix: resolve memory leak in chat component
+fix: resolve memory leak in session component
 fix(frontend): correct workspace navigation
 chore: update dependencies
 chore(tests): add missing test coverage

@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({
 
 import { RouteError } from "./route-error";
 import { WorkspaceNotFound } from "./workspace-not-found";
+import { SessionNotFound } from "./session-not-found";
 import { OrgSettingsNotFound } from "./org-settings-not-found";
 
 afterEach(() => setErrorReporter(null));
@@ -47,6 +48,20 @@ describe("WorkspaceNotFound", () => {
     expect(
       screen.getByRole("link", { name: "Back to Organization" }),
     ).toHaveAttribute("href", "/org1");
+  });
+});
+
+describe("SessionNotFound", () => {
+  it("says the Session is gone and links back to the Workspace home", () => {
+    render(<SessionNotFound />);
+
+    expect(screen.getByText("Session not found")).toBeInTheDocument();
+    expect(
+      screen.getByText("This session doesn't exist. It may have been deleted."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to Workspace" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1");
   });
 });
 

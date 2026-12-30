@@ -111,14 +111,14 @@ describe("RowActionsMenu", () => {
       <RowActionsMenu
         name="Nina"
         actions={[pin]}
-        remove={{ onSelect, label: "Remove from Org" }}
+        remove={{ onSelect, label: "Remove from org" }}
       />,
     );
     await openDropdownMenu();
 
-    expect(menuItemLabels()).toEqual(["Pin", "Remove from Org"]);
+    expect(menuItemLabels()).toEqual(["Pin", "Remove from org"]);
     expect(
-      screen.getByRole("menuitem", { name: "Remove from Org" }),
+      screen.getByRole("menuitem", { name: "Remove from org" }),
     ).toHaveAttribute("data-variant", "destructive");
     expect(screen.getByRole("separator")).toBeInTheDocument();
   });

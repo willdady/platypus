@@ -5,7 +5,7 @@ name: Install Script
 # the real published images and brings up the whole stack.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/v5.0]
     paths:
       - "apps/website/public/install.sh"
       - ".github/workflows/install-script.yml"
@@ -155,11 +155,76 @@ jobs:
           grep -q '^      chat.example.com {$' "$dir/compose.override.yaml"
           grep -q "^FRONTEND_URL='https://chat.example.com'$" "$dir/.env"
           grep -q "^BACKEND_URL='https://chat.example.com/api'$" "$dir/.env"
-          grep -q "^ALLOWED_ORIGINS='https://chat.example.com'$" "$dir/.env"
+          if grep -q '^ALLOWED_ORIGINS=' "$dir/.example.env"; then
+            grep -q "^ALLOWED_ORIGINS='https://chat.example.com'$" "$dir/.env"
+          fi
           test "$(stat -c %a "$dir/.env")" = 600
           ! grep -q '^AUTH_COOKIE_DOMAIN=' "$dir/.env"
           # The real Compose validates the generated file, including !reset.
           (cd "$dir" && docker compose config >/dev/null)
+
+  example-env-allowed-origins:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # The installer also serves older releases whose .example.env still has
+      # ALLOWED_ORIGINS, and 5.0 releases whose .example.env leaves it out.
+      - name: Install with and without an ALLOWED_ORIGINS line
+        run: |
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          cat > "$bin/docker" <<'STUB'
+          #!/usr/bin/env bash
+          case "$*" in
+            "compose version --short") echo "2.24.0" ;;
+            "compose version") echo "Docker Compose version v2.24.0" ;;
+            "info") exit 0 ;;
+            "volume inspect"*) exit 1 ;;
+            "compose up"*) exit 0 ;;
+            *) exit 0 ;;
+          esac
+          STUB
+          cat > "$bin/curl" <<'STUB'
+          #!/usr/bin/env bash
+          out=""
+          url=""
+          while [[ $# -gt 0 ]]; do
+            case "$1" in
+              -o) out="$2"; shift 2 ;;
+              -*) shift ;;
+              *) url="$1"; shift ;;
+            esac
+          done
+          case "$url" in
+            */compose.yaml) cp "$FIXTURE_DIR/compose.yaml" "$out" ;;
+            */.example.env) cp "$FIXTURE_DIR/.example.env" "$out" ;;
+            *) echo "unexpected curl call: $url" >&2; exit 1 ;;
+          esac
+          STUB
+          chmod +x "$bin/docker" "$bin/curl"
+
+          install_with_fixture() {
+            fixture="$RUNNER_TEMP/$1"
+            mkdir -p "$fixture"
+            cp compose.yaml "$fixture/compose.yaml"
+            if [ "$2" = "with-line" ]; then
+              { cat .example.env; printf '\nALLOWED_ORIGINS="http://localhost:3000"\n'; } > "$fixture/.example.env"
+            else
+              cp .example.env "$fixture/.example.env"
+            fi
+            PATH="$bin:$PATH" FIXTURE_DIR="$fixture" PLATYPUS_VERSION=5.0.0 \
+              PLATYPUS_DOMAIN=chat.example.com PLATYPUS_DIR="$RUNNER_TEMP/$1-install" \
+              bash < apps/website/public/install.sh
+          }
+
+          install_with_fixture with-allowed-origins with-line
+          grep -q "^ALLOWED_ORIGINS='https://chat.example.com'$" "$RUNNER_TEMP/with-allowed-origins-install/.env"
+
+          install_with_fixture without-allowed-origins without-line
+          ! grep -q "^ALLOWED_ORIGINS=" "$RUNNER_TEMP/without-allowed-origins-install/.env"
+          grep -q "^FRONTEND_URL='https://chat.example.com'$" "$RUNNER_TEMP/without-allowed-origins-install/.env"
 
   end-to-end:
     runs-on: ubuntu-latest

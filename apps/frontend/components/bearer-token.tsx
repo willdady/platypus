@@ -15,7 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TableCell } from "@/components/ui/table";
-import { formatDateTime } from "@/lib/format-date";
+import { formatDate, formatDateTime } from "@/lib/format-date";
 import { TOKEN_STATUS_LABELS, TOKEN_STATUS_VARIANTS } from "@/lib/bearer-token";
 
 export function TokenDialog({
@@ -49,7 +49,7 @@ export function TokenDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <Alert>
+        <Alert variant="warning">
           <TriangleAlert />
           <AlertTitle>Shown only once</AlertTitle>
           <AlertDescription>{lostHint}</AlertDescription>
@@ -77,6 +77,20 @@ export function TokenTime({ value }: { value: string | null }) {
   );
 }
 
+// why: a table column has no room for the time, so it moves to the hover title
+export function TokenDate({ value }: { value: string | null }) {
+  return value ? (
+    <time
+      dateTime={new Date(value).toISOString()}
+      title={formatDateTime(value)}
+    >
+      {formatDate(value)}
+    </time>
+  ) : (
+    <>Never</>
+  );
+}
+
 export function TokenCells({
   token,
 }: {
@@ -92,7 +106,7 @@ export function TokenCells({
       <TableCell>
         {token.tokenExpiresAt ? (
           <div className="flex flex-col gap-1">
-            <TokenTime value={token.tokenExpiresAt} />
+            <TokenDate value={token.tokenExpiresAt} />
             {(token.tokenStatus === "expiring" ||
               token.tokenStatus === "expired") && (
               <Badge
@@ -108,10 +122,10 @@ export function TokenCells({
         )}
       </TableCell>
       <TableCell>
-        <TokenTime value={token.lastUsedAt} />
+        <TokenDate value={token.lastUsedAt} />
       </TableCell>
       <TableCell>
-        <TokenTime value={token.lastRejectedAt} />
+        <TokenDate value={token.lastRejectedAt} />
       </TableCell>
     </>
   );

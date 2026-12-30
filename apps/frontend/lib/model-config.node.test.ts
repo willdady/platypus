@@ -22,7 +22,6 @@ function provider(modelIds: unknown, over: Partial<Provider> = {}) {
     apiMode: "chat",
     searchSource: "native",
     modelIds,
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
     createdAt: new Date(),
     updatedAt: new Date(),

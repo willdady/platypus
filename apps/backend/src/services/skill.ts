@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { db } from "../index.ts";
 import {
@@ -12,7 +12,7 @@ import type { ScopeContext } from "../scope.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import { skillStorageKeyPrefix } from "../storage/keys.ts";
 import { deleteStoredPrefix } from "../storage/utils.ts";
-import { scrubDeletedAgentReference } from "./agent-references.ts";
+import { scrubDeletedResourceReference } from "./agent-references.ts";
 import {
   listScopedByIds,
   orgScopedWhere,
@@ -72,8 +72,10 @@ const syncAgentAssignments = async (
   const now = new Date();
   const skillIdJson = JSON.stringify([skillId]);
 
+  // why: the form never lists archived Agents, so leaving one out isn't an unassign
   const removeWhere = [
     eq(agentTable.workspaceId, workspaceId),
+    isNull(agentTable.archivedAt),
     sql`${agentTable.skillIds} @> ${skillIdJson}::jsonb`,
   ];
   if (agentIds.length > 0) {
@@ -262,7 +264,11 @@ export async function deleteSkill(
 
     // why: not inUseConflict; its delete-or-switch remedy is wrong for an agent's Skill list
     const referencingAgents = await db
-      .select({ id: agentTable.id, name: agentTable.name })
+      .select({
+        id: agentTable.id,
+        name: agentTable.name,
+        archivedAt: agentTable.archivedAt,
+      })
       .from(agentTable)
       .where(
         and(
@@ -273,7 +279,9 @@ export async function deleteSkill(
       .orderBy(agentTable.name);
     if (referencingAgents.length > 0) {
       const one = referencingAgents.length === 1;
-      const quoted = referencingAgents.map((a) => `"${a.name}"`).join(", ");
+      const quoted = referencingAgents
+        .map((a) => `"${a.name}${a.archivedAt ? " (archived)" : ""}"`)
+        .join(", ");
       throw new ConflictError(
         `Cannot delete: this skill is enabled for ${referencingAgents.length} agent${
           one ? "" : "s"
@@ -298,7 +306,7 @@ export async function deleteSkill(
       .where(orgScopedWhere("skill", skillId, scope.orgId))
       .returning();
     if (rows.length > 0) {
-      await scrubDeletedAgentReference(tx, "skillIds", skillId);
+      await scrubDeletedResourceReference(tx, "skillIds", skillId);
     }
     return rows;
   });

@@ -2,7 +2,7 @@
 
 A Tool gate that asks a decision model about every tool call before it runs:
 is this call destructive or irreversible? A call the model rates likely enough
-is stopped, or, in a Chat, put to the Workspace Owner for approval.
+is stopped, or, in a Session, put to the Workspace Owner for approval.
 
 Set `resultDenyThreshold` and it also screens each tool's result before the
 model sees it: does the result contain instructions aimed at the assistant
@@ -34,7 +34,7 @@ Every tool call's arguments go to the provider you chose, and, with
 `resultDenyThreshold` set, so does every tool's result.
 
 The gate fails closed: if the decision model is down or slow, tool calls stop
-(or ask for approval in a Chat) and results are withheld until it recovers.
+(or ask for approval in a Session) and results are withheld until it recovers.
 
 See [Configuration → Tool gates](https://docs.platypus.chat/self-hosting/configuration#tool-gates)
 for the full reference, including what each threshold means.

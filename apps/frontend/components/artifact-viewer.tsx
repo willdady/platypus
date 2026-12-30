@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { Agent, ArtifactType } from "@platypus/schemas";
+import type { ArtifactType } from "@platypus/schemas";
 import {
   CopyIcon,
   DownloadIcon,
@@ -11,10 +11,8 @@ import {
   Minimize2Icon,
   XIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { workspaceRoutes } from "@/lib/routes";
 import {
   Select,
   SelectContent,
@@ -26,6 +24,7 @@ import { copyWithToast } from "@/lib/clipboard";
 import { formatDateTime } from "@/lib/format-date";
 import { artifactTypeLabel } from "@/lib/artifact-file";
 import { downloadArtifactContent } from "@/lib/artifact-download";
+import { workspaceRoutes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import {
   isArtifactDeleted,
@@ -36,7 +35,6 @@ import { ArtifactMarkdown, fencedCode } from "./artifact-markdown";
 import { ArtifactPreviewFrame } from "./artifact-preview-frame";
 import { IconAction } from "./icon-action";
 import { ArtifactCreatedBy } from "./artifact-created-by";
-import { useScopedList } from "@/hooks/use-scoped-list";
 import { isFramedArtifactType } from "@/lib/artifact-frame";
 import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -95,8 +93,7 @@ export function ArtifactViewer({
   tab,
   onTabChange,
   onVersionChange,
-  showSourceChat = false,
-  showCreator = false,
+  showOrigin = false,
 }: {
   orgId: string;
   workspaceId: string;
@@ -106,10 +103,8 @@ export function ArtifactViewer({
   onClose?: () => void;
   fullScreen?: ArtifactFullScreen;
   className?: string;
-  // why: only the detail screen offers a way back to the Chat that made the Artifact
-  showSourceChat?: boolean;
-  // why: only the detail screen names the creating Agent; the Chat panel stays as before
-  showCreator?: boolean;
+  // why: only the detail screen names the creating Agent and links to the source Session; the Session panel already sits beside it
+  showOrigin?: boolean;
   // why: the parent owns the tab when it passes one, so the URL can carry it
   tab?: ArtifactTab;
   onTabChange?: (tab: ArtifactTab) => void;
@@ -138,15 +133,7 @@ export function ArtifactViewer({
     selected,
   );
   const { data: versions } = useArtifactVersions(scope, artifactId);
-  const createdByAgentId = data?.artifact.createdByAgentId;
-  const { results: agents } = useScopedList<Agent>(
-    "agents",
-    showCreator && createdByAgentId ? scope : null,
-  );
-  const createdByAgent =
-    showCreator && createdByAgentId
-      ? agents.find((agent) => agent.id === createdByAgentId)
-      : undefined;
+  const createdByName = showOrigin ? data?.artifact.createdByAgentName : null;
 
   if (error && isArtifactDeleted(error)) {
     return (
@@ -220,25 +207,21 @@ export function ArtifactViewer({
               </span>
             )}
             {!isLatest && <Badge variant="outline">Read-only</Badge>}
-            <ArtifactCreatedBy
-              agent={createdByAgent}
-              orgId={orgId}
-              workspaceId={workspaceId}
-            />
+            <ArtifactCreatedBy name={createdByName} />
           </span>
         }
         actions={
           <>
-            {showSourceChat && artifact.sourceChatId ? (
+            {showOrigin && artifact.sourceAgentSessionId && (
               <IconAction
-                label="Open source Chat"
-                href={workspaceRoutes(orgId, workspaceId).chat.detail(
-                  artifact.sourceChatId,
+                label="Open session"
+                href={workspaceRoutes(orgId, workspaceId).sessions.detail(
+                  artifact.sourceAgentSessionId,
                 )}
               >
                 <MessageSquareIcon />
               </IconAction>
-            ) : null}
+            )}
             <IconAction
               label="Copy Artifact source"
               onClick={() => void copyWithToast(current.content, "Copied")}
@@ -309,7 +292,7 @@ export function ArtifactViewer({
   }
 
   if (live) {
-    const title = live.title?.trim() || "Creating Artifact…";
+    const title = live.title?.trim() || "Creating Artifact...";
 
     return (
       <ArtifactFrame
@@ -339,7 +322,7 @@ export function ArtifactViewer({
         {live.content === "" ? (
           <div className="p-4">
             <ListState variant="empty">
-              Waiting for the Agent to write this Artifact…
+              Waiting for the Agent to write this Artifact...
             </ListState>
           </div>
         ) : (
@@ -523,31 +506,24 @@ function ArtifactFrame({
           <div className="-my-1.5 flex shrink-0 items-center gap-1">
             {actions}
             {fullScreen && (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                className="hidden lg:inline-flex"
-                aria-label={
+              <IconAction
+                label={
                   fullScreen.active ? "Exit full screen" : "View full screen"
                 }
                 onClick={fullScreen.onToggle}
               >
                 {fullScreen.active ? <Minimize2Icon /> : <Maximize2Icon />}
-              </Button>
+              </IconAction>
             )}
             {onClose && (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                // why: below lg Exit full screen is hidden, so Close stays there
+              <IconAction
+                label="Close Artifact"
+                // why: below lg the panel covers the Session either way, so Close stays there
                 className={fullScreen?.active ? "lg:hidden" : undefined}
-                aria-label="Close Artifact"
                 onClick={onClose}
               >
                 <XIcon />
-              </Button>
+              </IconAction>
             )}
           </div>
         </div>

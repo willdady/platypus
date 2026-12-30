@@ -5,17 +5,25 @@ import {
   organization as organizationTable,
   user as userTable,
 } from "../db/schema.ts";
-import { eq, and } from "drizzle-orm";
+import { eq, and, gt } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import { userOf } from "../middleware/authorization.ts";
 import type { Variables } from "../server.ts";
 import { acceptInvitationForUser } from "../services/invitation-accept.ts";
+import { isInvitationLive } from "../services/invitation-liveness.ts";
 import { acceptResultResponse } from "./invitation-accept-response.ts";
 import { NotFoundError } from "../errors.ts";
 
 const userInvitation = new Hono<{ Variables: Variables }>();
 
 const NOT_FOUND_ERROR = "Invitation not found or already processed";
+
+const ownedPendingInvitation = (invitationId: string, email: string) =>
+  and(
+    eq(invitationTable.id, invitationId),
+    eq(invitationTable.email, email),
+    eq(invitationTable.status, "pending"),
+  );
 
 userInvitation.get("/", requireAuth, async (c) => {
   const user = userOf(c);
@@ -50,7 +58,7 @@ userInvitation.get("/", requireAuth, async (c) => {
       ),
     );
 
-  const activeResults = results.filter((r) => new Date(r.expiresAt) > now);
+  const activeResults = results.filter((r) => isInvitationLive(r, now));
 
   return c.json({ results: activeResults });
 });
@@ -74,14 +82,23 @@ userInvitation.post("/:invitationId/decline", requireAuth, async (c) => {
     return c.json({ error: NOT_FOUND_ERROR }, 404);
   }
 
+  const [invitation] = await db
+    .select()
+    .from(invitationTable)
+    .where(ownedPendingInvitation(invitationId, user.email))
+    .limit(1);
+
+  if (!invitation || !isInvitationLive(invitation)) {
+    return c.json({ error: NOT_FOUND_ERROR }, 404);
+  }
+
   const result = await db
     .update(invitationTable)
     .set({ status: "declined" })
     .where(
       and(
-        eq(invitationTable.id, invitationId),
-        eq(invitationTable.email, user.email),
-        eq(invitationTable.status, "pending"),
+        ownedPendingInvitation(invitationId, user.email),
+        gt(invitationTable.expiresAt, new Date()),
       ),
     )
     .returning();

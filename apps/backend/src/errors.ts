@@ -1,5 +1,5 @@
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { FileValidationError } from "./services/file-gate.ts";
+import { FileValidationError } from "./file-validation-error.ts";
 
 export class NotFoundError extends Error {
   constructor(message = "Not found") {

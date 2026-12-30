@@ -10,7 +10,6 @@ import type {
   attachmentCreateSchema,
   blueprintCreateSchema,
   blueprintUpdateSchema,
-  chatUpdateSchema,
   contextCreateSchema,
   contextUpdateSchema,
   invitationCreateSchema,
@@ -29,6 +28,8 @@ import type {
   skillUpdateSchema,
   triggerCreateSchema,
   triggerUpdateSchema,
+  userFactCreateSchema,
+  userFactUpdateSchema,
   webhookCreateSchema,
   webhookUpdateSchema,
   workspaceCreateSchema,
@@ -63,7 +64,6 @@ type EntityRequestSchemas = {
     create: typeof kanbanBoardCreateSchema;
     update: typeof kanbanBoardUpdateSchema;
   };
-  chat: { update: typeof chatUpdateSchema };
   invitations: { create: typeof invitationCreateSchema };
   mcps: { create: typeof mcpCreateSchema; update: typeof mcpUpdateSchema };
   members: { update: typeof organizationMemberUpdateSchema };
@@ -87,6 +87,10 @@ type EntityRequestSchemas = {
   triggers: {
     create: typeof triggerCreateSchema;
     update: typeof triggerUpdateSchema;
+  };
+  "user-facts": {
+    create: typeof userFactCreateSchema;
+    update: typeof userFactUpdateSchema;
   };
   "users/me/contexts": {
     create: typeof contextCreateSchema;
@@ -240,8 +244,10 @@ export function organizationEntity(orgId: string): string {
 export function attachmentsEntity(
   resourceType: AttachmentResourceType,
   resourceId: string,
+  options?: { includeMissing?: boolean },
 ): string {
   const query = new URLSearchParams({ resourceType, resourceId });
+  if (options?.includeMissing) query.set("includeMissing", "true");
   return `attachments?${query.toString()}`;
 }
 
@@ -252,9 +258,14 @@ export async function attachResource(
   scope: WorkspaceScope,
   resourceType: AttachmentResourceType,
   resourceId: string,
+  options?: { includeNeeds?: boolean },
 ): Promise<WriteOutcome<unknown>> {
   return writeEntity(backendUrl, "attachments", scope, {
-    data: { resourceType, resourceId },
+    data: {
+      resourceType,
+      resourceId,
+      ...(options?.includeNeeds ? { includeNeeds: true } : {}),
+    },
   });
 }
 
@@ -269,15 +280,38 @@ export async function detachResource(
   });
 }
 
-export function chatListEntity(params?: {
+export function agentSessionListEntity(params?: {
+  readonly agentId?: string;
+  readonly kind?:
+    "interactive" | "a2a" | "delegated" | "trigger_run" | "automated";
+  readonly parentAgentSessionId?: string;
+  readonly status?: "running";
   readonly limit?: number;
-  readonly search?: string;
+  readonly offset?: number;
 }): string {
   const query = new URLSearchParams();
+  if (params?.agentId) query.set("agentId", params.agentId);
+  if (params?.kind) query.set("kind", params.kind);
+  if (params?.parentAgentSessionId) {
+    query.set("parentAgentSessionId", params.parentAgentSessionId);
+  }
+  if (params?.status) query.set("status", params.status);
   if (params?.limit !== undefined) query.set("limit", String(params.limit));
-  if (params?.search) query.set("search", params.search);
+  if (params?.offset !== undefined) query.set("offset", String(params.offset));
   const suffix = query.toString();
-  return suffix ? `chat?${suffix}` : "chat";
+  return suffix ? `sessions?${suffix}` : "sessions";
+}
+
+// why: whoever can't start a Session with the Agent gets the latest of any kind, or one used only over A2A would look unused
+export function latestAgentSessionEntity(
+  agentId: string,
+  canStartSession: boolean,
+): string {
+  return agentSessionListEntity({
+    agentId,
+    kind: canStartSession ? "interactive" : undefined,
+    limit: 1,
+  });
 }
 
 export function triggerListEntity(params?: {
@@ -301,6 +335,19 @@ export function matchesCollection(
   scope: Scope,
 ): boolean {
   return matchesUrlKey(key, scopedUrl(backendUrl, entity, scope));
+}
+
+// why: list queries share the collection's URL with a query string, but item keys add a slash
+export function matchesCollectionList(
+  key: unknown,
+  backendUrl: string,
+  entity: string,
+  scope: Scope,
+): boolean {
+  const base = scopedUrl(backendUrl, entity, scope);
+  return (
+    typeof key === "string" && (key === base || key.startsWith(`${base}?`))
+  );
 }
 
 export function errorMessage(body: unknown): string | undefined {
@@ -327,6 +374,7 @@ async function performWrite<TResult, TData>(
   data: TData | undefined,
   revalidateKeys: readonly string[],
   extraHeaders?: Record<string, string>,
+  keepalive?: boolean,
 ): Promise<WriteOutcome<TResult>> {
   const json =
     data !== undefined &&
@@ -346,6 +394,7 @@ async function performWrite<TResult, TData>(
           : json
             ? JSON.stringify(data)
             : (data as Blob | FormData),
+      ...(keepalive ? { keepalive: true } : {}),
     });
   } catch {
     return { outcome: "error", message: "Network request failed" };
@@ -441,18 +490,20 @@ export type WriteAtOptions<TData> = {
   readonly data?: TData;
   readonly revalidateKeys?: readonly string[];
   readonly headers?: Record<string, string>;
+  readonly keepalive?: boolean;
 };
 
 export async function writeAt<TResult = unknown, TData = unknown>(
   url: string,
   options: WriteAtOptions<TData>,
 ): Promise<WriteOutcome<TResult>> {
-  const { method, data, revalidateKeys = [], headers } = options;
+  const { method, data, revalidateKeys = [], headers, keepalive } = options;
   return performWrite<TResult, TData>(
     url,
     method,
     data,
     revalidateKeys,
     headers,
+    keepalive,
   );
 }

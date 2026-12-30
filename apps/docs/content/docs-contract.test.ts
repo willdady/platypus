@@ -40,9 +40,7 @@ import {
   a2aTokenSchema,
   agentSchema,
   artifactSchema,
-  chatSchema,
   invitationRedemptionRegisterSchema,
-  DEFAULT_DIRECT_MAX_STEPS,
   inboundTriggerInputSchema,
   DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
   kanbanBoardSchema,
@@ -52,9 +50,12 @@ import {
   MAX_PLUGIN_NAME_LENGTH,
   MAX_PLUGIN_TOOL_NAME_LENGTH,
   mcpSchema,
+  PROVIDER_NAME_MAX_LENGTH,
   modelConfigSchema,
   REASONING_MAP_MAX_BYTES,
   RUN_EVENT_ERROR_MAX_BYTES,
+  USER_FACT_MAX_PER_WORKSPACE,
+  USER_FACT_TEXT_MAX_LENGTH,
   skillSchema,
   TOOL_NAME_NAMESPACE_SEPARATOR,
   TOOL_NAME_PATTERN,
@@ -62,9 +63,6 @@ import {
   TOOL_CLEARING_BATCH,
   TOOL_RESULT_CLEARING_KEEP_RECENT,
   TOOL_RESULT_CLEARING_THRESHOLD,
-  WORKSPACE_MAX_DAILY_SUMMARIES_MAX,
-  WORKSPACE_MAX_DAILY_SUMMARIES_MIN,
-  DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES,
   triggerBaseSchema,
   eventTriggerEventSchema,
   webhookEventDataSchemas,
@@ -291,13 +289,25 @@ const REMOVED_VARS = new Set<string>([]);
 
 /**
  * Real variables that no `.example.env` ships, so the reference page is their
- * only home. The first is read by the frontend's dev server (`next.config.ts`)
- * and is not something a deployment normally sets.
- * `NODE_ENV` is set by the backend image, not in `.env`.
+ * only home. `ALLOWED_DEV_ORIGINS` is read by the frontend's dev server
+ * (`next.config.ts`); `NODE_ENV` is set by the backend image. The tuning
+ * variables are kept out of the example files because they are internal values
+ * a deployment rarely has a reason to change.
  */
 const VARS_WITHOUT_ENV_EXAMPLE_ENTRY = new Set([
   "ALLOWED_DEV_ORIGINS",
+  "ALLOWED_ORIGINS",
   "NODE_ENV",
+  "DATABASE_POOL_MAX",
+  "SCHEDULE_MAX_CONCURRENT",
+  "MAX_AUTOMATIC_TURNS",
+  "CHAT_PER_STEP_TIMEOUT_MS",
+  "CHAT_PER_RUN_TIMEOUT_MS",
+  "TRIGGER_PER_STEP_TIMEOUT_MS",
+  "TRIGGER_PER_RUN_TIMEOUT_MS",
+  "TRIGGER_BREAKER_MAX_RUNS",
+  "INBOUND_TRIGGER_MAX_CONCURRENT_RUNS",
+  "A2A_MAX_CONCURRENT_RUNS",
 ]);
 
 /**
@@ -357,23 +367,14 @@ const BACKEND_DEFAULT_SOURCES: Record<string, string> = {
   PORT: "apps/backend/src/env.ts",
   DATABASE_POOL_MAX: "apps/backend/src/env.ts",
   INVITATION_EXPIRY_DAYS: "apps/backend/src/env.ts",
-  MEMORY_EXTRACTION_INTERVAL_MS: "apps/backend/src/env.ts",
-  SCHEDULE_SCHEDULER_INTERVAL_MS: "apps/backend/src/env.ts",
   SCHEDULE_MAX_CONCURRENT: "apps/backend/src/env.ts",
+  MAX_AUTOMATIC_TURNS: "apps/backend/src/env.ts",
   TRIGGER_PER_STEP_TIMEOUT_MS: "apps/backend/src/env.ts",
   TRIGGER_PER_RUN_TIMEOUT_MS: "apps/backend/src/env.ts",
   TRIGGER_BREAKER_MAX_RUNS: "apps/backend/src/services/trigger-breaker.ts",
-  TRIGGER_BREAKER_WINDOW_SECONDS:
-    "apps/backend/src/services/trigger-breaker.ts",
-  TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP:
-    "apps/backend/src/services/trigger-breaker.ts",
   INBOUND_TRIGGER_MAX_CONCURRENT_RUNS:
     "apps/backend/src/services/inbound-trigger.ts",
-  INBOUND_TRIGGER_MAX_BODY_BYTES:
-    "apps/backend/src/services/inbound-trigger.ts",
   A2A_MAX_CONCURRENT_RUNS: "apps/backend/src/services/a2a-call.ts",
-  A2A_MAX_CONCURRENT_STREAMS: "apps/backend/src/services/a2a-call.ts",
-  A2A_MAX_BODY_BYTES: "apps/backend/src/services/a2a-call.ts",
   CHAT_PER_STEP_TIMEOUT_MS: "apps/backend/src/env.ts",
   CHAT_PER_RUN_TIMEOUT_MS: "apps/backend/src/env.ts",
 };
@@ -757,7 +758,7 @@ const dockerfileEnv = (
  *
  * Two pages make that claim and both are load-bearing: the Compose page names
  * `./data` as the directory uploads are written to, and the production page
- * sends the Operator there to back them up — a Chat File part is the one thing
+ * sends the Operator there to back them up — a Session File part is the one thing
  * a database dump does not contain, so a wrong directory there is silent data
  * loss discovered at restore time.
  *
@@ -1602,6 +1603,18 @@ const LIMIT_CLAIMS: LimitClaim[] = [
     },
   },
   {
+    doc: "concepts/memory-and-context.mdx",
+    anchor: "Each fact holds",
+    source: "packages/schemas/index.ts (USER_FACT_TEXT_MAX_LENGTH)",
+    expected: { min: 1, max: USER_FACT_TEXT_MAX_LENGTH },
+  },
+  {
+    doc: "concepts/memory-and-context.mdx",
+    anchor: "A Workspace holds up to",
+    source: "packages/schemas/index.ts (USER_FACT_MAX_PER_WORKSPACE)",
+    expected: { max: USER_FACT_MAX_PER_WORKSPACE },
+  },
+  {
     doc: "building-with-platypus/artifacts.mdx",
     anchor: "The title is",
     source: "packages/schemas/index.ts (artifactSchema.title)",
@@ -1701,9 +1714,21 @@ const LIMIT_CLAIMS: LimitClaim[] = [
   },
   {
     doc: "administering/workspaces.mdx",
-    anchor: "**Context** is text about the **Workspace**",
+    anchor: "**About this Workspace** is text about the **Workspace**",
     source: "packages/schemas/index.ts (workspaceSchema.context)",
     expected: { max: stringField(workspaceSchema, "context").max },
+  },
+  {
+    doc: "self-hosting/providers-and-auth.mdx",
+    anchor: "| `name`",
+    source: "packages/schemas/index.ts (PROVIDER_NAME_MAX_LENGTH)",
+    expected: { min: 3, max: PROVIDER_NAME_MAX_LENGTH },
+  },
+  {
+    doc: "self-hosting/upgrading.mdx",
+    anchor: "Provider names may now be up to",
+    source: "packages/schemas/index.ts (PROVIDER_NAME_MAX_LENGTH)",
+    expected: { max: PROVIDER_NAME_MAX_LENGTH },
   },
   {
     doc: "self-hosting/providers-and-auth.mdx",
@@ -1712,7 +1737,7 @@ const LIMIT_CLAIMS: LimitClaim[] = [
     expected: { max: DEFAULT_MAX_EXTRACTED_TEXT_CHARS },
   },
   {
-    doc: "building-with-platypus/chat.mdx",
+    doc: "building-with-platypus/sessions.mdx",
     anchor: "by default 50,000 characters",
     source: "packages/schemas/index.ts (DEFAULT_MAX_EXTRACTED_TEXT_CHARS)",
     expected: { max: DEFAULT_MAX_EXTRACTED_TEXT_CHARS },
@@ -1722,20 +1747,6 @@ const LIMIT_CLAIMS: LimitClaim[] = [
     anchor: "`contextWindow`",
     source: "packages/schemas/index.ts (modelConfigSchema.contextWindow)",
     expected: numberField(modelConfigSchema, "contextWindow"),
-  },
-  {
-    doc: "building-with-platypus/chat.mdx",
-    anchor: "**Max steps** caps how many steps",
-    source: "packages/schemas/index.ts (chatSchema.maxSteps)",
-    expected: numberField(chatSchema, "maxSteps"),
-  },
-  {
-    // Its own paragraph, not the bound's: a block states one limit, and the
-    // range above would be the number read from a shared one.
-    doc: "building-with-platypus/chat.mdx",
-    anchor: "Leave it empty and a default of",
-    source: "packages/schemas/index.ts (DEFAULT_DIRECT_MAX_STEPS)",
-    expected: { max: DEFAULT_DIRECT_MAX_STEPS },
   },
   {
     doc: "building-with-platypus/triggers.mdx",
@@ -1815,11 +1826,11 @@ const normaliseNumbers = (text: string): string =>
     .replace(/(\d),(?=\d)/g, "$1");
 
 /**
- * The units a limit can be stated in. A character count, a token count, and a
- * step count are all bounds a reader is rejected by, and none of these pages
- * would thank us for restating its number in another's unit.
+ * The units a limit can be stated in. A character count, a token count, a step
+ * count and a fact count are all bounds a reader is rejected by, and none of
+ * these pages would thank us for restating its number in another's unit.
  */
-const LIMIT_UNIT = "(?:characters|tokens|steps)";
+const LIMIT_UNIT = "(?:characters|tokens|steps|facts?)";
 
 const readClaimedLimits = (
   text: string,
@@ -1880,7 +1891,7 @@ describe("field limits", () => {
 // --- the plugin naming caps --------------------------------------------------
 
 /**
- * A third-party plugin's tool names enter a Chat turn namespaced under its
+ * A third-party plugin's tool names enter a Turn namespaced under its
  * manifest name (issue #664), and each half of that composed name is capped. The
  * two numbers are what a plugin author sizes their manifest and their tools
  * against, and getting one wrong does not surface as a warning — the deployment
@@ -2052,6 +2063,88 @@ const proseOf = (file: string): string => readDoc(file).replace(/\s+/g, " ");
  */
 const BACKEND_CONSTANTS = [
   {
+    source: "apps/backend/src/jobs/memory-scheduler.ts",
+    name: "MEMORY_EXTRACTION_INTERVAL_MS",
+    phrase: (ms: number) =>
+      ms === 300_000 ? "every five minutes" : `every ${ms / 60_000} minutes`,
+    files: ["reference/backend-configuration.mdx"],
+    cost: "An Operator expecting a different memory-extraction cadence reads a stale schedule.",
+  },
+  {
+    source: "apps/backend/src/jobs/scheduler.ts",
+    name: "SCHEDULER_INTERVAL_MS",
+    phrase: (ms: number) =>
+      ms === 60_000 ? "every minute" : `every ${ms / 60_000} minutes`,
+    files: ["reference/backend-configuration.mdx"],
+    cost: "An Operator expecting a different scheduler cadence reads a stale schedule.",
+  },
+  {
+    source: "apps/backend/src/services/trigger-breaker.ts",
+    name: "TRIGGER_BREAKER_WINDOW_SECONDS",
+    phrase: (seconds: number) =>
+      seconds === 3_600 ? "one-hour" : `${seconds / 3_600}-hour`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/triggers.mdx",
+    ],
+    cost: "An Operator plans breaker retention and suppression around the wrong window.",
+  },
+  {
+    source: "apps/backend/src/services/trigger-breaker.ts",
+    name: "TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP",
+    phrase: (count: number) => `${count} suppressed rows`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/triggers.mdx",
+    ],
+    cost: "A Workspace Owner plans run history around a suppressed-row budget the backend does not keep.",
+  },
+  {
+    source: "apps/backend/src/services/inbound-trigger.ts",
+    name: "INBOUND_TRIGGER_MAX_BODY_BYTES",
+    phrase: (bytes: number) => `${bytes / 1_024} KiB`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/triggers.mdx",
+    ],
+    cost: "An integrator sends a body the backend refuses, or trims one it would have accepted.",
+  },
+  {
+    source: "apps/backend/src/services/a2a-call.ts",
+    name: "A2A_MAX_CONCURRENT_STREAMS",
+    phrase: (count: number) => `${count} streams`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/a2a-endpoints.mdx",
+    ],
+    cost: "A client plans concurrency around a follower cap the backend does not enforce.",
+  },
+  {
+    source: "apps/backend/src/services/a2a-call.ts",
+    name: "A2A_MAX_BODY_BYTES",
+    phrase: (bytes: number) => `${bytes / 1_024 / 1_024} MiB`,
+    files: [
+      "reference/backend-configuration.mdx",
+      "building-with-platypus/a2a-endpoints.mdx",
+    ],
+    cost: "An A2A client sends a larger body than the endpoint accepts and never learns the real limit.",
+  },
+  {
+    source: "apps/backend/src/services/memory-session-limit.ts",
+    name: "MEMORY_RECENT_SESSION_LIMIT",
+    phrase: (count: number) =>
+      `at most **${NUMBER_WORDS[count] ?? count}** old Sessions`,
+    files: ["concepts/memory-and-context.mdx"],
+    cost: "A User turning Memory on expects a whole Workspace history to be read, or fewer Sessions than the job actually reads.",
+  },
+  {
+    source: "apps/backend/src/services/memory-session-limit.ts",
+    name: "MEMORY_RECENT_SESSION_DAYS",
+    phrase: (days: number) => `in the last **${days} days**`,
+    files: ["concepts/memory-and-context.mdx", "self-hosting/upgrading.mdx"],
+    cost: "A User expects an idle Session older than the stated window to be read when Memory is turned on.",
+  },
+  {
     source: "apps/backend/src/services/memory-retrieval.ts",
     name: "MEMORY_SNAPSHOT_RE_PIN_HORIZON_MS",
     phrase: (ms: number) =>
@@ -2061,16 +2154,32 @@ const BACKEND_CONSTANTS = [
   },
   {
     source: "apps/backend/src/services/memory-retrieval.ts",
-    name: "MEMORY_SUMMARY_WINDOW_DAYS",
-    phrase: (days: number) => `**${days} days**`,
+    name: "MEMORY_RECAP_LIMIT",
+    phrase: (count: number) =>
+      `last **${NUMBER_WORDS[count] ?? count}** Session recaps`,
     files: ["concepts/memory-and-context.mdx"],
-    cost: "A reader who switched Memory off expects old summaries to leave the prompt on the stated schedule.",
+    cost: "A reader expecting a different number of recaps in the prompt than the Agent is actually given.",
+  },
+  {
+    source: "apps/backend/src/services/memory-recap-claim.ts",
+    name: "MEMORY_RECAP_WAIT_TIMEOUT_MS",
+    phrase: (ms: number) =>
+      ms === 5_000 ? "five seconds" : `${ms / 1_000} seconds`,
+    files: ["concepts/memory-and-context.mdx", "self-hosting/upgrading.mdx"],
+    cost: "A reader planning on a new Session's first message waits for a recap for the wrong time.",
+  },
+  {
+    source: "apps/backend/src/services/memory-retrieval.ts",
+    name: "MEMORY_RECAP_EXCERPT_CHARS",
+    phrase: (chars: number) => `${chars.toLocaleString("en-US")} characters`,
+    files: ["concepts/memory-and-context.mdx"],
+    cost: "A reader expecting a longer excerpt from a session with no recap yet gets less than the page claims.",
   },
   {
     source: "apps/backend/src/services/file-extraction.ts",
     name: "MAX_EXTRACTION_INPUT_BYTES",
     phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,
-    files: ["concepts/providers.mdx"],
+    files: ["concepts/providers.mdx", "self-hosting/providers-and-auth.mdx"],
     cost: "A reader attaching a large PDF is refused at a size the page never warned of.",
   },
   {
@@ -2091,15 +2200,15 @@ const BACKEND_CONSTANTS = [
     source: "apps/backend/src/storage/utils.ts",
     name: "MAX_INLINE_FILE_BYTES",
     phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,
-    files: ["building-with-platypus/chat.mdx"],
-    cost: "A reader expecting the model to reread a large attachment later in the Chat finds it reported unavailable.",
+    files: ["building-with-platypus/sessions.mdx"],
+    cost: "A reader expecting the model to reread a large attachment later in the Session finds it reported unavailable.",
   },
   {
     source: "apps/backend/src/services/image-reduction.ts",
     name: "MAX_MODEL_IMAGE_BASE64_BYTES",
     phrase: (bytes: number) => `${bytes / 1024 / 1024} MB`,
     files: [
-      "building-with-platypus/chat.mdx",
+      "building-with-platypus/sessions.mdx",
       "self-hosting/providers-and-auth.mdx",
     ],
     cost: "A reader attaching a large image expects it to reach the model untrimmed, or trims it harder than needed, at a size the page never stated.",
@@ -2134,10 +2243,10 @@ const BACKEND_CONSTANTS = [
   },
   {
     source: "packages/schemas/index.ts",
-    name: "CHAT_COMPACT_INSTRUCTION_MAX_LENGTH",
+    name: "AGENT_SESSION_COMPACT_INSTRUCTION_MAX_LENGTH",
     phrase: (chars: number) =>
       `**${chars.toLocaleString("en-US")} characters**`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User writing a long `/compact` instruction is refused at a length the page never warned of.",
   },
   {
@@ -2179,7 +2288,11 @@ const BACKEND_CONSTANTS = [
     source: "packages/plugin-sdk/index.ts",
     name: "SANDBOX_TRANSFER_MAX_BYTES",
     phrase: (bytes: number) => `**${bytes / 1024 / 1024} MiB**`,
-    files: ["concepts/sandboxes.mdx", "building-with-platypus/chat.mdx"],
+    files: [
+      "concepts/sandboxes.mdx",
+      "building-with-platypus/sessions.mdx",
+      "self-hosting/production.mdx",
+    ],
     cost: "A User uploading a large file is refused at a size the page never warned of.",
   },
   {
@@ -2208,7 +2321,7 @@ const BACKEND_CONSTANTS = [
     source: "apps/backend/src/runs/run-lifecycle.ts",
     name: "ABORT_GRACE_MS",
     phrase: (ms: number) => `${NUMBER_WORDS[ms / 1_000] ?? ms / 1_000} seconds`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User who presses stop and sends at once is refused for longer than the page said.",
   },
   {
@@ -2399,6 +2512,13 @@ const BACKEND_CONSTANTS = [
     files: ["self-hosting/production.mdx", "self-hosting/upgrading.mdx"],
     cost: "An Operator sizes a proxy limit for `/auth/get-session` against a bound the backend does not use.",
   },
+  {
+    source: "apps/frontend/lib/agent-session-list-poll.ts",
+    name: "AGENT_SESSION_LIST_POLL_INTERVAL_MS",
+    phrase: (ms: number) => `${ms / 1_000} seconds`,
+    files: ["building-with-platypus/sessions.mdx"],
+    cost: "A User watching Delegated tasks expects the tray to refresh while a task runs at the cadence the page states.",
+  },
 ] as const;
 
 describe("backend constants the concept pages quote", () => {
@@ -2431,7 +2551,7 @@ const SCHEMA_CONSTANTS = [
     name: "TOOL_RESULT_CLEARING_THRESHOLD",
     value: TOOL_RESULT_CLEARING_THRESHOLD,
     phrase: (fraction: number) => `**${Math.round(fraction * 100)}%**`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User watching the context meter expects older tool results to drop at the wrong point.",
   },
   {
@@ -2439,14 +2559,14 @@ const SCHEMA_CONSTANTS = [
     value: TOOL_RESULT_CLEARING_KEEP_RECENT,
     phrase: (count: number) =>
       `The ${NUMBER_WORDS[count] ?? count} most recent results stay`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User expects the model to still see a tool result it no longer gets.",
   },
   {
     name: "TOOL_CLEARING_BATCH",
     value: TOOL_CLEARING_BATCH,
     phrase: (count: number) => `in batches of ${NUMBER_WORDS[count] ?? count}`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User expects clearing to move one result at a time and discard the cached prefix on every step.",
   },
   {
@@ -2461,7 +2581,7 @@ const SCHEMA_CONSTANTS = [
     value: TOOL_INPUT_CLEARING_KEEP_RECENT,
     phrase: (count: number) =>
       `The ${NUMBER_WORDS[count] ?? count} most recent writes keep what`,
-    files: ["building-with-platypus/chat.mdx"],
+    files: ["building-with-platypus/sessions.mdx"],
     cost: "A User expects the model to still see what an older write sent.",
   },
   {
@@ -2470,27 +2590,6 @@ const SCHEMA_CONSTANTS = [
     phrase: (bytes: number) => `capped at ${bytes / 1024} KiB`,
     files: ["building-with-platypus/triggers.mdx"],
     cost: "A reader debugging a failed run takes a cut error for the whole of it.",
-  },
-  {
-    name: "WORKSPACE_MAX_DAILY_SUMMARIES_MIN",
-    value: WORKSPACE_MAX_DAILY_SUMMARIES_MIN,
-    phrase: (count: number) => `from **${count}** to`,
-    files: ["administering/workspaces.mdx"],
-    cost: "An Org Admin sets a retention the form refuses.",
-  },
-  {
-    name: "WORKSPACE_MAX_DAILY_SUMMARIES_MAX",
-    value: WORKSPACE_MAX_DAILY_SUMMARIES_MAX,
-    phrase: (count: number) => `to **${count}**,`,
-    files: ["administering/workspaces.mdx"],
-    cost: "An Org Admin sets a retention the form refuses.",
-  },
-  {
-    name: "DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES",
-    value: DEFAULT_WORKSPACE_MAX_DAILY_SUMMARIES,
-    phrase: (count: number) => `defaulting to **${count}**`,
-    files: ["administering/workspaces.mdx"],
-    cost: "An Org Admin leaves the default expecting more, or fewer, summaries kept than Memory keeps.",
   },
 ] as const;
 
@@ -2621,11 +2720,6 @@ const pinnedPhrases = (): PagePhrase[] => {
 const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
   {
     file: "building-with-platypus/a2a-endpoints.mdx",
-    phrase: "1 MiB",
-    reason: "A2A_MAX_BODY_BYTES default, pinned on the backend reference page",
-  },
-  {
-    file: "building-with-platypus/a2a-endpoints.mdx",
     phrase: "365 days",
     reason:
       "token lifetime option from BEARER_TOKEN_EXPIRY_DAYS; accurate, not yet pinned",
@@ -2642,14 +2736,9 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     reason: "behaviour, not a limit: one history entry per write",
   },
   {
-    file: "building-with-platypus/chat.mdx",
+    file: "building-with-platypus/sessions.mdx",
     phrase: "33%",
     reason: "illustrative context-meter reading (42K of 128K)",
-  },
-  {
-    file: "building-with-platypus/chat.mdx",
-    phrase: "7 days",
-    reason: "the sidebar's Last 7 days group; accurate, not yet pinned",
   },
   {
     file: "building-with-platypus/mcp.mdx",
@@ -2733,12 +2822,6 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
   },
   {
     file: "building-with-platypus/triggers.mdx",
-    phrase: "64 KiB",
-    reason:
-      "INBOUND_TRIGGER_MAX_BODY_BYTES default, pinned on the backend reference page",
-  },
-  {
-    file: "building-with-platypus/triggers.mdx",
     phrase: "7 days",
     reason:
       "Expiring soon and the expiry reminder, both EXPIRING_SOON_DAYS; accurate, not yet pinned here",
@@ -2748,11 +2831,6 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     phrase: "7-day",
     reason:
       "token expiry reminder at EXPIRING_SOON_DAYS; accurate, not yet pinned",
-  },
-  {
-    file: "building-with-platypus/triggers.mdx",
-    phrase: "one day",
-    reason: 'prose ("from one day to the next"), not a limit',
   },
   {
     file: "building-with-platypus/webhooks.mdx",
@@ -2815,19 +2893,19 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     file: "building-with-platypus/triggers.mdx",
     phrase: "two minutes",
     reason:
-      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
+      "RUN_HEARTBEAT_STALE_MS (60s) plus the fixed one-minute scheduler pass; approximate, not yet pinned",
   },
   {
     file: "building-with-platypus/webhooks.mdx",
     phrase: "two minutes",
     reason:
-      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
+      "RUN_HEARTBEAT_STALE_MS (60s) plus the fixed one-minute scheduler pass; approximate, not yet pinned",
   },
   {
     file: "reference/backend-configuration.mdx",
     phrase: "two minutes",
     reason:
-      "RUN_HEARTBEAT_STALE_MS (60s) plus one SCHEDULE_SCHEDULER_INTERVAL_MS pass (60s default); approximate, not yet pinned",
+      "RUN_HEARTBEAT_STALE_MS (60s) plus the fixed one-minute scheduler pass; approximate, not yet pinned",
   },
   {
     file: "reference/backend-configuration.mdx",
@@ -2884,8 +2962,13 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
   },
   {
     file: "self-hosting/production.mdx",
-    phrase: "60 seconds",
-    reason: "better-auth's default rate-limit window, not ours",
+    phrase: "40 MB",
+    reason: "suggested proxy setting, not a limit of ours",
+  },
+  {
+    file: "self-hosting/production.mdx",
+    phrase: "1 MB",
+    reason: "nginx's default request-body limit, not ours",
   },
   {
     file: "self-hosting/production.mdx",
@@ -2903,6 +2986,11 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     reason: "the Docker sandbox's READ_TIMEOUT_MS; accurate, not yet pinned",
   },
   {
+    file: "self-hosting/sandbox/docker.mdx",
+    phrase: "2 GiB",
+    reason: "the Docker sandbox's MEMORY_BYTES; accurate, not yet pinned",
+  },
+  {
     file: "self-hosting/sandbox/ssh.mdx",
     phrase: "60 seconds",
     reason: "the SSH sandbox's IDLE_TIMEOUT_MS; accurate, not yet pinned",
@@ -2917,6 +3005,42 @@ const UNPINNED_NUMBERS: (PagePhrase & { reason: string })[] = [
     phrase: "7 days",
     reason:
       "SESSION_LIFETIME_DAYS, pinned on the backend reference page; restated here",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "5 minutes",
+    reason:
+      "MEMORY_EXTRACTION_INTERVAL_MS fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "1 minute",
+    reason:
+      "SCHEDULER_INTERVAL_MS fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "1 hour",
+    reason:
+      "TRIGGER_BREAKER_WINDOW_SECONDS fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "64 KiB",
+    reason:
+      "INBOUND_TRIGGER_MAX_BODY_BYTES fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "1 MiB",
+    reason:
+      "A2A_MAX_BODY_BYTES fixed value, pinned on the backend reference page",
+  },
+  {
+    file: "self-hosting/upgrading.mdx",
+    phrase: "100 streams",
+    reason:
+      "A2A_MAX_CONCURRENT_STREAMS fixed value, pinned on the backend reference page",
   },
   {
     file: "self-hosting/upgrading.mdx",

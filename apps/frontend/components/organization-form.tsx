@@ -97,7 +97,7 @@ function OrganizationForm({ classNames, orgId }: OrganizationFormProps) {
         </div>
       }
       backHref={orgId ? orgRoutes(orgId).root : "/"}
-      backLabel="Back to organization"
+      backLabel="Back to Organization"
     >
       <form
         noValidate
@@ -123,7 +123,7 @@ function OrganizationForm({ classNames, orgId }: OrganizationFormProps) {
             {orgId && (
               <ExpandableTextarea
                 id="identityContext"
-                label="Organization identity / context"
+                label="About this Organization"
                 placeholder="Optional identity or context for this organization, shared across all workspaces"
                 value={formData.identityContext}
                 onChange={handleChange}
@@ -133,10 +133,9 @@ function OrganizationForm({ classNames, orgId }: OrganizationFormProps) {
                 error={validationErrors.identityContext}
                 description={
                   <>
-                    Framing added early in the system prompt for every chat
-                    across the organization — who you are, what you do. This is
-                    context, not a security control (set provider security
-                    guardrails for that).
+                    Context added early to every Session&apos;s system prompt
+                    across the Organization — who you are, what you do. Not a
+                    security control; use Provider security guardrails for that.
                   </>
                 }
               />
@@ -156,7 +155,7 @@ function OrganizationForm({ classNames, orgId }: OrganizationFormProps) {
 
         <DeleteConfirmDialog
           noun="organization"
-          consequence="This deletes every Workspace in it, along with their Chats, Agents, files and Sandboxes, and every Shared resource. Depending on its backend, deleting a Sandbox can also erase everything stored in it."
+          consequence="This deletes every Workspace in it, along with their Sessions, Agents, files and Sandboxes, and every Shared resource. Depending on its backend, deleting a Sandbox can also erase everything stored in it."
           requireTypedConfirmation
           {...dialogProps}
         />

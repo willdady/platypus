@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { FileUIPart } from "ai";
+import { silentSubmitError } from "@/lib/silent-submit-error";
 import { toast } from "sonner";
 import {
   PromptInput,
@@ -9,7 +10,6 @@ import {
   PromptInputBody,
   PromptInputSubmit,
   PromptInputTextarea,
-  type PromptInputError,
   type PromptInputProps,
   type PromptInputMessage,
 } from "./prompt-input";
@@ -133,6 +133,66 @@ describe("PromptInput attachments", () => {
 
     expect(screen.getByText("a.txt")).toBeInTheDocument();
     expect(screen.getByText("b.txt")).toBeInTheDocument();
+  });
+
+  it("clears the file input so the same file can be picked again after removal", () => {
+    render(
+      <PromptInput onSubmit={vi.fn()}>
+        <PromptInputAttachments className="w-full">
+          {(attachment) => <PromptInputAttachment data={attachment} />}
+        </PromptInputAttachments>
+        <PromptInputBody>
+          <PromptInputTextarea />
+        </PromptInputBody>
+      </PromptInput>,
+    );
+
+    const input = getFileInput();
+    Object.defineProperty(input, "value", {
+      value: "C:\\fakepath\\photo.png",
+      writable: true,
+      configurable: true,
+    });
+    fireFileChange(input, [
+      new File(["hi"], "photo.png", { type: "image/png" }),
+    ]);
+
+    expect(screen.getByText("photo.png")).toBeInTheDocument();
+    expect(input.value).toBe("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove attachment" }));
+    fireFileChange(input, [
+      new File(["hi"], "photo.png", { type: "image/png" }),
+    ]);
+
+    expect(screen.getByText("photo.png")).toBeInTheDocument();
+  });
+
+  it("reveals each remove control on keyboard focus and puts it beside the thumbnail on touch", () => {
+    render(
+      <PromptInput onSubmit={vi.fn()}>
+        <PromptInputAttachments className="w-full">
+          {(attachment) => <PromptInputAttachment data={attachment} />}
+        </PromptInputAttachments>
+        <PromptInputBody>
+          <PromptInputTextarea />
+        </PromptInputBody>
+      </PromptInput>,
+    );
+
+    fireFileChange(getFileInput(), [
+      new File(["hi"], "photo.png", { type: "image/png" }),
+    ]);
+    fireFileChange(getSandboxFileInput(), [
+      new File(["hi"], "data.csv", { type: "text/csv" }),
+    ]);
+
+    for (const name of ["Remove attachment", "Remove Sandbox upload"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveClass("group-focus-within:opacity-100");
+      expect(button).toHaveClass("pointer-coarse:pointer-events-auto");
+      expect(button).toHaveClass("pointer-coarse:static");
+    }
   });
 
   it("adds files dropped anywhere on the document when globalDrop is set", () => {
@@ -658,11 +718,6 @@ describe("PromptInput submit failure", () => {
     filename: "report.pdf",
   };
 
-  const failure: PromptInputError = {
-    code: "submit",
-    message: "Your message couldn't be sent. Try again.",
-  };
-
   const failingSubmits: [string, PromptInputProps["onSubmit"]][] = [
     ["a rejected promise", () => Promise.reject(new Error("send failed"))],
     [
@@ -697,13 +752,18 @@ describe("PromptInput submit failure", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
 
   describe.each(failingSubmits)("with %s", (_, onSubmit) => {
-    it("reports the failure and keeps the attachments", async () => {
+    it("reports the specific failure and keeps the attachments", async () => {
       const onError = vi.fn();
       renderInput(onSubmit, onError);
 
       submit();
 
-      await waitFor(() => expect(onError).toHaveBeenCalledWith(failure));
+      await waitFor(() =>
+        expect(onError).toHaveBeenCalledWith({
+          code: "submit",
+          message: "send failed",
+        }),
+      );
       expect(screen.getByText("report.pdf")).toBeInTheDocument();
     });
 
@@ -713,10 +773,36 @@ describe("PromptInput submit failure", () => {
       submit();
 
       await waitFor(() =>
-        expect(toast.error).toHaveBeenCalledWith(failure.message),
+        expect(toast.error).toHaveBeenCalledWith("send failed"),
       );
       expect(screen.getByText("report.pdf")).toBeInTheDocument();
     });
+  });
+
+  it("uses the generic message when a rejection is not an Error", async () => {
+    const onError = vi.fn();
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+    renderInput(() => Promise.reject("not an error"), onError);
+
+    submit();
+
+    await waitFor(() =>
+      expect(onError).toHaveBeenCalledWith({
+        code: "submit",
+        message: "Your message couldn't be sent. Try again.",
+      }),
+    );
+  });
+
+  it("stays quiet and keeps the attachments for a cancelled or already-reported submit", async () => {
+    const onError = vi.fn();
+    renderInput(() => Promise.reject(silentSubmitError()), onError);
+
+    submit();
+
+    await waitFor(() => expect(onError).not.toHaveBeenCalled());
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.getByText("report.pdf")).toBeInTheDocument();
   });
 
   it("clears the attachments after a successful submit", async () => {

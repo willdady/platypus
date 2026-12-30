@@ -8,6 +8,7 @@ import type {
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { transactionWithFollowUp } from "../db/transaction.ts";
 import { createNotification } from "./notification.ts";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -186,7 +187,7 @@ export const sendTokenNotice = async (
   const previous = token.tokenNotice;
   if (tokenNoticeSent(previous, notice)) return;
   try {
-    await db.transaction(async (tx) => {
+    await transactionWithFollowUp(db, async (tx) => {
       if (!(await moveNotice(tx, table, token, previous, notice))) return;
       await createNotification(
         tx,

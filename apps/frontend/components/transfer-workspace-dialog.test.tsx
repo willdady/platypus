@@ -3,11 +3,11 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import {
   workspaceTransferSchema,
   type OrgMemberListItem,
-  type Provider,
 } from "@platypus/schemas";
 import {
   authMock,
   mockScopedSWR,
+  mutate,
   renderList,
   resetListHarness,
   stubAcceptedSave,
@@ -16,7 +16,11 @@ import {
   toastError,
   toastSuccess,
 } from "@/test/list-test-harness";
-import { expectSentBodyToMatchSchema, selectOption } from "@/test/test-utils";
+import {
+  expectSentBodyToMatchSchema,
+  selectOption,
+  stubPendingSave,
+} from "@/test/test-utils";
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
@@ -41,18 +45,9 @@ const workspace = {
   ownerId: "u-old",
   organizationId: "org1",
 };
-const providers = [
-  { id: "p-1", name: "Team OpenAI", workspaceId: "ws-1" },
-  { id: "p-org", name: "Shared Anthropic", organizationId: "org1" },
-] as Serialized<Provider>[];
-
 function renderAction() {
   return renderList(
-    <TransferWorkspaceAction
-      orgId="org1"
-      workspaceId="ws-1"
-      providers={providers}
-    />,
+    <TransferWorkspaceAction orgId="org1" workspaceId="ws-1" />,
   );
 }
 
@@ -102,8 +97,15 @@ describe("TransferWorkspaceAction", () => {
     expect(
       screen.getByText(/Boards, cards and Sandbox files are kept/),
     ).toBeInTheDocument();
-    expect(screen.getByText("Team OpenAI")).toBeInTheDocument();
-    expect(screen.queryByText("Shared Anthropic")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Owner-managed MCP servers are switched off/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/providers keep their keys/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Owner-managed providers/),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
 
@@ -119,6 +121,55 @@ describe("TransferWorkspaceAction", () => {
       newOwnerId: "u-new",
       keepHistory: true,
     });
+  });
+
+  it("shows the members read failure with a retry instead of hiding the action", async () => {
+    mockScopedSWR(
+      {
+        "/workspaces/ws-1": { data: workspace },
+        "/members": { error: new Error("500") },
+      },
+      { strict: true },
+    );
+    await renderAction();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load members/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mutate).toHaveBeenCalled();
+  });
+
+  it("stays open while the transfer is pending", async () => {
+    mockScopedSWR(
+      {
+        "/workspaces/ws-1": { data: workspace },
+        "/members": [memberOf("u-old", "Olive"), memberOf("u-new", "Nina")],
+      },
+      { strict: true },
+    );
+    await renderAction();
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    await selectOption(
+      screen.getByRole("combobox", { name: "New owner" }),
+      "Nina (u-new@example.com)",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    const { resolve } = stubPendingSave(workspace);
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Transferring..." }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Back" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    resolve();
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("Workspace transferred"),
+    );
   });
 
   it("shows a field-mapped refusal on the recipient field, without a toast", async () => {
@@ -143,5 +194,34 @@ describe("TransferWorkspaceAction", () => {
     expect(await screen.findByText("Not eligible")).toBeInTheDocument();
     expect(toastError).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("clears a stale field error when the dialog reopens", async () => {
+    mockScopedSWR(
+      {
+        "/workspaces/ws-1": { data: workspace },
+        "/members": [memberOf("u-old", "Olive"), memberOf("u-new", "Nina")],
+      },
+      { strict: true },
+    );
+    stubRejectedSave([{ path: ["newOwnerId"], message: "Not eligible" }], 400);
+    await renderAction();
+
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    await selectOption(
+      screen.getByRole("combobox", { name: "New owner" }),
+      "Nina (u-new@example.com)",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    expect(await screen.findByText("Not eligible")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Transfer" }));
+    expect(screen.queryByText("Not eligible")).not.toBeInTheDocument();
   });
 });

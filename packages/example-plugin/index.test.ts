@@ -26,7 +26,7 @@ const pluginContext = (
   ...over,
 });
 
-// Resolve the tool set the way core does at Chat-turn time: the factory, the
+// Resolve the tool set the way core does at Turn time: the factory, the
 // runtime scope, and the plugin's deploy-time block. Both arguments are
 // required as of API v2, and core supplies both on every turn.
 const resolveTools = async (
@@ -53,7 +53,7 @@ describe("@platypus-examples/tool-set", () => {
     // The plugin reads `plugin.logger` and would read `ctx.registerCloser`
     // without a guard. Both are required from v2 on, so the manifest has to ask
     // for a core that supplies them — a v1 core refuses this plugin at boot
-    // rather than letting it fail inside somebody's Chat turn.
+    // rather than letting it fail inside somebody's Turn.
     expect(plugin.apiVersion).toBeGreaterThanOrEqual(2);
   });
 

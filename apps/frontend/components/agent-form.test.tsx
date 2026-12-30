@@ -14,6 +14,7 @@ import {
 } from "@platypus/schemas";
 import {
   authMock,
+  authState,
   swrMock,
   push,
   toastError,
@@ -38,6 +39,7 @@ vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
 
 import { AgentForm } from "./agent-form";
+import { UnsavedChangesProvider } from "./unsaved-changes-guard";
 import { FIX_FORM_ERRORS_MESSAGE } from "@/lib/apply-write-outcome";
 
 const provider: Provider = {
@@ -57,6 +59,16 @@ function registerSwrData() {
 function renderCreateForm() {
   return render(
     <AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} agents={[]} />,
+  );
+}
+
+async function openPicker(name: "Add tools" | "Add skills" | "Add sub-agents") {
+  await setupUser().click(screen.getByRole("button", { name }));
+}
+
+async function openAdvancedSettings() {
+  await setupUser().click(
+    screen.getByRole("button", { name: "Advanced settings" }),
   );
 }
 
@@ -95,15 +107,18 @@ describe("AgentForm validation error surfacing", () => {
     );
   });
 
-  it("clears a field's error and re-enables Save once the field is edited", async () => {
+  it("opens Advanced settings for a Max steps error and clears it once edited", async () => {
     stubRejectedSave([{ path: ["maxSteps"], message: "Invalid max steps" }]);
 
     renderCreateForm();
 
+    const advanced = screen.getByRole("button", { name: "Advanced settings" });
+    expect(advanced).toHaveAttribute("aria-expanded", "false");
     const saveButton = screen.getByRole("button", { name: "Save" });
     fireEvent.click(saveButton);
 
     expect(await screen.findByText("Invalid max steps")).toBeInTheDocument();
+    expect(advanced).toHaveAttribute("aria-expanded", "true");
     expect(saveButton).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText("Max steps"), {
@@ -123,13 +138,15 @@ describe("AgentForm validation error surfacing", () => {
 
     renderCreateForm();
 
-    fireEvent.click(screen.getByText("Advanced settings"));
+    const trigger = screen.getByRole("button", { name: "Advanced settings" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
     const saveButton = screen.getByRole("button", { name: "Save" });
     fireEvent.click(saveButton);
 
     expect(
       await screen.findByText("Temperature is required"),
     ).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(saveButton).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText("Temperature"), {
@@ -165,6 +182,16 @@ describe("AgentForm description guidance", () => {
     registerSwrData();
   });
 
+  it("names the avatar picker and styles its disabled state", () => {
+    renderCreateForm();
+
+    const picker = screen.getByRole("button", {
+      name: "Choose avatar image",
+    });
+    expect(picker).toBeEnabled();
+    expect(picker).toHaveClass("disabled:opacity-50");
+  });
+
   it("allows a 1024-character description and explains what to write", () => {
     renderCreateForm();
 
@@ -174,20 +201,54 @@ describe("AgentForm description guidance", () => {
     );
     expect(screen.getByText("0/1024")).toBeInTheDocument();
     expect(
-      screen.getByText(/goes into the system prompt of every Agent/),
+      screen.getByText(/Added to the system prompt of every Agent/),
     ).toBeInTheDocument();
   });
 
-  it("clamps a Sub-Agent's description to six lines", () => {
+  it("shows a chosen Sub-Agent's description clamped in the list", async () => {
     setDataFor("/agents", {
       results: [
         { id: "a2", name: "Helper", description: "A long description" },
       ],
     });
+    setDataFor("/agents/a1", {
+      id: "a1",
+      name: "Bot",
+      description: "A helpful bot",
+      instructions: "",
+      providerId: "p1",
+      modelId: "gpt-4o",
+      maxSteps: 5,
+      skillIds: [],
+      subAgentIds: ["a2"],
+    });
+
+    render(
+      <AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} agentId="a1" />,
+    );
+
+    expect(await screen.findByText("Helper")).toBeInTheDocument();
+    expect(screen.getByText("A long description")).toHaveClass("line-clamp-2");
+  });
+
+  it("keeps a hidden Agent in the Sub-Agents picker", async () => {
+    setDataFor("/agents", {
+      results: [
+        {
+          id: "a2",
+          name: "Hidden Helper",
+          description: "Does work",
+          isHidden: true,
+        },
+      ],
+    });
 
     render(<AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} />);
 
-    expect(screen.getByText("A long description")).toHaveClass("line-clamp-6");
+    await openPicker("Add sub-agents");
+    expect(
+      await screen.findByRole("switch", { name: /Hidden Helper/ }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -335,40 +396,6 @@ describe("AgentForm success feedback", () => {
     );
     expect(push).toHaveBeenCalledWith("/org1/workspace/ws1");
   });
-
-  it("toasts that the Agent was deleted", async () => {
-    setDataFor("/agents/a1", {
-      id: "a1",
-      name: "Bot",
-      description: "",
-      providerId: "p1",
-      modelId: "gpt-4o",
-      maxSteps: 5,
-      toolSetIds: [],
-      skillIds: [],
-      subAgentIds: [],
-    });
-    stubAcceptedSave({});
-
-    render(
-      <AgentForm
-        orgId="org1"
-        workspaceId="ws1"
-        toolSets={[]}
-        agents={[]}
-        agentId="a1"
-      />,
-    );
-
-    fireEvent.click(await screen.findByRole("button", { name: /Delete/ }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
-
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("Agent deleted"),
-    );
-    expect(push).toHaveBeenCalledWith("/org1/workspace/ws1");
-  });
 });
 
 describe("AgentForm avatar write partial-success handling", () => {
@@ -488,16 +515,19 @@ describe("AgentForm tool set load failure", () => {
     expect(alert).not.toHaveTextContent(/authenticat/i);
   });
 
-  it("shows no error and no Tools card when the workspace genuinely has no tool sets", () => {
+  it("shows the Tools card with Web search when the workspace has no tool sets", () => {
     render(
       <AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} agents={[]} />,
     );
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.queryByText("Tools")).not.toBeInTheDocument();
+    expect(screen.getByText("Tools")).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Web search" }),
+    ).toBeInTheDocument();
   });
 
-  it("renders the Tools card as usual when the tool sets loaded", () => {
+  it("lists only chosen tools, leaving unchosen ones for the Add dialog", async () => {
     render(
       <AgentForm
         orgId="org1"
@@ -508,11 +538,17 @@ describe("AgentForm tool set load failure", () => {
     );
 
     expect(screen.getByText("Tools")).toBeInTheDocument();
-    expect(screen.getByText("Web Search")).toBeInTheDocument();
+    expect(screen.getByText("No tools chosen.")).toBeInTheDocument();
+    expect(screen.queryByText("Web Search")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await openPicker("Add tools");
+    expect(
+      screen.getByRole("switch", { name: /Web Search/ }),
+    ).toBeInTheDocument();
   });
 
-  it("renders no empty description or dangling aria-describedby for a tool set without one", () => {
+  it("shows a tool set without a description by name only", async () => {
     const mcpWithoutDescription = {
       id: "mcp-empty",
       name: "Bare MCP",
@@ -528,12 +564,13 @@ describe("AgentForm tool set load failure", () => {
       />,
     );
 
-    const toggle = screen.getByRole("switch", { name: "Bare MCP" });
-    // why: a description-less tool set must not point at an empty description node.
-    expect(toggle).not.toHaveAttribute("aria-describedby");
+    await openPicker("Add tools");
+    expect(
+      screen.getByRole("switch", { name: "Bare MCP" }),
+    ).toBeInTheDocument();
   });
 
-  it("still groups tool sets by category, keeping Uncategorized last", () => {
+  it("still groups tool sets by category, keeping Uncategorized last", async () => {
     const uncategorised = {
       id: "ts2",
       name: "Loose Tool",
@@ -553,6 +590,7 @@ describe("AgentForm tool set load failure", () => {
       />,
     );
 
+    await openPicker("Add tools");
     const headings = screen
       .getAllByText(/^(Built-in|MCP|Uncategorized)$/)
       .map((el) => el.textContent);
@@ -625,6 +663,88 @@ describe("AgentForm tool set load failure", () => {
   });
 });
 
+describe("AgentForm reference read failures", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    registerSwrData();
+  });
+
+  it("shows the providers read failure with a retry", () => {
+    setDataFor("/providers", undefined);
+    setError(new Error("500"), "/providers");
+
+    renderCreateForm();
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/Failed to load providers/);
+    expect(alert).toHaveTextContent(
+      /providers for this Workspace are unavailable/,
+    );
+    expect(alert).toHaveTextContent(/create this Agent/);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the skills read failure instead of hiding the Skills card", () => {
+    setDataFor("/skills", undefined);
+    setError(new Error("500"), "/skills");
+
+    renderCreateForm();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load skills/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("shows the Sub-Agent read failure instead of hiding the card", () => {
+    setDataFor("/agents", undefined);
+    setError(new Error("500"), "/agents");
+
+    render(<AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load agents/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("keeps an existing Agent's Skill choices, saying they are left unchanged", async () => {
+    setDataFor("/agents/a1", {
+      id: "a1",
+      name: "Bot",
+      description: "A helpful bot",
+      instructions: "Be helpful",
+      providerId: "p1",
+      modelId: "gpt-4o",
+      maxSteps: 5,
+      skillIds: ["s1"],
+    });
+    setDataFor("/skills", undefined);
+    setError(new Error("500"), "/skills");
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+      />,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      /existing Skill choices are left unchanged/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).skillIds,
+    ).toEqual(["s1"]);
+  });
+});
+
 describe("AgentForm loading gate", () => {
   beforeEach(() => {
     resetFormHarness();
@@ -640,6 +760,40 @@ describe("AgentForm loading gate", () => {
     expect(
       screen.queryByRole("button", { name: "Save" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("matches the avatar skeleton's circle to the Agent avatar", () => {
+    setLoading("/skills");
+
+    renderCreateForm();
+
+    const loading = screen.getByLabelText("Loading form");
+    /* eslint-disable testing-library/no-node-access */
+    expect(loading.querySelector(".size-20")).toHaveClass("rounded-full");
+    const cards = loading.querySelectorAll(".bg-card.rounded-xl");
+    expect(cards).toHaveLength(3);
+    cards.forEach((card) => expect(card).not.toHaveClass("mb-6"));
+    /* eslint-enable testing-library/no-node-access */
+  });
+
+  it("lets the FieldSet own the spacing between its cards", () => {
+    setDataFor("/skills", {
+      results: [{ id: "s1", name: "Writing", description: "Write well" }],
+    });
+    setDataFor("/agents", {
+      results: [{ id: "a2", name: "Helper", description: "Helps" }],
+    });
+
+    render(<AgentForm orgId="org1" workspaceId="ws1" toolSets={[]} />);
+
+    /* eslint-disable testing-library/no-node-access */
+    const skills = screen.getByText("Skills").closest("[data-slot='card']");
+    const subAgents = screen
+      .getByText("Sub-Agents")
+      .closest("[data-slot='card']");
+    /* eslint-enable testing-library/no-node-access */
+    expect(skills).not.toHaveClass("mb-6");
+    expect(subAgents).not.toHaveClass("mb-6");
   });
 
   it("holds the form back until the Sub-Agent candidates land", () => {
@@ -661,12 +815,36 @@ describe("AgentForm loading gate", () => {
   });
 });
 
-describe("AgentForm Skills search", () => {
+describe("AgentForm Skills", () => {
   const skills = [
     { id: "s2", name: "Writing", description: "Write well" },
     { id: "s1", name: "Analysis", description: "Analyse data" },
     { id: "s3", name: "Research", description: "Find sources" },
   ];
+  const stored = (skillIds: string[], over: Record<string, unknown> = {}) => ({
+    id: "a1",
+    name: "Bot",
+    description: "A helpful bot",
+    instructions: "Be helpful",
+    providerId: "p1",
+    modelId: "gpt-4o",
+    maxSteps: 5,
+    toolSetIds: [],
+    skillIds,
+    subAgentIds: [],
+    ...over,
+  });
+
+  const renderEdit = () =>
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+      />,
+    );
 
   beforeEach(() => {
     resetFormHarness();
@@ -674,57 +852,101 @@ describe("AgentForm Skills search", () => {
     setDataFor("/skills", { results: skills });
   });
 
-  const skillSwitchIds = () =>
-    screen
-      .queryAllByRole("switch")
-      .filter((el) => el.id.startsWith("skill-"))
-      .map((el) => el.id);
+  it("lists only chosen Skills and shows the rest alphabetically in the Add dialog", async () => {
+    setDataFor("/agents/a1", stored(["s2"]));
+    renderEdit();
 
-  it("renders the Skills alphabetically, with clamped descriptions", () => {
-    renderCreateForm();
+    expect(await screen.findByText("Writing")).toBeInTheDocument();
+    expect(screen.queryByText("Analysis")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove Writing" }),
+    ).toBeInTheDocument();
 
-    expect(skillSwitchIds()).toEqual(["skill-s1", "skill-s3", "skill-s2"]);
-    expect(screen.getByText("Write well")).toHaveClass("line-clamp-6");
+    await openPicker("Add skills");
+    const names = screen
+      .getAllByRole<HTMLButtonElement>("switch")
+      .map((box) => box.labels?.[0]?.textContent ?? "");
+    expect(names).toHaveLength(2);
+    expect(names[0]).toContain("Analysis");
+    expect(names[1]).toContain("Research");
+    expect(
+      screen.queryByRole("switch", { name: /Writing/ }),
+    ).not.toBeInTheDocument();
   });
 
-  it("narrows the switches by name, and restores them when cleared", () => {
-    renderCreateForm();
+  it("narrows the picker by name and description, and restores when cleared", async () => {
+    setDataFor("/agents/a1", stored([]));
+    renderEdit();
+    await screen.findByDisplayValue("Bot");
+
+    await openPicker("Add skills");
     const search = screen.getByRole("searchbox", { name: "Search skills" });
 
     fireEvent.change(search, { target: { value: "writ" } });
-    expect(skillSwitchIds()).toEqual(["skill-s2"]);
+    expect(screen.getByRole("switch", { name: /Writing/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: /Analysis/ }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "sources" } });
+    expect(
+      screen.getByRole("switch", { name: /Research/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: /Writing/ }),
+    ).not.toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: "" } });
-    expect(skillSwitchIds()).toEqual(["skill-s1", "skill-s3", "skill-s2"]);
+    expect(screen.getAllByRole("switch")).toHaveLength(3);
   });
 
-  it("says so when the search matches nothing", () => {
-    renderCreateForm();
+  it("says so when the search matches nothing", async () => {
+    setDataFor("/agents/a1", stored([]));
+    renderEdit();
+    await screen.findByDisplayValue("Bot");
 
+    await openPicker("Add skills");
     fireEvent.change(screen.getByRole("searchbox", { name: "Search skills" }), {
       target: { value: "zzzz" },
     });
 
-    expect(skillSwitchIds()).toEqual([]);
+    expect(screen.queryAllByRole("switch")).toHaveLength(0);
     expect(
       screen.getByText("No skills match your search."),
     ).toBeInTheDocument();
   });
 
-  it("renders no Skills card when the Workspace has no Skills", () => {
+  it("says so when every Skill is already chosen", async () => {
+    setDataFor("/agents/a1", stored(["s1", "s2", "s3"]));
+    renderEdit();
+    await screen.findByDisplayValue("Bot");
+
+    await openPicker("Add skills");
+    expect(
+      screen.getByText("Every Skill is already chosen."),
+    ).toBeInTheDocument();
+    expect(screen.queryAllByRole("switch")).toHaveLength(0);
+  });
+
+  it("keeps the Skills card visible with an empty state when the Workspace has no Skills", async () => {
     setDataFor("/skills", { results: [] });
     renderCreateForm();
 
-    expect(screen.queryByText("Skills")).not.toBeInTheDocument();
+    expect(screen.getByText("Skills")).toBeInTheDocument();
+    expect(screen.getByText("No skills chosen.")).toBeInTheDocument();
+    await openPicker("Add skills");
     expect(
-      screen.queryByRole("searchbox", { name: "Search skills" }),
-    ).not.toBeInTheDocument();
+      screen.getByText("No Skills in this Workspace yet."),
+    ).toBeInTheDocument();
   });
 
   it("does not save the Agent when Enter is pressed in the skill search", async () => {
+    setDataFor("/agents/a1", stored([]));
     const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
-    renderCreateForm();
+    renderEdit();
+    await screen.findByDisplayValue("Bot");
 
+    await openPicker("Add skills");
     const search = screen.getByRole("searchbox", { name: "Search skills" });
     fireEvent.change(search, { target: { value: "writ" } });
     await setupUser().type(search, "{Enter}");
@@ -732,34 +954,38 @@ describe("AgentForm Skills search", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("keeps a selected Skill in skillIds on Save after the search hides it", async () => {
-    setDataFor("/agents/a1", {
-      id: "a1",
-      name: "Bot",
-      description: "A helpful bot",
-      instructions: "Be helpful",
-      providerId: "p1",
-      modelId: "gpt-4o",
-      maxSteps: 5,
-      skillIds: [],
-    });
+  it("adds several Skills at once and saves them", async () => {
+    setDataFor("/agents/a1", stored([]));
     const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
-    render(
-      <AgentForm
-        orgId="org1"
-        workspaceId="ws1"
-        toolSets={[]}
-        agents={[]}
-        agentId="a1"
-      />,
-    );
-    expect(await screen.findByDisplayValue("Bot")).toBeInTheDocument();
+    renderEdit();
+    await screen.findByDisplayValue("Bot");
 
-    fireEvent.click(screen.getByRole("switch", { name: "Writing" }));
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search skills" }), {
-      target: { value: "analysis" },
-    });
-    expect(skillSwitchIds()).toEqual(["skill-s1"]);
+    await openPicker("Add skills");
+    fireEvent.click(screen.getByRole("switch", { name: /Writing/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Research/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 2" }));
+
+    expect(
+      screen.getByRole("button", { name: "Remove Writing" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove Research" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema);
+    expect([...(body.skillIds ?? [])].sort()).toEqual(["s2", "s3"]);
+  });
+
+  it("removes a chosen Skill and saves without it", async () => {
+    setDataFor("/agents/a1", stored(["s1", "s2"]));
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
+    await screen.findByDisplayValue("Bot");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Analysis" }));
+    expect(screen.queryByText("Analysis")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -767,33 +993,115 @@ describe("AgentForm Skills search", () => {
     expect(body.skillIds).toEqual(["s2"]);
   });
 
-  it("keeps the search usable on a read-only Shared Agent", async () => {
-    setDataFor("/agents/a1", {
-      id: "a1",
-      name: "Bot",
-      providerId: "p1",
-      modelId: "gpt-4o",
-      maxSteps: 5,
-      scope: "organization",
-      toolSetIds: [],
-      skillIds: [],
-      subAgentIds: [],
-    });
-    render(
-      <AgentForm
-        orgId="org1"
-        workspaceId="ws1"
-        toolSets={[]}
-        agents={[]}
-        agentId="a1"
-      />,
-    );
-    expect(await screen.findByDisplayValue("Bot")).toBeInTheDocument();
+  it("says when one chosen Skill isn't available here and keeps it on save", async () => {
+    setDataFor("/agents/a1", stored(["gone"]));
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
 
     expect(
-      screen.getByRole("searchbox", { name: "Search skills" }),
-    ).toBeEnabled();
-    expect(screen.getByRole("switch", { name: "Analysis" })).toBeDisabled();
+      await screen.findByText(
+        "This Agent has 1 Skill it can't use, because it isn't available in this Workspace.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No skills chosen.")).not.toBeInTheDocument();
+    expect(screen.queryByText("gone")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).skillIds,
+    ).toEqual(["gone"]);
+  });
+
+  it("says when an unavailable Skill sits beside an available one", async () => {
+    setDataFor("/agents/a1", stored(["s2", "gone"]));
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
+
+    expect(await screen.findByText("Writing")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "This Agent also has 1 Skill it can't use, because it isn't available in this Workspace.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).skillIds,
+    ).toEqual(["s2", "gone"]);
+  });
+
+  it("uses the plural when several chosen Skills are unavailable", async () => {
+    setDataFor("/agents/a1", stored(["gone-1", "gone-2"]));
+    renderEdit();
+
+    expect(
+      await screen.findByText(
+        "This Agent has 2 Skills it can't use, because they aren't available in this Workspace.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No skills chosen.")).not.toBeInTheDocument();
+  });
+
+  it("removes only the unavailable Skills with Remove them", async () => {
+    setDataFor("/agents/a1", stored(["gone-1", "s2", "gone-2"]));
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
+
+    const remove = await screen.findByRole("button", { name: "Remove them" });
+    expect(remove).toHaveAccessibleDescription(
+      "This Agent also has 2 Skills it can't use, because they aren't available in this Workspace.",
+    );
+    fireEvent.click(remove);
+
+    expect(screen.queryByText(/it can't use/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add skills" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).skillIds,
+    ).toEqual(["s2"]);
+  });
+
+  it("shows an unavailable chosen Skill on a read-only Shared Agent", async () => {
+    setDataFor("/agents/a1", stored(["gone"], { scope: "organization" }));
+    renderEdit();
+
+    expect(
+      await screen.findByText(
+        "This Agent has 1 Skill it can't use, because it isn't available in this Workspace.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No skills chosen.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove it" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add skills" })).toBeDisabled();
+  });
+
+  it("shows chosen Skills on a read-only Shared Agent with Add and Remove disabled", async () => {
+    setDataFor("/agents/a1", stored(["s2"], { scope: "organization" }));
+    renderEdit();
+
+    expect(await screen.findByText("Writing")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove Writing" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add skills" })).toBeDisabled();
+    expect(
+      screen.getByRole("link", { name: "Organization settings" }),
+    ).toHaveAttribute("href", "/org1/settings/agents/a1");
+  });
+
+  it("tells a Workspace Owner to clone a Shared Agent instead of linking to admin settings", async () => {
+    authState.actor = "workspace-owner";
+    setDataFor("/agents/a1", stored([], { scope: "organization" }));
+    renderEdit();
+    expect(await screen.findByDisplayValue("Bot")).toBeInTheDocument();
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/Clone it/);
+    expect(
+      screen.queryByRole("link", { name: "Organization settings" }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -849,6 +1157,7 @@ describe("AgentForm Reasoning section", () => {
     renderEdit();
 
     expect(await screen.findByDisplayValue("Bot")).toBeInTheDocument();
+    await openAdvancedSettings();
     expect(screen.queryByText("Reasoning")).not.toBeInTheDocument();
   });
 
@@ -859,6 +1168,8 @@ describe("AgentForm Reasoning section", () => {
     setDataFor("/agents/a1", stored);
     renderEdit();
 
+    await screen.findByDisplayValue("Bot");
+    await openAdvancedSettings();
     expect(await screen.findByLabelText("Thinking")).toBeInTheDocument();
     expect(screen.getByLabelText("Effort")).toBeInTheDocument();
     expect(screen.queryByLabelText("Thinking budget")).not.toBeInTheDocument();
@@ -873,6 +1184,8 @@ describe("AgentForm Reasoning section", () => {
     );
     renderEdit();
 
+    await screen.findByDisplayValue("Bot");
+    await openAdvancedSettings();
     expect(await screen.findByDisplayValue("2048")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -894,6 +1207,21 @@ describe("AgentForm Reasoning section", () => {
     ).toMatchObject({
       thinkingBudget: null,
     });
+  });
+
+  it("opens Advanced settings when a Reasoning field has an error", async () => {
+    setDataFor("/providers", { results: [thinkingProvider] });
+    setDataFor("/agents/a1", stored);
+    stubRejectedSave([{ path: ["thinkingBudget"], message: "Budget too big" }]);
+    renderEdit();
+
+    await screen.findByDisplayValue("Bot");
+    const advanced = screen.getByRole("button", { name: "Advanced settings" });
+    expect(advanced).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    expect(await screen.findByText("Budget too big")).toBeInTheDocument();
+    expect(advanced).toHaveAttribute("aria-expanded", "true");
   });
 });
 
@@ -939,10 +1267,12 @@ describe("AgentForm Fallback model", () => {
     const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
     renderEdit();
 
+    await screen.findByDisplayValue("Bot");
+    await openAdvancedSettings();
     expect(await screen.findByText("Fallback model")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Used by Trigger runs when this Agent's primary Provider is unavailable. Chat turns never switch models.",
+        "Used by Trigger runs when the primary Provider is unavailable. Turns never switch models.",
       ),
     ).toBeInTheDocument();
 
@@ -965,6 +1295,8 @@ describe("AgentForm Fallback model", () => {
     const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
     renderEdit();
 
+    await screen.findByDisplayValue("Bot");
+    await openAdvancedSettings();
     expect(await screen.findByText("Fallback model")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -981,6 +1313,8 @@ describe("AgentForm Fallback model", () => {
     const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
     renderEdit();
 
+    await screen.findByDisplayValue("Bot");
+    await openAdvancedSettings();
     expect(await screen.findByText("Fallback model")).toBeInTheDocument();
     await selectOption(
       screen.getByRole("combobox", { name: "Fallback model" }),
@@ -1006,14 +1340,246 @@ describe("AgentForm Fallback model", () => {
       stubRejectedSave([{ path: [field], message }]);
       renderEdit();
 
-      fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+      await screen.findByDisplayValue("Bot");
+      const advanced = screen.getByRole("button", {
+        name: "Advanced settings",
+      });
+      expect(advanced).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(screen.getByRole("button", { name: "Update" }));
 
       expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(advanced).toHaveAttribute("aria-expanded", "true");
       expect(
         screen.getByRole("combobox", { name: "Fallback model" }),
       ).toHaveAttribute("aria-invalid", "true");
     },
   );
+});
+
+describe("AgentForm Web search switch", () => {
+  const searchableProvider = {
+    ...provider,
+    searchSource: "tavily",
+  };
+  const stored = {
+    id: "a1",
+    name: "Bot",
+    description: "A helpful bot",
+    instructions: "",
+    providerId: "p1",
+    modelId: "gpt-4o",
+    maxSteps: 5,
+    toolSetIds: [],
+    skillIds: [],
+    subAgentIds: [],
+  };
+
+  const renderEdit = () =>
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+      />,
+    );
+
+  beforeEach(() => {
+    resetFormHarness();
+  });
+
+  it("is off by default on a new Agent", async () => {
+    setDataFor("/providers", { results: [searchableProvider] });
+    renderCreateForm();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    await waitFor(() => expect(search).toBeEnabled());
+    expect(search).not.toBeChecked();
+  });
+
+  it.each([
+    ["None", { ...provider, searchSource: "none" }],
+    [
+      "built-in search on a Provider without it",
+      {
+        ...provider,
+        providerType: "OpenAI",
+        apiMode: "chat",
+        searchSource: "native",
+      },
+    ],
+  ])(
+    "is disabled with a short reason when the Provider's Web search is %s",
+    async (_label, providerRow) => {
+      setDataFor("/providers", { results: [providerRow as Provider] });
+      setDataFor("/agents/a1", stored);
+      renderEdit();
+
+      const search = await screen.findByRole("switch", { name: "Web search" });
+      expect(search).toBeDisabled();
+      expect(
+        screen.getByText(/This Provider can't search the web/),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("turns on and saves when the chosen Provider can search", async () => {
+    setDataFor("/providers", { results: [searchableProvider] });
+    setDataFor("/agents/a1", stored);
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeEnabled();
+    expect(search).not.toBeChecked();
+    fireEvent.click(search);
+    expect(search).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema).search,
+    ).toBe(true);
+  });
+
+  it("leaves a stored on switch clean when its Provider can't search, and keeps it when saving another field", async () => {
+    const plainProvider = {
+      ...provider,
+      searchSource: "none",
+    };
+    setDataFor("/providers", { results: [plainProvider] });
+    setDataFor("/agents/a1", { ...stored, search: true });
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    render(
+      <UnsavedChangesProvider>
+        <AgentForm
+          orgId="org1"
+          workspaceId="ws1"
+          toolSets={[]}
+          agents={[]}
+          agentId="a1"
+        />
+      </UnsavedChangesProvider>,
+    );
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeChecked();
+    expect(search).toBeEnabled();
+    expect(
+      screen.getByText(/This Provider can't search the web/),
+    ).toBeInTheDocument();
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Renamed" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema),
+    ).toMatchObject({ name: "Renamed", search: true });
+  });
+
+  it("lets the user turn off a stored on switch when its Provider can't search", async () => {
+    const plainProvider = {
+      ...provider,
+      searchSource: "none",
+    };
+    setDataFor("/providers", { results: [plainProvider] });
+    setDataFor("/agents/a1", { ...stored, search: true });
+    renderEdit();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    fireEvent.click(search);
+    expect(search).not.toBeChecked();
+    expect(search).toBeDisabled();
+  });
+
+  it("keeps Web search available when the tool sets could not be loaded", async () => {
+    setDataFor("/providers", { results: [searchableProvider] });
+    setDataFor("/agents/a1", stored);
+
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+        toolSetsError="unavailable"
+      />,
+    );
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeEnabled();
+    expect(screen.getByText(/Tools couldn't be loaded/)).toBeInTheDocument();
+  });
+
+  it("clears Web search when switching to a Provider that can't search", async () => {
+    const plainProvider = {
+      ...provider,
+      id: "p2",
+      name: "Plain",
+      searchSource: "none",
+      modelIds: [{ id: "gpt-4o-mini", passthroughFileTypes: [] }],
+    } as Provider;
+    setDataFor("/providers", {
+      results: [searchableProvider, plainProvider],
+    });
+    setDataFor("/agents/a1", { ...stored, search: true });
+    renderEdit();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeChecked();
+    await selectOption(
+      screen.getByRole("combobox", { name: "Model" }),
+      "gpt-4o-mini",
+    );
+
+    await waitFor(() => expect(search).not.toBeChecked());
+    expect(search).toBeDisabled();
+  });
+
+  it("keeps Web search when picking another model on the same Provider", async () => {
+    const twoModelProvider = {
+      ...provider,
+      searchSource: "tavily",
+      modelIds: [
+        { id: "gpt-4o", passthroughFileTypes: [] },
+        { id: "gpt-4o-mini", passthroughFileTypes: [] },
+      ],
+    } as Provider;
+    setDataFor("/providers", { results: [twoModelProvider] });
+    setDataFor("/agents/a1", { ...stored, search: true });
+    renderEdit();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeChecked();
+    await selectOption(
+      screen.getByRole("combobox", { name: "Model" }),
+      "gpt-4o-mini",
+    );
+
+    expect(search).toBeChecked();
+  });
+
+  it("shows an Agent's stored switch on and is disabled on a read-only Shared Agent", async () => {
+    setDataFor("/providers", { results: [searchableProvider] });
+    setDataFor("/agents/a1", {
+      ...stored,
+      search: true,
+      scope: "organization",
+    });
+    renderEdit();
+
+    const search = await screen.findByRole("switch", { name: "Web search" });
+    expect(search).toBeChecked();
+    expect(search).toBeDisabled();
+  });
 });
 
 describe("AgentForm sandbox toolset availability hint", () => {
@@ -1024,6 +1590,19 @@ describe("AgentForm sandbox toolset availability hint", () => {
     description: "Shell and filesystem access inside the workspace sandbox",
   } as unknown as ToolSet;
 
+  const stored = {
+    id: "a1",
+    name: "Bot",
+    description: "A helpful bot",
+    instructions: "",
+    providerId: "p1",
+    modelId: "gpt-4o",
+    maxSteps: 5,
+    toolSetIds: ["sandbox"],
+    skillIds: [],
+    subAgentIds: [],
+  };
+
   const renderWorkspaceForm = () =>
     render(
       <AgentForm
@@ -1031,56 +1610,76 @@ describe("AgentForm sandbox toolset availability hint", () => {
         workspaceId="ws1"
         toolSets={[sandboxToolSet]}
         agents={[]}
+        agentId="a1"
       />,
     );
 
   beforeEach(() => {
     resetFormHarness();
     registerSwrData();
+    setDataFor("/agents/a1", stored);
   });
 
-  it("hints that the workspace has no Sandbox but keeps the switch usable", async () => {
+  it("shows the warning on a chosen Sandbox tool when the workspace has no Sandbox", async () => {
     setDataFor("/sandbox", null);
     renderWorkspaceForm();
 
-    await screen.findByText(/No Sandbox is configured for this workspace/);
+    expect(await screen.findByText("Sandbox")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/No Sandbox is configured for this workspace/),
+    ).toBeInTheDocument();
     expect(
       screen.getAllByRole("status").map((status) => status.textContent),
     ).toContainEqual(
       expect.stringMatching(/No Sandbox is configured for this workspace/),
     );
-
-    const toggle = screen.getByRole("switch", { name: "Sandbox" });
-    expect(toggle).toBeEnabled();
-    expect(toggle).not.toBeChecked();
-    fireEvent.click(toggle);
-    expect(toggle).toBeChecked();
+    expect(
+      screen.getByRole("button", { name: "Remove Sandbox" }),
+    ).toBeEnabled();
   });
 
-  it("does not hint while the sandbox read is pending", () => {
+  it("shows the warning on a Sandbox tool added from the dialog", async () => {
+    setDataFor("/agents/a1", { ...stored, toolSetIds: [] });
+    setDataFor("/sandbox", null);
+    renderWorkspaceForm();
+    await screen.findByDisplayValue("Bot");
+
+    await openPicker("Add tools");
+    fireEvent.click(screen.getByRole("switch", { name: /Sandbox/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1" }));
+
+    expect(
+      await screen.findByText(/No Sandbox is configured for this workspace/),
+    ).toBeInTheDocument();
+  });
+
+  it("does not hint while the sandbox read is pending", async () => {
     setLoading("/sandbox");
     renderWorkspaceForm();
 
+    expect(await screen.findByText("Sandbox")).toBeInTheDocument();
     expect(
       screen.queryByText(/No Sandbox is configured for this workspace/),
     ).not.toBeInTheDocument();
   });
 
-  it("does not hint when the sandbox read failed", () => {
+  it("does not hint when the sandbox read failed", async () => {
     setError(new Error("boom"), "/sandbox");
     renderWorkspaceForm();
 
+    expect(await screen.findByText("Sandbox")).toBeInTheDocument();
     expect(
       screen.queryByText(/No Sandbox is configured for this workspace/),
     ).not.toBeInTheDocument();
   });
 
-  it("keeps the hint hidden when a cached null is followed by a failed revalidation", () => {
+  it("keeps the hint hidden when a cached null is followed by a failed revalidation", async () => {
     // why: SWR keeps stale data=null while setting error; the error guard, not the null check alone, must suppress the hint
     setDataFor("/sandbox", null);
     setError(new Error("revalidate boom"), "/sandbox");
     renderWorkspaceForm();
 
+    expect(await screen.findByText("Sandbox")).toBeInTheDocument();
     expect(
       screen.queryByText(/No Sandbox is configured for this workspace/),
     ).not.toBeInTheDocument();
@@ -1090,71 +1689,462 @@ describe("AgentForm sandbox toolset availability hint", () => {
     setDataFor("/sandbox", { id: "sb1", backend: "docker" });
     renderWorkspaceForm();
 
-    await screen.findByRole("switch", { name: "Sandbox" });
+    expect(await screen.findByText("Sandbox")).toBeInTheDocument();
     expect(
       screen.queryByText(/No Sandbox is configured for this workspace/),
     ).not.toBeInTheDocument();
   });
 
-  it("never shows the workspace hint on the organization-level Shared Agent form", () => {
+  it("never shows the workspace hint on the organization-level Shared Agent form", async () => {
     setDataFor("/sandbox", null);
+    setDataFor("/agents/a1", { ...stored, scope: "organization" });
     render(
       <AgentForm
         orgId="org1"
         toolSets={[sandboxToolSet]}
         agents={[]}
+        agentId="a1"
         orgScoped
       />,
     );
 
+    expect(await screen.findByText("Sandbox")).toBeInTheDocument();
     expect(
       screen.queryByText(/No Sandbox is configured for this workspace/),
     ).not.toBeInTheDocument();
   });
 });
 
-describe("AgentForm 5.0 deprecation notes", () => {
-  const memoryToolSet = {
-    id: "memory",
-    name: "Memory",
-    category: "Memory",
-    description: "Look up memories from past conversations",
+describe("AgentForm reference pickers", () => {
+  const toolSets = [
+    {
+      id: "ts1",
+      name: "Kanban Cards",
+      category: "Kanban",
+      description: "Manage cards",
+    },
+    {
+      id: "ts2",
+      name: "Sessions",
+      category: "Productivity",
+      description: "Read past Sessions",
+    },
+  ] as unknown as ToolSet[];
+
+  const stored = {
+    id: "a1",
+    name: "Bot",
+    description: "A helpful bot",
+    instructions: "",
+    providerId: "p1",
+    modelId: "gpt-4o",
+    maxSteps: 5,
+    toolSetIds: [],
+    skillIds: [],
+    subAgentIds: [],
+  };
+
+  const renderEdit = () =>
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={toolSets}
+        agentId="a1"
+      />,
+    );
+
+  beforeEach(() => {
+    resetFormHarness();
+    registerSwrData();
+    setDataFor("/agents/a1", stored);
+  });
+
+  it("adds several tools at once from the searchable dialog and saves them", async () => {
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
+    await screen.findByDisplayValue("Bot");
+
+    await openPicker("Add tools");
+    expect(
+      screen.getByRole("dialog", { name: "Add tools" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: /Kanban Cards/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Kanban")).toBeInTheDocument();
+    expect(screen.getByText("Manage cards")).toBeInTheDocument();
+
+    const search = screen.getByRole("searchbox", { name: "Search tools" });
+    fireEvent.change(search, { target: { value: "productivity" } });
+    expect(
+      screen.getByRole("switch", { name: /Sessions/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: /Kanban Cards/ }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("switch", { name: /Kanban Cards/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Sessions/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 2" }));
+
+    expect(
+      screen.getByRole("button", { name: "Remove Kanban Cards" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove Sessions" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema);
+    expect(body.toolSetIds).toEqual(["ts1", "ts2"]);
+  });
+
+  it("adds and removes references by keyboard and returns focus after removal", async () => {
+    const user = setupUser();
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={toolSets}
+        agents={[]}
+      />,
+    );
+
+    const addButton = screen.getByRole("button", { name: "Add tools" });
+    addButton.focus();
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog", { name: "Add tools" });
+    const toggle = within(dialog).getByRole("switch", {
+      name: /Kanban Cards/,
+    });
+    toggle.focus();
+    await user.keyboard(" ");
+    expect(toggle).toBeChecked();
+
+    const dialogAdd = within(dialog).getByRole("button", { name: "Add 1" });
+    dialogAdd.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Add tools" })).toHaveFocus();
+
+    const remove = await screen.findByRole("button", {
+      name: "Remove Kanban Cards",
+    });
+    remove.focus();
+    await user.keyboard("{Enter}");
+    expect(
+      screen.queryByRole("button", { name: "Remove Kanban Cards" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add tools" })).toHaveFocus();
+  });
+
+  it("returns focus to the Add button after closing the dialog", async () => {
+    const user = setupUser();
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={toolSets}
+        agents={[]}
+      />,
+    );
+
+    const addButton = screen.getByRole("button", { name: "Add tools" });
+    addButton.focus();
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog", { name: "Add tools" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(addButton).toHaveFocus();
+  });
+
+  it("starts with a fresh search and selection each time the dialog opens", async () => {
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={toolSets}
+        agents={[]}
+      />,
+    );
+
+    await openPicker("Add tools");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search tools" }), {
+      target: { value: "kanban" },
+    });
+    fireEvent.click(screen.getByRole("switch", { name: /Kanban Cards/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+
+    await openPicker("Add tools");
+    expect(screen.getByRole("searchbox", { name: "Search tools" })).toHaveValue(
+      "",
+    );
+    expect(screen.getAllByRole("switch")).toHaveLength(2);
+    expect(
+      screen.getByRole("switch", { name: /Kanban Cards/ }),
+    ).not.toBeChecked();
+  });
+
+  it("counts ticked choices on Add even when the search hides them", async () => {
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={toolSets}
+        agents={[]}
+      />,
+    );
+
+    await openPicker("Add tools");
+    const dialog = screen.getByRole("dialog", { name: "Add tools" });
+    expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("switch", { name: /Kanban Cards/ }));
+    expect(within(dialog).getByRole("button", { name: "Add 1" })).toBeEnabled();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search tools" }), {
+      target: { value: "sessions" },
+    });
+    expect(
+      screen.queryByRole("switch", { name: /Kanban Cards/ }),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Add 1" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("switch", { name: /Sessions/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add 2" }));
+    expect(
+      screen.getByRole("button", { name: "Remove Kanban Cards" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove Sessions" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers other Agents as Sub-Agents, excluding itself, and saves the choice", async () => {
+    setDataFor("/agents", {
+      results: [
+        { id: "a1", name: "Self", description: "Me" },
+        { id: "a2", name: "Helper", description: "Helps" },
+      ],
+    });
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+    renderEdit();
+    await screen.findByDisplayValue("Bot");
+
+    await openPicker("Add sub-agents");
+    expect(
+      screen.queryByRole("switch", { name: /Self/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch", { name: /Helper/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const body = expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema);
+    expect(body.subAgentIds).toEqual(["a2"]);
+  });
+
+  it("shows chosen Tools, Skills and Sub-Agents on a read-only Shared Agent", async () => {
+    setDataFor("/skills", {
+      results: [{ id: "s1", name: "Writing", description: "Write well" }],
+    });
+    setDataFor("/agents", {
+      results: [{ id: "a2", name: "Helper", description: "Helps" }],
+    });
+    setDataFor("/agents/a1", {
+      ...stored,
+      scope: "organization",
+      toolSetIds: ["ts1"],
+      skillIds: ["s1"],
+      subAgentIds: ["a2"],
+    });
+
+    renderEdit();
+
+    expect(await screen.findByText("Kanban Cards")).toBeInTheDocument();
+    expect(screen.getByText("Writing")).toBeInTheDocument();
+    expect(screen.getByText("Helper")).toBeInTheDocument();
+    for (const name of [
+      "Remove Kanban Cards",
+      "Remove Writing",
+      "Remove Helper",
+      "Add tools",
+      "Add skills",
+      "Add sub-agents",
+    ]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+  });
+});
+
+describe("AgentForm Advanced settings", () => {
+  const thinkingProvider = {
+    ...provider,
+    providerType: "OpenAI",
+    apiMode: "chat",
+    modelIds: [
+      {
+        id: "gpt-4o",
+        passthroughFileTypes: [],
+        reasoning: {
+          thinking: { on: {}, off: {} },
+          effort: { high: {} },
+          budget: { field: "thinking_token_budget" },
+        },
+      },
+    ],
+  } as unknown as Provider;
+
+  const stored = {
+    id: "a1",
+    name: "Bot",
+    description: "A helpful bot",
+    instructions: "",
+    providerId: "p1",
+    modelId: "gpt-4o",
+    maxSteps: 5,
+    reasoningThinking: true,
+    reasoningEffort: "high",
+    thinkingBudget: 2048,
+    toolSetIds: [],
+    skillIds: [],
+    subAgentIds: [],
+  };
+
+  beforeEach(() => {
+    resetFormHarness();
+    registerSwrData();
+    setDataFor("/providers", { results: [thinkingProvider] });
+    setDataFor("/agents/a1", stored);
+  });
+
+  it("keeps Fallback model, Max steps, Reasoning and sampling collapsed until requested", async () => {
+    render(
+      <AgentForm
+        orgId="org1"
+        workspaceId="ws1"
+        toolSets={[]}
+        agents={[]}
+        agentId="a1"
+      />,
+    );
+    await screen.findByDisplayValue("Bot");
+
+    const advanced = screen.getByRole("button", { name: "Advanced settings" });
+    expect(advanced).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Fallback model")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Max steps")).not.toBeInTheDocument();
+    expect(screen.queryByText("Reasoning")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Temperature")).not.toBeInTheDocument();
+
+    await setupUser().click(advanced);
+    expect(advanced).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Fallback model")).toBeInTheDocument();
+    expect(screen.getByLabelText("Max steps")).toBeInTheDocument();
+    expect(screen.getByText("Reasoning")).toBeInTheDocument();
+    expect(screen.getByLabelText("Temperature")).toBeInTheDocument();
+  });
+});
+
+describe("AgentForm saving without edits", () => {
+  const toolSet = {
+    id: "ts1",
+    name: "Kanban Cards",
+    category: "Kanban",
+    description: "Cards",
   } as unknown as ToolSet;
 
   beforeEach(() => {
     resetFormHarness();
     registerSwrData();
+    setDataFor("/providers", { results: [provider] });
+    setDataFor("/skills", {
+      results: [{ id: "s1", name: "Writing", description: "Write well" }],
+    });
+    setDataFor("/agents", {
+      results: [{ id: "a2", name: "Helper", description: "Helps" }],
+    });
   });
 
-  it("says the Memory Tool set goes away in 5.0 on a Workspace Agent", () => {
+  it("saves an existing Agent without edits with every stored field and choice unchanged", async () => {
+    setDataFor("/agents/a1", {
+      id: "a1",
+      name: "Old name",
+      description: "A helpful bot",
+      instructions: "Be careful",
+      providerId: "p1",
+      modelId: "gpt-4o",
+      fallbackProviderId: "p2",
+      fallbackModelId: "claude-sonnet-4-5",
+      maxSteps: 5,
+      temperature: 0.4,
+      topP: 0.9,
+      topK: 40,
+      seed: 7,
+      presencePenalty: 0.1,
+      frequencyPenalty: 0.2,
+      reasoningThinking: false,
+      reasoningEffort: "low",
+      thinkingBudget: 1000,
+      search: false,
+      toolSetIds: ["ts1"],
+      skillIds: ["s1"],
+      subAgentIds: ["a2"],
+      scope: "workspace",
+    });
+    const fetchMock = stubSaveSequence({ status: 200, body: { id: "a1" } });
+
     render(
       <AgentForm
         orgId="org1"
         workspaceId="ws1"
-        toolSets={[memoryToolSet]}
-        agents={[]}
+        toolSets={[toolSet]}
+        agentId="a1"
       />,
     );
+    await screen.findByDisplayValue("Old name");
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
 
-    const memory = screen.getByRole("switch", { name: "Memory" });
-    expect(memory).toHaveAccessibleDescription(
-      /The Memory Tool set goes away in 5\.0\. Agents will recall their own past conversations wherever Memory is on, without this Tool set/,
-    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const raw = expectSentBodyToMatchSchema(fetchMock, agentUpdateSchema);
+    expect(raw).toEqual({
+      providerId: "p1",
+      name: "Old name",
+      description: "A helpful bot",
+      instructions: "Be careful",
+      modelId: "gpt-4o",
+      fallbackProviderId: "p2",
+      fallbackModelId: "claude-sonnet-4-5",
+      maxSteps: 5,
+      temperature: 0.4,
+      topP: 0.9,
+      topK: 40,
+      seed: 7,
+      presencePenalty: 0.1,
+      frequencyPenalty: 0.2,
+      reasoningThinking: false,
+      reasoningEffort: "low",
+      thinkingBudget: 1000,
+      search: false,
+      toolSetIds: ["ts1"],
+      skillIds: ["s1"],
+      subAgentIds: ["a2"],
+    });
+    expect(raw).not.toHaveProperty("inputPlaceholder");
   });
 
-  it("says the Memory Tool set goes away in 5.0 on a Shared Agent", () => {
-    render(
-      <AgentForm
-        orgId="org1"
-        toolSets={[memoryToolSet]}
-        agents={[]}
-        orgScoped
-      />,
-    );
+  it("has no Input placeholder field in the form", () => {
+    renderCreateForm();
 
-    const memory = screen.getByRole("switch", { name: "Memory" });
-    expect(memory).toHaveAccessibleDescription(
-      /The Memory Tool set goes away in 5\.0/,
-    );
+    expect(screen.queryByText("Input placeholder")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Input placeholder"),
+    ).not.toBeInTheDocument();
   });
 });

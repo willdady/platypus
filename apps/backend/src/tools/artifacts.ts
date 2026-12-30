@@ -35,7 +35,7 @@ const CONTENT_LIMIT = `at most ${ARTIFACT_CONTENT_MAX_BYTES / 1024} KB`;
 
 export function createCreateOrRewriteArtifactTool(
   workspaceId: string,
-  sourceChatId: string,
+  sourceAgentSessionId: string,
   agentId?: string,
 ) {
   return tool({
@@ -95,7 +95,7 @@ export function createCreateOrRewriteArtifactTool(
                 type,
                 language,
                 content,
-                sourceChatId,
+                sourceAgentSessionId,
                 createdByAgentId: agentId ?? null,
                 author: "agent",
               },
@@ -160,7 +160,7 @@ export function createReadArtifactTool(workspaceId: string) {
     description:
       "Read an Artifact's title, type, version number and content — its latest " +
       "version, or a named older one. Use it when the copy you saw may be " +
-      "stale, since a change from another Chat can replace it. " +
+      "stale, since a change from another Session can replace it. " +
       "An Artifact from another workspace is not found.",
     inputSchema: z.object({
       id: z.string().describe("The Artifact id to read"),
@@ -234,13 +234,13 @@ export function createListArtifactsTool(workspaceId: string) {
 
 export function createArtifactTools(
   workspaceId: string,
-  sourceChatId: string,
+  sourceAgentSessionId: string,
   agentId?: string,
 ): Record<string, Tool> {
   return {
     createArtifact: createCreateOrRewriteArtifactTool(
       workspaceId,
-      sourceChatId,
+      sourceAgentSessionId,
       agentId,
     ),
     updateArtifact: createUpdateArtifactTool(workspaceId),

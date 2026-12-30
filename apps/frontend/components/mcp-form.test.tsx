@@ -2,12 +2,14 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import {
   authMock,
+  authState,
   swrMock,
   setData,
   setError,
   resetFormHarness,
   setupUser,
   stubAcceptedSave,
+  stubPendingSave,
   stubRejectedSave,
   stubSaveSequence,
   toastError,
@@ -56,7 +58,7 @@ describe("McpForm secret reveal", () => {
     });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    const input = screen.getByLabelText("Bearer Token");
+    const input = screen.getByLabelText("Bearer token");
     expect(input).toHaveAttribute("type", "password");
 
     fireEvent.click(screen.getByRole("button", { name: "Show bearer token" }));
@@ -76,7 +78,7 @@ describe("McpForm secret reveal", () => {
     });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    const input = screen.getByLabelText("Client Secret");
+    const input = screen.getByLabelText("Client secret");
     expect(input).toHaveAttribute("type", "password");
     expect(input).toHaveAccessibleDescription(
       "Leave blank if the server supports dynamic client registration.",
@@ -105,7 +107,7 @@ describe("McpForm secret reveal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
 
     expect(await screen.findByText("Bearer token is required")).toBeVisible();
-    const input = screen.getByLabelText("Bearer Token");
+    const input = screen.getByLabelText("Bearer token");
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription("Bearer token is required");
   });
@@ -253,6 +255,84 @@ describe("McpForm record revalidation", () => {
   });
 });
 
+describe("McpForm read-only", () => {
+  afterEach(() => {
+    resetFormHarness();
+  });
+
+  it("is read-only for an undelegated Workspace Owner", () => {
+    authState.actor = "workspace-owner";
+    authState.workspaceDelegation = {
+      mcpSelfManagement: false,
+    };
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "OAuth",
+      oauthClientId: "client-id",
+      oauthAuthorized: false,
+      scope: "workspace",
+    });
+
+    render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
+
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Owner-managed MCP servers are turned off/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("URL")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Test connection" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Authorize" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Update" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a read-only create form to an undelegated Workspace Owner", () => {
+    authState.actor = "workspace-owner";
+    authState.workspaceDelegation = {
+      mcpSelfManagement: false,
+    };
+
+    render(<McpForm orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Owner-managed MCP servers are turned off/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("is read-only for a Shared MCP opened from a Workspace", () => {
+    setData({
+      id: "m1",
+      name: "Shared",
+      url: "http://mcp.test",
+      authType: "None",
+      scope: "organization",
+    });
+
+    render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
+
+    expect(
+      screen.getByText(/managed at the Organization level/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Update" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("McpForm detail read failures", () => {
   afterEach(() => {
     resetFormHarness();
@@ -359,7 +439,7 @@ describe("McpForm save payload", () => {
     const fetchMock = stubAcceptedSave({ id: "m1" });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    expect(screen.getByLabelText("Client Secret")).toHaveAttribute(
+    expect(screen.getByLabelText("Client secret")).toHaveAttribute(
       "placeholder",
       "Leave blank to keep current",
     );
@@ -420,9 +500,9 @@ describe("McpForm save payload", () => {
     );
 
     expect(screen.getByLabelText("Client ID")).toHaveValue("");
-    expect(screen.getByLabelText("Client Secret")).toHaveAttribute(
+    expect(screen.getByLabelText("Client secret")).toHaveAttribute(
       "placeholder",
-      "OAuth Client Secret",
+      "OAuth client secret",
     );
     expect(
       screen.queryByRole("button", { name: "Authorize" }),
@@ -433,7 +513,7 @@ describe("McpForm save payload", () => {
     fireEvent.change(screen.getByLabelText("Client ID"), {
       target: { value: "service" },
     });
-    fireEvent.change(screen.getByLabelText("Client Secret"), {
+    fireEvent.change(screen.getByLabelText("Client secret"), {
       target: { value: "service-secret" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
@@ -461,7 +541,7 @@ describe("McpForm save payload", () => {
     });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    const secret = screen.getByLabelText("Client Secret");
+    const secret = screen.getByLabelText("Client secret");
     expect(secret).toHaveAttribute(
       "placeholder",
       "Leave blank to keep current",
@@ -469,7 +549,7 @@ describe("McpForm save payload", () => {
     fireEvent.change(screen.getByLabelText("URL"), {
       target: { value: "http://other.test" },
     });
-    expect(secret).toHaveAttribute("placeholder", "OAuth Client Secret");
+    expect(secret).toHaveAttribute("placeholder", "OAuth client secret");
   });
 
   it.each([
@@ -488,13 +568,13 @@ describe("McpForm save payload", () => {
       });
       render(<McpForm orgId="org1" mcpId="m1" />);
 
-      const secret = screen.getByLabelText("Client Secret");
+      const secret = screen.getByLabelText("Client secret");
       expect(secret).toHaveAttribute(
         "placeholder",
         "Leave blank to keep current",
       );
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
-      expect(secret).toHaveAttribute("placeholder", "OAuth Client Secret");
+      expect(secret).toHaveAttribute("placeholder", "OAuth client secret");
     },
   );
 
@@ -510,7 +590,7 @@ describe("McpForm save payload", () => {
     const fetchMock = stubAcceptedSave({ id: "m1" });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+    fireEvent.change(screen.getByLabelText("OAuth scopes"), {
       target: { value: "  " },
     });
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
@@ -535,7 +615,7 @@ describe("McpForm save payload", () => {
     const fetchMock = stubAcceptedSave({ id: "m1" });
     render(<McpForm orgId="org1" mcpId="m1" />);
 
-    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+    fireEvent.change(screen.getByLabelText("OAuth scopes"), {
       target: { value: "" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
@@ -582,9 +662,21 @@ describe("McpForm test connection", () => {
       await screen.findByText("Connection successful"),
     ).toBeInTheDocument();
     expect(screen.getByText("Found 1 tool")).toBeInTheDocument();
-    expect(screen.getByText("docs_search")).toBeInTheDocument();
-    expect(screen.getByText(/names are too long/)).toBeInTheDocument();
-    expect(screen.getByText("docs_a_very_long_tool_name")).toBeInTheDocument();
+    expect(screen.getByText("docs_search")).toHaveClass(
+      "bg-secondary",
+      "text-secondary-foreground",
+    );
+    expect(screen.getByText(/names are too long/)).toHaveClass(
+      "text-warning-foreground",
+    );
+    expect(screen.getByText("docs_a_very_long_tool_name")).toHaveClass(
+      "bg-warning/10",
+      "text-warning-foreground",
+    );
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "success",
+    );
     expect(fetchMock.mock.calls[0][0]).toBe(
       "http://test/organizations/org1/workspaces/ws1/mcps/m1/test",
     );
@@ -625,7 +717,7 @@ describe("McpForm test connection", () => {
     const fetchMock = stubAcceptedSave({ success: true, toolNames: [] });
     render(<McpForm orgId="org1" workspaceId="ws1" mcpId="m1" />);
 
-    fireEvent.change(screen.getByLabelText("OAuth Scopes"), {
+    fireEvent.change(screen.getByLabelText("OAuth scopes"), {
       target: { value: "  " },
     });
     fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
@@ -666,7 +758,7 @@ describe("McpForm OAuth", () => {
       "autocomplete",
       "off",
     );
-    expect(screen.getByLabelText("Client Secret")).toHaveAttribute(
+    expect(screen.getByLabelText("Client secret")).toHaveAttribute(
       "autocomplete",
       "new-password",
     );
@@ -687,6 +779,17 @@ describe("McpForm OAuth", () => {
 
     completion(window.location.origin);
     expect(toast.success).toHaveBeenCalledWith("OAuth authorization completed");
+  });
+
+  it("labels Authorize as Authorizing while the authorization is pending", async () => {
+    stubPendingSave({ id: "m1" });
+    renderOAuthMcp(false);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Authorize" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Authorizing..." }),
+    ).toBeDisabled();
   });
 
   it("saves, then forces a fresh flow when re-authorizing", async () => {
@@ -859,6 +962,41 @@ describe("McpForm duplicate header names", () => {
     expect(screen.getByText(/Duplicate header name "x-trace"/)).toBeVisible();
     expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Header 2 name" }), {
+      target: { value: "X-Other" },
+    });
+
+    expect(
+      screen.queryByText(/Duplicate header name "x-trace"/),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update" })).toBeEnabled();
+  });
+
+  it("clears a hidden OAuth scopes error when Auth leaves OAuth", async () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "OAuth",
+      oauthClientId: "client-id",
+      oauthRequestedScope: "calendar",
+    });
+    stubRejectedSave(
+      [{ path: ["oauthRequestedScope"], message: "Scope is not allowed" }],
+      400,
+    );
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+    expect(await screen.findByText("Scope is not allowed")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+
+    await selectOption(screen.getByRole("combobox", { name: "Auth" }), "None");
+
+    expect(screen.queryByText("Scope is not allowed")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update" })).toBeEnabled();
   });
 
   it("shows no error toast when the header names are unique", async () => {
@@ -905,5 +1043,61 @@ describe("McpForm duplicate header names", () => {
     ).toBeVisible();
     expect(toastError).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("McpForm advanced settings", () => {
+  afterEach(() => resetFormHarness());
+
+  it("keeps Custom headers collapsed for a new MCP without saved headers", () => {
+    render(<McpForm orgId="org1" workspaceId="ws1" />);
+
+    const trigger = screen.getByRole("button", { name: "Advanced settings" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Custom headers")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Custom headers")).toBeInTheDocument();
+  });
+
+  it("opens Advanced settings automatically when headers are saved", () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "None",
+      headers: { "X-Api": "1" },
+    });
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    expect(
+      screen.getByRole("button", { name: "Advanced settings" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("textbox", { name: "Header 1 name" })).toHaveValue(
+      "X-Api",
+    );
+  });
+
+  it("opens Advanced settings when a header error appears while it is collapsed", async () => {
+    setData({
+      id: "m1",
+      name: "Docs",
+      url: "http://mcp.test",
+      authType: "None",
+      headers: { "X-Api": "1" },
+    });
+    stubRejectedSave([{ path: ["headers"], message: "Headers are invalid" }]);
+    render(<McpForm orgId="org1" mcpId="m1" />);
+
+    const trigger = screen.getByRole("button", { name: "Advanced settings" });
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    expect(await screen.findByText("Headers are invalid")).toBeVisible();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
   });
 });

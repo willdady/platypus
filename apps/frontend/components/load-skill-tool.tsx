@@ -3,7 +3,9 @@
 import { SparklesIcon } from "lucide-react";
 import type { ToolUIPart } from "ai";
 import { type CustomUITools } from "@platypus/schemas";
+import { toolFailure } from "@/lib/message-parts";
 import {
+  ClearedResultBadge,
   ToolStatus,
   toolRowClassName,
   toolRowIconSlotClassName,
@@ -22,16 +24,14 @@ type ReadSkillFileToolPart = Extract<
 function SkillToolRow({
   toolPart,
   label,
+  cleared,
 }: {
   toolPart: LoadSkillToolPart | ReadSkillFileToolPart;
   label: string;
+  cleared?: boolean;
 }) {
-  const output: unknown = toolPart.output;
-  const errorText =
-    toolPart.errorText ||
-    (output && typeof output === "object" && "error" in output
-      ? String(output.error)
-      : null);
+  const failure = toolFailure(toolPart);
+  const errorText = failure?.errorText;
 
   return (
     <div className="w-full min-w-0">
@@ -40,7 +40,10 @@ function SkillToolRow({
           <SparklesIcon className="size-4" />
         </span>
         <span className="min-w-0 truncate">{label}</span>
-        <ToolStatus state={errorText ? "output-error" : toolPart.state} />
+        {cleared && !failure && toolPart.state === "output-available" && (
+          <ClearedResultBadge />
+        )}
+        <ToolStatus state={failure?.status ?? toolPart.state} />
       </div>
       {errorText && (
         <div className="mt-1 pl-8 text-destructive text-xs">{errorText}</div>
@@ -49,10 +52,17 @@ function SkillToolRow({
   );
 }
 
-export function LoadSkillTool({ toolPart }: { toolPart: LoadSkillToolPart }) {
+export function LoadSkillTool({
+  toolPart,
+  cleared,
+}: {
+  toolPart: LoadSkillToolPart;
+  cleared?: boolean;
+}) {
   return (
     <SkillToolRow
       toolPart={toolPart}
+      cleared={cleared}
       label={`Loading skill${toolPart.input?.name ? `: ${toolPart.input.name}` : ""}`}
     />
   );
@@ -60,12 +70,15 @@ export function LoadSkillTool({ toolPart }: { toolPart: LoadSkillToolPart }) {
 
 export function ReadSkillFileTool({
   toolPart,
+  cleared,
 }: {
   toolPart: ReadSkillFileToolPart;
+  cleared?: boolean;
 }) {
   return (
     <SkillToolRow
       toolPart={toolPart}
+      cleared={cleared}
       label={`Reading skill file${toolPart.input?.name && toolPart.input.path ? `: ${toolPart.input.name}/${toolPart.input.path}` : ""}`}
     />
   );

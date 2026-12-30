@@ -11,7 +11,6 @@ import {
   SortableContext,
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { motion } from "motion/react";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -40,6 +39,7 @@ import { FetchErrorNotice } from "@/components/fetch-error-notice";
 import { KanbanColumnComponent } from "@/components/kanban-column";
 import { KanbanCardComponent } from "@/components/kanban-card";
 import { KanbanCardDialog } from "@/components/kanban-card-dialog";
+import { IconAction } from "@/components/icon-action";
 import {
   AddCardDialog,
   AddColumnDialog,
@@ -132,6 +132,7 @@ export function KanbanBoard({
     onDragStart,
     onDragOver,
     onDragEnd,
+    onDragCancel,
     moveColumn,
   } = useBoardDrag({
     serverColumns: data?.columns ?? EMPTY_COLUMNS,
@@ -331,7 +332,7 @@ export function KanbanBoard({
           error={error}
           subject="board"
           backHref={routes.boards.root}
-          backLabel="Back to boards"
+          backLabel="Back to Boards"
           onRetry={() => void mutate()}
         />
       </div>
@@ -442,13 +443,13 @@ export function KanbanBoard({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <Link
+        <IconAction
+          label="Board settings"
           href={routes.boards.settings(boardId)}
-          aria-label="Board settings"
-          className="p-2 hover:bg-muted rounded-md transition-colors shrink-0"
+          className="shrink-0"
         >
           <Settings className="size-5 text-muted-foreground" />
-        </Link>
+        </IconAction>
       </div>
       <DndContext
         accessibility={DND_ACCESSIBILITY}
@@ -457,6 +458,7 @@ export function KanbanBoard({
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
+        onDragCancel={onDragCancel}
       >
         <div className="flex-1 min-h-0 min-w-0 overflow-x-auto">
           <div className="flex gap-4 p-4 h-full min-w-fit">
@@ -493,22 +495,16 @@ export function KanbanBoard({
         </div>
         <DragOverlay>
           {activeCard && (
-            <motion.div
-              style={{ rotate: "2deg", scale: 1.04 }}
-              className="shadow-lg"
-            >
+            <div style={{ rotate: "2deg", scale: 1.04 }} className="shadow-lg">
               <KanbanCardComponent
                 card={activeCard}
                 labels={labels}
                 onCardClick={noop}
               />
-            </motion.div>
+            </div>
           )}
           {activeColumn && (
-            <motion.div
-              style={{ rotate: "2deg", scale: 1.04 }}
-              className="shadow-lg"
-            >
+            <div style={{ rotate: "2deg", scale: 1.04 }} className="shadow-lg">
               <KanbanColumnComponent
                 column={activeColumn}
                 labels={labels}
@@ -519,7 +515,7 @@ export function KanbanBoard({
                 onEditColumn={noop}
                 onDeleteColumn={noop}
               />
-            </motion.div>
+            </div>
           )}
         </DragOverlay>
       </DndContext>

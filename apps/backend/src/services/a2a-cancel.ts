@@ -2,7 +2,10 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Task } from "@a2a-js/sdk";
 import { TaskNotCancelableError } from "@a2a-js/sdk/errors";
 import { db } from "../index.ts";
-import { a2aTask as a2aTaskTable, chat as chatTable } from "../db/schema.ts";
+import {
+  a2aTask as a2aTaskTable,
+  agentSession as agentSessionTable,
+} from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { runRegistry } from "../runs/run-registry.ts";
 import type { A2aCaller } from "./a2a-task.ts";
@@ -32,14 +35,17 @@ export const stopRevokedA2aWork = async (
 ): Promise<void> => {
   if (endpointIds.length === 0) return;
   try {
-    // why: by the Chat, whose endpoint id outlives the endpoint; the Task's is nulled with it
+    // why: by the Session, whose endpoint id outlives the endpoint; the Task's is nulled with it
     const running = await db
       .select()
       .from(a2aTaskTable)
-      .innerJoin(chatTable, eq(chatTable.id, a2aTaskTable.chatId))
+      .innerJoin(
+        agentSessionTable,
+        eq(agentSessionTable.id, a2aTaskTable.agentSessionId),
+      )
       .where(
         and(
-          inArray(chatTable.a2aEndpointId, endpointIds),
+          inArray(agentSessionTable.a2aEndpointId, endpointIds),
           isNull(a2aTaskTable.state),
         ),
       );
@@ -61,7 +67,7 @@ export const stopRevokedA2aRuns = async (): Promise<void> => {
     .where(
       and(
         inArray(
-          a2aTaskTable.chatId,
+          a2aTaskTable.agentSessionId,
           held.map((run) => run.runId),
         ),
         isNull(a2aTaskTable.state),
@@ -78,14 +84,14 @@ export const stopCanceledA2aRuns = async (): Promise<void> => {
   if (held.length === 0) return;
   const canceled = await db
     .select({
-      chatId: a2aTaskTable.chatId,
+      agentSessionId: a2aTaskTable.agentSessionId,
       messageId: a2aTaskTable.messageId,
     })
     .from(a2aTaskTable)
     .where(
       and(
         inArray(
-          a2aTaskTable.chatId,
+          a2aTaskTable.agentSessionId,
           held.map((run) => run.runId),
         ),
         inArray(
@@ -97,9 +103,9 @@ export const stopCanceledA2aRuns = async (): Promise<void> => {
     );
   const canceledTurns = new Map<string, Set<string>>();
   for (const task of canceled) {
-    const turns = canceledTurns.get(task.chatId) ?? new Set<string>();
+    const turns = canceledTurns.get(task.agentSessionId) ?? new Set<string>();
     turns.add(task.messageId);
-    canceledTurns.set(task.chatId, turns);
+    canceledTurns.set(task.agentSessionId, turns);
   }
   for (const run of held) {
     if (canceledTurns.get(run.runId)?.has(run.turnId)) {

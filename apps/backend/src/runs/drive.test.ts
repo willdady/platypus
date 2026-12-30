@@ -9,12 +9,7 @@ import { MockLanguageModelV3 } from "ai/test";
 import { z } from "zod";
 import { startRun } from "./run-lifecycle.ts";
 import { runRegistry, TimeoutError } from "./run-registry.ts";
-import {
-  driveChat,
-  driveDelegate,
-  driveOnce,
-  failBeforeDrive,
-} from "./drive.ts";
+import { driveAgentSession, driveOnce } from "./drive.ts";
 import { RunEventRecorder } from "./run-events.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import type { RunStats, RunStatus } from "./types.ts";
@@ -224,7 +219,7 @@ describe("driveOnce", () => {
     const { text: textOut, stats } = await driveOnce({
       plan: planOf(finishingModel()),
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(textOut).toBe("ok");
@@ -241,7 +236,7 @@ describe("driveOnce", () => {
       driveOnce({
         plan: planOf(finishingModel()),
         run,
-        prompt: "hi",
+        modelMessages: [{ role: "user", content: "hi" }],
         onSnapshot: () => {
           throw new Error("fold broke");
         },
@@ -292,7 +287,7 @@ describe("driveOnce", () => {
       driveOnce({
         plan: planOf(model),
         run,
-        prompt: "hi",
+        modelMessages: [{ role: "user", content: "hi" }],
         onSnapshot: () => {
           throw new Error("fold died early");
         },
@@ -344,7 +339,7 @@ describe("driveOnce", () => {
       driveOnce({
         plan: planOf(model),
         run,
-        prompt: "hi",
+        modelMessages: [{ role: "user", content: "hi" }],
         onSnapshot: () => {
           throw new Error("fold died while blocked");
         },
@@ -362,7 +357,7 @@ describe("driveOnce", () => {
     await driveOnce({
       plan,
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
       onSnapshot: (message) => snapshots.push(message),
     });
 
@@ -391,7 +386,7 @@ describe("driveOnce", () => {
     const { stats } = await driveOnce({
       plan: stuckPlanOf(streamingToolThenStopModel()),
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(stats).toEqual({
@@ -412,15 +407,16 @@ describe("driveOnce", () => {
     await driveOnce({
       plan: stuckPlanOf(streamingToolThenStopModel()),
       run: headless.run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     const streamed = startRecordedRun();
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: stuckPlanOf(streamingToolThenStopModel()),
       run: streamed.run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
     });
     for await (const _ of drive.snapshots) void _;
     await drive.done;
@@ -437,7 +433,7 @@ describe("driveOnce", () => {
           finishReason: { unified: "length", raw: "max_tokens" },
         }),
       ),
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
       run,
     });
 
@@ -461,7 +457,7 @@ describe("driveOnce", () => {
             text: answer,
           }),
         ),
-        prompt: "hi",
+        modelMessages: [{ role: "user", content: "hi" }],
         run,
       });
 
@@ -490,7 +486,7 @@ describe("driveOnce", () => {
           },
         }),
       ),
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
       run,
     });
 
@@ -507,7 +503,7 @@ describe("driveOnce", () => {
 
     const { stats } = await driveOnce({
       plan: planOf(finishingModel()),
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
       run,
     });
 
@@ -524,7 +520,11 @@ describe("driveOnce", () => {
     });
 
     await expect(
-      driveOnce({ plan: planOf(model), run, prompt: "hi" }),
+      driveOnce({
+        plan: planOf(model),
+        run,
+        modelMessages: [{ role: "user", content: "hi" }],
+      }),
     ).rejects.toThrow("provider exploded");
 
     expect(outcome).toHaveLength(1);
@@ -543,7 +543,11 @@ describe("driveOnce", () => {
         }),
     });
 
-    const inflight = driveOnce({ plan: planOf(model), run, prompt: "hi" });
+    const inflight = driveOnce({
+      plan: planOf(model),
+      run,
+      modelMessages: [{ role: "user", content: "hi" }],
+    });
     await new Promise((r) => setTimeout(r, 0));
     runRegistry.cancel(run.handle.runId);
 
@@ -557,7 +561,7 @@ describe("driveOnce", () => {
     await driveOnce({
       plan: stuckPlanOf(stuckStreamingModel()),
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(outcome[0].status).toBe("failed");
@@ -574,7 +578,7 @@ describe("driveOnce", () => {
     const { text: answer, stats } = await driveOnce({
       plan: oneStepPlanOf(stuckStreamingModel()),
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(answer).toBe("");
@@ -589,7 +593,7 @@ describe("driveOnce", () => {
     const { stats } = await driveOnce({
       plan: planOf(finishingModel()),
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
 
     expect(stats).not.toHaveProperty("stoppedAtStepLimit");
@@ -600,7 +604,12 @@ describe("driveOnce", () => {
     const { run } = startRecordedRun();
     const { plan, seen } = causationProbePlan(streamingToolThenStopModel());
 
-    await driveOnce({ plan, run, prompt: "hi", agentId: "agent-9" });
+    await driveOnce({
+      plan,
+      run,
+      modelMessages: [{ role: "user", content: "hi" }],
+      agentId: "agent-9",
+    });
 
     expect(seen.length).toBeGreaterThan(0);
     for (const chain of seen) expect(chain).toEqual(["agent-9"]);
@@ -610,25 +619,30 @@ describe("driveOnce", () => {
     const { run } = startRecordedRun();
     const { plan, seen } = causationProbePlan(streamingToolThenStopModel());
 
-    await driveOnce({ plan, run, prompt: "hi" });
+    await driveOnce({
+      plan,
+      run,
+      modelMessages: [{ role: "user", content: "hi" }],
+    });
 
     expect(seen.length).toBeGreaterThan(0);
     for (const chain of seen) expect(chain).toEqual([]);
   });
 });
 
-describe("driveDelegate", () => {
+describe("driveAgentSession for a delegated Turn", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("consumes the stream, keeps the latest message and finishes succeeded", async () => {
     const { run, outcome } = startRecordedRun();
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: planOf(modelOf(text("t1", "Hello", " world"))),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
     });
 
     const seen: unknown[] = [];
@@ -642,7 +656,6 @@ describe("driveDelegate", () => {
       .map((p) => p.text)
       .join("");
     expect(textOut).toBe("Hello world");
-    expect(result.failure).toBeUndefined();
     expect(result.status).toBe("succeeded");
     expect(outcome[0].status).toBe("succeeded");
   });
@@ -667,31 +680,32 @@ describe("driveDelegate", () => {
           }),
         }),
     });
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: planOf(model),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
     });
     for await (const _ of drive.snapshots) void _;
-    const result = await drive.done;
+    await drive.done;
 
-    expect(result.truncated).toBe(true);
     expect(outcome[0].stats).toMatchObject({ truncatedByTokenLimit: true });
   });
 
   it("fails the run and reports the failure when its stream hits an error", async () => {
     const { run, outcome } = startRecordedRun();
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: planOf(errorAfterText("upstream reset")),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
     });
     for await (const _ of drive.snapshots) void _;
     const result = await drive.done;
 
-    expect(result.failure).toMatch(/upstream reset/);
+    expect(outcome[0].error?.message).toMatch(/upstream reset/);
     expect(result.status).toBe("failed");
     expect(outcome[0].status).toBe("failed");
   });
@@ -725,11 +739,12 @@ describe("driveDelegate", () => {
         });
       },
     });
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: planOf(model),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
       events: { recorder, parentEventId: null },
     });
     for await (const _ of drive.snapshots) void _;
@@ -737,7 +752,7 @@ describe("driveDelegate", () => {
 
     expect(calls).toBe(1);
     expect(result.status).toBe("failed");
-    expect(result.failure).toBe("recorder broke");
+    expect(outcome[0].error?.message).toBe("recorder broke");
     expect(outcome[0].error?.name).toBe("StreamPipelineError");
   });
 
@@ -745,7 +760,7 @@ describe("driveDelegate", () => {
     const { run } = startRecordedRun();
     const recorder = new RunEventRecorder({ runId: run.handle.runId });
     const parentEventId = recorder.open(null, { type: "delegate" });
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: planOf(
         modelOf([
           { type: "stream-start", warnings: [] },
@@ -755,8 +770,9 @@ describe("driveDelegate", () => {
         ]),
       ),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
       events: { recorder, parentEventId },
     });
     for await (const _ of drive.snapshots) void _;
@@ -775,7 +791,7 @@ describe("driveDelegate", () => {
       perStepTimeoutMs: 250,
       perRunTimeoutMs: 60_000,
     });
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: planOf(
         new MockLanguageModelV3({
           doStream: () =>
@@ -788,8 +804,9 @@ describe("driveDelegate", () => {
         }),
       ),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
     });
     for await (const _ of drive.snapshots) void _;
     await drive.done;
@@ -799,86 +816,87 @@ describe("driveDelegate", () => {
 
   it("finishes as cancelled when the run is stopped mid-stream", async () => {
     const { run, outcome } = startRecordedRun();
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: planOf(modelOf(text("t1", "gone in a flash"))),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
     });
     runRegistry.cancel(run.handle.runId);
     for await (const _ of drive.snapshots) void _;
 
     const result = await drive.done;
     expect(result.status).toBe("cancelled");
-    expect(result.failure).toMatch(/Stopped before finishing/);
     expect(outcome[0].status).toBe("cancelled");
   });
 
   it("finishes as failed with a no-progress error when the model stops progressing", async () => {
     const { run, outcome } = startRecordedRun();
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: stuckPlanOf(stuckStreamingModel()),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
     });
     for await (const _ of drive.snapshots) void _;
     const result = await drive.done;
 
     expect(result.status).toBe("failed");
-    expect(result.failure).toMatch(new RegExp(`no_progress:.*${STUCK_TOOL}`));
+    expect(outcome[0].error?.message).toMatch(
+      new RegExp(`no_progress:.*${STUCK_TOOL}`),
+    );
     expect(outcome[0].error?.name).toBe("NoProgressError");
-    expect(result.stoppedAtStepLimit).toBe(false);
     expect(outcome[0].stats).not.toHaveProperty("stoppedAtStepLimit");
   });
 
   it("reports the step-ceiling stop to its caller and on the run's stats", async () => {
     const { run, outcome } = startRecordedRun();
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: oneStepPlanOf(stuckStreamingModel()),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
     });
     for await (const _ of drive.snapshots) void _;
     const result = await drive.done;
 
-    expect(result.stoppedAtStepLimit).toBe(true);
     expect(result.status).toBe("succeeded");
     expect(outcome[0].stats).toMatchObject({ stoppedAtStepLimit: true });
   });
 
   it("reports no step-ceiling stop on a delegation the model finished", async () => {
     const { run, outcome } = startRecordedRun();
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: planOf(modelOf(text("t1", "all done"))),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
     });
     for await (const _ of drive.snapshots) void _;
-    const result = await drive.done;
+    await drive.done;
 
-    expect(result.stoppedAtStepLimit).toBe(false);
     expect(outcome[0].stats).not.toHaveProperty("stoppedAtStepLimit");
   });
 
-  it("reports the stream error, not the stop reason, when a timed-out run also errored", async () => {
+  it("keeps the timeout as its error when its stream also errored", async () => {
     const { run, outcome } = startRecordedRun({
       perRunTimeoutMs: 20,
       perStepTimeoutMs: 60_000,
     });
-    const drive = driveDelegate({
+    const drive = driveAgentSession({
       plan: planOf(errorThenEndOnAbort("upstream reset", run.handle.signal)),
       run,
-      prompt: "hi",
-      agentId: "sub-1",
+      modelMessages: [{ role: "user", content: "hi" }],
+      delegated: true,
+      facts: { agentId: "sub-1" },
     });
     for await (const _ of drive.snapshots) void _;
-    const result = await drive.done;
+    await drive.done;
 
-    expect(result.failure).toMatch(/upstream reset/);
-    expect(result.failure).not.toMatch(/Stopped before finishing/);
     expect(outcome[0].status).toBe("failed");
     expect(outcome[0].error).toBeInstanceOf(TimeoutError);
   });
@@ -889,11 +907,12 @@ describe("driveDelegate", () => {
 
     let drain!: Promise<void>;
     withCausation(["agent-1"], () => {
-      const drive = driveDelegate({
+      const drive = driveAgentSession({
         plan,
         run,
-        prompt: "hi",
-        agentId: "sub-1",
+        modelMessages: [{ role: "user", content: "hi" }],
+        delegated: true,
+        facts: { agentId: "sub-1" },
       });
       drain = (async () => {
         for await (const _ of drive.snapshots) void _;
@@ -906,32 +925,14 @@ describe("driveDelegate", () => {
   });
 });
 
-describe("failBeforeDrive", () => {
-  it("fails the run with the setup failure as its error", async () => {
-    const { run, outcome } = startRecordedRun();
-
-    const result = await failBeforeDrive(run, "tools unavailable");
-
-    expect(result).toEqual({
-      status: "failed",
-      failure: "tools unavailable",
-      truncated: false,
-      stoppedAtStepLimit: false,
-    });
-    expect(outcome).toHaveLength(1);
-    expect(outcome[0].status).toBe("failed");
-    expect(outcome[0].error?.message).toBe("tools unavailable");
-  });
-});
-
-describe("driveChat", () => {
+describe("driveAgentSession", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("does not fail the run when its stream hits an error", async () => {
+  it("fails the run when its stream hits an error", async () => {
     const { run, outcome } = startRecordedRun();
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(errorAfterText("upstream reset")),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -940,9 +941,9 @@ describe("driveChat", () => {
     const result = await drive.done;
     await drive.response.cancel();
 
-    expect(result.failure).toBeUndefined();
-    expect(result.status).toBe("succeeded");
-    expect(outcome[0].status).toBe("succeeded");
+    expect(result.status).toBe("failed");
+    expect(outcome[0].status).toBe("failed");
+    expect(outcome[0].error?.message).toContain("upstream reset");
   });
 
   it("tells the client why a timed-out run stopped", async () => {
@@ -950,7 +951,7 @@ describe("driveChat", () => {
       perRunTimeoutMs: 20,
       perStepTimeoutMs: 60_000,
     });
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(textThenEndOnAbort(run.handle.signal)),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -971,7 +972,7 @@ describe("driveChat", () => {
       perStepTimeoutMs: 20,
       perRunTimeoutMs: 60_000,
     });
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(textThenEndOnAbort(run.handle.signal)),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -991,7 +992,7 @@ describe("driveChat", () => {
       perStepTimeoutMs: 60_000,
       perRunTimeoutMs: 60_000,
     });
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(textThenEndOnAbort(run.handle.signal)),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -1012,7 +1013,7 @@ describe("driveChat", () => {
 
   it("adds nothing to a run that finished normally", async () => {
     const { run } = startRecordedRun();
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(modelOf(text("t1", "Hi"))),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -1027,7 +1028,7 @@ describe("driveChat", () => {
 
   it("marks the streamed message when the step ceiling stopped the loop", async () => {
     const { run, outcome } = startRecordedRun();
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: oneStepPlanOf(stuckStreamingModel()),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -1037,14 +1038,13 @@ describe("driveChat", () => {
     const result = await drive.done;
     await drive.response.cancel();
 
-    expect(result.stoppedAtStepLimit).toBe(true);
     expect(result.messages?.at(-1)?.metadata?.stoppedAtStepLimit).toBe(true);
     expect(outcome[0].stats).toMatchObject({ stoppedAtStepLimit: true });
   });
 
   it("leaves the message unmarked on a turn the model finished", async () => {
     const { run } = startRecordedRun();
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: planOf(modelOf(text("t1", "Hi"))),
       run,
       modelMessages: [{ role: "user", content: "hi" }],
@@ -1054,7 +1054,6 @@ describe("driveChat", () => {
     const result = await drive.done;
     await drive.response.cancel();
 
-    expect(result.stoppedAtStepLimit).toBe(false);
     expect(result.messages?.at(-1)?.metadata ?? {}).not.toHaveProperty(
       "stoppedAtStepLimit",
     );
@@ -1064,7 +1063,7 @@ describe("driveChat", () => {
     const { run } = startRecordedRun();
     const { plan, seen } = causationProbePlan(streamingToolThenStopModel());
 
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan,
       run,
       facts: { agentId: "agent-7" },
@@ -1082,7 +1081,7 @@ describe("the Step ceiling's answer step", () => {
     vi.clearAllMocks();
   });
 
-  type Shape = "chat" | "delegate" | "trigger";
+  type Shape = "agentSession" | "delegate" | "trigger";
 
   const toolLoopPlan = (model: MockLanguageModelV3, maxSteps = 3): RunPlan => ({
     model,
@@ -1174,8 +1173,8 @@ describe("the Step ceiling's answer step", () => {
   ): Promise<ShapeOutcome> => {
     const { run, outcome } = startRecordedRun();
     const stats = () => outcome[0].stats;
-    if (shape === "chat") {
-      const drive = driveChat({
+    if (shape === "agentSession") {
+      const drive = driveAgentSession({
         plan,
         run,
         modelMessages: [{ role: "user", content: "hi" }],
@@ -1184,26 +1183,30 @@ describe("the Step ceiling's answer step", () => {
       const result = await drive.done;
       await drive.response.cancel();
       return {
-        stoppedAtStepLimit: result.stoppedAtStepLimit,
+        stoppedAtStepLimit: stats().stoppedAtStepLimit === true,
         stats: stats(),
         messages: result.messages,
       };
     }
     if (shape === "delegate") {
-      const drive = driveDelegate({
+      const drive = driveAgentSession({
         plan,
         run,
-        prompt: "hi",
-        agentId: "sub-1",
+        modelMessages: [{ role: "user", content: "hi" }],
+        delegated: true,
+        facts: { agentId: "sub-1" },
       });
       for await (const _ of drive.snapshots) void _;
-      const result = await drive.done;
-      return { stoppedAtStepLimit: result.stoppedAtStepLimit, stats: stats() };
+      await drive.done;
+      return {
+        stoppedAtStepLimit: stats().stoppedAtStepLimit === true,
+        stats: stats(),
+      };
     }
     const { text, stats: runStats } = await driveOnce({
       plan,
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
     });
     return {
       stoppedAtStepLimit: !!runStats.stoppedAtStepLimit,
@@ -1212,7 +1215,7 @@ describe("the Step ceiling's answer step", () => {
     };
   };
 
-  it.each(["chat", "delegate", "trigger"] as const)(
+  it.each(["agentSession", "delegate", "trigger"] as const)(
     "tells the %s's model on the last step, and no earlier",
     async (shape) => {
       const captured: Captured[] = [];
@@ -1229,10 +1232,10 @@ describe("the Step ceiling's answer step", () => {
     },
   );
 
-  it("keeps the instruction out of the Chat's persisted messages", async () => {
+  it("keeps the instruction out of the Session's persisted messages", async () => {
     const captured: Captured[] = [];
     const { messages } = await runShape(
-      "chat",
+      "agentSession",
       toolLoopPlan(ignoresTheInstruction(captured)),
     );
 
@@ -1240,7 +1243,7 @@ describe("the Step ceiling's answer step", () => {
     expect(messages?.at(-1)?.metadata?.stoppedAtStepLimit).toBe(true);
   });
 
-  it.each(["chat", "delegate", "trigger"] as const)(
+  it.each(["agentSession", "delegate", "trigger"] as const)(
     "puts the instruction on a %s's only call when the ceiling is one",
     async (shape) => {
       const captured: Captured[] = [];
@@ -1256,7 +1259,7 @@ describe("the Step ceiling's answer step", () => {
     },
   );
 
-  it.each(["chat", "delegate", "trigger"] as const)(
+  it.each(["agentSession", "delegate", "trigger"] as const)(
     "records no cutoff when the %s's model answers on the last step",
     async (shape) => {
       const captured: Captured[] = [];
@@ -1265,7 +1268,6 @@ describe("the Step ceiling's answer step", () => {
         toolLoopPlan(obeysOnTheLastStep(captured)),
       );
 
-      expect(result.stoppedAtStepLimit).toBe(false);
       expect(result.stats).not.toHaveProperty("stoppedAtStepLimit");
       if (result.messages) {
         expect(JSON.stringify(result.messages)).toContain("answered");
@@ -1381,10 +1383,10 @@ describe("Tool-result clearing inheritance", () => {
       },
     });
 
-  it("driveChat clears stale tool results already past threshold on the first call", async () => {
+  it("driveAgentSession clears stale tool results already past threshold on the first call", async () => {
     const { run } = startRecordedRun();
     const record: { prompt?: unknown } = {};
-    const drive = driveChat({
+    const drive = driveAgentSession({
       plan: clearingPlanOf(capturingStreamModel(record)),
       run,
       modelMessages: staleToolMessages(10),
@@ -1392,21 +1394,6 @@ describe("Tool-result clearing inheritance", () => {
     for await (const _ of drive.snapshots) void _;
     await drive.done;
     await drive.response.cancel();
-
-    expect(JSON.stringify(record.prompt)).toContain(CLEARED_TOOL_RESULT_MARKER);
-  });
-
-  it("driveDelegate clears stale tool results already past threshold on the first call", async () => {
-    const { run } = startRecordedRun();
-    const record: { prompt?: unknown } = {};
-    const drive = driveDelegate({
-      plan: clearingPlanOf(capturingStreamModel(record)),
-      run,
-      modelMessages: staleToolMessages(10),
-      agentId: "sub-1",
-    });
-    for await (const _ of drive.snapshots) void _;
-    await drive.done;
 
     expect(JSON.stringify(record.prompt)).toContain(CLEARED_TOOL_RESULT_MARKER);
   });
@@ -1507,7 +1494,7 @@ describe("driveOnce run events", () => {
         maxSteps: 3,
       },
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
       events,
     });
 
@@ -1537,7 +1524,7 @@ describe("driveOnce run events", () => {
         maxSteps: 3,
       },
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
       events,
     });
 
@@ -1574,7 +1561,7 @@ describe("driveOnce run events", () => {
         maxSteps: 3,
       },
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
       events,
     });
 
@@ -1597,7 +1584,7 @@ describe("driveOnce run events", () => {
         maxSteps: 3,
       },
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
       events,
     });
 
@@ -1625,7 +1612,7 @@ describe("driveOnce run events", () => {
           maxSteps: 3,
         },
         run,
-        prompt: "hi",
+        modelMessages: [{ role: "user", content: "hi" }],
       }),
     ).rejects.toThrow(/provider exploded mid-stream/);
 
@@ -1641,7 +1628,7 @@ describe("driveOnce run events", () => {
     const { text: textOut } = await driveOnce({
       plan: planOf(finishingModel()),
       run,
-      prompt: "hi",
+      modelMessages: [{ role: "user", content: "hi" }],
       onFinal: (text) => {
         order.push(`final:${text}`);
         order.push(`terminated:${outcome.length}`);

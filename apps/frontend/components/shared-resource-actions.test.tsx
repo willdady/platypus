@@ -16,9 +16,11 @@ vi.mock("swr", () => ({
 
 import {
   AttachSharedAction,
+  DetachSharedDialog,
   PromoteSharedDialog,
 } from "./shared-resource-actions";
 import type { PromoteFlow } from "@/hooks/use-shared-resource-actions";
+import type { DeleteFlow } from "@/hooks/use-delete-flow";
 import { attachmentCreateSchema } from "@platypus/schemas";
 import { expectSentBodyToMatchSchema, jsonResponse } from "@/test/test-utils";
 
@@ -28,7 +30,7 @@ afterEach(() => {
 
 describe.each([
   { resourceType: "skill" as const, label: "Attach shared skill" },
-  { resourceType: "provider" as const, label: "Attach shared provider" },
+  { resourceType: "provider" as const, label: "Attach a provider" },
 ])("AttachSharedAction ($resourceType)", ({ resourceType, label }) => {
   it("offers only the organization rows this workspace has not attached", () => {
     orgRows = [
@@ -108,6 +110,10 @@ describe.each([
     fireEvent.click(screen.getByRole("button", { name: "Attach" }));
 
     expect(await screen.findByText("Already attached")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "destructive",
+    );
     expect(onAttached).not.toHaveBeenCalled();
   });
 });
@@ -119,7 +125,7 @@ describe("PromoteSharedDialog blockers", () => {
       error: null,
       blockers: [
         { type: "skill", id: "s1", name: "Private Skill" },
-        { type: "provider", id: "p1", name: "Private Provider" },
+        { type: "mcp", id: "m1", name: "Private MCP" },
       ],
       promoting: false,
       open: vi.fn(),
@@ -130,7 +136,72 @@ describe("PromoteSharedDialog blockers", () => {
     render(<PromoteSharedDialog promote={promote} noun="skill" />);
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "warning",
+    );
     expect(screen.getByText("Private Skill")).toBeInTheDocument();
-    expect(screen.getByText("Private Provider")).toBeInTheDocument();
+    expect(screen.getByText("Private MCP")).toBeInTheDocument();
+  });
+
+  it("shows Promoting... and ignores dismissal while promoting", () => {
+    const promote: PromoteFlow<{ id: string; name: string }> = {
+      selected: { id: "r1", name: "Shared Skill" },
+      error: null,
+      blockers: [],
+      promoting: true,
+      open: vi.fn(),
+      close: vi.fn(),
+      confirm: vi.fn(),
+    };
+
+    render(<PromoteSharedDialog promote={promote} noun="skill" />);
+
+    expect(screen.getByRole("button", { name: "Promoting..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(promote.close).not.toHaveBeenCalled();
+  });
+});
+
+describe("DetachSharedDialog", () => {
+  function detachFlow(
+    overrides: Partial<DeleteFlow<{ id: string; name: string }>> = {},
+  ): DeleteFlow<{ id: string; name: string }> {
+    return {
+      target: { id: "a1", name: "Scout" },
+      open: true,
+      error: null,
+      deleting: false,
+      request: vi.fn(),
+      close: vi.fn(),
+      confirm: vi.fn(),
+      dialogProps: {
+        open: true,
+        onOpenChange: vi.fn(),
+        onConfirm: vi.fn(),
+        loading: false,
+        error: null,
+      },
+      ...overrides,
+    };
+  }
+
+  it("shows Detaching... and ignores dismissal while detaching", () => {
+    const detach = detachFlow({ deleting: true });
+
+    render(
+      <DetachSharedDialog
+        detach={detach}
+        noun="agent"
+        canDetach
+        orgSettingsHref={(target) => `/org/settings/agents/${target.id}`}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Detaching..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(detach.close).not.toHaveBeenCalled();
   });
 });

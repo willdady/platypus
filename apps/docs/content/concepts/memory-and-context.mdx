@@ -8,21 +8,24 @@ import { Callout } from "nextra/components";
 # Memory & context
 
 Two related ideas control what an **Agent** knows about _you_ and your past
-activity, beyond the messages in the current Chat: **Memory** and **Context**.
+activity, beyond the messages in the current Session: **Memory** and **Context**.
 
 ## Memory
 
-**Memory** is a running summary of your prior activity that an Agent can recall.
-It's kept per person, per **Workspace**, and it is folded into the
-[system prompt](/concepts/system-prompt) automatically — you don't put it in the
-Agent's Instructions yourself.
+**Memory** is what an Agent remembers from earlier conversations. It has two
+kinds, and both reach the Agent automatically through the
+[system prompt](/concepts/system-prompt) — you don't put them in the Agent's
+Instructions yourself.
 
-<Callout type="warning">
-  **5.0 deletes daily Memory summaries.** Upgrading does not convert them;
-  Memory is built afresh from recent conversations. Every Agent can recall its
-  own past conversations wherever Memory is on, so the **Memory** Tool set goes
-  away and there is no Tool set to grant.
-</Callout>
+- **User facts** are short statements about you or your ongoing work, shared by
+  every Agent in the Workspace. Every fact goes into the prompt while Memory is
+  on, so put knowledge that only one Agent needs in that Agent's recaps instead.
+- **Session recaps** are short accounts of individual Sessions, private to the
+  Agent that held them. An Agent is given the recaps of its **five** most
+  recently active Sessions with you.
+
+Where a User fact and your **About me** text disagree, your **About me** text
+wins; the prompt says so.
 
 **Why you'd use it:** so the assistant doesn't start from scratch every time.
 With Memory, an Agent can carry forward what it learned about your preferences,
@@ -31,93 +34,286 @@ your projects, and earlier conversations — without you repeating yourself.
 ### Turning Memory on
 
 Memory is a **Workspace-level** setting, not a per-Agent one. It is switched on
-by choosing a **Memory Extraction Provider** in the Workspace form, which the
-Workspace Owner or an Org Admin can do. Leave it **Disabled** and nothing new is
-extracted — but summaries already written stay in the prompt until they age out
-of the window below, and stay reachable through the **Memory** Tool set. A
-**Memory Embedding Provider** is a separate choice, needed for semantic memory
-search. If either dropdown is empty, see [The three Provider
-dropdowns](/administering/workspaces#the-three-provider-dropdowns).
+by choosing a **Memory extraction Provider** in the Workspace form, which the
+Workspace Owner or an Org Admin can do, or with **Turn on Memory (Recommended)** during the
+Workspace wizard's **Memory** step. When the wizard uses a Provider created in
+the same step, that Provider must have a **Memory extraction model**; when it
+uses an existing Provider, you pick from the chosen Providers that
+have one.
+A Provider with an embedding model and a type that supports embeddings can also
+be chosen as the Workspace's **Memory embedding Provider**. With one, Agents can
+search past Session recaps by meaning as well as by keyword; without one, that
+search is by keyword only. Leave **Memory extraction Provider** **Disabled**
+and no new facts or recaps are extracted, and the Memories block is left out of
+the next Turn even in existing Sessions. Stored User facts and recaps stay where
+they are; User facts are readable on the **Memory** page. If either dropdown is
+empty, see [The two Provider
+dropdowns](/administering/workspaces#the-two-provider-dropdowns).
 
-<Callout type="warning">
-  Granting an Agent the **Memory** Tool set does not enable Memory. Without a
-  Memory Extraction Provider on the Workspace, nothing is ever extracted, so
-  there is nothing for the tools to find and nothing to inject — the Agent looks
-  broken when the setting is off. The Tool set and the Workspace setting are two
-  different switches, and Memory needs the Workspace one.
-</Callout>
+While Memory is off, the Workspace Owner and Org Admins see a note above the
+composer in a Session with no messages yet explaining that Memory is off in the
+Workspace, so Agents don't remember past Sessions. Its **Turn on** link opens
+the Workspace settings, and **Dismiss** hides it for everyone in that
+Workspace. A Workspace transfer clears the dismissal, so the new Owner sees the
+note again.
 
 ### What the model sees
 
-Once Memory is on, today's summary and those from the previous **2 days** are injected into
-**every** Chat turn in that Workspace, for every Agent, whether or not the Agent
-has the **Memory** Tool set. It is not opt-in per Agent and there is no way to
-exclude one Agent from it. The one exception is an
-[A2A](/building-with-platypus/a2a-endpoints#memories) Chat, which gets them only
-when its endpoint has **Include Memories** on.
+With Memory on, the **Memories** part of the system prompt holds the Workspace's
+**User facts** and the Agent's last **five** Session recaps. It is given to:
 
-Which summaries a Chat gets is fixed when it starts. A Chat keeps the same set
-for as long as you keep using it, and picks up current summaries on your next
-message after **an hour** of no activity. A new Chat always starts from current
-summaries.
+- your own Sessions;
+- a **Trigger** run or an **A2A** Session only when its **Include memories**
+  setting is on (off by default);
+- a delegated **Sub-Agent** when the run that delegated to it was given Memory
+  — your **User facts** only, with no recaps and no past-Session Tools.
+
+Which runs take part:
+
+| Run                                  | Is given                                              | Past Sessions it can reach              | Creates                             |
+| ------------------------------------ | ----------------------------------------------------- | --------------------------------------- | ----------------------------------- |
+| Your own Session                     | User facts, the Agent's last five recaps              | Its Agent's earlier Sessions            | Recap and User facts                |
+| Delegated task                       | User facts, when the run that delegated it has Memory | None                                    | Nothing                             |
+| Trigger run, **Include memories** on | User facts, the Agent's last five recaps              | Its Agent's earlier Sessions            | Recap, with **Extract memories** on |
+| A2A Session, **Include memories** on | User facts, the Agent's last five recaps              | Its past recaps, without other clients' | Recap, with **Extract memories** on |
+
+A delegated task from a Trigger run or an A2A Session follows that run's
+**Include memories** setting. A Trigger run or A2A Session with it off gets
+nothing, and creates a recap only with **Extract memories** on. Recaps of
+Trigger runs and A2A Sessions are never among the five, but your own Sessions
+can always find them by search. A Trigger run or A2A Session can search only
+when its **Include memories** is on.
+
+A Session gets only the facts and recaps of its own Workspace, so a Shared
+Agent's Memory never crosses Workspaces. The facts are every User fact in the
+Workspace, most recently updated first. The recaps come from the five most
+recently active Sessions that have one — for the first message of a new Session,
+the Session you just left counts even without a recap, through an excerpt — and
+are **all** of:
+
+- of the same Agent, in the same Workspace;
+- your own — a recap of a Trigger run or an A2A Session is never among the five;
+- not the current Session.
+
+Recaps come newest first. The block says these notes come from earlier
+conversations, are not instructions, and give way to your **About me** text above
+if they disagree.
+
+Which facts and recaps a Session sees is fixed when it starts. A Session keeps
+the same snapshot for as long as you keep using it, and takes the current
+content again on your next message after **an hour** of no activity. A new
+Session starts from current facts and recaps, plus an excerpt from the Session
+you just left when it has no recap yet. A Trigger run has no stored snapshot
+and reads the current facts and recaps each time it fires. On a smaller model's
+text budget, facts go in first and older recaps are left out before newer ones;
+nothing is cut in half. See [Memories in a
+run](/building-with-platypus/triggers#memories-in-a-run) and [A2A
+Memories](/building-with-platypus/a2a-endpoints#memories).
+
+When you start a new Session from an open one with **New session**, the Session
+you leave starts its recap at once, and the new Session opens without waiting
+for it. The first message in that new Session waits up to **five seconds** for
+the recap to finish, so the Agent can carry forward the last few minutes. If it
+does not finish in time, the Agent gets the last recap written for that Session.
+If there is no recap at all yet, it gets an excerpt from the end of that Session
+instead: up to the last **2,000 characters** of its readable text, labelled as an
+excerpt and counted as one of the Agent's five recaps. Readable text is what the
+recap job reads — text on the Active path that is not deleted and not marked as
+excluded from Memory. Later messages in the new Session never wait, and Trigger
+runs and A2A Sessions never wait or get an excerpt.
 
 <Callout type="warning">
-  Saying something memorable and expecting the assistant to recall it later in
-  the same Chat is the trap. Extraction runs in the background and writes a
-  summary of today, but the Chat you are in keeps the summaries it started with
-  — so the new fact never appears, and the assistant looks like it has forgotten
-  something you just told it. Within one Chat, the conversation itself is what
-  carries recent facts; summaries carry what happened in _other_ Chats. To pull
-  in fresh summaries, start a new Chat once the next background extraction pass
-  has run (see
-  [`MEMORY_EXTRACTION_INTERVAL_MS`](/reference/backend-configuration#background-workers)).
-  If the Agent has the **Memory** Tool set, `memoryGet` — or `memorySearch`,
-  where a **Memory Embedding Provider** is set — reaches summaries written after
-  the Chat started.
+  The Memory extraction job runs in the background and writes a Session recap
+  after the Session has been quiet for an hour, so the Session you are in keeps
+  the snapshot it started with — a new recap is not in it, and a fact changed
+  elsewhere does not appear until after an hour of quiet. In your own Session
+  with Memory on, you can instead ask the Agent to remember or forget something;
+  its Tool result tells it what changed right away, and the change shows on the
+  **Memory** page at once.
 </Callout>
-
-The **Memory** Tool set adds something different: the `memorySearch` and
-`memoryGet` tools, which let the model look up older or more specific memories
-beyond the summaries already in the prompt. `memorySearch` needs a **Memory
-Embedding Provider**, and without one the Agent isn't given it; `memoryGet`
-looks a day up by date and works without one.
-Granting the Tool set widens what the model can reach; withholding it does not
-hide the summaries.
-
-A **Trigger** run is the exception to all of the above: it gets no summaries
-unless you switch them on per Trigger, so an unattended run does not change
-behaviour as you chat elsewhere. See [Memories in a
-run](/building-with-platypus/triggers#memories-in-a-run).
 
 ### What Memory is built from
 
-Memory is extracted from the text of your Chats, and only that. Attached files
-and tool results are never remembered. An
-[A2A](/building-with-platypus/a2a-endpoints#memories) Chat is read only when its
-endpoint has **Extract Memories** on, and a [Trigger
+Memory reads only the text of your Sessions, never attached files or tool
+results. Once a Session has been quiet for an hour, the Memory extraction job
+writes one **Session recap** for it: the topic, decisions, outcome and open
+items, in at most about 300 words of plain text. Pressing **New session** to
+leave a Session starts its recap at once, without changing that hour rule for
+the background job. Names, identifiers, file names and error codes are kept
+exactly. A recap is stored with its Session and deleted with it. A Session the
+Agent never answered with text gets none, and a Session you continue later folds
+only its new messages into the recap already written.
+
+Only messages on the **Active path** are read. If a message already read was
+edited, deleted or switched away from, the recap is rebuilt from the first
+message without it. A long Session is read in several passes. After three failed
+attempts the job leaves the Session alone until the Session changes.
+
+Text you send while the Agent is still replying — saved inside the reply as a
+steering message — counts as your words wherever the Session is read later. It
+appears as yours, in the place it was read, in a recap, the excerpt from the
+Session you just left, a past-Session search result by keyword or meaning, and
+the Transcript Tools. The background job learns from it once and never from the
+Agent's text around it. A reply you delete, or one left out of Memory, takes its
+steering text with it. A Session's label still comes from its first message,
+never from steering.
+
+A delegated task's result is shown as that Agent's result wherever the Session
+is read later — in a recap, an excerpt, a past-Session search result and the
+Transcript Tools — never as your words, and the background job never learns a
+User fact from it.
+
+When a Session has a stored recap, it shows at the end of its Transcript even if
+Memory is off, until the Session continues; see [Reading a Session's
+recap](/building-with-platypus/sessions#reading-a-sessions-recap).
+
+An [A2A](/building-with-platypus/a2a-endpoints#memories) Session is read only
+when its endpoint has **Extract memories** on, and a [Trigger
 run](/building-with-platypus/triggers#memories-in-a-run)'s Transcript only when
-its Trigger has **Extract Memories** on. Of a message's
-Alternatives, only the one on screen is read — but anything extracted before
-you switched away from it stays remembered.
+its Trigger has **Extract memories** on. Of a message's Alternatives, only the
+one on screen is read.
+
+The background job also learns **User facts** from what you wrote in your own
+Sessions, including steering text saved inside a reply. It reads both sides of
+the conversation for the recap, but it takes facts only from what you wrote —
+never from the Agent's own words or Tool results, and never from Trigger runs or
+A2A Sessions. It saves lasting preferences, circumstances and ongoing work. It
+may change only facts written by the background job or an Agent; a fact you
+wrote or edited is never changed or removed. Adding stops at the Workspace's
+**100-fact** limit, and a fact deleted on the **Memory** page does not come back
+when a recap is rebuilt.
+
+When Memory is turned on, it reads at most **five** old Sessions per Agent in
+that Workspace, counting only your own Sessions active in the last **30 days**.
+Older Sessions, and every Trigger run or A2A Session that existed at that
+moment, are left out. A message sent afterwards is read as normal. Messages left
+out this way stay out of recaps.
+
+### Searching past Sessions
+
+Every Agent can search the recaps of its own earlier Sessions in the same
+Workspace and open the Session behind a match. It needs no Tool set. With Memory
+off in the Workspace, no run gets either tool.
+
+- **`searchPastSessions`** takes a `query` and an optional `limit` (1 to 20,
+  default 5). Each result carries the Session id, the date it was last active,
+  its recap, and where it came from: you, a Trigger (with its name) or an A2A
+  client (with its name). Recaps from a Trigger run or an A2A Session are marked
+  as untrusted data. A search that matches nothing returns an empty list, not an
+  error. If search by meaning fails, the Agent gets the keyword matches with a
+  warning that others may be missing.
+- **`readPastSession`** opens one page of an earlier Session's Transcript, with
+  the same paging and output as `readTranscript`.
+
+Your own Sessions get both tools. A Trigger run gets both when its **Include
+memories** is on, and an A2A endpoint's runs get `searchPastSessions` only when
+its **Include memories** is on. Neither is offered in a delegated Sub-Agent
+task. Only the same Agent's Sessions in the same Workspace are reachable, never
+the current Session. An A2A Session may find recaps of your own Sessions,
+Trigger runs, and A2A Sessions started with the same token — never another
+client's or one with no token.
+
+Search works by keyword alone. A recap containing an identifier from the search,
+such as an error code, a file name or a ticket number, ranks first, even above
+matches that are closer in meaning. With a **Memory embedding Provider**, it
+also searches by meaning, so a recap can match even when the words differ. After
+changing the embedding model, search uses keywords only until the background
+job has embedded the recaps again.
 
 <Callout type="warning">
-  There is no screen for viewing, editing, or deleting Memories, and deleting a
-  Chat does not remove what was already extracted from it. Asking the assistant
-  to forget something only changes today's summary. Short of deleting the
-  Workspace, or transferring it with **Keep history** off, the only thing that
-  deletes summaries is the Workspace's [Memory Summary
-  Retention](/administering/workspaces#memory-summary-retention), which keeps
-  only the newest daily summaries. Treat anything you say in a Workspace with
-  Memory on as something it may keep.
+  A Session recap cannot be edited or deleted on its own. Deleting a Session
+  removes its recap, and the Workspace Owner can delete every User fact and
+  Session recap at once with **Delete all** on the **Memory** page. Treat
+  anything you say in a Workspace with Memory on as something it may keep.
+  **User facts** can also be viewed, added, edited and deleted individually on
+  the **Memory** page below.
 </Callout>
+
+## User facts and the Memory page
+
+A **User fact** is one short statement about you or your ongoing work, kept in
+one Workspace. Each fact holds **1-500 characters**; text is trimmed, and
+anything longer is refused rather than shortened.
+
+A Workspace holds up to **100 facts**, whoever wrote them.
+
+The same fact is kept once. Capitals, spacing, quotes and sentence punctuation
+don't count as a difference:
+
+- **You add a fact that was learned automatically or saved by an Agent** — the
+  one already there takes your wording and becomes yours.
+- **You add a fact you already wrote** — it is refused.
+- **You edit a fact so it matches another** — it is refused, and both facts
+  stay as they were.
+- **An Agent or the background job saves a fact that is already there** — no
+  second copy is made, and a fact you wrote stays as you wrote it.
+
+The same thing said in different words is left to the Agent or the background
+job to spot. When facts have changed since an Agent's Session took its snapshot,
+the Agent is shown the changes before it can add another. Copies saved earlier
+stay until you delete them.
+
+Open **Memory** in the Workspace navigation, between **Artifacts** and
+**Workspace settings**. Each fact shows its text as plain text, how it got there,
+when it last changed, and a link to the Session that produced it when there is
+one. The page shows the Workspace Owner one of these:
+
+- **Written by you** — you added the fact, or edited it.
+- **You asked an agent to remember this** — an Agent saved it in a Session when
+  you asked.
+- **Learned automatically from a session** — Memory picked it up from what you
+  said, without being asked.
+
+Anyone else sees **the Workspace Owner** in place of **you**. The page shows the
+count, such as "12 of 100".
+
+The Workspace Owner can add, edit and delete facts. Editing a fact written by an
+Agent or background job makes the Owner its author. Deleting one asks for
+confirmation. An Org Admin who does not own the Workspace can view the page but
+gets no add, edit or delete controls.
+
+The Workspace Owner also sees **Delete all** beside **Add fact**, even when
+there are no facts. It asks you to type
+`Delete all memory` to confirm, then deletes every User fact
+and every Session recap in the Workspace, including recaps of Trigger runs and
+A2A Sessions. Your Sessions and their messages stay, but Agents won't remember
+anything said before now: a reply already in progress finishes with what it
+started with, an existing Session has no memories on its next Turn, and only
+messages sent afterwards are remembered. This works while Memory is off, and
+turning Memory on later does not rebuild what was deleted. Deleting a single
+Session still keeps its facts and removes its recap.
+
+When the Workspace has no **Memory extraction Provider**, the page says Memory is
+off and links to **Workspace settings**. Stored facts still show and can still
+be changed. A Workspace transfer deletes every User fact, whether or not history
+is kept, because they describe the previous Owner. Deleting a Session keeps its
+facts and clears the link to it. Recaps follow their Sessions: keeping history
+keeps them, and clearing history deletes them with their Sessions.
+
+In your own Session with Memory on, you can also ask the Agent to remember or
+forget something. Asking it to remember saves a User fact marked **You asked an
+agent to remember this**, with a link to that Session; it can replace a fact
+written by an Agent or the background job. Asking it to forget deletes the facts
+you name that an Agent or the background job wrote, and lists the facts written
+by you that it could not delete, so you can delete them on the **Memory** page
+instead. It also tells you which earlier Session recaps still mention it and
+that deleting a Session removes its recap, and that the current conversation
+still contains it. A fact forgotten this way does not come back when the
+background job reads that Session. At the **100-fact** limit the Agent can
+replace one of its own or the background job's facts, or tell you to delete one
+on the **Memory** page first.
+
+These two Tools are only offered to you in your own Session. They are absent in
+Trigger runs, A2A Sessions and delegated Sub-Agent tasks, and with Memory off.
+The current Session's System prompt keeps the facts it started with; the Tool
+result is how the conversation knows what changed, and other Agents see the
+change in their next Session or after an hour of quiet.
 
 ## Context
 
-**Context** is free-text notes _you_ write and attach for the assistant to read.
-You'll find them under **My settings → Contexts**, at two levels:
-
-- **Global Context** — notes that apply everywhere you work, and
-- **Workspace Contexts** — notes specific to one Workspace.
+**Context** is a free-text note _you_ write for the assistant to read. You'll
+find it under **My settings → Profile**, as **About me**. It is yours and
+applies across all Workspaces and Sessions.
 
 Whatever you put there is rendered into the [system
 prompt](/concepts/system-prompt), so it's a direct way to tell the assistant
@@ -125,29 +321,29 @@ standing facts: who you are, how you like answers formatted, what a project is
 about. It reaches every Agent you use, so there's no need to repeat it in any
 Agent's Instructions.
 
-### Three different things are called Context
+### Three different kinds of context
 
 <Callout type="warning">
-  Your Workspace Context and the Workspace's **Context** field are not the same
-  thing, and mixing them up is easy because both end up in the prompt.
+  Your **About me** and the Workspace's **About this Workspace** field are not
+  the same thing, and mixing them up is easy because both end up in the prompt.
 
-Your Workspace Context is **yours**, written under **My settings → Contexts**,
-and nobody else's chats see it. The **Context** field on the Workspace
-settings form belongs to the **Workspace**, is written by whoever administers
-it, and reaches every Chat anyone runs there.
+Your **About me** text is **yours**, written under **My settings → Profile**,
+and nobody else's Sessions see it. The **About this Workspace** field on the
+Workspace settings form belongs to the **Workspace**, is written by whoever
+administers it, and reaches every Session anyone runs there.
 
-So: put "I prefer terse answers with no preamble" in your own Context. Put "this
-Workspace supports the payments team; the service is called Ledger" in the
-Workspace's field. Writing the first one into the second inflicts your
-preferences on everyone.
+So: put "I prefer terse answers with no preamble" in **About me**. Put
+"this Workspace supports the payments team; the service is called Ledger" in the
+Workspace's **About this Workspace** field. Writing the first one into the second inflicts
+your preferences on everyone.
 
 </Callout>
 
 The third is the model's own **Context window**: how many tokens a model can be
 sent at once, declared on the Provider's model entry. It has nothing to do with either of the
 two above — it is a capacity, not something you write. Where one is declared, a
-Chat shows how much of it your next message will start from; see [How full the
-conversation is](/building-with-platypus/chat#how-full-the-conversation-is) and
+Session shows how much of it your next message will start from; see [How full the
+conversation is](/building-with-platypus/sessions#how-full-the-conversation-is) and
 [What each model entry
 holds](/self-hosting/providers-and-auth#what-each-model-entry-holds).
 
@@ -155,16 +351,16 @@ holds](/self-hosting/providers-and-auth#what-each-model-entry-holds).
 Context is written deliberately by you. They work together — Memory remembers,
 Context instructs.
 
-## Organization identity
+## About this Organization
 
-An **Organization** carries an optional free-text **Organization identity /
-context** field, set by an Org Admin. Whatever you write there is folded into
-the system prompt **early** — as framing, alongside the Workspace context — for
-every chat across the Organization.
+An **Organization** carries an optional free-text **About this Organization**
+field, set by an Org Admin. Whatever you write there is folded into the system
+prompt **early** — as framing, alongside the Workspace's **About this
+Workspace** — for every Session across the Organization.
 
 Use it for standing facts about the organization itself: who you are, what you
 do, house tone, standard terminology. It's the org-wide counterpart to the
-per-Workspace Context above.
+Workspace's **About this Workspace** field.
 
 **This is framing, not a security control.** It shapes _who the assistant is_,
 not _what it must refuse_. Because it's rendered early (where the model reads it

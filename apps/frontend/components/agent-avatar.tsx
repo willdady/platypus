@@ -1,5 +1,6 @@
 import type { Agent } from "@platypus/schemas";
 import { Bot } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 
 export function AgentAvatar({
@@ -7,14 +8,16 @@ export function AgentAvatar({
   className,
   alt,
   decorative = false,
+  replying = false,
 }: {
   agent: Pick<Agent, "name" | "avatarUrl">;
   className?: string;
   alt?: string;
   decorative?: boolean;
+  replying?: boolean;
 }) {
-  return (
-    <Avatar className={className}>
+  const avatar = (
+    <Avatar className={replying ? "relative size-full" : className}>
       {agent.avatarUrl && (
         <AvatarImage
           className="object-cover"
@@ -32,5 +35,16 @@ export function AgentAvatar({
         <Bot className="size-3/5 text-muted-foreground" />
       </AvatarFallback>
     </Avatar>
+  );
+  if (!replying) return avatar;
+  return (
+    <span className={cn("relative", className)}>
+      <span
+        role="img"
+        aria-label="Replying"
+        className="absolute inset-0 animate-avatar-pulse rounded-full text-foreground/70 [box-shadow:0_0_0_1.5px_currentColor]"
+      />
+      {avatar}
+    </span>
   );
 }

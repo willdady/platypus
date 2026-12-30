@@ -5,6 +5,7 @@ import { CircleCheck, RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import type { Skill, SkillGithubUpdateCheck } from "@platypus/schemas";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { formatSize } from "@/components/skill-bundle";
 import { ThirdPartyScriptsAlert } from "@/components/skill-github-install";
@@ -51,12 +52,14 @@ function UpdateDiff({ diff }: { diff: Diff }) {
       </p>
 
       {diff.needsSandbox.before !== diff.needsSandbox.after && (
-        <p className="flex items-center gap-1 text-sm text-warning-foreground">
-          <TriangleAlert className="size-4" />
-          {diff.needsSandbox.after
-            ? "After this update the skill needs a Sandbox."
-            : "After this update the skill no longer needs a Sandbox."}
-        </p>
+        <Alert variant="warning">
+          <TriangleAlert />
+          <AlertDescription>
+            {diff.needsSandbox.after
+              ? "After this update the skill needs a Sandbox."
+              : "After this update the skill no longer needs a Sandbox."}
+          </AlertDescription>
+        </Alert>
       )}
 
       {rows.length > 0 ? (

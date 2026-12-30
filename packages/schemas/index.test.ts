@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
+import * as schemas from "./index.ts";
 import {
   webhookEventSchema,
   timezoneSchema,
@@ -14,6 +15,7 @@ import {
   kanbanBoardUpdateSchema,
   workspaceSchema,
   workspaceCreateSchema,
+  workspaceUpdateSchema,
   agentSchema,
   organizationCreateSchema,
   invitationCreateSchema,
@@ -38,15 +40,12 @@ import {
   occupancyReadingsOf,
   TOOL_CLEARING_BATCH,
   attachmentCreateSchema,
-  chatSubmitSchema,
-  chatSchema,
-  chatListItemSchema,
+  turnSubmitSchema,
+  agentSessionSchema,
+  agentSessionListQuerySchema,
   triggerRunSchema,
-  chatUpdateSchema,
   agentCreateSchema,
   agentUpdateSchema,
-  isValidChatMaxSteps,
-  isValidChatSampling,
   sandboxEnvSchema,
   SANDBOX_ENV_MAX_ENTRIES,
   SANDBOX_ENV_MAX_VALUE_BYTES,
@@ -97,6 +96,8 @@ import {
   partialWithoutDefaults,
   artifactListQuerySchema,
   paginationQuerySchema,
+  a2aEndpointCreateSchema,
+  AGENT_DESCRIPTION_MAX_LENGTH,
 } from "./index";
 
 describe("Organization Schema", () => {
@@ -397,7 +398,7 @@ describe("Skill Schema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects a name a built-in chat command reserves, on create and rename", () => {
+  it("rejects a name a built-in command reserves, on create and rename", () => {
     expect(
       skillCreateSchema.safeParse({
         name: "compact",
@@ -451,7 +452,6 @@ describe("Workspace Schema", () => {
       organizationId: "123",
       ownerId: "user-1",
       name: "Test Workspace",
-      maxDailySummaries: 90,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -487,6 +487,73 @@ describe("Workspace Create Schema", () => {
         organizationId: "org-2",
       }).success,
     ).toBe(false);
+  });
+
+  it("accepts Memory from the Provider created in the same request", () => {
+    expect(
+      workspaceCreateSchema.safeParse({
+        name: "Test Workspace",
+        provider: {
+          name: "OpenAI",
+          providerType: "OpenAI",
+          apiKey: "sk-test",
+          apiMode: "responses",
+          searchSource: "native",
+          modelIds: [{ id: "gpt-4o" }],
+          memoryExtractionModelId: "gpt-4o",
+        },
+        memory: { source: "new" },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects Memory from a new Provider when the request creates none", () => {
+    expect(
+      workspaceCreateSchema.safeParse({
+        name: "Test Workspace",
+        memory: { source: "new" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("accepts Memory from one of the attached Shared Providers", () => {
+    expect(
+      workspaceCreateSchema.safeParse({
+        name: "Test Workspace",
+        sharedProviderIds: ["shared-1"],
+        memory: { source: "shared", providerId: "shared-1" },
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects Memory from a Shared Provider the request does not attach", () => {
+    expect(
+      workspaceCreateSchema.safeParse({
+        name: "Test Workspace",
+        sharedProviderIds: ["shared-1"],
+        memory: { source: "shared", providerId: "shared-2" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects an unknown Memory source", () => {
+    expect(
+      workspaceCreateSchema.safeParse({
+        name: "Test Workspace",
+        memory: { source: "workspace" },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("Workspace Update Schema", () => {
+  it("accepts dismissing the Memory note without changing other settings", () => {
+    expect(
+      workspaceUpdateSchema.safeParse({
+        name: "Test Workspace",
+        memoryNoteDismissed: true,
+      }).success,
+    ).toBe(true);
   });
 });
 
@@ -546,6 +613,24 @@ describe("Agent Schema", () => {
     expect(agentSchema.safeParse(validAgent).success).toBe(true);
   });
 
+  it("defaults Web search off on create and leaves it alone on update", () => {
+    const create = {
+      name: "Bot",
+      description: "A test agent",
+      providerId: "provider-123",
+      modelId: "gpt-4",
+    };
+    const created = agentCreateSchema.parse(create);
+    expect(created.search).toBe(false);
+    expect(agentCreateSchema.parse({ ...create, search: true }).search).toBe(
+      true,
+    );
+    expect(agentUpdateSchema.parse(create)).not.toHaveProperty("search");
+    expect(agentUpdateSchema.parse({ ...create, search: true }).search).toBe(
+      true,
+    );
+  });
+
   it("should allow optional fields", () => {
     const result = agentSchema.safeParse({
       ...validAgent,
@@ -554,6 +639,26 @@ describe("Agent Schema", () => {
       maxSteps: 10,
     });
     expect(result.success).toBe(true);
+  });
+
+  it("no longer has an Input placeholder on reads or writes", () => {
+    expect(agentSchema.shape).not.toHaveProperty("inputPlaceholder");
+    expect(agentCreateSchema.shape).not.toHaveProperty("inputPlaceholder");
+    expect(agentUpdateSchema.shape).not.toHaveProperty("inputPlaceholder");
+    const write = {
+      name: "Bot",
+      description: "A test agent",
+      providerId: "provider-123",
+      modelId: "gpt-4",
+    };
+    expect(
+      agentCreateSchema.safeParse({ ...write, inputPlaceholder: "Ask" })
+        .success,
+    ).toBe(false);
+    expect(
+      agentUpdateSchema.safeParse({ ...write, inputPlaceholder: "Ask" })
+        .success,
+    ).toBe(false);
   });
 
   it("accepts an org-scoped agent", () => {
@@ -583,7 +688,7 @@ describe("Agent Schema", () => {
   });
 });
 
-describe("Chat Submit Schema", () => {
+describe("Turn Submit Schema", () => {
   const userMessage = {
     id: "u1",
     role: "user",
@@ -596,13 +701,12 @@ describe("Chat Submit Schema", () => {
     trigger: "submit" as const,
     message: userMessage,
     parentId: null,
-    providerId: "p1",
-    modelId: "gpt-4",
+    agentId: "agent-1",
   };
   const { message: _, parentId: __, ...baseTurn } = baseSubmit;
 
   it("should accept a new message and the message it follows", () => {
-    const result = chatSubmitSchema.safeParse({
+    const result = turnSubmitSchema.safeParse({
       ...baseSubmit,
       parentId: "a1",
     });
@@ -610,7 +714,7 @@ describe("Chat Submit Schema", () => {
   });
 
   it("should accept a regenerate naming its reply", () => {
-    const result = chatSubmitSchema.safeParse({
+    const result = turnSubmitSchema.safeParse({
       ...baseTurn,
       trigger: "regenerate-message",
       messageId: "a1",
@@ -625,13 +729,13 @@ describe("Chat Submit Schema", () => {
       messageId: "a1",
       responses: [{ approvalId: "ap1", approved: true }],
     };
-    expect(chatSubmitSchema.safeParse(respond).success).toBe(true);
+    expect(turnSubmitSchema.safeParse(respond).success).toBe(true);
     expect(
-      chatSubmitSchema.safeParse({ ...respond, responses: [] }).success,
+      turnSubmitSchema.safeParse({ ...respond, responses: [] }).success,
     ).toBe(false);
     // The server writes the reason; the client sends only the decision.
     expect(
-      chatSubmitSchema.safeParse({
+      turnSubmitSchema.safeParse({
         ...respond,
         responses: [{ approvalId: "ap1", approved: false, reason: "No." }],
       }).success,
@@ -644,13 +748,19 @@ describe("Chat Submit Schema", () => {
     ["on its own", baseTurn],
     ["beside a new message", baseSubmit],
   ])("should reject a body carrying messages %s", (_, body) => {
-    const result = chatSubmitSchema.safeParse({ ...body, messages: [] });
+    const result = turnSubmitSchema.safeParse({ ...body, messages: [] });
     expect(result.success).toBe(false);
   });
 
-  it("should require parentId to be stated, null for a Chat's first message", () => {
+  it("should require parentId to be stated, null for a Session's first message", () => {
     const { parentId: _, ...withoutParent } = baseSubmit;
-    expect(chatSubmitSchema.safeParse(withoutParent).success).toBe(false);
+    expect(turnSubmitSchema.safeParse(withoutParent).success).toBe(false);
+  });
+
+  it("refuses the removed per-message search flag", () => {
+    expect(
+      turnSubmitSchema.safeParse({ ...baseSubmit, search: true }).success,
+    ).toBe(false);
   });
 
   // The incoming message is a trust boundary: an assistant message, a tool
@@ -675,112 +785,35 @@ describe("Chat Submit Schema", () => {
     ],
     ["metadata", { ...userMessage, metadata: { agentId: "a" } }],
   ])("should reject %s", (_, message) => {
-    const result = chatSubmitSchema.safeParse({ ...baseSubmit, message });
+    const result = turnSubmitSchema.safeParse({ ...baseSubmit, message });
     expect(result.success).toBe(false);
   });
 
-  it("should accept a maxSteps override on the turn", () => {
-    const result = chatSubmitSchema.safeParse({ ...baseSubmit, maxSteps: 25 });
-    expect(result.success).toBe(true);
+  it("accepts a turn with no Agent, for a Session that already has one", () => {
+    const { agentId: _, ...withoutAgent } = baseSubmit;
+    expect(turnSubmitSchema.safeParse(withoutAgent).success).toBe(true);
   });
 
-  // Issue #263 class of bug, guarded at the schema: a client that clears a
-  // field by sending an explicit `null` — rather than dropping the key, which
-  // silently keeps the column's previous value — is accepted here, and null
-  // means "unset".
-  it("should accept a null maxSteps as cleared", () => {
-    const result = chatSubmitSchema.safeParse({
-      ...baseSubmit,
-      maxSteps: null,
-    });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.maxSteps).toBeNull();
-    }
+  it("refuses an empty Agent id", () => {
+    expect(
+      turnSubmitSchema.safeParse({ ...baseSubmit, agentId: "" }).success,
+    ).toBe(false);
   });
 
-  // A Direct turn has no no-progress detector, so this ceiling is its only
-  // backstop — bounded deliberately (unlike the Agent's unbounded field), and
-  // integer because it reaches `stepCountIs(n)`, where a fraction or a value
-  // below 1 can never equal a real step count.
-  it.each([0, -1, 2.5, 51])(
-    "should reject a chat maxSteps of %s",
-    (maxSteps) => {
-      const result = chatSubmitSchema.safeParse({ ...baseSubmit, maxSteps });
-      expect(result.success).toBe(false);
-    },
-  );
-});
-
-describe("isValidChatMaxSteps", () => {
-  // The predicate the Chat settings input and the send guard both decide from,
-  // so an inline error and a 400 can never disagree about the bound.
-  it.each([1, 10, 50])("accepts %s", (value) => {
-    expect(isValidChatMaxSteps(value)).toBe(true);
-  });
-
-  it.each([0, -1, 2.5, 51])("rejects %s", (value) => {
-    expect(isValidChatMaxSteps(value)).toBe(false);
-  });
-
-  // Unset is not an error — it means fall back to the Direct default.
-  it.each([null, undefined])("treats %s as valid", (value) => {
-    expect(isValidChatMaxSteps(value)).toBe(true);
-  });
-
-  it("agrees with the request schema it is derived from", () => {
-    const base = {
-      trigger: "submit" as const,
-      message: {
-        id: "u1",
-        role: "user",
-        parts: [{ type: "text", text: "hi" }],
-      },
-      parentId: null,
+  it("refuses a turn naming a Provider and model instead of an Agent", () => {
+    const { agentId: _, ...withoutAgent } = baseSubmit;
+    const result = turnSubmitSchema.safeParse({
+      ...withoutAgent,
       providerId: "p1",
       modelId: "gpt-4",
-    };
-    for (const value of [0, 1, 50, 51]) {
-      expect(isValidChatMaxSteps(value)).toBe(
-        chatSubmitSchema.safeParse({ ...base, maxSteps: value }).success,
-      );
-    }
-  });
-});
-
-describe("isValidChatSampling", () => {
-  // Judged by `chatSchema` itself so the Chat settings inputs, the send guard
-  // and the request validator share one set of bounds (#1177).
-  it.each([
-    ["temperature", 0],
-    ["temperature", 5],
-    ["topP", 0],
-    ["topP", 1],
-    ["topK", 1],
-    ["topK", 40],
-    ["seed", -7],
-    ["presencePenalty", -2],
-    ["frequencyPenalty", 2],
-  ] as const)("accepts %s of %s", (field, value) => {
-    expect(isValidChatSampling(field, value)).toBe(true);
+    });
+    expect(result.success).toBe(false);
   });
 
-  it.each([
-    ["temperature", -1],
-    ["topP", -0.1],
-    ["topP", 1.5],
-    ["topK", 0],
-    ["topK", 2.5],
-    ["seed", 1.5],
-    ["presencePenalty", -3],
-    ["frequencyPenalty", 3],
-  ] as const)("rejects %s of %s", (field, value) => {
-    expect(isValidChatSampling(field, value)).toBe(false);
-  });
-
-  // Unset means the Provider or model default.
-  it("treats undefined as valid", () => {
-    expect(isValidChatSampling("topK", undefined)).toBe(true);
+  it("refuses per-Session generation settings on a turn", () => {
+    expect(
+      turnSubmitSchema.safeParse({ ...baseSubmit, temperature: 0.7 }).success,
+    ).toBe(false);
   });
 });
 
@@ -792,7 +825,6 @@ describe("Provider Create Schema", () => {
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
     modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
   };
 
@@ -833,7 +865,7 @@ describe("Provider Create Schema", () => {
       const schema =
         variant === "create" ? providerCreateSchema : providerUpdateSchema;
       for (const value of [
-        "sess-${CHAT_ID}",
+        "sess-${AGENT_SESSION_ID}",
         "sess-${}",
         "sess-${SESSION_ID",
       ]) {
@@ -933,15 +965,6 @@ describe("Provider Create Schema", () => {
 
   // The pre-collapse `nativeSearchEnabled` / `webBackend` pair is gone from the
   // request shape entirely; a body still carrying either is a 400.
-  it("rejects the pre-collapse search fields", () => {
-    expect(
-      providerCreateSchema.safeParse({
-        ...baseProvider,
-        nativeSearchEnabled: false,
-        webBackend: "acme.searx",
-      }).success,
-    ).toBe(false);
-  });
 });
 
 describe("Provider Test Schema", () => {
@@ -962,7 +985,7 @@ describe("Provider Test Schema", () => {
   });
 
   it("does not demand the save-only settings a half-filled form lacks", () => {
-    // Name, Web search and the task/memory/embedding models are not read by
+    // Name, Web search and the memory/embedding models are not read by
     // the probe, so requiring them would make a form that is not yet savable
     // untestable — exactly when a test is most useful.
     expect(providerTestSchema.safeParse(baseTest).success).toBe(true);
@@ -973,7 +996,7 @@ describe("Provider Test Schema", () => {
       const { [field]: _, ...without } = baseTest;
       expect(providerTestSchema.safeParse(without).success).toBe(false);
     }
-    // A chat test still needs the model list the tested id resolves against.
+    // A provider test still needs the model list the tested id resolves against.
     const { modelIds: _, ...withoutModelIds } = baseTest;
     expect(providerTestSchema.safeParse(withoutModelIds).success).toBe(false);
     // Name is optional, but a supplied one is held to the same length rule.
@@ -996,12 +1019,14 @@ describe("Provider Test Schema", () => {
     ).toBe(false);
     // A save-only field is not part of a test's request.
     expect(
-      providerTestSchema.safeParse({ ...baseTest, taskModelId: "gpt-4" })
-        .success,
+      providerTestSchema.safeParse({
+        ...baseTest,
+        memoryExtractionModelId: "gpt-4",
+      }).success,
     ).toBe(false);
   });
 
-  it("defaults a test to the chat kind", () => {
+  it("defaults a test to the chat model kind", () => {
     const parsed = providerTestSchema.parse(baseTest);
     expect(parsed.kind).toBe("chat");
   });
@@ -1015,13 +1040,6 @@ describe("Provider Test Schema", () => {
       modelId: "text-embedding-3-small",
     };
     expect(providerTestSchema.safeParse(embedding).success).toBe(true);
-    // The dimension count is optional: a half-filled form may not have set it.
-    expect(
-      providerTestSchema.safeParse({
-        ...embedding,
-        embeddingDimensions: 1536,
-      }).success,
-    ).toBe(true);
     // The id under test is still required.
     expect(
       providerTestSchema.safeParse({ ...embedding, modelId: "" }).success,
@@ -1085,7 +1103,6 @@ describe("Bedrock region rule on Provider requests", () => {
     apiMode,
     searchSource: "none",
     modelIds,
-    taskModelId: modelIds[0].id,
     memoryExtractionModelId: modelIds[0].id,
   };
 
@@ -1093,7 +1110,6 @@ describe("Bedrock region rule on Provider requests", () => {
   const {
     name: _name,
     searchSource: _searchSource,
-    taskModelId: _taskModelId,
     memoryExtractionModelId: _memoryExtractionModelId,
     ...regionlessBedrockTest
   } = regionlessBedrock;
@@ -1152,10 +1168,6 @@ describe("Bedrock region rule on Provider requests", () => {
         "embeddingModelId",
         { providerType: "Anthropic", embeddingModelId: "embed-v1" },
       ],
-      [
-        "embeddingDimensions",
-        { providerType: "Anthropic", embeddingDimensions: 1024 },
-      ],
       ["extraBody", { extraBody: {} }],
       ["region", { region: "us-east-1" }],
       [
@@ -1208,7 +1220,6 @@ describe("Bedrock region rule on Provider requests", () => {
       {
         providerType: "Anthropic",
         embeddingModelId: null,
-        embeddingDimensions: null,
         searchSource: "native",
       },
     ])("accepts supported settings %j", (settings) => {
@@ -1301,7 +1312,6 @@ describe("Bedrock region rule on Provider requests", () => {
       project: "proj-1",
       apiMode: "chat" as const,
       embeddingModelId: "embed-1",
-      embeddingDimensions: 1024,
     };
 
     expect(
@@ -1317,7 +1327,6 @@ describe("Bedrock region rule on Provider requests", () => {
       project: null,
       apiMode: "responses",
       embeddingModelId: null,
-      embeddingDimensions: null,
     });
 
     expect(
@@ -1333,7 +1342,6 @@ describe("Bedrock region rule on Provider requests", () => {
       project: undefined,
       apiMode: "responses",
       embeddingModelId: "embed-1",
-      embeddingDimensions: 1024,
     });
 
     expect(
@@ -1349,7 +1357,6 @@ describe("Bedrock region rule on Provider requests", () => {
       project: undefined,
       apiMode: "responses",
       embeddingModelId: "embed-1",
-      embeddingDimensions: 1024,
     });
 
     expect(
@@ -1362,7 +1369,6 @@ describe("Bedrock region rule on Provider requests", () => {
       project: "proj-1",
       apiMode: "chat",
       embeddingModelId: "embed-1",
-      embeddingDimensions: 1024,
     });
   });
 
@@ -1372,6 +1378,24 @@ describe("Bedrock region rule on Provider requests", () => {
       expect(
         parse({ ...payload, region: "us-east-1", nope: true }).success,
       ).toBe(false);
+    },
+  );
+
+  it.each(cases)(
+    "rejects the removed embeddingDimensions setting on a %s request",
+    (_, parse, payload) => {
+      const result = parse({
+        ...payload,
+        region: "us-east-1",
+        embeddingDimensions: 1536,
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toContainEqual(
+        expect.objectContaining({
+          code: "unrecognized_keys",
+          keys: ["embeddingDimensions"],
+        }),
+      );
     },
   );
 
@@ -1411,21 +1435,43 @@ describe("Provider Schema", () => {
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
     modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
     createdAt: new Date(),
     updatedAt: new Date(),
   };
 
-  it.each([
-    ["an organization", { organizationId: "org-1" }, true],
-    ["a workspace", { workspaceId: "ws-1" }, true],
-    ["both", { organizationId: "org-1", workspaceId: "ws-1" }, false],
-    ["neither", {}, false],
-  ])("scoped to %s → %s", (_, scope, expected) => {
-    expect(providerSchema.safeParse({ ...unscoped, ...scope }).success).toBe(
-      expected,
-    );
+  it("requires an organizationId and has no workspaceId field", () => {
+    expect(providerSchema.safeParse(unscoped).success).toBe(false);
+    expect(
+      providerSchema.safeParse({ ...unscoped, organizationId: "org-1" })
+        .success,
+    ).toBe(true);
+    expect(Object.keys(providerSchema.shape)).not.toContain("workspaceId");
+  });
+
+  it("accepts a Provider name up to 80 characters and refuses 81", () => {
+    expect(
+      providerCreateSchema.safeParse({
+        name: "A".repeat(80),
+        providerType: "OpenAI",
+        apiKey: "sk-test",
+        apiMode: "responses",
+        searchSource: SEARCH_SOURCE_NATIVE,
+        modelIds: [{ id: "gpt-4" }],
+        memoryExtractionModelId: "gpt-4",
+      }).success,
+    ).toBe(true);
+    expect(
+      providerCreateSchema.safeParse({
+        name: "A".repeat(81),
+        providerType: "OpenAI",
+        apiKey: "sk-test",
+        apiMode: "responses",
+        searchSource: SEARCH_SOURCE_NATIVE,
+        modelIds: [{ id: "gpt-4" }],
+        memoryExtractionModelId: "gpt-4",
+      }).success,
+    ).toBe(false);
   });
 
   it("requires a region for a Bedrock provider", () => {
@@ -1445,7 +1491,6 @@ describe("Scoped response schemas", () => {
   const provider = {
     id: "prov-1",
     organizationId: "org-1",
-    workspaceId: null,
     name: "Test Provider",
     providerType: "OpenAI" as const,
     region: null,
@@ -1458,10 +1503,8 @@ describe("Scoped response schemas", () => {
     searchSource: "native",
     securityGuardrails: null,
     modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
     embeddingModelId: null,
-    embeddingDimensions: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -1487,7 +1530,7 @@ describe("Scoped response schemas", () => {
   it("accepts a redacted and a revealed Provider under the same schema", () => {
     const redacted = {
       ...provider,
-      scope: "workspace",
+      scope: "organization",
       apiKeySet: { configured: true },
       headersSet: { configured: false },
     };
@@ -1502,9 +1545,12 @@ describe("Scoped response schemas", () => {
 
   it("requires the presence indicators, not just the optional values", () => {
     expect(
-      providerResponseSchema.safeParse({ ...provider, scope: "workspace" })
+      providerResponseSchema.safeParse({ ...provider, scope: "organization" })
         .success,
     ).toBe(false);
+    expect(Object.keys(providerResponseSchema.shape)).not.toContain(
+      "workspaceId",
+    );
   });
 
   it("describes an MCP response with its scope and without minted secrets", () => {
@@ -1641,7 +1687,6 @@ describe("Provider modelIds (per-model config)", () => {
     apiKey: "sk-test",
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
   };
 
@@ -2135,7 +2180,6 @@ describe("Model aliases (modelIds)", () => {
     apiKey: "sk-test",
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
   };
 
@@ -2207,7 +2251,6 @@ describe("Provider pointer-settings reject alias references", () => {
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
     modelIds: [{ id: "gpt-4", alias: "flagship" }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
   };
 
@@ -2219,7 +2262,6 @@ describe("Provider pointer-settings reject alias references", () => {
   });
 
   for (const field of [
-    "taskModelId",
     "memoryExtractionModelId",
     "embeddingModelId",
   ] as const) {
@@ -2243,8 +2285,10 @@ describe("Provider pointer-settings reject alias references", () => {
 
   it("rejects a differently-cased alias prefix too — the guard is not the parser", () => {
     expect(
-      providerCreateSchema.safeParse({ ...base, taskModelId: "Alias:flagship" })
-        .success,
+      providerCreateSchema.safeParse({
+        ...base,
+        memoryExtractionModelId: "Alias:flagship",
+      }).success,
     ).toBe(false);
   });
 
@@ -2338,6 +2382,13 @@ describe("triggerCreateSchema", () => {
     });
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.maxRunsToKeep).toBe(3);
+  });
+
+  it("refuses the removed Trigger Web search field", () => {
+    expect(
+      triggerCreateSchema.safeParse({ ...base, search: true }).success,
+    ).toBe(false);
+    expect(triggerUpdateSchema.safeParse({ search: true }).success).toBe(false);
   });
 });
 
@@ -2850,7 +2901,6 @@ describe("partial update schemas", () => {
   });
 
   it.each([
-    ["chat", chatUpdateSchema],
     ["trigger", triggerUpdateSchema],
     ["kanbanCard", kanbanCardUpdateSchema],
     ["kanbanCardComment", kanbanCardCommentUpdateSchema],
@@ -2881,14 +2931,6 @@ describe("sampling parameter bounds (#1144)", () => {
   const schemas = {
     agentCreateSchema,
     agentUpdateSchema,
-    chat: chatSchema.pick({
-      temperature: true,
-      topP: true,
-      topK: true,
-      seed: true,
-      presencePenalty: true,
-      frequencyPenalty: true,
-    }),
   };
 
   for (const [name, schema] of Object.entries(schemas)) {
@@ -2904,18 +2946,6 @@ describe("sampling parameter bounds (#1144)", () => {
   it.each(cases)("Agent %s still accepts null", (field) => {
     const shape = agentUpdateSchema.shape as Record<string, z.ZodType>;
     expect(shape[field].safeParse(null).success).toBe(true);
-  });
-
-  it("rejects an out-of-range value on a Chat turn", () => {
-    const turn = {
-      agentId: "a1",
-      trigger: "regenerate-message",
-      messageId: "m1",
-    };
-    expect(chatSubmitSchema.safeParse({ ...turn, topP: 1 }).success).toBe(true);
-    expect(chatSubmitSchema.safeParse({ ...turn, topP: 1.5 }).success).toBe(
-      false,
-    );
   });
 });
 
@@ -2952,46 +2982,20 @@ describe("runEventSchema", () => {
 });
 
 describe("unchecked payload fields (#1630)", () => {
-  // Typed for consumers but not checked: a stored Chat or Trigger run event
+  // Typed for consumers but not checked: a stored Session or Trigger run event
   // must never fail to parse because its payload's shape moved on.
   const payloads = [undefined, null, [], [{ id: "m1", parts: [] }], {}, "x", 1];
 
-  it.each(payloads)("chatSchema.messages accepts %j", (value) => {
-    expect(chatSchema.shape.messages.safeParse(value).success).toBe(true);
+  it.each(payloads)("agentSessionSchema.messages accepts %j", (value) => {
+    expect(agentSessionSchema.shape.messages.safeParse(value).success).toBe(
+      true,
+    );
   });
 
   it.each(payloads)("triggerRunSchema.eventData accepts %j", (value) => {
     expect(triggerRunSchema.shape.eventData.safeParse(value).success).toBe(
       true,
     );
-  });
-});
-
-describe("chatUpdateSchema", () => {
-  it("accepts a lone field and returns only what was supplied", () => {
-    expect(chatUpdateSchema.parse({ isPinned: true })).toEqual({
-      isPinned: true,
-    });
-  });
-
-  it("accepts a title on its own", () => {
-    expect(chatUpdateSchema.parse({ title: "A new title" })).toEqual({
-      title: "A new title",
-    });
-  });
-
-  it("rejects the removed tags field", () => {
-    expect(
-      chatUpdateSchema.safeParse({ title: "A new title", tags: ["ops"] })
-        .success,
-    ).toBe(false);
-  });
-});
-
-describe("chat tags are gone (#1873)", () => {
-  it("keeps tags out of the Chat read and list shapes", () => {
-    expect(chatSchema.shape).not.toHaveProperty("tags");
-    expect(chatListItemSchema.shape).not.toHaveProperty("tags");
   });
 });
 
@@ -3016,7 +3020,6 @@ describe("#2346 write-path format shapes", () => {
     apiMode: "responses" as const,
     searchSource: SEARCH_SOURCE_NATIVE,
     modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-    taskModelId: "gpt-4",
     memoryExtractionModelId: "gpt-4",
   };
 
@@ -3121,6 +3124,52 @@ describe("paginationQuerySchema", () => {
   });
 });
 
+describe("agentSessionListQuerySchema", () => {
+  it("pages from the start, a hundred at a time, with no filters by default", () => {
+    expect(agentSessionListQuerySchema.parse({})).toEqual({
+      limit: 100,
+      offset: 0,
+    });
+  });
+
+  it("reads the Agent, kind and running status filters from query strings", () => {
+    for (const kind of [
+      "interactive",
+      "a2a",
+      "delegated",
+      "trigger_run",
+      "automated",
+    ]) {
+      expect(
+        agentSessionListQuerySchema.parse({
+          agentId: "a1",
+          kind,
+          status: "running",
+          limit: "20",
+        }),
+      ).toEqual({
+        agentId: "a1",
+        kind,
+        status: "running",
+        limit: 20,
+        offset: 0,
+      });
+    }
+  });
+
+  it("refuses an unknown kind, a status other than running and an unknown key", () => {
+    expect(
+      agentSessionListQuerySchema.safeParse({ kind: "trigger" }).success,
+    ).toBe(false);
+    expect(
+      agentSessionListQuerySchema.safeParse({ status: "succeeded" }).success,
+    ).toBe(false);
+    expect(
+      agentSessionListQuerySchema.safeParse({ search: "plan" }).success,
+    ).toBe(false);
+  });
+});
+
 describe("artifactListQuerySchema", () => {
   it("pages from the start, fifty at a time, when the query names no page", () => {
     expect(artifactListQuerySchema.parse({})).toEqual({ limit: 50, offset: 0 });
@@ -3156,5 +3205,54 @@ describe("artifactListQuerySchema", () => {
     expect(artifactListQuerySchema.safeParse({ sort: "title" }).success).toBe(
       false,
     );
+  });
+});
+
+describe("A2A endpoint description", () => {
+  it("accepts the longest description its Agent can have", () => {
+    expect(
+      a2aEndpointCreateSchema.safeParse({
+        agentId: "agent-1",
+        description: "x".repeat(AGENT_DESCRIPTION_MAX_LENGTH),
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("short name messages", () => {
+  const nameOf = (schema: z.ZodType) => {
+    const result = schema.safeParse("");
+    return result.success ? undefined : result.error.issues[0].message;
+  };
+
+  it.each([
+    ["Organization", organizationSchema.shape.name],
+    ["Workspace", workspaceSchema.shape.name],
+    ["Agent", schemas.agentBaseSchema.shape.name],
+    ["MCP server", mcpCreateSchema.shape.name],
+    ["Blueprint", schemas.blueprintCreateSchema.shape.name],
+    ["Provider", schemas.providerCreateSchema.shape.name],
+    ["Sandbox", schemas.sandboxCreateSchema.shape.name],
+  ])("%s: says how long the name must be", (_form, schema) => {
+    expect(nameOf(schema)).toBe("Name must be at least 3 characters");
+  });
+
+  it("names the Workspace name on an invitation", () => {
+    expect(nameOf(schemas.invitationSchema.shape.workspaceName)).toBe(
+      "Workspace name must be at least 3 characters",
+    );
+  });
+
+  it.each([
+    ["Skill", schemas.skillBaseSchema.shape.name],
+    ["Trigger", schemas.triggerBaseSchema.shape.name],
+    ["Webhook", schemas.webhookSchema.shape.name],
+    ["A2A endpoint", schemas.a2aEndpointSchema.shape.name],
+    ["A2A token", schemas.a2aTokenSchema.shape.name],
+    ["Board", schemas.kanbanBoardSchema.shape.name],
+    ["Column", schemas.kanbanColumnSchema.shape.name],
+    ["Label", schemas.kanbanLabelSchema.shape.name],
+  ])("%s: says the name cannot be empty", (_form, schema) => {
+    expect(nameOf(schema)).toBe("Name cannot be empty");
   });
 });

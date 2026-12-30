@@ -32,9 +32,8 @@ const EXPECTED_IDS = [
   "skill-management",
   "agent-management",
   "notifications",
-  "chats",
+  "sessions",
   "artifacts",
-  "memory",
 ];
 
 const ctx: ToolSetContext = {
@@ -74,7 +73,7 @@ describe("@platypus/tools-platform — loaded into the core registry", () => {
     }));
   });
 
-  it("registers all ten domain tool sets with bare ids", () => {
+  it("registers all nine domain tool sets with bare ids", () => {
     expect(before.filter((id) => EXPECTED_IDS.includes(id))).toEqual([]);
     expect(loaded).toEqual([
       expect.objectContaining({
@@ -86,7 +85,7 @@ describe("@platypus/tools-platform — loaded into the core registry", () => {
     expect(registeredIds()).toEqual(expect.arrayContaining(EXPECTED_IDS));
   });
 
-  it("resolves each tool set to a non-empty tool map at chat-turn time", async () => {
+  it("resolves each tool set to a non-empty tool map at turn time", async () => {
     for (const id of EXPECTED_IDS) {
       const tools = await getToolSet(id)!.buildTurnTools(
         ctx,
@@ -126,7 +125,7 @@ describe("@platypus/tools-platform — loaded into the core registry", () => {
     }
   });
 
-  it("resolves the read/write agent-management split tools as before", async () => {
+  it("includes Agent Discovery's read tools in Agent Management", async () => {
     const discoveryTools = await getToolSet("agent-discovery")!.buildTurnTools(
       ctx,
       undefined,
@@ -140,7 +139,20 @@ describe("@platypus/tools-platform — loaded into the core registry", () => {
       "agent-management",
     )!.buildTurnTools(ctx, undefined, () => {});
     expect(Object.keys(managementTools).sort()).toEqual(
-      ["createAgent", "deleteAgent", "updateAgent"].sort(),
+      [
+        "getAgent",
+        "listAgents",
+        "listModelProviders",
+        "listToolSets",
+        "archiveAgent",
+        "createAgent",
+        "updateAgent",
+      ].sort(),
     );
+    for (const name of Object.keys(discoveryTools)) {
+      expect(
+        isSameSharedTool(discoveryTools[name], managementTools[name]),
+      ).toBe(true);
+    }
   });
 });

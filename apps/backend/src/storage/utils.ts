@@ -5,11 +5,12 @@ import type { FileExtractionContext, StorageBackend } from "./types.ts";
 import { getStorage } from "./index.ts";
 import { logger } from "../logger.ts";
 import { ValidationError } from "../errors.ts";
+import { isSteeringMessagePart } from "../services/steering-message-parts.ts";
 import {
   assertValidStorageKey,
-  chatStorageKeyPrefix,
+  agentSessionStorageKeyPrefix,
   reducedImageStorageKey,
-  type ChatKeyScope,
+  type AgentSessionKeyScope,
 } from "./keys.ts";
 import {
   canonicalStorageKeyFromUrl,
@@ -64,7 +65,7 @@ function generateStorageKey(
   extension: string,
 ): string {
   const hash8 = contentHash.slice(0, 8);
-  const key = `${chatStorageKeyPrefix(context)}${messageId}/${partIndex}-${hash8}.${extension}`;
+  const key = `${agentSessionStorageKeyPrefix(context)}${messageId}/${partIndex}-${hash8}.${extension}`;
   assertValidStorageKey(key);
   return key;
 }
@@ -144,40 +145,52 @@ export function rewriteStorageUrls(
   messages: PlatypusUIMessage[],
   baseUrl: string,
 ): PlatypusUIMessage[] {
+  const rewritePart = (unknownPart: unknown): unknown => {
+    if (isSteeringMessagePart(unknownPart)) {
+      return {
+        ...unknownPart,
+        parts: unknownPart.parts.map(rewritePart),
+      };
+    }
+    const part = unknownPart as PlatypusUIMessage["parts"][number];
+    if (
+      part.type !== "file" ||
+      !("url" in part) ||
+      typeof part.url !== "string"
+    ) {
+      return part;
+    }
+
+    const key = canonicalStorageKeyFromUrl(part.url);
+    if (key === undefined) {
+      return part;
+    }
+
+    return {
+      ...part,
+      url: servedUrlForKey(key, baseUrl),
+    };
+  };
+
   return messages.map((message) => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- stored jsonb is typed, not validated; an older row may lack parts
     if (!message.parts || !Array.isArray(message.parts)) {
       return message;
     }
 
-    const processedParts = message.parts.map((part) => {
-      if (
-        part.type !== "file" ||
-        !("url" in part) ||
-        typeof part.url !== "string"
-      ) {
-        return part;
-      }
-
-      const key = canonicalStorageKeyFromUrl(part.url);
-      if (key === undefined) {
-        return part;
-      }
-
-      return {
-        ...part,
-        url: servedUrlForKey(key, baseUrl),
-      };
-    });
+    const processedParts = message.parts.map(rewritePart);
 
     return {
       ...message,
-      parts: processedParts,
+      parts: processedParts as PlatypusUIMessage["parts"],
     };
   });
 }
 
 export const MAX_INLINE_FILE_BYTES = 20 * 1024 * 1024;
+
+const dataUrlFor = (bytes: Buffer, mediaType: string): string =>
+  `data:${mediaType};base64,${bytes.toString("base64")}`;
 
 const reducedImageCacheFor = (
   storage: StorageBackend,
@@ -204,11 +217,44 @@ const reducedImageCacheFor = (
     storage.put(reducedImageStorageKey(key), bytes, mediaType),
 });
 
+const mapMessageParts = async (
+  parts: unknown[],
+  mapPart: (part: unknown) => Promise<unknown>,
+): Promise<unknown[]> => {
+  const mapped = await Promise.all(
+    parts.map(async (part): Promise<unknown> => {
+      if (isSteeringMessagePart(part)) {
+        return {
+          ...part,
+          parts: await mapMessageParts(part.parts, mapPart),
+        };
+      }
+      return mapPart(part);
+    }),
+  );
+  return mapped;
+};
+
+const reduceDataUrlPart = async <T extends { url: string }>(
+  part: T,
+): Promise<T> => {
+  if (!part.url.startsWith("data:image/")) return part;
+  const decoded = decodeDataUrl(part.url);
+  if (!decoded) return part;
+  const reduction = await reduceImageForModel(
+    Buffer.from(decoded.bytes),
+    decoded.mediaType,
+  );
+  return reduction.status === "reduced"
+    ? { ...part, url: dataUrlFor(reduction.bytes, reduction.mediaType) }
+    : part;
+};
+
 // why: a model fetching a /files/ URL has no session cookie, so the bytes are inlined instead
 export async function inlineFileUrls(
   messages: PlatypusUIMessage[],
   backendOrigin: string,
-  scope: ChatKeyScope,
+  scope: AgentSessionKeyScope,
 ): Promise<PlatypusUIMessage[]> {
   const storage = getStorage();
 
@@ -219,8 +265,10 @@ export async function inlineFileUrls(
         return message;
       }
 
-      const processedParts = await Promise.all(
-        message.parts.map(async (part) => {
+      const processedParts = await mapMessageParts(
+        message.parts,
+        async (unknownPart) => {
+          const part = unknownPart as PlatypusUIMessage["parts"][number];
           if (
             part.type !== "file" ||
             !("url" in part) ||
@@ -230,6 +278,9 @@ export async function inlineFileUrls(
           }
 
           const url = part.url;
+
+          // why: on the turn it is attached a file is still a data URL, not yet stored
+          if (url.startsWith("data:")) return reduceDataUrlPart(part);
 
           const candidate = resolvableStorageKeyFromUrl(url, backendOrigin);
           if (!candidate) {
@@ -244,10 +295,10 @@ export async function inlineFileUrls(
             return part;
           }
 
-          if (!candidate.key.startsWith(chatStorageKeyPrefix(scope))) {
+          if (!candidate.key.startsWith(agentSessionStorageKeyPrefix(scope))) {
             logger.warn(
               { key: candidate.key },
-              "Rejected storage key outside this Chat during inlining",
+              "Rejected storage key outside this Session during inlining",
             );
             return part;
           }
@@ -255,6 +306,22 @@ export async function inlineFileUrls(
           const key = candidate.key;
 
           try {
+            const partMediaType =
+              "mediaType" in part && typeof part.mediaType === "string"
+                ? part.mediaType
+                : undefined;
+            const isImagePart = partMediaType?.startsWith("image/") === true;
+            const cache = reducedImageCacheFor(storage, key);
+            if (isImagePart) {
+              const cached = await cache.get();
+              if (cached && cached.bytes.length <= MAX_INLINE_FILE_BYTES) {
+                return {
+                  ...part,
+                  url: dataUrlFor(cached.bytes, cached.mediaType),
+                };
+              }
+            }
+
             const result = await storage.getStream(key);
             if (!result) {
               logger.warn({ key }, "File not found in storage during inlining");
@@ -274,7 +341,12 @@ export async function inlineFileUrls(
             const reduction = await reduceImageForModel(
               data,
               result.contentType,
-              reducedImageCacheFor(storage, key),
+              isImagePart
+                ? {
+                    get: () => Promise.resolve(null),
+                    put: (image) => cache.put(image),
+                  }
+                : cache,
             );
             // why: a fresh attach is refused at the gate, so a refused image here predates it and goes as it always did
             const bytes =
@@ -283,8 +355,7 @@ export async function inlineFileUrls(
               reduction.status === "reduced"
                 ? reduction.mediaType
                 : result.contentType;
-            const dataUrl = `data:${mediaType};base64,${bytes.toString("base64")}`;
-            return { ...part, url: dataUrl };
+            return { ...part, url: dataUrlFor(bytes, mediaType) };
           } catch (error) {
             logger.error(
               { error, key },
@@ -292,10 +363,13 @@ export async function inlineFileUrls(
             );
             return part;
           }
-        }),
+        },
       );
 
-      return { ...message, parts: processedParts };
+      return {
+        ...message,
+        parts: processedParts as PlatypusUIMessage["parts"],
+      };
     }),
   );
 }

@@ -155,6 +155,111 @@ describe("WebToolCard kinds", () => {
     openCard();
     expect(screen.getByText("The web backend timed out.")).toBeInTheDocument();
   });
+
+  it("shows a denied call's reason while keeping its Denied status", () => {
+    render(
+      <WebToolCard
+        toolPart={
+          {
+            ...searchCall({ kind: "search", query: "weather" }),
+            state: "output-denied",
+            approval: {
+              id: "approval-1",
+              approved: false,
+              reason: "Blocked by a Tool gate",
+            },
+          } as unknown as ToolUIPart
+        }
+      />,
+    );
+
+    openCard();
+    expect(screen.getByText("Denied")).toBeInTheDocument();
+    expect(screen.getByText("Blocked by a Tool gate")).toBeInTheDocument();
+  });
+
+  it.each(["input-streaming", "input-available"] as const)(
+    "shows Opening... while a page is %s",
+    (state) => {
+      render(
+        <WebToolCard
+          toolPart={
+            {
+              ...searchCall({ kind: "page", url: "https://a.test/page" }),
+              state,
+            } as unknown as ToolUIPart
+          }
+        />,
+      );
+
+      openCard();
+      expect(screen.getByText("Opening...")).toBeInTheDocument();
+    },
+  );
+
+  it("shows no pending copy for a completed native openPage with no details", () => {
+    render(
+      <WebToolCard
+        toolPart={searchCall({ kind: "page", url: "https://a.test/page" })}
+      />,
+    );
+
+    openCard();
+    expect(screen.queryByText("Opening...")).not.toBeInTheDocument();
+  });
+
+  it("shows no pending copy for a completed find with no pattern", () => {
+    render(
+      <WebToolCard
+        toolPart={searchCall({
+          kind: "find",
+          url: "https://a.test/page",
+        })}
+      />,
+    );
+
+    openCard();
+    expect(screen.queryByText("Searching page...")).not.toBeInTheDocument();
+  });
+
+  it("shows a denied page's reason and no pending copy", () => {
+    render(
+      <WebToolCard
+        toolPart={
+          {
+            ...searchCall({ kind: "page", url: "https://a.test/page" }),
+            state: "output-denied",
+            approval: {
+              id: "approval-1",
+              approved: false,
+              reason: "Blocked by a Tool gate",
+            },
+          } as unknown as ToolUIPart
+        }
+      />,
+    );
+
+    openCard();
+    expect(screen.getByText("Denied")).toBeInTheDocument();
+    expect(screen.getByText("Blocked by a Tool gate")).toBeInTheDocument();
+    expect(screen.queryByText("Opening...")).not.toBeInTheDocument();
+  });
+
+  it("shows Searching page... while a find is still in flight", () => {
+    render(
+      <WebToolCard
+        toolPart={
+          {
+            ...searchCall({ kind: "find", url: "https://a.test/page" }),
+            state: "input-available",
+          } as unknown as ToolUIPart
+        }
+      />,
+    );
+
+    openCard();
+    expect(screen.getByText("Searching page...")).toBeInTheDocument();
+  });
 });
 
 describe("webSearchSources", () => {

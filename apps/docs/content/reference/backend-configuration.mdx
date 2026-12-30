@@ -6,8 +6,9 @@ import { Callout } from "nextra/components";
 
 # Backend configuration
 
-The exhaustive list of backend environment variables. Source of truth:
-[`apps/backend/.example.env`](https://github.com/willdady/platypus/blob/main/apps/backend/.example.env).
+The exhaustive list of backend environment variables. Most are the ones
+[`apps/backend/.example.env`](https://github.com/willdady/platypus/blob/main/apps/backend/.example.env)
+ships; server tuning variables kept out of that file are documented here only.
 For a guided walkthrough of configuring a deployment, see
 [Self-Hosting](/self-hosting); this page is the flat enumeration.
 
@@ -33,16 +34,16 @@ names the variable at fault. An empty value counts as unset.
 
 ## Core
 
-| Variable            | Purpose                                                                                                                                                                                                                                                                                                                                   | Default   | Required |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | -------- |
-| `PORT`              | Port the backend HTTP server listens on. The backend Docker image sets it to `4000`.                                                                                                                                                                                                                                                      | `4001`    | No       |
-| `ALLOWED_ORIGINS`   | Comma-separated origins allowed by CORS and better-auth's trusted origins. **No default in code** — an unset value stops the backend before it starts. `.example.env` ships `http://localhost:3001`.                                                                                                                                      | _(none)_  | **Yes**  |
-| `DATABASE_URL`      | Postgres 17 connection string (with pgvector), starting `postgres://` or `postgresql://`. **No default in code** and no fallback to node-postgres' `PG*` variables: an unset or malformed value stops the backend before it starts, naming this variable. `.example.env` ships `postgres://postgres:mypassword@localhost:5432/postgres`.  | _(none)_  | **Yes**  |
-| `DATABASE_POOL_MAX` | Maximum connections in the backend's Postgres pool. One connection is held permanently by the Postgres `LISTEN` listener, and one by each background job tick's advisory lock, so raise this when you raise the backend's concurrency. An unset value uses the default; a value that is not a positive integer stops the backend at boot. | `10`      | No       |
-| `LOG_LEVEL`         | Logging verbosity (`trace`, `debug`, `info`, `warn`, `error`, `fatal`).                                                                                                                                                                                                                                                                   | `info`    | No       |
-| `NODE_ENV`          | `production` writes logs as JSON lines to stdout and turns on better-auth's production checks; anything else pretty-prints logs for a terminal. The published image sets `production`.                                                                                                                                                    | _(unset)_ | No       |
-| `TIMEZONE`          | IANA timezone (e.g. `America/New_York`, `Europe/London`) used when a User has no profile timezone — see the note below.                                                                                                                                                                                                                   | `UTC`     | No       |
-| `NODE_OPTIONS`      | Node runtime flags. `.example.env` and `compose.yaml` ship `--disable-warning=ExperimentalWarning` to silence the experimental-feature warning.                                                                                                                                                                                           | _(none)_  | No       |
+| Variable            | Purpose                                                                                                                                                                                                                                                                                                                                   | Default                  | Required |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | -------- |
+| `PORT`              | Port the backend HTTP server listens on. The backend Docker image sets it to `4000`.                                                                                                                                                                                                                                                      | `4001`                   | No       |
+| `ALLOWED_ORIGINS`   | Comma-separated origins allowed by CORS and better-auth's trusted origins. Defaults to the origin of `FRONTEND_URL` — its scheme, host and port, without any path — when unset.                                                                                                                                                           | Origin of `FRONTEND_URL` | No       |
+| `DATABASE_URL`      | Postgres 17 connection string (with pgvector), starting `postgres://` or `postgresql://`. **No default in code** and no fallback to node-postgres' `PG*` variables: an unset or malformed value stops the backend before it starts, naming this variable. `.example.env` ships `postgres://postgres:mypassword@localhost:5432/postgres`.  | _(none)_                 | **Yes**  |
+| `DATABASE_POOL_MAX` | Maximum connections in the backend's Postgres pool. One connection is held permanently by the Postgres `LISTEN` listener, and one by each background job tick's advisory lock, so raise this when you raise the backend's concurrency. An unset value uses the default; a value that is not a positive integer stops the backend at boot. | `10`                     | No       |
+| `LOG_LEVEL`         | Logging verbosity (`trace`, `debug`, `info`, `warn`, `error`, `fatal`).                                                                                                                                                                                                                                                                   | `info`                   | No       |
+| `NODE_ENV`          | `production` writes logs as JSON lines to stdout and turns on better-auth's production checks; anything else pretty-prints logs for a terminal. The published image sets `production`.                                                                                                                                                    | _(unset)_                | No       |
+| `TIMEZONE`          | IANA timezone (e.g. `America/New_York`, `Europe/London`) used when a User has no profile timezone — see the note below.                                                                                                                                                                                                                   | `UTC`                    | No       |
+| `NODE_OPTIONS`      | Node runtime flags. `.example.env` and `compose.yaml` ship `--disable-warning=ExperimentalWarning` to silence the experimental-feature warning.                                                                                                                                                                                           | _(none)_                 | No       |
 
 <Callout type="warning">
   `TIMEZONE` is the fallback for a User who has not set a **Timezone** on their
@@ -61,10 +62,10 @@ names the variable at fault. An empty value counts as unset.
 
 | Variable                        | Purpose                                                                                                                                                                                                                                                                       | Default                                                                          | Required |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------- |
-| `PLATYPUS_PLUGINS`              | Comma-separated list of the **gate-able** Plugins to load and enable at boot: `@platypus/web-fetch`, `@platypus/docker`, `@platypus/ssh`, `@platypus/daytona`, `@platypus/exa`, plus any third-party ones.                                                                    | _(unset ⇒ no gate-able Plugins;_ `.example.env` _ships_ `@platypus/web-fetch`_)_ | No       |
+| `PLATYPUS_PLUGINS`              | Comma-separated list of the **gate-able** Plugins to load and enable at boot: `@platypus/web-fetch`, `@platypus/docker`, `@platypus/ssh`, `@platypus/daytona`, `@platypus/exa`, `@platypus/decision-gate`, plus any third-party ones.                                         | _(unset ⇒ no gate-able Plugins;_ `.example.env` _ships_ `@platypus/web-fetch`_)_ | No       |
 | `PLATYPUS_PLUGIN_CONFIG_<NAME>` | One Plugin's deploy-time config and credentials as a JSON object, `{ "config": {…}, "credentials": {…} }`. `<NAME>` is the Plugin's manifest name without `@platypus/`, uppercased, with `-` as `_`: `PLATYPUS_PLUGIN_CONFIG_DOCKER`, `PLATYPUS_PLUGIN_CONFIG_CLOUD_SANDBOX`. | _(unset)_                                                                        | No       |
 
-All three are **fail-loud at boot**, and the always-on core Plugins must not be listed
+Both are **fail-loud at boot**, and the always-on core Plugins must not be listed
 in `PLATYPUS_PLUGINS`. The tier model, what list membership means, and how Plugin
 config is namespaced and shared across a Plugin's contributions are in
 [Configuration → Plugins](/self-hosting/configuration#plugins) and
@@ -76,7 +77,7 @@ The manifest side is in
 
 | Variable                        | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Default                                                    | Required |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------- |
-| `BETTER_AUTH_SECRET`            | Secret used to sign session tokens (better-auth). Must be a secure random string, 32+ characters. Treat like a password.                                                                                                                                                                                                                                                                                                                                                                                                                                               | `your-secret-key-min-32-chars` _(placeholder — change it)_ | **Yes**  |
+| `BETTER_AUTH_SECRET`            | Secret used to sign sign-in session tokens (better-auth). Must be a secure random string, 32+ characters. Treat like a password.                                                                                                                                                                                                                                                                                                                                                                                                                                       | `your-secret-key-min-32-chars` _(placeholder — change it)_ | **Yes**  |
 | `BETTER_AUTH_URL`               | Public base URL of the backend, used by better-auth. **No default in code**: an unset or malformed value stops the backend before it starts, naming this variable, rather than pointing auth redirects and callbacks at localhost.                                                                                                                                                                                                                                                                                                                                     | _(none)_                                                   | **Yes**  |
 | `AUTH_COOKIE_DOMAIN`            | Parent domain session cookies are issued for, so a frontend and backend on two subdomains of one parent domain (e.g. `app.example.com` and `api.example.com`) can authenticate server-rendered requests. A bare domain (`example.com`), not a URL or a leading-dot form. Unset keeps cookies host-only, which is correct for a single-host deployment. A value this cannot cover, or a topology no cookie can cover, stops the backend at boot naming both hostnames and this variable — see [supported topologies](/self-hosting/configuration#supported-topologies). | _(unset)_                                                  | No       |
 | `INVITATION_EXPIRY_DAYS`        | Days a Workspace/Org invitation remains valid.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `7`                                                        | No       |
@@ -94,24 +95,25 @@ The manifest side is in
 
 | Variable                            | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                | Default | Required |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------- |
-| `BEDROCK_ALLOW_AMBIENT_CREDENTIALS` | Whether a **Bedrock** Provider with a blank **API Key** may sign requests with the backend's ambient AWS credential chain — environment variables, shared config or SSO, or the instance/task role. Off by default: while off, saving, updating or testing a blank-key **Bedrock** Provider returns a validation error, and a blank-key **Bedrock** Provider saved earlier is refused rather than using the deployment's IAM identity. | `false` | No       |
+| `BEDROCK_ALLOW_AMBIENT_CREDENTIALS` | Whether a **Bedrock** Provider with a blank **API key** may sign requests with the backend's ambient AWS credential chain — environment variables, shared config or SSO, or the instance/task role. Off by default: while off, saving, updating or testing a blank-key **Bedrock** Provider returns a validation error, and a blank-key **Bedrock** Provider saved earlier is refused rather than using the deployment's IAM identity. | `false` | No       |
 
-A **Bedrock** Provider with a custom **Base URL** still needs its own **API Key** whatever this setting says. The other Provider types always require a key.
+A **Bedrock** Provider with a custom **Base URL** still needs its own **API key** whatever this setting says. The other Provider types always require a key.
 
-## Sessions
+## Sign-in sessions
 
-Session lifetimes are fixed; they are not environment variables. A session
-expires 7 days after it was last used. Any read slides that expiry forward, at
-most once per 24 hours; that figure is only how often the lifetime renews, not
-a revocation delay. A stolen cookie therefore stays usable for as long as the
-session is kept alive, and for up to a week after its last use.
+Sign-in session lifetimes are fixed; they are not environment variables. A
+sign-in session expires 7 days after it was last used. Any read slides that
+expiry forward, at most once per 24 hours; that figure is only how often the
+lifetime renews, not a revocation delay. A stolen cookie therefore stays usable
+for as long as the sign-in session is kept alive, and for up to a week after its
+last use.
 
-Revoking a session, changing a password in a way that signs other sessions out,
-or deleting the User removes the session from the database, but a cookie
-already issued keeps working until its 5-minute cookie cache expires. That
-cache saves the backend a database read per request, so revocation takes effect
-when it expires rather than at once; it does not extend the session beyond
-either bound.
+Revoking a sign-in session, changing a password in a way that signs other
+sign-in sessions out, or deleting the User removes the sign-in session from the
+database, but a cookie already issued keeps working until its 5-minute cookie
+cache expires. That cache saves the backend a database read per request, so
+revocation takes effect when it expires rather than at once; it does not extend
+the sign-in session beyond either bound.
 
 ## Default admin
 
@@ -142,11 +144,13 @@ it. Any password under 8 characters is refused everywhere.
 
 ## Background workers
 
-| Variable                         | Purpose                                                                                                                                                          | Default              | Required |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | -------- |
-| `MEMORY_EXTRACTION_INTERVAL_MS`  | How often the memory-extraction worker runs, in milliseconds.                                                                                                    | `300000` (5 minutes) | No       |
-| `SCHEDULE_SCHEDULER_INTERVAL_MS` | How often the scheduler runs, in milliseconds. Each pass starts due Triggers and recovers runs and Chats abandoned by a crash.                                   | `60000` (1 minute)   | No       |
-| `SCHEDULE_MAX_CONCURRENT`        | Maximum scheduled (Cron) Trigger runs in flight at once, across all backend instances. Event and Inbound Trigger runs are not counted. `0` pauses Cron Triggers. | `5`                  | No       |
+The scheduler runs every minute, starting due Triggers and recovering runs and
+Sessions abandoned by a crash. Memory extraction runs every five minutes. Both
+cadences are fixed.
+
+| Variable                  | Purpose                                                                                                                                                          | Default | Required |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------- |
+| `SCHEDULE_MAX_CONCURRENT` | Maximum scheduled (Cron) Trigger runs in flight at once, across all backend instances. Event and Inbound Trigger runs are not counted. `0` pauses Cron Triggers. | `5`     | No       |
 
 ## Triggers
 
@@ -169,10 +173,10 @@ If the backend is killed mid-run, neither timeout gets the chance to end the
 run, so its record would otherwise stay _Running_ for ever — and a scheduled
 Trigger it belonged to would never be picked up again. A background sweep
 marks those runs _Failed_ and puts a scheduled Trigger back on its cadence. It
-runs on each scheduler pass (see `SCHEDULE_SCHEDULER_INTERVAL_MS`). A run whose
-Chat has stopped sending its heartbeat for about a minute is failed on the next
+runs on each scheduler pass, every minute. A run whose
+Session has stopped sending its heartbeat for about a minute is failed on the next
 pass, so on the defaults a crash frees the run's slot within about two minutes.
-A run with no Chat is failed once it is older than `TRIGGER_PER_RUN_TIMEOUT_MS`
+A run with no Session is failed once it is older than `TRIGGER_PER_RUN_TIMEOUT_MS`
 plus a five-minute grace period: roughly 65 minutes on the defaults.
 
 An Inbound run the backend accepted but never started is failed sooner:
@@ -201,17 +205,16 @@ one record (a bulk mark-all-read) are exempt. Why it exists alongside the
 per-Agent guard is in [Triggers → Run
 limits](/building-with-platypus/triggers#run-limits).
 
-The window is also a retention floor: every run inside it is kept even when a
-Trigger has run more than **Max Runs to Keep** times, because the breaker counts
-those rows. A longer window therefore retains more run records. Suppressed rows
-get their own budget and do not consume **Max Runs to Keep**. A run still
-pending or running is never pruned.
+The rolling window is a fixed one-hour period. It is also a retention floor:
+every run inside the one-hour window is kept even when a Trigger has run more
+than
+**Max runs to keep** times, because the breaker counts those rows. The newest
+20 suppressed rows per Trigger are kept separately and do not consume **Max
+runs to keep**. A run still pending or running is never pruned.
 
-| Variable                                  | Purpose                                                                                        | Default         | Required |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------- | -------- |
-| `TRIGGER_BREAKER_MAX_RUNS`                | Runs allowed per Trigger per record within the window; firings past it are suppressed.         | `20`            | No       |
-| `TRIGGER_BREAKER_WINDOW_SECONDS`          | Length of the rolling window, in seconds.                                                      | `3600` (1 hour) | No       |
-| `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` | Suppressed run records retained per Trigger, separate from the Trigger's **Max Runs to Keep**. | `20`            | No       |
+| Variable                   | Purpose                                                                                         | Default | Required |
+| -------------------------- | ----------------------------------------------------------------------------------------------- | ------- | -------- |
+| `TRIGGER_BREAKER_MAX_RUNS` | Runs allowed per Trigger per record within the one-hour window; firings past it are suppressed. | `20`    | No       |
 
 The `TRIGGER_BREAKER_MAX_RUNS` ceiling applies to the whole deployment, not to
 each backend process. With several processes, concurrent Event Trigger firings
@@ -219,8 +222,9 @@ can go over it by up to one run per process firing together; Inbound Triggers
 stay exact. How a burst of events folds into one run is covered in the [Triggers
 guide](/building-with-platypus/triggers).
 
-Each value must be a positive integer; a malformed setting fails the backend at
-startup rather than silently falling back to a default nobody chose.
+`TRIGGER_BREAKER_MAX_RUNS` must be a positive integer; a malformed setting fails
+the backend at startup rather than silently falling back to a default nobody
+chose.
 
 Inbound Trigger runs are always counted: per value of the Trigger's record key
 when one is marked, and across the whole Trigger when none is.
@@ -229,23 +233,26 @@ when one is marked, and across the whole Trigger when none is.
 
 An Inbound Trigger is started by an external system calling `/hooks/*` rather
 than by a schedule or an event. Every route under `/hooks/*` checks its own
-Trigger token and reads no session, so on a private network you can expose that
-prefix alone through a proxy or tunnel and keep the rest of the API unreachable
-from outside. These settings bound what those callers can make the server do.
-Both apply to each backend instance separately: an inbound run executes on the
-instance that accepted its call, so with three instances behind one address, up
-to three times `INBOUND_TRIGGER_MAX_CONCURRENT_RUNS` inbound runs can be active
-across them. Divide the load you want to allow by the number of instances.
+Trigger token and reads no sign-in session, so on a private network you can
+expose that prefix alone through a proxy or tunnel and keep the rest of the API
+unreachable from outside.
 
-| Variable                              | Purpose                                                                                                                                                                                                           | Default          | Required |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | -------- |
-| `INBOUND_TRIGGER_MAX_CONCURRENT_RUNS` | Inbound runs allowed to be active at once. A call that would start another is answered `429` with `Retry-After`; one that starts none (deduplicated, or suppressed by the run-rate breaker) is answered as usual. | `10`             | No       |
-| `INBOUND_TRIGGER_MAX_BODY_BYTES`      | Largest request body an inbound call may send, in bytes. Larger bodies are answered `413`.                                                                                                                        | `65536` (64 KiB) | No       |
+A call's body is capped at 64 KiB; a larger body is answered `413` before the
+token is checked. The concurrency cap applies to each backend instance
+separately: an inbound run executes on the instance that accepted its call, so
+with three instances behind one address, up to three times
+`INBOUND_TRIGGER_MAX_CONCURRENT_RUNS` inbound runs can be active across them.
+Divide the load you want to allow by the number of instances.
 
-Each value must be a positive integer, and a malformed one fails the backend at
-startup. If you put `/hooks/*` behind a proxy, you can enforce the same body
-limit there too, so oversized requests never reach Platypus. Per-client rate
-limiting is also the proxy's job; the backend has none on `/hooks/*`.
+| Variable                              | Purpose                                                                                                                                                                                                           | Default | Required |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------- |
+| `INBOUND_TRIGGER_MAX_CONCURRENT_RUNS` | Inbound runs allowed to be active at once. A call that would start another is answered `429` with `Retry-After`; one that starts none (deduplicated, or suppressed by the run-rate breaker) is answered as usual. | `10`    | No       |
+
+`INBOUND_TRIGGER_MAX_CONCURRENT_RUNS` must be a positive integer, and a
+malformed one fails the backend at startup. If you put `/hooks/*` behind a
+proxy, you can enforce the same 64 KiB body cap there too, so oversized
+requests never reach Platypus. Per-client rate limiting is also the proxy's job;
+the backend has none on `/hooks/*`.
 
 <Callout type="warning">
   The endpoint a Workspace Owner copies from the Trigger's page is built from
@@ -293,7 +300,7 @@ dropped it, and a _Suppressed_ run was recorded), `rate_limited` (answered
 | `owner_left`      | named a Trigger whose Workspace Owner has left the Organization or is banned | `404`    |
 | `misconfigured`   | named a Trigger whose stored configuration no longer reads                   | `404`    |
 | `invalid_inputs`  | sent a body that isn't JSON, or inputs that don't match the Trigger's        | `400`    |
-| `body_too_large`  | sent a body past `INBOUND_TRIGGER_MAX_BODY_BYTES`                            | `413`    |
+| `body_too_large`  | sent a body past the 64 KiB cap                                              | `413`    |
 | `internal_error`  | failed inside the backend                                                    | `500`    |
 
 <Callout type="warning">
@@ -308,25 +315,30 @@ end _Failed_. Join the two on `runId` to follow a call to its result.
 
 An [A2A endpoint](/building-with-platypus/a2a-endpoints) makes an Agent
 reachable from outside Platypus under `/a2a/*`. Like `/hooks/*`, every route
-under it checks its own token and reads no session, so you can expose that
-prefix alone through a proxy or tunnel. These settings bound how large a call
-those callers can send, how many runs they can have going, and how many
-callers can follow those runs. Both caps apply to each backend instance
-separately: an A2A run executes on the instance that started it, so with three
-instances behind one address, up to three times `A2A_MAX_CONCURRENT_RUNS` A2A
-runs can be active across them.
+under it checks its own token and reads no sign-in session, so you can expose
+that prefix alone through a proxy or tunnel.
 
-| Variable                          | Purpose                                                                                                                                                                                                                                                                                                                                                                   | Default           | Required |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | -------- |
-| `A2A_MAX_CONCURRENT_RUNS`         | A2A runs allowed to be active at once. A message that would start another is answered `429` with `Retry-After`, and no Chat or Task is written. A retry of a message already sent, and every other call, is answered as usual.                                                                                                                                            | `10`              | No       |
-| `A2A_MAX_CONCURRENT_STREAMS`      | Callers allowed to follow a Task at once without having started its run: `SubscribeToTask` streams, retried `SendStreamingMessage` calls, and retried blocking `SendMessage` calls. One past it is answered `429` with `Retry-After`. Each token may hold at most 10 of them, so one client can't take them all. Followers never count against `A2A_MAX_CONCURRENT_RUNS`. | `100`             | No       |
-| `A2A_MAX_BODY_BYTES`              | Largest request body a call may send, in bytes. Larger bodies are answered `413` before the token is checked. The public Agent Card is not affected.                                                                                                                                                                                                                      | `1048576` (1 MiB) | No       |
-| `A2A_PUSH_ALLOW_PRIVATE_NETWORKS` | Whether [push notifications](/building-with-platypus/a2a-endpoints#push-notifications) may be sent to private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`). Set `true` only if your A2A clients live on your own network. `EGRESS_ALLOW_PRIVATE_NETWORKS` does not apply to pushes, since their URLs come from outside callers.                 | `false`           | No       |
+Every call's body is capped at 1 MiB; a larger body is answered `413` before the
+token is checked, and the public Agent Card is not affected. At most 100 streams
+can follow Tasks at once without having started their run: `SubscribeToTask`
+streams, retried `SendStreamingMessage` calls, and retried blocking
+`SendMessage` calls. One past the cap is answered `429` with `Retry-After`, and
+each token may hold at most 10 of them, so one client can't take them all.
+Followers never count against `A2A_MAX_CONCURRENT_RUNS`.
 
-Each value must be a positive integer, and a malformed one fails the backend at
-startup. Runs a Workspace Owner starts in the Chat themselves don't count.
-Per-client rate limiting is your proxy's job: each endpoint has its own path,
-so you can limit one noisy client there.
+The run cap applies to each backend instance separately: an A2A run executes on
+the instance that started it, so with three instances behind one address, up to
+three times `A2A_MAX_CONCURRENT_RUNS` A2A runs can be active across them.
+
+| Variable                          | Purpose                                                                                                                                                                                                                                                                                                                                                   | Default | Required |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------- |
+| `A2A_MAX_CONCURRENT_RUNS`         | A2A runs allowed to be active at once. A message that would start another is answered `429` with `Retry-After`, and no Session or Task is written. A retry of a message already sent, and every other call, is answered as usual.                                                                                                                         | `10`    | No       |
+| `A2A_PUSH_ALLOW_PRIVATE_NETWORKS` | Whether [push notifications](/building-with-platypus/a2a-endpoints#push-notifications) may be sent to private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`). Set `true` only if your A2A clients live on your own network. `EGRESS_ALLOW_PRIVATE_NETWORKS` does not apply to pushes, since their URLs come from outside callers. | `false` | No       |
+
+`A2A_MAX_CONCURRENT_RUNS` must be a positive integer, and a malformed one fails
+the backend at startup. Runs a Workspace Owner starts in the Session themselves
+don't count. Per-client rate limiting is your proxy's job: each endpoint has its
+own path, so you can limit one noisy client there.
 
 #### The A2A call log
 
@@ -348,7 +360,7 @@ Every field is on every line, `null` where it does not apply:
 | `outcome`        | What happened — see below                                                                                             |
 | `reason`         | Why a `rejected` call was rejected — see below                                                                        |
 | `taskId`         | The Task the call answered with or acted on                                                                           |
-| `chatId`         | The Chat that Task belongs to. It is the conversation's `contextId` unless the client chose its own                   |
+| `agentSessionId` | The Session that Task belongs to. It is the conversation's `contextId` unless the client chose its own                |
 
 `outcome` is one of `ok`, `rate_limited` (answered `429`) or `rejected`. A
 rejected call's `reason` is one of:
@@ -357,12 +369,13 @@ rejected call's `reason` is one of:
 | --------------------------------- | ------------------------------------------------------------------------------ | ------------------ |
 | `unknown_endpoint`                | named no endpoint                                                              | `404`              |
 | `disabled`                        | named a disabled endpoint                                                      | `404`              |
+| `agent_archived`                  | named an endpoint whose Agent is archived                                      | `404`              |
 | `gate`                            | named an endpoint in a Workspace the Organization has not allowed              | `404`              |
 | `owner_left`                      | named an endpoint whose Workspace Owner has left the Organization or is banned | `404`              |
 | `missing_token`                   | carried no `Authorization: Bearer` header                                      | `401`              |
 | `bad_token`                       | carried a wrong or deleted token                                               | `401`              |
 | `expired_token`                   | carried a token after it expired                                               | `401`              |
-| `body_too_large`                  | sent a body past `A2A_MAX_BODY_BYTES`                                          | `413`              |
+| `body_too_large`                  | sent a body past the 1 MiB cap                                                 | `413`              |
 | `busy`                            | sent a message while the conversation's run was still going                    | A2A error          |
 | `notification`                    | sent a request with no `id`, which is never run                                | `204`              |
 | `parse_error`                     | sent a body that isn't JSON                                                    | A2A error          |
@@ -387,37 +400,54 @@ rejected call's `reason` is one of:
 that can still end `failed`. Follow it by `taskId`. A `SendStreamingMessage`
 or `SubscribeToTask` is logged once, when its stream opens.
 
-## Chat
+## Session
 
-Timeouts that bound an interactive Chat turn. The idle timeout measures silence
+Timeouts that bound an interactive Turn. The idle timeout measures silence
 from the provider — no streamed output of any kind — so a long answer or a long
 tool call never trips it; only a provider that stops responding does. Raise the
 wall-clock timeout if your Agents run long multi-step turns that people wait
 through.
 
-| Variable                   | Purpose                                                                                                  | Default                | Required |
-| -------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------- | -------- |
-| `CHAT_PER_STEP_TIMEOUT_MS` | Idle timeout for a Chat turn; the run is stopped after this long with no streamed output from the model. | `120000` (2 minutes)   | No       |
-| `CHAT_PER_RUN_TIMEOUT_MS`  | Wall-clock timeout for an entire Chat turn.                                                              | `1800000` (30 minutes) | No       |
+| Variable                   | Purpose                                                                                                                  | Default                | Required |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------- | -------- |
+| `CHAT_PER_STEP_TIMEOUT_MS` | Idle timeout for a Turn; the run is stopped after this long with no streamed output from the model.                      | `120000` (2 minutes)   | No       |
+| `CHAT_PER_RUN_TIMEOUT_MS`  | Wall-clock timeout for an entire Turn.                                                                                   | `1800000` (30 minutes) | No       |
+| `MAX_AUTOMATIC_TURNS`      | How many automatic replies an Agent may write in a row after finished background tasks. `0` turns automatic replies off. | `10`                   | No       |
 
 A value that isn't a number, or is zero, falls back to the default without
-warning.
+warning. `MAX_AUTOMATIC_TURNS` is read as a whole number of 0 or more: an empty
+value uses `10`, `0` turns automatic replies off, and any other value that is
+not a whole number of 0 or more stops the backend at boot, naming the variable.
 
-When either bound stops a turn, the reason is shown in the chat rather than the
+When a background Task finishes in the User's own Session and the Session is
+idle, the Agent replies to its result by itself, with no User message above the
+reply. Results wait instead when the Session's last run was cancelled or failed
+(until a newer result or a User message arrives), when a Tool approval is
+unanswered, or once `MAX_AUTOMATIC_TURNS` automatic replies have run in a row.
+
+When either bound stops a turn, the reason is shown in the Session rather than the
 answer simply ending.
 
 When the backend is stopped — `docker compose down`, a rolling deploy, Ctrl+C —
 it cancels the turns it is running before it exits, waiting up to 8 seconds for
-them to save their partial replies. Their Chats end as cancelled and are free for
-the next message at once. Give the backend at least that long between the stop
-signal and a forced kill; Docker's default of 10 seconds is enough.
+them to save their partial replies. Their Sessions end as cancelled and are free for
+the next message at once. A background task it cancels instead ends failed and
+saves one result for its parent's next message, holding the text written so far
+and saying the task was cut off because Platypus restarted and may be delegated
+again if still needed. A task the User stopped still ends cancelled and says the
+User stopped it; a Trigger run, A2A Session or their delegated tasks still end
+as cancelled. Give the backend at least that long between the stop signal and a
+forced kill; Docker's default of 10 seconds is enough.
 
 If the backend is killed outright — a crash, an out-of-memory kill — neither
-bound gets the chance to run. While a turn runs, its backend marks the Chat as
-alive every 15 seconds; a Chat that goes a minute without one has lost its run.
+bound gets the chance to run. While a turn runs, its backend marks the Session as
+alive every 15 seconds; a Session that goes a minute without one has lost its run.
 Its next message starts a new turn straight away, and a background sweep, run on
-each scheduler pass, marks it failed. Either way, a Chat abandoned by a crash
-frees itself within about a minute, whatever `CHAT_PER_RUN_TIMEOUT_MS` is.
+each scheduler pass, marks it failed. A background task found this way ends
+failed and adds the same restart result waiting for the parent Agent, once; a
+task that already saved its result gets no second one. Either way, a Session abandoned by
+a crash frees itself within about a minute, whatever `CHAT_PER_RUN_TIMEOUT_MS`
+is.
 
 ## Tools
 
@@ -514,7 +544,7 @@ own images inside a document.
   responses, and never to serve SVGs inline.
 </Callout>
 
-Deleting a Chat, Workspace or Organization removes its files from storage,
+Deleting a Session, Workspace or Organization removes its files from storage,
 along with the avatars of any Agents it deletes. The S3 credentials need these
 permissions:
 
@@ -528,7 +558,7 @@ permissions:
 <Callout type="warning">
   `s3:ListBucket` applies to the bucket, not to the objects in it, so a policy
   that grants everything on `<bucket-arn>/*` alone leaves it out. Uploads and
-  reads still work, but deleting a Chat, Workspace or Organization leaves its
+  reads still work, but deleting a Session, Workspace or Organization leaves its
   files in the bucket, and the backend logs
   `Failed to delete files from storage`. Grant `s3:ListBucket` on the bucket
   ARN as well.

@@ -5,7 +5,6 @@ import {
   FieldLabel,
   FieldGroup,
   FieldSet,
-  FieldLegend,
   FieldDescription,
   FieldError,
   FieldTitle,
@@ -20,16 +19,18 @@ import {
 } from "@/components/key-value-rows-editor";
 import { Input } from "@/components/ui/input";
 import {
-  eventTriggerEventSchema,
-  triggerRunWebhookEventSchema,
   WEBHOOK_NAME_MAX_LENGTH,
   type Webhook,
   type WebhookEvent,
 } from "@platypus/schemas";
+import {
+  EventSwitches,
+  WEBHOOK_EVENT_GROUPS,
+} from "@/components/event-switches";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
+import { IconAction } from "@/components/icon-action";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
@@ -43,7 +44,7 @@ import {
   SwitchToggleSkeleton,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useConfirmFlow } from "@/hooks/use-delete-flow";
 import { useRouter } from "next/navigation";
@@ -55,45 +56,15 @@ import { Eye, EyeOff, Copy, RefreshCw } from "lucide-react";
 import { workspaceRoutes } from "@/lib/routes";
 import { toggleInList } from "@/lib/toggle-in-list";
 
+const SIGNING_SECRET_SECTION_ID = "signing-secret";
+
 type WebhookFormProps = {
   orgId: string;
   workspaceId: string;
   webhookId?: string;
 };
 
-// why: trigger run events are Webhook-only; an Event Trigger cannot subscribe
-const EVENT_GROUPS = [
-  {
-    label: "Notifications",
-    events: eventTriggerEventSchema.options.filter((e) =>
-      e.startsWith("notification."),
-    ),
-  },
-  {
-    label: "Cards",
-    events: eventTriggerEventSchema.options.filter((e) =>
-      e.startsWith("card."),
-    ),
-  },
-  { label: "Trigger runs", events: triggerRunWebhookEventSchema.options },
-];
-
-const ALL_EVENTS = EVENT_GROUPS.flatMap((group) => group.events);
-
-const EVENT_LABELS: Record<string, string> = {
-  "notification.created": "Notification created",
-  "notification.updated": "Notification updated",
-  "notification.read": "Notification read",
-  "notification.dismissed": "Notification dismissed",
-  "card.created": "Card created",
-  "card.updated": "Card updated",
-  "card.moved": "Card moved",
-  "card.deleted": "Card deleted",
-  "trigger_run.succeeded": "Trigger run succeeded",
-  "trigger_run.failed": "Trigger run failed",
-  "trigger_run.cancelled": "Trigger run cancelled",
-  "trigger_run.suppressed": "Trigger run suppressed",
-};
+const ALL_EVENTS = WEBHOOK_EVENT_GROUPS.flatMap((group) => group.events);
 
 const RETRACTABLE_FIELDS = [
   "name",
@@ -131,7 +102,7 @@ function WebhookFormSkeleton({ editing }: { editing: boolean }) {
           <div className="flex flex-col gap-3">
             <Skeleton className="h-3.5 w-16" />
             <Skeleton className="mb-3 h-3.5 w-1/2" />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {ALL_EVENTS.map((event) => (
                 <InlineSwitchSkeleton key={event} />
               ))}
@@ -152,6 +123,8 @@ function WebhookFormSkeleton({ editing }: { editing: boolean }) {
 
 function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
   const router = useRouter();
+  const routes = workspaceRoutes(orgId, workspaceId).settings;
+  const signingSecretRef = useRef<HTMLDivElement>(null);
 
   const [showSecret, setShowSecret] = useState(false);
 
@@ -170,7 +143,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
     toFieldChange,
     clearErrors,
     submit,
-  } = useEntityForm<typeof INITIAL_DATA, unknown, Webhook>({
+  } = useEntityForm<typeof INITIAL_DATA, Webhook, Webhook>({
     initialData: INITIAL_DATA,
     entity: "webhooks",
     scope: { orgId, workspaceId },
@@ -193,8 +166,12 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
       headers: rowsToRecord(data.headers, null),
     }),
     successMessage: () => (isEditMode ? "Webhook updated" : "Webhook created"),
-    onSuccess: () =>
-      router.push(workspaceRoutes(orgId, workspaceId).settings.webhooks),
+    onSuccess: (saved) =>
+      router.push(
+        isEditMode
+          ? routes.webhooks
+          : `${routes.webhookDetail(saved.id)}#${SIGNING_SECRET_SECTION_ID}`,
+      ),
   });
 
   const { dialogProps, openDeleteDialog } = useEntityDelete({
@@ -202,9 +179,21 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
     scope: { orgId, workspaceId },
     id: webhookId,
     successMessage: "Webhook deleted",
-    onSuccess: () =>
-      router.push(workspaceRoutes(orgId, workspaceId).settings.webhooks),
+    onSuccess: () => router.push(routes.webhooks),
   });
+
+  const signingSecretShown = isEditMode && Boolean(webhook);
+
+  useEffect(() => {
+    if (!signingSecretShown) return;
+    if (window.location.hash !== `#${SIGNING_SECRET_SECTION_ID}`) return;
+    history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}`,
+    );
+    signingSecretRef.current?.scrollIntoView({ block: "start" });
+  }, [signingSecretShown]);
 
   const { events, headers } = formData;
 
@@ -289,13 +278,13 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
             onChange={toFieldChange("url")}
             disabled={isSubmitting}
             error={validationErrors.url}
-            description="The URL that will receive webhook POST requests."
+            description="URL that receives webhook POST requests."
           />
 
           <FormSwitchField
             name="enabled"
             label="Enabled"
-            description="When disabled, no webhook requests will be sent."
+            description="Disabled webhooks send no requests."
             checked={formData.enabled}
             onCheckedChange={(checked) => {
               clearErrors("enabled");
@@ -311,39 +300,27 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
           >
             <FieldTitle id="webhook-events-label">Events</FieldTitle>
             <FieldDescription className="mb-3">
-              Select which events trigger webhook delivery.
+              Events that trigger webhook delivery.
             </FieldDescription>
-            <div className="flex flex-col gap-5">
-              {EVENT_GROUPS.map((group) => (
-                <FieldSet key={group.label} className="gap-0">
-                  <FieldLegend variant="label">{group.label}</FieldLegend>
-                  <div className="grid grid-cols-2 gap-3">
-                    {group.events.map((event) => (
-                      <div key={event} className="flex items-center gap-3">
-                        <Switch
-                          id={`event-${event}`}
-                          checked={events.includes(event)}
-                          onCheckedChange={() => toggleEvent(event)}
-                          disabled={isSubmitting}
-                        />
-                        <FieldLabel htmlFor={`event-${event}`} className="mb-0">
-                          {EVENT_LABELS[event]}
-                        </FieldLabel>
-                      </div>
-                    ))}
-                  </div>
-                </FieldSet>
-              ))}
-            </div>
+            <EventSwitches
+              groups={WEBHOOK_EVENT_GROUPS}
+              selected={events}
+              onToggle={toggleEvent}
+              disabled={isSubmitting}
+            />
             {validationErrors.events && (
               <FieldError>{validationErrors.events}</FieldError>
             )}
           </Field>
 
           {isEditMode && webhook && (
-            <Field>
+            <Field
+              id={SIGNING_SECRET_SECTION_ID}
+              ref={signingSecretRef}
+              className="scroll-mt-4"
+            >
               <FieldLabel htmlFor="webhook-signing-secret">
-                Signing Secret
+                Signing secret
               </FieldLabel>
               <div className="flex items-center gap-2">
                 <Input
@@ -353,27 +330,23 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
                   readOnly
                   className="font-mono"
                 />
-                <Button
-                  type="button"
+                <IconAction
+                  label="Show signing secret"
                   variant="outline"
-                  size="icon"
-                  aria-label="Show signing secret"
                   aria-pressed={showSecret}
                   className="shrink-0"
                   onClick={() => setShowSecret(!showSecret)}
                 >
                   {showSecret ? <EyeOff /> : <Eye />}
-                </Button>
-                <Button
-                  type="button"
+                </IconAction>
+                <IconAction
+                  label="Copy signing secret"
                   variant="outline"
-                  size="icon"
-                  aria-label="Copy signing secret"
                   className="shrink-0"
                   onClick={handleCopySecret}
                 >
                   <Copy />
-                </Button>
+                </IconAction>
                 <Button
                   type="button"
                   variant="outline"
@@ -385,7 +358,7 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
                 </Button>
               </div>
               <FieldDescription>
-                Used to verify that webhook requests are coming from Platypus.
+                Use it to verify that requests come from Platypus.
               </FieldDescription>
             </Field>
           )}
@@ -394,9 +367,9 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
             aria-labelledby="webhook-headers-label"
             data-invalid={!!validationErrors.headers}
           >
-            <FieldTitle id="webhook-headers-label">Custom Headers</FieldTitle>
+            <FieldTitle id="webhook-headers-label">Custom headers</FieldTitle>
             <FieldDescription className="mb-3">
-              Additional headers to include with each webhook request.
+              Extra headers sent with each webhook request.
             </FieldDescription>
             <KeyValueRowsEditor
               rows={headers}
@@ -442,8 +415,8 @@ function WebhookForm({ orgId, workspaceId, webhookId }: WebhookFormProps) {
       {...loadState}
       subject="webhook"
       skeleton={<WebhookFormSkeleton editing={isEditMode} />}
-      backHref={workspaceRoutes(orgId, workspaceId).settings.webhooks}
-      backLabel="Back to webhooks"
+      backHref={routes.webhooks}
+      backLabel="Back to Webhooks"
     >
       {form}
     </DetailFormState>

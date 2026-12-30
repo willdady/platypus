@@ -2,6 +2,15 @@ import { describe, it, expect } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
 import {
+  ArrowRightLeftIcon,
+  ClockIcon,
+  FingerprintIcon,
+  GlobeIcon,
+  BotIcon,
+  BrainIcon,
+} from "lucide-react";
+import {
+  getToolIcon,
   humanizeToolType,
   Tool,
   ToolContent,
@@ -21,6 +30,53 @@ describe("humanizeToolType", () => {
   ])("renders %s as %s", (type, expected) => {
     expect(humanizeToolType(type)).toBe(expected);
   });
+
+  it("gives both past Session tools readable names and the Brain icon", () => {
+    expect(humanizeToolType("tool-searchPastSessions")).toBe(
+      "Search past sessions",
+    );
+    expect(humanizeToolType("tool-readPastSession")).toBe("Read past session");
+    expect(getToolIcon("tool-searchPastSessions")).toBe(BrainIcon);
+    expect(getToolIcon("tool-readPastSession")).toBe(BrainIcon);
+  });
+
+  it("gives both User fact tools readable names and the Brain icon", () => {
+    expect(humanizeToolType("tool-rememberFact")).toBe("Remember fact");
+    expect(humanizeToolType("tool-forgetFact")).toBe("Forget fact");
+    expect(getToolIcon("tool-rememberFact")).toBe(BrainIcon);
+    expect(getToolIcon("tool-forgetFact")).toBe(BrainIcon);
+  });
+
+  it("gives both delegated task tools readable names and the Bot icon", () => {
+    expect(humanizeToolType("tool-listDelegatedTasks")).toBe(
+      "List delegated tasks",
+    );
+    expect(humanizeToolType("tool-readDelegatedTask")).toBe(
+      "Read delegated task",
+    );
+    expect(getToolIcon("tool-listDelegatedTasks")).toBe(BotIcon);
+    expect(getToolIcon("tool-readDelegatedTask")).toBe(BotIcon);
+  });
+
+  it("gives Google's native web search the same Globe icon as web search", () => {
+    expect(getToolIcon("tool-google_search")).toBe(GlobeIcon);
+  });
+
+  it.each([
+    ["tool-getCurrentTime", ClockIcon],
+    ["tool-convertTimezone", ClockIcon],
+    ["tool-generateUuid", FingerprintIcon],
+    ["tool-generateNanoId", FingerprintIcon],
+    ["tool-convertTemperature", ArrowRightLeftIcon],
+    ["tool-convertDistance", ArrowRightLeftIcon],
+    ["tool-convertWeight", ArrowRightLeftIcon],
+    ["tool-convertVolume", ArrowRightLeftIcon],
+  ])(
+    "keeps rendering a removed Tool set's stored %s call with its icon",
+    (type, icon) => {
+      expect(getToolIcon(type)).toBe(icon);
+    },
+  );
 });
 
 describe("Tool disclosure", () => {
@@ -73,8 +129,8 @@ describe("Tool disclosure", () => {
     ["input-available", "Running"],
     ["output-available", "Completed"],
     ["output-error", "Error"],
-    ["approval-requested", "Approval Requested"],
-    ["approval-responded", "Approval Responded"],
+    ["approval-requested", "Approval requested"],
+    ["approval-responded", "Approval responded"],
     ["output-denied", "Denied"],
   ] as const)("labels state %s as %s", (state, label) => {
     renderTool({ state });
@@ -169,5 +225,11 @@ describe("Tool parameter and result panels", () => {
 
     expect(parameters).toHaveClass("text-foreground");
     expect(result).toHaveClass("text-foreground");
+  });
+
+  it("pads the error result like Parameters and Result", () => {
+    render(<ToolOutput output={undefined} errorText="Tool failed" />);
+
+    expect(screen.getByText("Tool failed")).toHaveClass("p-4");
   });
 });

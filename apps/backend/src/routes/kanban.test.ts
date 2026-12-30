@@ -613,7 +613,7 @@ describe("Kanban Routes", () => {
 
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({
-        error: "Some column IDs do not belong to this board",
+        error: "columnIds must list every column on the board exactly once",
       });
     });
   });

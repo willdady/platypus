@@ -4,27 +4,24 @@ import { useEffect, useRef, useState } from "react";
 import type { FileUIPart } from "ai";
 import { XIcon } from "lucide-react";
 import {
-  PromptInputButton,
   PromptInputSubmit,
   type PromptInputMessage,
 } from "./ai-elements/prompt-input";
-import { Composer, type ModelPickerConfig } from "./composer";
+import { Composer } from "./composer";
+import { IconAction } from "./icon-action";
 
 type MessageEditorProps = {
   initialText: string;
   initialAttachments: FileUIPart[];
-  modelSelection: ModelPickerConfig;
   passthroughFileTypes: string[];
   maxExtractedTextChars?: number;
   onSubmit: (message: PromptInputMessage) => void;
   onCancel: () => void;
 };
 
-// why: the model picker stays — an edit re-runs on live composer state, not the old turn
 export function MessageEditor({
   initialText,
   initialAttachments,
-  modelSelection,
   passthroughFileTypes,
   maxExtractedTextChars,
   onSubmit,
@@ -40,11 +37,11 @@ export function MessageEditor({
   return (
     <Composer
       className="w-full"
+      label="Edit message"
       onSubmit={onSubmit}
       initialAttachments={initialAttachments}
       passthroughFileTypes={passthroughFileTypes}
       maxExtractedTextChars={maxExtractedTextChars}
-      modelSelection={modelSelection}
       textarea={{
         ref: textareaRef,
         value: text,
@@ -61,9 +58,9 @@ export function MessageEditor({
       onTranscriptionChange={setText}
       submit={
         <div className="flex items-center gap-1">
-          <PromptInputButton aria-label="Cancel" onClick={onCancel}>
-            <XIcon className="size-4" />
-          </PromptInputButton>
+          <IconAction label="Cancel" onClick={onCancel}>
+            <XIcon />
+          </IconAction>
           <PromptInputSubmit aria-label="Save" />
         </div>
       }

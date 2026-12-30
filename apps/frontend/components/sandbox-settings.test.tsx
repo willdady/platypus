@@ -25,6 +25,7 @@ vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
 
 import { SandboxSettings } from "./sandbox-settings";
+import { UnsavedChangesProvider } from "./unsaved-changes-guard";
 
 function savedSandboxBody(
   fetchMock: ReturnType<typeof vi.fn>,
@@ -76,6 +77,10 @@ function renderSettings() {
 
 const SANDBOX_URL = "http://test/organizations/org1/workspaces/ws1/sandbox";
 
+function advancedSettings() {
+  return screen.getByRole("button", { name: "Advanced settings" });
+}
+
 function save() {
   return fireEvent.click(screen.getByRole("button", { name: "Save" }));
 }
@@ -109,6 +114,7 @@ describe("SandboxSettings loading", () => {
       networks: { isLoading: true },
     });
     await renderSettings();
+    fireEvent.click(advancedSettings());
 
     expect(
       screen.getByRole("status", { name: "Loading networks" }),
@@ -121,6 +127,7 @@ describe("SandboxSettings loading", () => {
   it("says no networks are declared once the empty allowlist loads", async () => {
     mockReads({ sandbox: { data: DOCKER_SANDBOX } });
     await renderSettings();
+    fireEvent.click(advancedSettings());
 
     expect(
       screen.getByText("No networks declared by the operator."),
@@ -133,6 +140,51 @@ describe("SandboxSettings loading", () => {
     await renderSettings();
 
     expect(screen.getByText("No sandbox configured")).toBeInTheDocument();
+  });
+});
+
+describe("SandboxSettings Advanced settings", () => {
+  it("keeps Extra hosts, then Networks, collapsed until opened", async () => {
+    mockReads({ sandbox: { data: DOCKER_SANDBOX } });
+    await renderSettings();
+
+    expect(screen.queryByText("Extra hosts")).not.toBeInTheDocument();
+    expect(screen.queryByText("Networks")).not.toBeInTheDocument();
+
+    fireEvent.click(advancedSettings());
+
+    expect(
+      screen
+        .getByText("Extra hosts")
+        .compareDocumentPosition(screen.getByText("Networks")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});
+
+describe("SandboxSettings cancel", () => {
+  it("leaves the form clean and keeps the default backend on reopen", async () => {
+    mockReads({ sandbox: { data: null } });
+    await renderList(
+      <UnsavedChangesProvider>
+        <SandboxSettings orgId="org1" workspaceId="ws1" />
+      </UnsavedChangesProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Configure sandbox/ }));
+    expect(screen.getByRole("combobox", { name: "Backend" })).toHaveTextContent(
+      "Docker",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: /Configure sandbox/ }));
+    expect(screen.getByRole("combobox", { name: "Backend" })).toHaveTextContent(
+      "Docker",
+    );
   });
 });
 
@@ -154,6 +206,20 @@ describe("SandboxSettings secondary reads", () => {
     expect(screen.queryByText("No sandbox configured")).not.toBeInTheDocument();
   });
 
+  it("shows the backends read failure on a configured sandbox instead of an empty Backend select", async () => {
+    mockReads({
+      sandbox: { data: DOCKER_SANDBOX },
+      backends: { error: new Error("500") },
+    });
+    await renderSettings();
+
+    expect(
+      screen.getByText(/Failed to load sandbox backends/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  });
+
   it("still says none are registered once the backends list has loaded empty", async () => {
     authState.actor = "org-admin";
     mockReads({ sandbox: { data: null }, backends: [] });
@@ -170,6 +236,7 @@ describe("SandboxSettings secondary reads", () => {
       networks: { error: new Error("500") },
     });
     await renderSettings();
+    fireEvent.click(advancedSettings());
 
     expect(screen.getByText(/Failed to load networks/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
@@ -186,9 +253,22 @@ describe("SandboxSettings read failure", () => {
 
     expect(screen.getByText("Couldn't load sandbox")).toBeInTheDocument();
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to Workspace" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1");
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mutate).toHaveBeenCalled();
+  });
+
+  it("does not offer Retry when the sandbox read is forbidden", async () => {
+    mockReads({ sandbox: { error: { status: 403 } } });
+    await renderSettings();
+
+    expect(screen.getByText("You don't have access")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the form when a revalidation fails over loaded data", async () => {
@@ -291,6 +371,7 @@ describe("SandboxSettings save", () => {
       networks: ["bridge-a"],
     });
     await renderSettings();
+    fireEvent.click(advancedSettings());
 
     fireEvent.click(
       screen.getByRole("switch", { name: "Attach network bridge-a" }),
@@ -325,7 +406,9 @@ describe("SandboxSettings save", () => {
     expect(
       screen.queryByText("Admin environment variables"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("Networks")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Advanced settings" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText("Managed by admin (read-only):"),
     ).toBeInTheDocument();
@@ -554,6 +637,7 @@ describe("SandboxSettings backend fields", () => {
 
     const backend = () => screen.getByRole("combobox", { name: "Backend" });
 
+    fireEvent.click(advancedSettings());
     fireEvent.click(screen.getByRole("button", { name: "Add host" }));
     fireEvent.change(screen.getByLabelText("hostname 1"), {
       target: { value: "db" },
@@ -569,6 +653,7 @@ describe("SandboxSettings backend fields", () => {
     });
 
     await selectOption(backend(), "Docker");
+    fireEvent.click(advancedSettings());
     expect(screen.getByLabelText("hostname 1")).toHaveValue("db");
 
     await selectOption(backend(), "SSH");
@@ -789,6 +874,29 @@ describe("SandboxSettings delete", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it("keeps the default backend selected and the form clean after a delete", async () => {
+    stubAcceptedSave({});
+    mockReads({ sandbox: { data: DOCKER_SANDBOX } });
+    await renderList(
+      <UnsavedChangesProvider>
+        <SandboxSettings orgId="org1" workspaceId="ws1" />
+      </UnsavedChangesProvider>,
+    );
+
+    const dialog = await openDelete();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith("Sandbox deleted"),
+    );
+
+    expect(screen.getByRole("combobox", { name: "Backend" })).toHaveTextContent(
+      "Docker",
+    );
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+  });
+
   it("offers a forced delete when destroying the sandbox fails", async () => {
     const fetchMock = stubSaveSequence(
       {
@@ -879,16 +987,16 @@ describe("SandboxSettings field wiring", () => {
     await renderSettings();
 
     expect(screen.getByLabelText("Backend")).toHaveAccessibleDescription(
-      "The runtime that hosts the sandbox environment.",
+      "Runtime that hosts the sandbox.",
     );
     expect(screen.getByLabelText("Host")).toHaveAccessibleDescription(
-      "Hostname or IP of the operator-owned host to attach to.",
+      "Hostname or IP of the host to attach to.",
     );
     expect(
       screen.getByLabelText("Host key (optional)"),
-    ).toHaveAccessibleDescription(/Pin the host's public key/);
+    ).toHaveAccessibleDescription(/Pins the host's public key/);
     expect(screen.getByLabelText("Private key")).toHaveAccessibleDescription(
-      /PEM or OpenSSH private key/,
+      /PEM or OpenSSH key/,
     );
     expect(
       screen.getByLabelText("Key passphrase (optional)"),
@@ -921,8 +1029,10 @@ describe("SandboxSettings field wiring", () => {
     mockReads({ sandbox: { data: DOCKER_SANDBOX }, networks: ["bridge-a"] });
     await renderSettings();
 
+    expect(advancedSettings()).toHaveAttribute("aria-expanded", "false");
     save();
     expect(await screen.findByText("Unknown network")).toBeInTheDocument();
+    expect(advancedSettings()).toHaveAttribute("aria-expanded", "true");
 
     fireEvent.click(
       screen.getByRole("switch", { name: "Attach network bridge-a" }),

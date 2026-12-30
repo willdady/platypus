@@ -45,8 +45,7 @@ const { swrCalls, membership, workspace, reads } = vi.hoisted(() => {
   };
   const workspace = {
     ownerId: "u1",
-    providerSelfManagement: true,
-    mcpSelfManagement: false,
+    mcpSelfManagement: true,
   };
   // why: built once — a new identity each render would churn the memoised context
   const reads: {
@@ -121,8 +120,7 @@ const Consumer = memo(function Consumer() {
   return (
     <div>
       {actor}|{String(ownsWorkspace)}|
-      {String(workspaceDelegation?.providerSelfManagement)}|
-      {orgMembership?.role}
+      {String(workspaceDelegation?.mcpSelfManagement)}|{orgMembership?.role}
     </div>
   );
 });

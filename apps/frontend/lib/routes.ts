@@ -72,21 +72,29 @@ export function orgRoutes(orgId: string) {
   };
 }
 
+export const SESSIONS_TRAY_PARAM = "sessions";
+
+// why: the value names the Agent, so the tray can list its Sessions before the open one has loaded
+export function withSessionsTray(href: string, agentId: string): string {
+  return `${href}${href.includes("?") ? "&" : "?"}${SESSIONS_TRAY_PARAM}=${encodeURIComponent(agentId)}`;
+}
+
 export function workspaceRoutes(orgId: string, workspaceId: string) {
   const root = `/${orgId}/workspace/${workspaceId}`;
   const settings = `${root}/settings`;
   return {
     root,
-    chat: {
-      root: `${root}/chat`,
-      detail: (chatId: string) => `${root}/chat/${chatId}`,
+    sessions: {
+      root: `${root}/sessions`,
+      detail: (agentSessionId: string) => `${root}/sessions/${agentSessionId}`,
       forAgent: (agentId: string) =>
-        `${root}/chat?agentId=${encodeURIComponent(agentId)}`,
+        `${root}/sessions?agentId=${encodeURIComponent(agentId)}`,
     },
     agents: {
       root: `${root}/agents`,
       create: `${root}/agents/create`,
       detail: (agentId: string) => `${root}/agents/${agentId}`,
+      sessions: (agentId: string) => `${root}/agents/${agentId}/sessions`,
     },
     skills: {
       root: `${root}/skills`,
@@ -101,6 +109,9 @@ export function workspaceRoutes(orgId: string, workspaceId: string) {
     artifacts: {
       root: `${root}/artifacts`,
       detail: (artifactId: string) => `${root}/artifacts/${artifactId}`,
+    },
+    memory: {
+      root: `${root}/memory`,
     },
     triggers: {
       root: `${root}/triggers`,
@@ -134,14 +145,13 @@ export function workspaceRoutes(orgId: string, workspaceId: string) {
 
 // why: mirrors the (sidebar) route group, which renders boundaries above it
 export function isWorkspaceSidebarRoute(pathname: string) {
-  return /^\/[^/]+\/workspace\/[^/]+(\/chat(\/[^/]+)?)?\/?$/.test(pathname);
+  return /^\/[^/]+\/workspace\/[^/]+(\/sessions(\/[^/]+)?|\/agents\/[^/]+\/sessions)\/?$/.test(
+    pathname,
+  );
 }
 
 export const userRoutes = {
   profile: "/settings",
-  contexts: "/settings/contexts",
-  createContext: "/settings/contexts/create",
-  contextDetail: (contextId: string) => `/settings/contexts/${contextId}`,
   security: "/settings/security",
   invitations: "/settings/invitations",
 } as const;

@@ -38,6 +38,13 @@ const RAW_WRITE_FETCH = {
     "Writes go through writeEntity()/writeAt() in lib/api-write.ts, not a raw fetch() — see ADR-0010 and #563.",
 };
 
+const NATIVE_CHECKBOX = {
+  selector:
+    "JSXOpeningElement[name.name='input'] > JSXAttribute[name.name='type'][value.value='checkbox']",
+  message:
+    "Every on/off or pick-several control is a Switch from components/ui/switch, never a checkbox.",
+};
+
 const HAND_BUILT_ORG_PATH = {
   selector:
     "TemplateLiteral[quasis.0.value.raw=/^\\/organizations\\//]:not(TaggedTemplateExpression > .quasi)",
@@ -115,9 +122,8 @@ const UNTYPED_BUTTON_IN_FORM = {
 
 const UNICODE_PENDING_ELLIPSIS = {
   selector:
-    ":matches(Literal[value=/^(Saving|Updating|Deleting|Creating|Adding)…$/], JSXText[value=/^\\s*(Saving|Updating|Deleting|Creating|Adding)…\\s*$/])",
-  message:
-    'A pending button label uses the ASCII ellipsis: "Saving...", not "Saving…".',
+    ":matches(Literal[value=/…$/], TemplateElement[value.raw=/…$/], JSXText[value=/…\\s*$/])",
+  message: 'Pending labels use the ASCII ellipsis: "...", not "…".',
 };
 
 const READ_FOR_LABEL = {
@@ -143,6 +149,7 @@ const SYNTAX_RULES = {
   topLevelFunctions: TOP_LEVEL_FUNCTION_DECLARATIONS,
   rawWriteFetch: RAW_WRITE_FETCH,
   handBuiltOrgPath: HAND_BUILT_ORG_PATH,
+  nativeCheckbox: NATIVE_CHECKBOX,
   disabledBadge: DISABLED_BADGE,
   loadingRegion: HAND_BUILT_LOADING_REGION,
   rowActionsMenu: HAND_BUILT_ROW_ACTIONS_MENU,
@@ -258,10 +265,6 @@ const eslintConfig = defineConfig([
     rules: { "no-restricted-syntax": syntaxRules("rowActionsMenu") },
   },
   {
-    files: ["components/mode-toggle.tsx"],
-    rules: { "no-restricted-syntax": syntaxRules("rowActionsMenu") },
-  },
-  {
     files: ["components/header.tsx"],
     rules: { "no-restricted-syntax": syntaxRules("rowActionsMenu") },
   },
@@ -322,15 +325,11 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["components/model-selector-dialog.tsx"],
-    rules: { "no-restricted-syntax": syntaxRules("loadingRegion") },
-  },
-  {
     files: ["components/manage-sharing.tsx"],
     rules: { "no-restricted-syntax": syntaxRules("loadingRegion") },
   },
   {
-    files: ["app/\\[orgId\\]/workspace/\\[workspaceId\\]/(sidebar)/page.tsx"],
+    files: ["app/\\[orgId\\]/workspace/\\[workspaceId\\]/(plain)/page.tsx"],
     rules: { "no-restricted-syntax": syntaxRules("loadingRegion") },
   },
   {

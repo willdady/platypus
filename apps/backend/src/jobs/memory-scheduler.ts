@@ -3,10 +3,10 @@ import { logger } from "../logger.ts";
 import { db } from "../index.ts";
 import { ADVISORY_LOCK_IDS, withAdvisoryLock } from "../db/advisory-lock.ts";
 import { scheduleAligned } from "./scheduler.ts";
-import { env } from "../env.ts";
+
+export const MEMORY_EXTRACTION_INTERVAL_MS = 5 * 60 * 1000;
 
 export function startMemoryScheduler(): () => void {
-  const { MEMORY_EXTRACTION_INTERVAL_MS } = env();
   logger.info(
     `Starting memory extraction scheduler (interval: ${MEMORY_EXTRACTION_INTERVAL_MS}ms, wall-clock aligned)`,
   );

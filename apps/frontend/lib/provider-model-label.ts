@@ -1,10 +1,9 @@
 import { providerHasEmbeddings, type Provider } from "@platypus/schemas";
 import type { Serialized } from "./api-write";
 
-export type ProviderModelRole = "task" | "memoryExtraction" | "embedding";
+export type ProviderModelRole = "memoryExtraction" | "embedding";
 
 const ROLE_MODEL_ID = {
-  task: "taskModelId",
   memoryExtraction: "memoryExtractionModelId",
   embedding: "embeddingModelId",
 } as const satisfies Record<ProviderModelRole, keyof Provider>;

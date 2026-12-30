@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import {
-  chat as chatTable,
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
 } from "../db/schema.ts";
@@ -34,6 +34,8 @@ vi.mock("../services/trigger-firing.ts", () => ({
 
 const { processDueTriggers, reapFiredOneOffTriggers, recoverStuckTriggers } =
   await import("./scheduler.ts");
+const { retainTriggerRuns } =
+  await import("../services/trigger-run-lifecycle.ts");
 
 const NOW = new Date("2026-08-30T12:00:30.000Z");
 const minutesAgo = (m: number) => new Date(NOW.getTime() - m * 60_000);
@@ -53,8 +55,10 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'org-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p1' || '-' || 'ws-1', 'ws-1', 'provider', 'p1');
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
   `);
@@ -68,7 +72,9 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   mockFireTrigger.mockResolvedValue("ran");
-  await pg.exec(`DELETE FROM "trigger_run"; DELETE FROM "trigger";`);
+  await pg.exec(
+    `DELETE FROM "agent_session"; DELETE FROM "trigger_run"; DELETE FROM "trigger";`,
+  );
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -290,14 +296,14 @@ describe("recoverStuckTriggers", () => {
     expect((await row("crashed")).nextRunAt).toBeNull();
   });
 
-  it("frees the slot via a stale terminal Chat and lets processDueTriggers fire the due Trigger", async () => {
+  it("frees the slot via a stale terminal Session and lets processDueTriggers fire the due Trigger", async () => {
     await seedTrigger("slot", { nextRunAt: minutesAgo(1) });
-    // why: a 2-minute run is inside the age grace, so only the stale Chat path reclaims it.
+    // why: a 2-minute run is inside the age grace, so only the stale Session path reclaims it.
     await seedRunning("slot", minutesAgo(2));
-    await db.insert(chatTable).values({
+    await db.insert(agentSessionTable).values({
       id: "chat-slot",
       workspaceId: "ws-1",
-      title: "slot chat",
+      agentId: "agent-1",
       status: "succeeded",
       triggerRunId: "run-slot",
       runHeartbeatAt: minutesAgo(10),
@@ -323,6 +329,79 @@ describe("recoverStuckTriggers", () => {
 
     await processDueTriggers();
     expect(firedIds()).toEqual(["slot"]);
+  });
+});
+
+describe("retainTriggerRuns delegated Sessions", () => {
+  it("deletes the stored files of pruned runs' delegated Sessions and leaves other Sessions' files alone", async () => {
+    await seedTrigger("t-retain", { maxRunsToKeep: 1 });
+    await db.insert(triggerRunTable).values([
+      {
+        id: "run-old",
+        triggerId: "t-retain",
+        status: "success",
+        startedAt: minutesAgo(180),
+        completedAt: minutesAgo(179),
+      },
+      {
+        id: "run-new",
+        triggerId: "t-retain",
+        status: "success",
+        startedAt: minutesAgo(1),
+        completedAt: minutesAgo(1),
+      },
+    ]);
+    await db.insert(agentSessionTable).values([
+      {
+        id: "run-old",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        triggerRunId: "run-old",
+        status: "succeeded",
+      },
+      {
+        id: "del-old",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        parentAgentSessionId: "run-old",
+        status: "succeeded",
+      },
+      {
+        id: "run-new",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        triggerRunId: "run-new",
+        status: "succeeded",
+      },
+      {
+        id: "other",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        status: "succeeded",
+      },
+    ]);
+    const deletePrefix = vi
+      .spyOn(getStorage(), "deletePrefix")
+      .mockResolvedValue(undefined);
+
+    await retainTriggerRuns("t-retain", 1, {
+      orgId: "org-1",
+      workspaceId: "ws-1",
+    });
+
+    expect(deletePrefix.mock.calls.map(([prefix]) => prefix).sort()).toEqual([
+      "org-1/ws-1/del-old/",
+      "org-1/ws-1/run-old/",
+    ]);
+    expect(
+      (
+        await db
+          .select({ id: triggerRunTable.id })
+          .from(triggerRunTable)
+          .orderBy(triggerRunTable.id)
+      ).map(({ id }) => id),
+    ).toEqual(["run-new"]);
+    deletePrefix.mockRestore();
   });
 });
 
@@ -366,7 +445,7 @@ describe("reapFiredOneOffTriggers", () => {
     expect(await remaining()).toEqual(["recent"]);
   });
 
-  it("deletes the stored files under each reaped run Chat's prefix", async () => {
+  it("deletes the stored files under each reaped run Session's prefix", async () => {
     await seedFired("ok", { status: "success", completedAt: daysAgo(8) });
     const deletePrefix = vi
       .spyOn(getStorage(), "deletePrefix")
@@ -376,6 +455,109 @@ describe("reapFiredOneOffTriggers", () => {
 
     expect(deletePrefix).toHaveBeenCalledWith("org-1/ws-1/run-ok/");
     deletePrefix.mockRestore();
+  });
+
+  it("deletes the stored files of reaped runs' delegated Sessions, and nothing else", async () => {
+    await seedFired("ok", { status: "success", completedAt: daysAgo(8) });
+    await db.insert(agentSessionTable).values([
+      {
+        id: "run-ok",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        triggerRunId: "run-ok",
+        status: "succeeded",
+      },
+      {
+        id: "del-ok",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        parentAgentSessionId: "run-ok",
+        status: "succeeded",
+      },
+      {
+        id: "other",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        status: "succeeded",
+      },
+    ]);
+    const deletePrefix = vi
+      .spyOn(getStorage(), "deletePrefix")
+      .mockResolvedValue(undefined);
+
+    await reapFiredOneOffTriggers();
+
+    expect(deletePrefix.mock.calls.map(([prefix]) => prefix).sort()).toEqual([
+      "org-1/ws-1/del-ok/",
+      "org-1/ws-1/run-ok/",
+    ]);
+    deletePrefix.mockRestore();
+  });
+
+  it("does not delete another expiring Trigger's delegated files when that Trigger is not deleted", async () => {
+    await seedFired("gone", { status: "success", completedAt: daysAgo(8) });
+    await seedFired("skip", { status: "success", completedAt: daysAgo(8) });
+    await db.insert(agentSessionTable).values([
+      {
+        id: "run-gone",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        triggerRunId: "run-gone",
+        status: "succeeded",
+      },
+      {
+        id: "del-gone",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        parentAgentSessionId: "run-gone",
+        status: "succeeded",
+      },
+      {
+        id: "run-skip",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        triggerRunId: "run-skip",
+        status: "succeeded",
+      },
+      {
+        id: "del-skip",
+        workspaceId: "ws-1",
+        agentId: "agent-1",
+        parentAgentSessionId: "run-skip",
+        status: "succeeded",
+      },
+    ]);
+    const deletePrefix = vi
+      .spyOn(getStorage(), "deletePrefix")
+      .mockResolvedValue(undefined);
+    await pg.exec(`
+      CREATE FUNCTION "skip_trigger_delete"() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF OLD.id = 'skip' THEN
+          RETURN NULL;
+        END IF;
+        RETURN OLD;
+      END $$;
+      CREATE TRIGGER "skip_trigger_delete"
+        BEFORE DELETE ON "trigger"
+        FOR EACH ROW EXECUTE FUNCTION "skip_trigger_delete"();
+    `);
+    const prefixes: string[] = [];
+    try {
+      await reapFiredOneOffTriggers();
+      prefixes.push(
+        ...deletePrefix.mock.calls.map(([prefix]) => prefix).sort(),
+      );
+    } finally {
+      await pg.exec(`
+        DROP TRIGGER "skip_trigger_delete" ON "trigger";
+        DROP FUNCTION "skip_trigger_delete"();
+      `);
+      deletePrefix.mockRestore();
+    }
+
+    expect(await remaining()).toEqual(["skip"]);
+    expect(prefixes).toEqual(["org-1/ws-1/del-gone/", "org-1/ws-1/run-gone/"]);
   });
 
   it("removes a reaped One-off's runs through the Trigger cascade", async () => {

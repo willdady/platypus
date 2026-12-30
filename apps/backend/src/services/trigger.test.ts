@@ -48,7 +48,6 @@ const cronFields = (): TriggerCreateFields => ({
   instruction: "Do something",
   enabled: true,
   maxRunsToKeep: 10,
-  search: false,
   includeMemories: false,
   extractMemories: false,
   config: { cronExpression: "0 9 * * *", timezone: "UTC", isOneOff: false },
@@ -143,6 +142,31 @@ describe("trigger module", () => {
       });
     });
 
+    it("rejects an archived Agent and writes nothing", async () => {
+      const fake = world({
+        agent: [
+          {
+            id: "agent-archived",
+            workspaceId: "ws-1",
+            organizationId: null,
+            archivedAt: "2026-01-01",
+          },
+        ],
+      });
+
+      await expect(
+        createTrigger(
+          ctx,
+          { ...cronFields(), agentId: "agent-archived" },
+          asTool,
+        ),
+      ).rejects.toThrow(
+        new ValidationError("Agent not found in this workspace"),
+      );
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a table no test seeded or wrote is absent
+      expect(fake.tables.trigger ?? []).toHaveLength(0);
+    });
+
     it("accepts a Shared agent attached to this workspace", async () => {
       const fake = world();
 
@@ -182,7 +206,6 @@ describe("trigger module", () => {
           ...cronFields(),
           enabled: false,
           maxRunsToKeep: 3,
-          search: true,
           includeMemories: true,
         },
         asTool,
@@ -191,7 +214,6 @@ describe("trigger module", () => {
       expect(fake.tables.trigger[0]).toMatchObject({
         enabled: false,
         maxRunsToKeep: 3,
-        search: true,
         includeMemories: true,
       });
     });
@@ -423,7 +445,6 @@ describe("trigger module", () => {
           instruction: "Do the other thing",
           enabled: false,
           maxRunsToKeep: 3,
-          search: true,
           includeMemories: true,
         },
         asTool,
@@ -434,7 +455,6 @@ describe("trigger module", () => {
         instruction: "Do the other thing",
         enabled: false,
         maxRunsToKeep: 3,
-        search: true,
         includeMemories: true,
         updatedAt: expect.any(Date) as unknown,
       });
@@ -981,7 +1001,7 @@ describe("trigger module", () => {
       expect(fake.tables.trigger).toHaveLength(1);
     });
 
-    it("deletes the stored files under each run Chat's prefix", async () => {
+    it("deletes the stored files under each run Session's prefix", async () => {
       world({
         trigger: [triggerRow()],
         trigger_run: [
@@ -998,6 +1018,44 @@ describe("trigger module", () => {
       expect(deletePrefix.mock.calls.map(([prefix]) => prefix).sort()).toEqual([
         "org-1/ws-1/run-1/",
         "org-1/ws-1/run-2/",
+      ]);
+      deletePrefix.mockRestore();
+    });
+
+    it("deletes the stored files of the Trigger's delegated Sessions, and nothing else", async () => {
+      world({
+        trigger: [triggerRow()],
+        trigger_run: [{ id: "run-1", triggerId: "trig-1" }],
+        agent_session: [
+          {
+            id: "run-1",
+            workspaceId: "ws-1",
+            agentId: "agent-1",
+            parentAgentSessionId: null,
+          },
+          {
+            id: "del-1",
+            workspaceId: "ws-1",
+            agentId: "agent-1",
+            parentAgentSessionId: "run-1",
+          },
+          {
+            id: "other",
+            workspaceId: "ws-1",
+            agentId: "agent-1",
+            parentAgentSessionId: null,
+          },
+        ],
+      });
+      const deletePrefix = vi
+        .spyOn(getStorage(), "deletePrefix")
+        .mockResolvedValue(undefined);
+
+      expect(await deleteTrigger(ctx, "trig-1", asTool)).toBe(true);
+
+      expect(deletePrefix.mock.calls.map(([prefix]) => prefix).sort()).toEqual([
+        "org-1/ws-1/del-1/",
+        "org-1/ws-1/run-1/",
       ]);
       deletePrefix.mockRestore();
     });

@@ -19,7 +19,7 @@ import {
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
 
-import { formatDateTime } from "@/lib/format-date";
+import { formatDate, formatDateTime } from "@/lib/format-date";
 import { OrgA2aEndpointsList } from "./org-a2a-endpoints-list";
 
 function endpoint(over: Record<string, unknown> = {}) {
@@ -29,6 +29,7 @@ function endpoint(over: Record<string, unknown> = {}) {
     enabled: true,
     agentId: "agent-1",
     agentName: "Helper",
+    agentArchived: false,
     workspaceId: "ws-1",
     workspaceName: "Support",
     ownerId: "user-1",
@@ -81,7 +82,18 @@ describe("OrgA2aEndpointsList", () => {
     expect(within(tokenRow).getByText("Never")).toBeInTheDocument();
   });
 
-  it("shows each token time with its time of day, as the endpoint's own page does", async () => {
+  it("says Agent archived beside an archived Agent's endpoint", async () => {
+    mockScopedSWR(
+      { "/a2a/endpoints": [endpoint({ agentArchived: true })] },
+      { strict: true },
+    );
+    await renderList(<OrgA2aEndpointsList orgId="org1" />);
+
+    const [, endpointRow] = screen.getAllByRole("row");
+    expect(within(endpointRow).getByText("Agent archived")).toBeInTheDocument();
+  });
+
+  it("shows each token time as a date, with its time of day on hover", async () => {
     mockScopedSWR({ "/a2a/endpoints": [endpoint()] }, { strict: true });
     await renderList(<OrgA2aEndpointsList orgId="org1" />);
 
@@ -91,10 +103,9 @@ describe("OrgA2aEndpointsList", () => {
       "2026-10-15T10:00:00.000Z",
       "2026-09-28T10:00:00.000Z",
     ]) {
-      expect(within(tokenRow).getByText(formatDateTime(at))).toHaveAttribute(
-        "datetime",
-        at,
-      );
+      const time = within(tokenRow).getByText(formatDate(at));
+      expect(time).toHaveAttribute("datetime", at);
+      expect(time).toHaveAttribute("title", formatDateTime(at));
     }
   });
 
@@ -184,7 +195,7 @@ describe("OrgA2aEndpointsList", () => {
     await renderList(<OrgA2aEndpointsList orgId="org1" />);
 
     expect(
-      screen.getByText(/No workspace in this organization has an A2A endpoint/),
+      screen.getByText(/A Workspace Owner creates one in Workspace settings/),
     ).toBeInTheDocument();
   });
 });

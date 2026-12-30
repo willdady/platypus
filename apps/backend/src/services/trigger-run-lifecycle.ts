@@ -15,7 +15,7 @@ import { nanoid } from "nanoid";
 import { db, type Executor, type Tx } from "../index.ts";
 import { oneRow } from "../db/one-row.ts";
 import {
-  chat as chatTable,
+  agentSession as agentSessionTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   triggerRunEvent as triggerRunEventTable,
@@ -23,14 +23,19 @@ import {
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
-import { transactionWithExecutor } from "../db/executor-context.ts";
-import { chatRunStale } from "../runs/chat-run-heartbeat.ts";
+import {
+  afterCommit,
+  transactionWithFollowUp,
+  type FollowUpTx,
+} from "../db/transaction.ts";
+import { agentSessionRunStale } from "../runs/agent-session-run-heartbeat.ts";
 import {
   deleteTriggerRunFiles,
   deleteTriggerRunFilesForTrigger,
   type TriggerRunScope,
 } from "./trigger-run-files.ts";
 import { triggerBreakerConfig } from "./trigger-breaker.ts";
+import { delegatedAgentSessionIds } from "./delegated-agent-sessions.ts";
 import {
   announceTriggerRunsEnded,
   endedTriggerRunColumns,
@@ -201,17 +206,15 @@ export const suppressTriggerRun = async (
   input: SuppressedTriggerRunInput,
   hooks?: EventRunHooks,
 ): Promise<void> => {
-  const suppressed = await transactionWithExecutor(db, async (tx) => {
+  await transactionWithFollowUp(db, async (tx) => {
     const recorded = await recordSuppressedTriggerRun(tx, {
       ...input,
       runId: nanoid(),
     });
-    await announceTriggerRunsEnded([recorded]);
+    await triggerRunsEnded(tx, [recorded]);
     await hooks?.onRunRecorded?.(tx);
-    return recorded;
   });
   hooks?.onRunCommitted?.();
-  await pruneEndedTriggerRuns([suppressed]);
 };
 
 const toTriggerRunStatus = (status: RunStatus): TriggerRunStatus => {
@@ -264,7 +267,7 @@ export type EndTriggerRunInput = {
 export const endTriggerRun = async (
   input: EndTriggerRunInput,
 ): Promise<void> => {
-  const ended = await transactionWithExecutor(db, async (tx) => {
+  await transactionWithFollowUp(db, async (tx) => {
     const rows = await tx
       .update(triggerRunTable)
       .set({
@@ -284,10 +287,8 @@ export const endTriggerRun = async (
         ),
       )
       .returning(endedTriggerRunColumns);
-    if (rows.length > 0) await announceTriggerRunsEnded(rows);
-    return rows;
+    if (rows.length > 0) await triggerRunsEnded(tx, rows);
   });
-  await pruneEndedTriggerRuns(ended);
 };
 
 export const failUnstartedTriggerRun = async (
@@ -295,7 +296,7 @@ export const failUnstartedTriggerRun = async (
   error: unknown,
 ): Promise<void> => {
   try {
-    const ended = await transactionWithExecutor(db, async (tx) => {
+    await transactionWithFollowUp(db, async (tx) => {
       const rows = await tx
         .update(triggerRunTable)
         .set({
@@ -310,10 +311,8 @@ export const failUnstartedTriggerRun = async (
           ),
         )
         .returning(endedTriggerRunColumns);
-      if (rows.length > 0) await announceTriggerRunsEnded(rows);
-      return rows;
+      if (rows.length > 0) await triggerRunsEnded(tx, rows);
     });
-    await pruneEndedTriggerRuns(ended);
   } catch (updateError) {
     logger.error(
       { runId, error: errorMessage(updateError) },
@@ -327,24 +326,24 @@ const ABANDONED_RUN_MESSAGE = "Server restarted during execution";
 export const failAbandonedTriggerRuns = async ({
   runningCutoff,
   pendingCutoff,
-  chatStaleCutoff,
+  agentSessionStaleCutoff,
 }: {
   runningCutoff: Date;
   pendingCutoff: Date;
-  chatStaleCutoff: Date;
+  agentSessionStaleCutoff: Date;
 }): Promise<void> => {
-  // why: a Chat in any state is dead only once its heartbeat is stale, protecting the fresh sink finish window and covering the Chat/run write crash gap once stale.
-  const deadChat = db
-    .select({ id: chatTable.triggerRunId })
-    .from(chatTable)
+  // why: a Session in any state is dead only once its heartbeat is stale, protecting the fresh sink finish window and covering the Session/run write crash gap once stale.
+  const deadAgentSession = db
+    .select({ id: agentSessionTable.triggerRunId })
+    .from(agentSessionTable)
     .where(
       and(
-        eq(chatTable.triggerRunId, triggerRunTable.id),
-        chatRunStale(chatStaleCutoff),
+        eq(agentSessionTable.triggerRunId, triggerRunTable.id),
+        agentSessionRunStale(agentSessionStaleCutoff),
       ),
     );
 
-  const abandoned = await transactionWithExecutor(db, async (tx) => {
+  const abandoned = await transactionWithFollowUp(db, async (tx) => {
     const rows = await tx
       .update(triggerRunTable)
       .set({
@@ -364,7 +363,7 @@ export const failAbandonedTriggerRuns = async ({
             eq(triggerRunTable.status, "pending"),
             lt(triggerRunTable.startedAt, pendingCutoff),
           ),
-          and(eq(triggerRunTable.status, "running"), exists(deadChat)),
+          and(eq(triggerRunTable.status, "running"), exists(deadAgentSession)),
         ),
       )
       .returning(endedTriggerRunColumns);
@@ -384,7 +383,7 @@ export const failAbandonedTriggerRuns = async ({
         ),
       );
 
-    await announceTriggerRunsEnded(rows);
+    await triggerRunsEnded(tx, rows);
     return rows;
   });
 
@@ -395,9 +394,9 @@ export const failAbandonedTriggerRuns = async ({
       count: abandoned.length,
       runningCutoff: runningCutoff.toISOString(),
       pendingCutoff: pendingCutoff.toISOString(),
-      chatStaleCutoff: chatStaleCutoff.toISOString(),
+      agentSessionStaleCutoff: agentSessionStaleCutoff.toISOString(),
     },
-    "Marked orphaned trigger runs as failed (age cutoff or stale Chat heartbeat)",
+    "Marked orphaned trigger runs as failed (age cutoff or stale Session heartbeat)",
   );
 };
 
@@ -417,7 +416,7 @@ export const cancelPendingTriggerRuns = async (
     .returning(endedTriggerRunColumns);
 };
 
-export const pruneEndedTriggerRuns = async (
+const pruneEndedTriggerRuns = async (
   ended: readonly EndedTriggerRun[],
 ): Promise<void> => {
   if (ended.length === 0) return;
@@ -433,19 +432,13 @@ export const pruneEndedTriggerRuns = async (
   }
 };
 
-export const queueEndedTriggerRuns = async (
-  ended: readonly EndedTriggerRun[],
-): Promise<void> => {
-  if (ended.length === 0) return;
-  await announceTriggerRunsEnded([...ended]);
-};
-
 export const triggerRunsEnded = async (
+  transaction: FollowUpTx,
   ended: readonly EndedTriggerRun[],
 ): Promise<void> => {
   if (ended.length === 0) return;
-  await queueEndedTriggerRuns(ended);
-  await pruneEndedTriggerRuns(ended);
+  await announceTriggerRunsEnded(transaction, [...ended]);
+  afterCommit(transaction, () => pruneEndedTriggerRuns(ended));
 };
 
 const retainTriggerRunsFor = async (triggerId: string): Promise<void> => {
@@ -476,7 +469,7 @@ export const retainTriggerRuns = async (
 ): Promise<void> => {
   const { windowSeconds, suppressedRunsToKeep } = triggerBreakerConfig();
   let deletedCount = 0;
-  const deletedRunIds: string[] = [];
+  const deletedSessionIds: string[] = [];
 
   if (maxRunsToKeep > 0) {
     const newest = await db
@@ -493,23 +486,38 @@ export const retainTriggerRuns = async (
 
     if (newest.length >= maxRunsToKeep) {
       const since = new Date(Date.now() - windowSeconds * 1000);
-      const removed = await db
-        .delete(triggerRunTable)
-        .where(
-          and(
-            eq(triggerRunTable.triggerId, triggerId),
-            ne(triggerRunTable.status, "suppressed"),
-            notLiveTriggerRun(),
-            lte(triggerRunTable.startedAt, since),
-            notInArray(
-              triggerRunTable.id,
-              newest.map((row) => row.id),
-            ),
+      const pruned = await db.transaction(async (tx) => {
+        const deletable = and(
+          eq(triggerRunTable.triggerId, triggerId),
+          ne(triggerRunTable.status, "suppressed"),
+          notLiveTriggerRun(),
+          lte(triggerRunTable.startedAt, since),
+          notInArray(
+            triggerRunTable.id,
+            newest.map((row) => row.id),
           ),
-        )
-        .returning({ id: triggerRunTable.id });
-      deletedCount += removed.length;
-      deletedRunIds.push(...removed.map(({ id }) => id));
+        );
+        const doomedRunIds = (
+          await tx
+            .select({ id: triggerRunTable.id })
+            .from(triggerRunTable)
+            .where(deletable)
+            .for("update")
+        ).map(({ id }) => id);
+        if (doomedRunIds.length === 0) {
+          return { removedRunIds: [], delegatedIds: [] };
+        }
+        const delegatedIds = await delegatedAgentSessionIds(tx, doomedRunIds);
+        const removedRunIds = (
+          await tx
+            .delete(triggerRunTable)
+            .where(inArray(triggerRunTable.id, doomedRunIds))
+            .returning({ id: triggerRunTable.id })
+        ).map(({ id }) => id);
+        return { removedRunIds, delegatedIds };
+      });
+      deletedCount += pruned.removedRunIds.length;
+      deletedSessionIds.push(...pruned.removedRunIds, ...pruned.delegatedIds);
     }
   }
 
@@ -544,9 +552,9 @@ export const retainTriggerRuns = async (
 
   if (deletedCount > 0) {
     if (scope) {
-      await deleteTriggerRunFiles(scope, deletedRunIds);
+      await deleteTriggerRunFiles(scope, deletedSessionIds);
     } else {
-      await deleteTriggerRunFilesForTrigger(triggerId, deletedRunIds);
+      await deleteTriggerRunFilesForTrigger(triggerId, deletedSessionIds);
     }
 
     logger.info(

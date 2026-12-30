@@ -8,10 +8,13 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { NewSessionButtonContext } from "@/hooks/use-new-session-button";
+
+type Side = "start" | "end";
 
 type HeaderActionsContextValue = {
-  target: HTMLElement | null;
-  setTarget: (target: HTMLElement | null) => void;
+  targets: Record<Side, HTMLElement | null>;
+  setTarget: Record<Side, (target: HTMLElement | null) => void>;
 };
 
 const HeaderActionsContext = createContext<HeaderActionsContextValue | null>(
@@ -19,32 +22,56 @@ const HeaderActionsContext = createContext<HeaderActionsContextValue | null>(
 );
 
 export function HeaderActionsProvider({ children }: { children: ReactNode }) {
-  const [target, setTarget] = useState<HTMLElement | null>(null);
-  const value = useMemo(() => ({ target, setTarget }), [target]);
+  const [start, setStart] = useState<HTMLElement | null>(null);
+  const [end, setEnd] = useState<HTMLElement | null>(null);
+  const value = useMemo(
+    () => ({
+      targets: { start, end },
+      setTarget: { start: setStart, end: setEnd },
+    }),
+    [start, end],
+  );
+  const [newSessionButton, setNewSessionButton] = useState<HTMLElement | null>(
+    null,
+  );
+  const newSession = useMemo(
+    () => ({ newSessionButton, setNewSessionButton }),
+    [newSessionButton],
+  );
 
   return (
     <HeaderActionsContext.Provider value={value}>
-      {children}
+      <NewSessionButtonContext.Provider value={newSession}>
+        {children}
+      </NewSessionButtonContext.Provider>
     </HeaderActionsContext.Provider>
   );
 }
 
 // why: page content portals its actions into this marker
-export function HeaderActionsSlot() {
+export function HeaderActionsSlot({ side = "end" }: { side?: Side }) {
   const context = useContext(HeaderActionsContext);
 
   return (
     <div
-      ref={context?.setTarget}
+      ref={context?.setTarget[side]}
       className="contents"
-      data-testid="header-actions"
+      data-testid={side === "end" ? "header-actions" : "header-start"}
     />
   );
 }
 
 // why: outside the shell there is no top bar to hold the actions
-export function HeaderActionsPortal({ children }: { children: ReactNode }) {
+export function HeaderActionsPortal({
+  side = "end",
+  children,
+}: {
+  side?: Side;
+  children: ReactNode;
+}) {
   const context = useContext(HeaderActionsContext);
 
-  return context?.target ? createPortal(children, context.target) : null;
+  const target = context?.targets[side];
+
+  return target ? createPortal(children, target) : null;
 }

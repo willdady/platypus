@@ -10,11 +10,9 @@ import {
   CLEARED_TOOL_INPUT_MARKER,
   CLEARED_TOOL_RESULT_MARKER,
   TOOL_RESULT_CLEARING_THRESHOLD,
-} from "@platypus/schemas";
-import {
   contextTextSize,
   fallbackContextBudgetChars,
-} from "../services/context-text.ts";
+} from "@platypus/schemas";
 import { ANSWER_STEP_INSTRUCTION } from "./answer-step.ts";
 import { logger } from "../logger.ts";
 import { createOverflowRecovery } from "./context-overflow-recovery.ts";

@@ -2,11 +2,12 @@ import { type ReactNode } from "react";
 import { BackButton } from "@/components/back-button";
 import { PageHeader } from "@/components/page-header";
 
-export type ResourcePageVariant = "bare" | "narrow" | "stacked" | "wide";
+export type ResourcePageVariant = "bare" | "narrow" | "wide";
 
 export type ResourcePageProps = {
   backFallbackHref?: string;
   title: string;
+  description?: ReactNode;
   children: ReactNode;
   variant?: ResourcePageVariant;
   actions?: ReactNode;
@@ -24,11 +25,6 @@ export const resourcePageLayout: Record<
     outer: "flex justify-center py-8",
     inner: narrowColumnClass,
   },
-  stacked: {
-    outer: "flex justify-center py-8",
-    inner: `${narrowColumnClass} flex flex-col gap-8`,
-    back: "mb-0 self-start",
-  },
   wide: {
     outer: "flex justify-center w-full p-4",
     inner: "w-lg",
@@ -38,6 +34,7 @@ export const resourcePageLayout: Record<
 export function ResourcePage({
   backFallbackHref,
   title,
+  description,
   children,
   variant = "bare",
   actions,
@@ -49,11 +46,7 @@ export function ResourcePage({
       {backFallbackHref && (
         <BackButton fallbackHref={backFallbackHref} className={layout.back} />
       )}
-      <PageHeader
-        title={title}
-        actions={actions}
-        titleSpacing={variant === "stacked" ? "flush" : "default"}
-      />
+      <PageHeader title={title} description={description} actions={actions} />
       {children}
     </div>
   );

@@ -16,9 +16,9 @@ import { NotFoundError } from "../errors.ts";
 const workspaceId = "ws-1";
 
 const ROWS = {
-  chat: [
-    { id: "chat-1", workspaceId, title: "Hello" },
-    { id: "chat-2", workspaceId: "ws-2", title: "Theirs" },
+  agent_session: [
+    { id: "chat-1", workspaceId, status: "succeeded" },
+    { id: "chat-2", workspaceId: "ws-2", status: "succeeded" },
   ],
   trigger: [
     { id: "trig-old", workspaceId, createdAt: 1 },
@@ -48,8 +48,8 @@ describe("WorkspaceResource module", () => {
   describe("resolveOwned / requireOwned", () => {
     it("returns the row when it exists in this workspace", async () => {
       await expect(
-        resolveOwned(db, "chat", { id: "chat-1", workspaceId }),
-      ).resolves.toEqual(ROWS.chat[0]);
+        resolveOwned(db, "agentSession", { id: "chat-1", workspaceId }),
+      ).resolves.toEqual(ROWS.agent_session[0]);
       await expect(
         requireOwned(db, "webhook", { id: "wh-1", workspaceId }),
       ).resolves.toEqual(ROWS.webhook[0]);
@@ -57,7 +57,7 @@ describe("WorkspaceResource module", () => {
 
     it("returns null for another workspace's row", async () => {
       await expect(
-        resolveOwned(db, "chat", { id: "chat-2", workspaceId }),
+        resolveOwned(db, "agentSession", { id: "chat-2", workspaceId }),
       ).resolves.toBeNull();
     });
 
@@ -93,23 +93,23 @@ describe("WorkspaceResource module", () => {
     it("updates and returns this workspace's row", async () => {
       const result = await updateOwned(
         db,
-        "chat",
+        "agentSession",
         { id: "chat-1", workspaceId },
-        { title: "Renamed" },
+        { status: "failed" },
       );
-      expect(result).toEqual({ ...ROWS.chat[0], title: "Renamed" });
-      expect(fake.tables.chat[1].title).toBe("Theirs");
+      expect(result).toEqual({ ...ROWS.agent_session[0], status: "failed" });
+      expect(fake.tables.agent_session[1].status).toBe("succeeded");
     });
 
     it("returns null and writes nothing for another workspace's row", async () => {
       const result = await updateOwned(
         db,
-        "chat",
+        "agentSession",
         { id: "chat-2", workspaceId },
-        { title: "Renamed" },
+        { status: "failed" },
       );
       expect(result).toBeNull();
-      expect(fake.tables.chat).toEqual(ROWS.chat);
+      expect(fake.tables.agent_session).toEqual(ROWS.agent_session);
     });
   });
 
@@ -132,7 +132,7 @@ describe("WorkspaceResource module", () => {
   describe("ownedWhere", () => {
     it("throws when an id-bearing type is given no id", () => {
       const ref = { workspaceId } as never;
-      expect(() => ownedWhere("chat", ref)).toThrow("requires an id");
+      expect(() => ownedWhere("agentSession", ref)).toThrow("requires an id");
     });
   });
 

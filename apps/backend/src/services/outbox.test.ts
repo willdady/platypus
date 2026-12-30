@@ -36,16 +36,26 @@ vi.mock("./webhook-delivery.ts", async (importOriginal) => {
   return { ...actual, deliverWebhook: mockDeliverWebhook };
 });
 
-import { dispatchWebhookEvent } from "./event-dispatch.ts";
+import { dispatchWebhookEvent as dispatchWebhookEventInTransaction } from "./event-dispatch.ts";
 import {
   clearOutboxTimers,
   sweepOutbox,
   WEBHOOK_MAX_AGE_MS,
 } from "./outbox.ts";
 import { endTriggerRun } from "./trigger-run-lifecycle.ts";
+import { inFollowUpTransaction } from "../db/transaction.test-fixtures.ts";
 
 let pg: PGlite;
 const db = () => holder.db!;
+
+const dispatchWebhookEvent = (
+  orgId: string,
+  workspaceId: string,
+  payload: Parameters<typeof dispatchWebhookEventInTransaction>[3],
+) =>
+  inFollowUpTransaction((tx) =>
+    dispatchWebhookEventInTransaction(tx, orgId, workspaceId, payload),
+  );
 
 beforeAll(async () => {
   pg = await migratedPglite();

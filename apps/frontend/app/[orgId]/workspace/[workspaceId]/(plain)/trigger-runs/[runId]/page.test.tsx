@@ -22,12 +22,36 @@ const state = {
 };
 
 vi.mock("swr", () => ({
-  useSWRConfig: () => ({ cache: new Map() }),
+  useSWRConfig: () => ({ cache: new Map(), mutate: vi.fn() }),
   default: (
     key: string | null,
     fetcher: (url: string) => Promise<unknown>,
     config: Record<string, unknown>,
   ) => {
+    if (!key) {
+      return {
+        data: undefined,
+        error: undefined,
+        isLoading: false,
+        mutate: vi.fn(),
+      };
+    }
+    if (key.includes("/agents?archived=true")) {
+      return {
+        data: { results: [] },
+        error: undefined,
+        isLoading: false,
+        mutate: vi.fn(),
+      };
+    }
+    if (key.includes("/agents")) {
+      return {
+        data: { results: [] },
+        error: undefined,
+        isLoading: false,
+        mutate: vi.fn(),
+      };
+    }
     state.config = config;
     state.key = key;
     state.fetcher = fetcher;
@@ -40,13 +64,12 @@ vi.mock("swr", () => ({
   },
 }));
 
-let rerender: (() => void) | undefined;
-
-async function poll() {
-  await waitFor(() => expect(state.fetcher).toBeDefined());
-  state.data = await state.fetcher!(state.key!);
-  rerender?.();
-}
+const { replaceSpy } = vi.hoisted(() => ({
+  replaceSpy: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: replaceSpy, push: vi.fn() }),
+}));
 
 vi.mock("@/lib/utils", async () => {
   const actual =
@@ -62,17 +85,18 @@ vi.mock("@/lib/utils", async () => {
 
 vi.mock("@/components/auth-provider", () => ({
   useBackendUrl: () => "https://backend.example",
-  useAuth: () => ({ user: { id: "user-1" } }),
+  useAuth: () => ({
+    user: { id: "user-1" },
+    ownsWorkspace: true,
+    isPending: false,
+  }),
 }));
 vi.mock("@/components/back-button", () => ({
   BackButton: () => null,
 }));
 
-import TriggerRunDetailPage, {
-  RUN_DETAIL_ERROR_NOTICE,
-  RUN_DETAIL_POLL_MS,
-} from "./trigger-run";
-import { RUN_TIMELINE_EMPTY_NOTICE } from "@/components/run-timeline";
+import TriggerRunDetailPage, { RUN_DETAIL_ERROR_NOTICE } from "./trigger-run";
+import { RUN_DETAIL_POLL_MS } from "@/hooks/use-trigger-run-detail";
 import { firePageShow, openDropdownMenu } from "@/test/test-utils";
 
 const T0 = 1_767_258_000_000;
@@ -93,6 +117,7 @@ function run(over: Partial<TriggerRunDetail> = {}): TriggerRunDetail {
     failedToolCalls: 0,
     createdAt: new Date(T0),
     finalText: "Three cards moved to Done.",
+    hasSession: false,
     eventsTruncated: false,
     ...over,
   };
@@ -137,13 +162,20 @@ async function renderPage() {
     mountPageView();
   });
   await screen.findByRole("heading", { name: "Trigger run" });
-  rerender = () => {
-    view.rerender(
-      <Suspense fallback={null}>
-        <TriggerRunDetailPage params={params} />
-      </Suspense>,
-    );
-  };
+}
+
+function rerenderPage() {
+  view.rerender(
+    <Suspense fallback={null}>
+      <TriggerRunDetailPage params={params} />
+    </Suspense>,
+  );
+}
+
+async function poll() {
+  await waitFor(() => expect(state.fetcher).toBeDefined());
+  state.data = await state.fetcher!(state.key!);
+  rerenderPage();
 }
 
 describe("TriggerRunDetailPage", () => {
@@ -157,54 +189,151 @@ describe("TriggerRunDetailPage", () => {
     state.mutate.mockReset();
     state.key = null;
     state.fetcher = undefined;
-    rerender = undefined;
+    replaceSpy.mockReset();
   });
 
-  it("renders the run, its timeline and its final text", async () => {
+  it("redirects a run that has a Session to its Session, replacing the history entry", async () => {
+    state.data = {
+      run: run({ hasSession: true }),
+      events: [event({ id: "a" })],
+    };
+
+    await renderPage();
+
+    await waitFor(() =>
+      expect(replaceSpy).toHaveBeenCalledWith(
+        "/org-1/workspace/ws-1/sessions/run-1",
+      ),
+    );
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Nightly digest")).not.toBeInTheDocument();
+  });
+
+  it("shows only the run row with its status and error when the run has no Session", async () => {
+    state.data = {
+      run: run({
+        status: "failed",
+        errorMessage: "The model call failed",
+        finalText: "Never shown here.",
+      }),
+      events: [event({ id: "a" })],
+    };
+
+    await renderPage();
+
+    expect(screen.getByText("Nightly digest")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(screen.getByText("The model call failed")).toBeInTheDocument();
+    expect(screen.queryByText("Never shown here.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Response" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Delegated tasks" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Timeline" }),
+    ).not.toBeInTheDocument();
+    expect(replaceSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["pending", run({ status: "pending", completedAt: null })],
+    ["suppressed", run({ status: "suppressed", stats: null })],
+    [
+      "failed before starting",
+      run({ status: "failed", errorMessage: "Could not start" }),
+    ],
+  ])(
+    "shows the reduced page without redirecting for a %s run with no Session",
+    async (_label, over) => {
+      state.data = { run: over, events: [] };
+
+      await renderPage();
+      rerenderPage();
+
+      expect(screen.getByText("Nightly digest")).toBeInTheDocument();
+      expect(replaceSpy).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("heading", { name: "Response" }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("moves a pending run's page to its Session once the Session exists", async () => {
+    state.data = {
+      run: run({ status: "pending", completedAt: null, hasSession: false }),
+      events: [],
+    };
+
+    await renderPage();
+    const refresh = state.config?.refreshInterval as (
+      latest: unknown,
+    ) => number;
+    expect(
+      refresh({
+        run: run({ status: "pending", completedAt: null }),
+        events: [],
+      }),
+    ).toBe(RUN_DETAIL_POLL_MS);
+    expect(replaceSpy).not.toHaveBeenCalled();
+
+    state.data = {
+      run: run({ status: "running", completedAt: null, hasSession: true }),
+      events: [],
+    };
+    rerenderPage();
+
+    await waitFor(() =>
+      expect(replaceSpy).toHaveBeenCalledWith(
+        "/org-1/workspace/ws-1/sessions/run-1",
+      ),
+    );
+  });
+
+  it("stops polling a finished run", async () => {
+    state.data = { run: run(), events: [] };
+    await renderPage();
+    const refresh = state.config?.refreshInterval as (
+      latest: unknown,
+    ) => number;
+
+    expect(refresh({ run: run({ status: "running" }), events: [] })).toBe(
+      RUN_DETAIL_POLL_MS,
+    );
+    for (const status of [
+      "success",
+      "failed",
+      "cancelled",
+      "suppressed",
+    ] as const) {
+      expect(refresh({ run: run({ status }), events: [] })).toBe(0);
+    }
+    expect(state.config?.refreshWhenHidden).toBe(false);
+    expect(state.config?.revalidateOnFocus).toBe(false);
+  });
+
+  it("reads the run detail endpoint and keeps its final text out of the reduced page", async () => {
     state.responses = [
       {
-        run: run(),
-        events: [
-          event({ id: "a", toolName: "search" }),
-          event({ id: "b", seq: 1, type: "text", startedAt: T0 + 200 }),
-        ],
+        run: run({ finalText: "Not rendered here." }),
+        events: [],
       },
     ];
 
     await renderPage();
     await poll();
 
-    expect(screen.getByText("Nightly digest")).toBeInTheDocument();
-    expect(screen.getByText("search")).toBeInTheDocument();
-    expect(screen.getByText("Generating response…")).toBeInTheDocument();
-    expect(screen.getByText("Three cards moved to Done.")).toBeInTheDocument();
     expect(state.urls[0]).toBe(
       "https://backend.example/organizations/org-1/workspaces/ws-1/trigger-runs/run-1",
     );
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not rendered here.")).not.toBeInTheDocument();
   });
 
-  it("renders the row, then the Response, then the Timeline", async () => {
+  it("offers the Trigger, its other runs and the run id from the header's menu, without View session", async () => {
     state.data = { run: run(), events: [] };
 
     await renderPage();
-
-    const row = screen.getByText("Nightly digest");
-    const response = screen.getByRole("heading", { name: "Response" });
-    const timeline = screen.getByRole("heading", { name: "Timeline" });
-    expect(row.compareDocumentPosition(response)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    expect(response.compareDocumentPosition(timeline)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-  });
-
-  it("offers the Trigger, its other runs and the run id from the header's menu", async () => {
-    state.responses = [{ run: run(), events: [] }];
-
-    await renderPage();
-    await poll();
     await openDropdownMenu();
 
     expect(
@@ -219,63 +348,6 @@ describe("TriggerRunDetailPage", () => {
       "href",
       "/org-1/workspace/ws-1/trigger-runs?triggerId=trigger-1",
     );
-  });
-
-  it("polls incrementally from below its oldest running event, and folds the patch in", async () => {
-    state.responses = [
-      {
-        run: run({ status: "running", completedAt: null }),
-        events: [
-          event({ id: "a", toolName: "first" }),
-          event({
-            id: "b",
-            seq: 1,
-            toolName: "slow",
-            startedAt: T0 + 50,
-            durationMs: null,
-            status: "running",
-          }),
-        ],
-      },
-      {
-        run: run(),
-        events: [
-          event({
-            id: "b",
-            seq: 1,
-            toolName: "slow",
-            startedAt: T0 + 50,
-            durationMs: 900,
-            status: "completed",
-          }),
-          event({ id: "c", seq: 2, type: "text", startedAt: T0 + 1_000 }),
-        ],
-      },
-    ];
-
-    await renderPage();
-    await poll();
-    await poll();
-
-    expect(screen.getByText("Generating response…")).toBeInTheDocument();
-    expect(state.urls[1]).toMatch(/sinceSeq=0$/);
-    expect(screen.getAllByText("slow")).toHaveLength(1);
-    expect(screen.getByText("900ms")).toBeInTheDocument();
-    expect(screen.getByText("first")).toBeInTheDocument();
-  });
-
-  it("refreshes on the flush interval only while the run is running", async () => {
-    state.data = { run: run({ status: "running" }), events: [] };
-    await renderPage();
-    const refresh = state.config?.refreshInterval as (
-      latest: unknown,
-    ) => number;
-
-    expect(refresh({ run: run({ status: "running" }) })).toBe(
-      RUN_DETAIL_POLL_MS,
-    );
-    expect(refresh({ run: run({ status: "success" }) })).toBe(0);
-    expect(refresh({ run: run({ status: "cancelled" }) })).toBe(0);
   });
 
   it("revalidates when the page is restored from the back/forward cache", async () => {
@@ -294,36 +366,6 @@ describe("TriggerRunDetailPage", () => {
     firePageShow(false);
 
     expect(state.mutate).not.toHaveBeenCalled();
-  });
-
-  it("renders a run with no events and no final text — one that predates timelines", async () => {
-    state.data = { run: run({ finalText: null }), events: [] };
-
-    await renderPage();
-
-    expect(screen.getByText("Nightly digest")).toBeInTheDocument();
-    expect(screen.getByText(RUN_TIMELINE_EMPTY_NOTICE)).toBeInTheDocument();
-    expect(screen.queryByText("Response")).not.toBeInTheDocument();
-  });
-
-  it("warns about the tools a successful run went without (#1184)", async () => {
-    state.data = {
-      run: run({
-        unloadedToolSets: [
-          { toolSetId: "mcp-1", name: "Jira", reason: "unreachable" },
-        ],
-        failedToolCalls: 2,
-      }),
-      events: [],
-    };
-
-    await renderPage();
-
-    expect(screen.getByText("Success")).toBeInTheDocument();
-    expect(
-      screen.getByText("'Jira' loaded no tools: unreachable"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("2 tool calls failed")).toBeInTheDocument();
   });
 
   it("shows the placeholder, never a blank page, before the run has loaded", async () => {

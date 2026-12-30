@@ -30,9 +30,9 @@ describe("CopyRow", () => {
     copyToClipboard.mockResolvedValue(true);
     renderRow();
 
-    expect(screen.getByLabelText("Agent card URL")).toHaveValue(
-      "https://example.com/card",
-    );
+    const input = screen.getByLabelText("Agent card URL");
+    expect(input).toHaveValue("https://example.com/card");
+    expect(input).toBeDisabled();
     fireEvent.click(
       screen.getByRole("button", { name: "Copy agent card url" }),
     );

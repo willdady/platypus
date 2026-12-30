@@ -27,11 +27,10 @@ export function canManageSharedResource(
   return isOrgAdminOrAbove(actor);
 }
 
-export type DelegatableResourceType = "provider" | "mcp";
+export type DelegatableResourceType = "mcp";
 export type CredentialResourceType = DelegatableResourceType | "sandbox";
 
 export type WorkspaceDelegationFlags = {
-  providerSelfManagement: boolean;
   mcpSelfManagement: boolean;
 };
 
@@ -42,7 +41,7 @@ export function canConfigureWorkspaceResource(
 ): boolean {
   if (isOrgAdminOrAbove(actor)) return true;
   if (actor !== "workspace-owner") return false;
-  if (type === "sandbox") return false;
+  if (type !== "mcp") return false;
   return delegated;
 }
 
@@ -90,12 +89,17 @@ export const canManageWorkspaceDelegation = orgAdminOnly;
 
 export const canTransferWorkspace = orgAdminOnly;
 
+// why: the Workspace Owner and Org Admins (and Operator) can save Workspace settings
+export function canChangeWorkspaceMemory(actor: Actor): boolean {
+  return actor === "workspace-owner" || isOrgAdminOrAbove(actor);
+}
+
 // why: literal ownership, not Actor — an owning Org Admin still cannot send
-export function canSendChatMessages(ownsWorkspace: boolean): boolean {
+export function canSendAgentSessionMessages(ownsWorkspace: boolean): boolean {
   return ownsWorkspace;
 }
 
-export function canChangeChat(ownsWorkspace: boolean): boolean {
+export function canChangeAgentSession(ownsWorkspace: boolean): boolean {
   return ownsWorkspace;
 }
 

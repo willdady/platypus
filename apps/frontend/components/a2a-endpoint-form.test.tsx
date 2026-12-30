@@ -98,6 +98,23 @@ describe("A2aEndpointForm", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("keeps a hidden Agent in the Agent picker", async () => {
+    setDataFor("/agents", {
+      results: [
+        {
+          id: "agent-1",
+          name: "Hidden Helper",
+          description: "Internal",
+          isHidden: true,
+        },
+      ],
+    });
+    render(<A2aEndpointForm orgId="org1" workspaceId="ws1" />);
+
+    await selectAgent("Hidden Helper");
+    expect(screen.getByLabelText("Name")).toHaveValue("Hidden Helper");
+  });
+
   it("fills the name and description from the agent picked", async () => {
     render(<A2aEndpointForm orgId="org1" workspaceId="ws1" />);
 
@@ -168,6 +185,47 @@ describe("A2aEndpointForm", () => {
     ).toMatchObject({ name: "Helper" });
   });
 
+  it("issues a token on Enter in Token name without submitting the endpoint", async () => {
+    setDataFor("/a2a-endpoints/ep-1", endpoint);
+    const fetchMock = stubAcceptedSave({
+      ...endpoint.tokens[0],
+      id: "tok-2",
+      name: "Rovo",
+      token: "pa2a_secret",
+    });
+    render(
+      <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
+    );
+
+    const tokenName = screen.getByLabelText("Token name");
+    fireEvent.change(tokenName, { target: { value: "Rovo" } });
+    await setupUser().type(tokenName, "{Enter}");
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const calls = fetchMock.mock.calls as [string, RequestInit][];
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe(
+      "http://test/organizations/org1/workspaces/ws1/a2a-endpoints/ep-1/tokens",
+    );
+    expect(calls[0][1]).toMatchObject({ method: "POST" });
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, a2aTokenCreateSchema),
+    ).toEqual({ name: "Rovo", expiryDays: 90 });
+  });
+
+  it("does not submit the endpoint on Enter in an empty Token name", async () => {
+    setDataFor("/a2a-endpoints/ep-1", endpoint);
+    const fetchMock = stubAcceptedSave(endpoint);
+    render(
+      <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
+    );
+
+    await setupUser().type(screen.getByLabelText("Token name"), "{Enter}");
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("lands on the token name when opened just after create", async () => {
     window.location.hash = "#access";
     const scrollIntoView = vi
@@ -197,8 +255,18 @@ describe("A2aEndpointForm", () => {
       <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
     );
 
-    const include = screen.getByRole("switch", { name: /Include Memories/ });
-    const extract = screen.getByRole("switch", { name: /Extract Memories/ });
+    const include = screen.getByRole("switch", { name: /Include memories/ });
+    const extract = screen.getByRole("switch", { name: /Extract memories/ });
+    expect(
+      screen.getByText(
+        "Give Sessions your User facts and the Agent's recent recaps, and let it search past recaps.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Write a recap of each Session for the Agent to find later. Clients never create User facts.",
+      ),
+    ).toBeInTheDocument();
     expect(include).not.toBeChecked();
     expect(extract).not.toBeChecked();
     fireEvent.click(include);
@@ -217,6 +285,24 @@ describe("A2aEndpointForm", () => {
         search: false,
       }),
     );
+  });
+
+  it("shows the Include memories warning as soon as the switch is on, and hides it when off", async () => {
+    setDataFor("/a2a-endpoints/ep-1", endpoint);
+    render(
+      <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
+    );
+
+    const warning =
+      "Anyone with a token for this endpoint could make the Agent reveal your User facts and Session recaps.";
+    const include = screen.getByRole("switch", { name: /Include memories/ });
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+
+    fireEvent.click(include);
+    expect(screen.getByText(warning)).toBeInTheDocument();
+
+    fireEvent.click(include);
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
   });
 
   it("turns on web search", async () => {
@@ -252,6 +338,7 @@ describe("A2aEndpointForm", () => {
       endpointId: "ep-1",
       name: "Rovo",
       createdAt: "2026-09-03T00:00:00.000Z",
+      tokenExpiresAt: "2026-11-01T00:00:00.000Z",
       token: "pa2a_secret",
     });
     render(
@@ -278,6 +365,11 @@ describe("A2aEndpointForm", () => {
     expect(
       expectSentBodyToMatchSchema(fetchMock, a2aTokenCreateSchema),
     ).toEqual({ name: "Rovo", expiryDays: 90 });
+    expect(
+      screen.getByText(
+        `Expires ${formatDateTime("2026-11-01T00:00:00.000Z")}.`,
+      ),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "I've copied it" }));
     expect(screen.queryByDisplayValue("pa2a_secret")).not.toBeInTheDocument();
@@ -289,7 +381,10 @@ describe("A2aEndpointForm", () => {
       <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
     );
 
-    expect(screen.getByText("Expiring soon")).toBeInTheDocument();
+    expect(screen.getByText("Expiring soon")).toHaveClass(
+      "bg-warning/10",
+      "text-warning-foreground",
+    );
     const row = screen
       .getAllByRole("listitem")
       .find((item) => within(item).queryByText("Hermes"));
@@ -393,6 +488,11 @@ describe("A2aEndpointForm", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Token")).toHaveValue("pa2a_fresh"),
     );
+    expect(
+      screen.getByText(
+        `Expires ${formatDateTime("2026-10-02T00:00:00.000Z")}.`,
+      ),
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       "http://test/organizations/org1/workspaces/ws1/a2a-endpoints/ep-1/tokens/tok-1/regenerate",
       expect.objectContaining({ method: "POST" }),
@@ -406,6 +506,12 @@ describe("A2aEndpointForm", () => {
       <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
     );
 
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Only the Workspace Owner can create or edit A2A endpoints/,
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toBeDisabled();
     expect(screen.getByText("Hermes")).toBeInTheDocument();
     expect(
@@ -420,6 +526,40 @@ describe("A2aEndpointForm", () => {
     expect(
       screen.queryByRole("button", { name: "Regenerate token Hermes" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("is read-only with an explanation on the create URL for a non-Owner", () => {
+    asOwner(false);
+    render(<A2aEndpointForm orgId="org1" workspaceId="ws1" />);
+
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Only the Workspace Owner can create or edit A2A endpoints/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Save" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows an archived Agent by name in the disabled Agent picker", () => {
+    setDataFor("/agents", { results: [{ id: "agent-2", name: "Scout" }] });
+    setDataFor("/a2a-endpoints/ep-1", {
+      ...endpoint,
+      agentId: "agent-gone",
+      agentName: "Gone",
+      agentArchived: true,
+      tokens: [],
+    });
+    render(
+      <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
+    );
+
+    expect(screen.getByRole("combobox", { name: "Agent" })).toHaveTextContent(
+      "Gone (archived)",
+    );
   });
 });
 
@@ -545,9 +685,11 @@ describe("A2aTokens regenerate", () => {
     );
     const dialog = screen.getByRole("dialog");
     const confirm = within(dialog).getByRole("button", { name: "Regenerate" });
+    expect(confirm).toHaveClass("bg-destructive");
 
     fireEvent.click(confirm);
     await waitFor(() => expect(confirm).toBeDisabled());
+    expect(confirm).toHaveTextContent("Regenerating...");
 
     fireEvent.click(confirm);
     expect(fetchMock).toHaveBeenCalledTimes(1);

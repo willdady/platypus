@@ -3,7 +3,6 @@
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSwitchField } from "@/components/form-switch-field";
-import { FieldWarning } from "@/components/field-warning";
 import { ProviderPointerSelect } from "@/components/provider-pointer-select";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -16,6 +15,7 @@ import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useRouter } from "next/navigation";
 import { Bot, Sparkles, Unplug, Wrench } from "lucide-react";
 import type {
+  AttachmentNeed,
   Blueprint,
   BlueprintItem,
   AttachmentResourceType,
@@ -26,6 +26,7 @@ import {
   BLUEPRINT_NAME_MAX_LENGTH,
   CONTEXT_MAX_LENGTH,
 } from "@platypus/schemas";
+import { sharedLabel } from "@/lib/attachment-resource";
 import { sortByName } from "@/lib/utils";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import {
@@ -38,6 +39,7 @@ import {
   TextareaSkeleton,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AttachmentNeedsList } from "@/components/attachment-needs-list";
 import { orgRoutes } from "@/lib/routes";
 
 const RESOURCE_GROUPS: {
@@ -128,7 +130,7 @@ function ResourceGroup({
           />
         ) : resources.length === 0 ? (
           <ListState variant="empty">
-            No shared {label.toLowerCase()} in this organization yet.
+            No {sharedLabel(label.toLowerCase())} in this organization yet.
           </ListState>
         ) : (
           <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -206,7 +208,6 @@ const RETRACTABLE_FIELDS = [
   "name",
   "description",
   "context",
-  "taskModelProviderId",
   "memoryExtractionProviderId",
   "memoryEmbeddingProviderId",
 ] as const;
@@ -215,7 +216,6 @@ const INITIAL_DATA = {
   name: "",
   description: "",
   context: "",
-  taskModelProviderId: null as string | null,
   memoryExtractionProviderId: null as string | null,
   memoryEmbeddingProviderId: null as string | null,
 };
@@ -235,6 +235,31 @@ function BlueprintForm({
     useScopedList<Provider>("providers", { orgId });
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const selectedKeys = [...selected];
+  const selectedItems: BlueprintItem[] = selectedKeys.map((key) => {
+    const [resourceType, resourceId] = key.split(":");
+    return {
+      resourceType: resourceType as AttachmentResourceType,
+      resourceId: resourceId ?? "",
+    };
+  });
+  const hasSelectedAgent = selectedItems.some(
+    (item) => item.resourceType === "agent",
+  );
+  const needsQuery = new URLSearchParams({
+    items: [...selectedKeys].sort().join(","),
+  }).toString();
+  const {
+    data: needsData,
+    results: alsoAttaches,
+    error: needsError,
+    mutate: mutateNeeds,
+  } = useScopedList<AttachmentNeed>(
+    `blueprints/needs?${needsQuery}`,
+    hasSelectedAgent ? { orgId } : null,
+  );
+  const needsFailed = Boolean(needsError && !needsData);
 
   const router = useRouter();
 
@@ -258,7 +283,6 @@ function BlueprintForm({
       name: blueprint.name,
       description: blueprint.description ?? "",
       context: blueprint.context ?? "",
-      taskModelProviderId: blueprint.taskModelProviderId ?? null,
       memoryExtractionProviderId: blueprint.memoryExtractionProviderId ?? null,
       memoryEmbeddingProviderId: blueprint.memoryEmbeddingProviderId ?? null,
     }),
@@ -272,19 +296,11 @@ function BlueprintForm({
       ),
     retractableFields: RETRACTABLE_FIELDS,
     buildPayload: (data) => {
-      const items: BlueprintItem[] = [...selected].map((key) => {
-        const [resourceType, resourceId] = key.split(":");
-        return {
-          resourceType: resourceType as AttachmentResourceType,
-          resourceId,
-        };
-      });
       return {
         name: data.name,
         description: data.description || undefined,
-        items,
+        items: selectedItems,
         context: data.context || null,
-        taskModelProviderId: data.taskModelProviderId,
         memoryExtractionProviderId: data.memoryExtractionProviderId,
         memoryEmbeddingProviderId: data.memoryEmbeddingProviderId,
       };
@@ -317,8 +333,6 @@ function BlueprintForm({
     if (type === "provider" && !on) {
       setFormData((prev) => ({
         ...prev,
-        taskModelProviderId:
-          prev.taskModelProviderId === id ? null : prev.taskModelProviderId,
         memoryExtractionProviderId:
           prev.memoryExtractionProviderId === id
             ? null
@@ -376,8 +390,7 @@ function BlueprintForm({
 
       <h2 className="text-lg font-semibold mb-1">Shared resources</h2>
       <p className="text-sm text-muted-foreground mb-4">
-        Pick the shared resources this blueprint provisions. Applying it to a
-        workspace attaches each of these in one step.
+        Shared resources this Blueprint attaches when applied.
       </p>
 
       {RESOURCE_GROUPS.map((group) => (
@@ -395,18 +408,39 @@ function BlueprintForm({
         />
       ))}
 
+      {hasSelectedAgent && (alsoAttaches.length > 0 || needsFailed) && (
+        <section className="mb-6">
+          <h2 className="text-lg font-semibold mb-1">Also attaches</h2>
+          <p className="text-sm text-muted-foreground mb-3">
+            Needed by the Agents this Blueprint includes.
+          </p>
+          {needsFailed ? (
+            <ListError
+              error={needsError}
+              subject="resources the blueprint also attaches"
+              onRetry={() => void mutateNeeds()}
+            />
+          ) : (
+            <Card className="mb-4">
+              <CardContent>
+                <AttachmentNeedsList needs={alsoAttaches} />
+              </CardContent>
+            </Card>
+          )}
+        </section>
+      )}
+
       <h2 className="text-lg font-semibold mb-1">Workspace settings</h2>
       <p className="text-sm text-muted-foreground mb-4">
-        Optional settings applied to the workspace when this blueprint is
-        applied. Leave a setting unset to keep the workspace&apos;s existing
-        value.
+        Applied to the Workspace when this Blueprint is applied. Unset settings
+        keep their current value.
       </p>
 
       <FieldSet className="mb-6">
         <FieldGroup className="gap-4">
           <ExpandableTextarea
             id="context"
-            label="Default context"
+            label="About this Workspace"
             placeholder="Optional context for the workspace"
             value={formData.context}
             onChange={handleChange}
@@ -414,35 +448,12 @@ function BlueprintForm({
             className="!font-mono"
             maxLength={CONTEXT_MAX_LENGTH}
             error={validationErrors.context}
-            description="Additional context included in all chats in the workspace."
-          />
-
-          <ProviderPointerSelect
-            kind="task"
-            label="Task model provider"
-            noneLabel="Leave unset"
-            value={formData.taskModelProviderId}
-            onChange={(value) => setField("taskModelProviderId", value)}
-            disabled={isSubmitting}
-            disableWhenEmpty
-            error={validationErrors.taskModelProviderId}
-            providers={attachedProviders}
-            description={
-              <>
-                Provider used for generating chat titles. Attach a provider
-                under Shared resources to enable this.{" "}
-                <FieldWarning>
-                  Goes away in 5.0. From then, Chats are no longer titled by a
-                  model, and the Agent&apos;s own model writes Transcript
-                  summaries.
-                </FieldWarning>
-              </>
-            }
+            description="Sets the Workspace's About this Workspace field when applied."
           />
 
           <ProviderPointerSelect
             kind="memoryExtraction"
-            label="Memory extraction provider"
+            label="Memory extraction Provider"
             noneLabel="Leave unset"
             value={formData.memoryExtractionProviderId}
             onChange={(value) => setField("memoryExtractionProviderId", value)}
@@ -450,12 +461,12 @@ function BlueprintForm({
             disableWhenEmpty
             error={validationErrors.memoryExtractionProviderId}
             providers={attachedProviders}
-            description="Provider used to extract memories from conversations. Must be attached by this blueprint and expose a memory-extraction model."
+            description="Extracts memories from conversations. Must be attached by this Blueprint and have a memory extraction model."
           />
 
           <ProviderPointerSelect
             kind="embedding"
-            label="Memory embedding provider"
+            label="Memory embedding Provider"
             noneLabel="Leave unset"
             value={formData.memoryEmbeddingProviderId}
             onChange={(value) => setField("memoryEmbeddingProviderId", value)}
@@ -463,7 +474,7 @@ function BlueprintForm({
             disableWhenEmpty
             error={validationErrors.memoryEmbeddingProviderId}
             providers={attachedProviders}
-            description="Provider used for memory embeddings. Must be attached by this blueprint and expose an embedding model."
+            description="Creates memory embeddings. Must be attached by this Blueprint and have an embedding model."
           />
         </FieldGroup>
       </FieldSet>
@@ -495,7 +506,7 @@ function BlueprintForm({
         <BlueprintFormSkeleton className={classNames} editing={!!blueprintId} />
       }
       backHref={returnPath}
-      backLabel="Back to blueprints"
+      backLabel="Back to Blueprints"
     >
       {form}
     </DetailFormState>

@@ -145,11 +145,11 @@ export function CardGridSkeleton({
   cards = 4,
   media = false,
   titleBadges = [],
-  descriptionLines = 2,
+  singleColumn = false,
+  descriptionLines = singleColumn ? 1 : 2,
   extra,
   actions = <IconButtonSkeleton />,
   className,
-  singleColumn = false,
 }: CardSkeletonProps & { cards?: number; singleColumn?: boolean }) {
   return (
     <ul

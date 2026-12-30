@@ -1,9 +1,13 @@
 ---
-status: accepted-pending-implementation
-implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/milestone/2)
+status: accepted
 ---
 
 # Users talk to Agents, and a Session belongs to one Agent
+
+> **Update (2026-12-28): an Artifact links to its Session again.** Where the
+> consequences say an Artifact no longer links to its source conversation, read:
+> the Artifacts list and detail page offer **Open session**. Sessions can be
+> continued, so the link leads back to a conversation the User can pick up.
 
 > **Update (2026-12-25): Sessions can be continued.** After
 > [feedback on #2490](https://github.com/willdady/platypus/issues/2490), the rule
@@ -20,12 +24,6 @@ implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/miles
 > Session moves on (ADR-0060). The rest stands: the sidebar lists Agents and never
 > Sessions, every Session belongs to one Agent for good, and there is no
 > conversation without an Agent.
-
-> **In the code today.** Only the groundwork is built: an Artifact records the
-> Agent that made it (#2487). A User starts **Chats**, picks an
-> Agent or a bare Provider and model for each, can change that choice partway
-> through, and finds old Chats in a sidebar list. A **Sub-Agent** run is stored
-> only inside the parent message's tool part.
 
 A Chat list asks the User to manage conversations they rarely come back to, and
 makes the Agent a setting on a Chat rather than the thing they talk to. From 5.0
@@ -69,3 +67,31 @@ project does not have.
 
 - **How Sessions are remembered.** The intent is a summary per Session, private to its Agent, plus User facts shared across the Workspace, replacing daily summaries. That needs its own design and ADR.
 - **Background delegation** ([#1109](https://github.com/willdady/platypus/issues/1109)). A parent still waits for its delegate in 5.0.
+
+> **Update (2026-12-26): Delegation in the User's own Session runs in the background.**
+> Where this ADR says a parent still waits for its delegate, read: in the User's
+> own Session, delegating starts the Task in its own lifetime and the parent
+> carries on at once; the Task's result is saved to the parent's Inbox and joins
+> the running reply or the User's next Turn. Trigger runs and A2A Sessions still
+> wait for their Tasks and cancel them with the parent. The Session's kind
+> decides, never the model or a setting (#2598).
+
+> **Update (2026-12-30): A delegated task is a normal Turn.** Delegating sends a
+> message to a new Session of the Sub-Agent and runs a Turn there, whoever asked,
+> and that Turn has its own record. Whether the parent waits is unchanged. See
+> [ADR-0063](0063-delegating-is-sending-a-message-to-a-session.md).
+
+> **Update (2026-12-30): A parent can continue a delegated Session (#2712).**
+> Where this ADR says each delegated task gets its own Session, read: each new
+> task does. A follow-up or correction to the same work can go to the Session
+> that did it. The User still cannot reply there. See
+> [ADR-0063](0063-delegating-is-sending-a-message-to-a-session.md).
+
+> **Update (2026-12-30): built, with these differences.** Checked against the
+> code for 5.0. Everything above holds as its updates amend it, except:
+>
+> - There is no **History** page and no short list of recent Sessions. **Sessions with this agent**, a tray beside the conversation, lists every Session: the User's own under **Sessions**; Trigger runs, delegated tasks and A2A Sessions under **Automated**.
+> - The Tool set for reading any other Session is named **Sessions**, not Chats.
+> - A Session's label cannot be edited. A Trigger run's Session is labelled with its Trigger and start time instead of a first message.
+> - The suggestion to start a new Session appears after an hour of quiet, once the conversation fills half the model's context window, or half the text budget when the window is unknown.
+> - An archived Agent can be restored. Deleting its Workspace or Organization still deletes it.

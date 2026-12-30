@@ -48,11 +48,11 @@ describe("the first output", () => {
   const openers: Chunk[] = [
     { type: "text-start", id: "t1" },
     { type: "reasoning-start", id: "r1" },
-    { type: "tool-input-start", toolCallId: "c1", toolName: "memorySearch" },
+    { type: "tool-input-start", toolCallId: "c1", toolName: "getCurrentTime" },
     {
       type: "tool-input-available",
       toolCallId: "c1",
-      toolName: "memorySearch",
+      toolName: "getCurrentTime",
       input: {},
     },
   ];

@@ -112,28 +112,36 @@ async function renderInstall() {
 describe("SkillGithubInstall", () => {
   it("can't pick a Skill whose name is taken or that breaks a rule, and says why", async () => {
     await renderInstall();
-    expect(screen.getByRole("checkbox", { name: /taken/ })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: /taken/ })).toBeDisabled();
     expect(
       screen.getByText("A skill named taken already exists here."),
     ).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /broken/ })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: /broken/ })).toBeDisabled();
     expect(
       screen.getByText("Frontmatter is not valid YAML at line 3"),
     ).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /docx/ })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: /docx/ })).toBeEnabled();
   });
 
   it("warns about third-party scripts once a Skill needing a Sandbox is picked", async () => {
     await renderInstall();
-    fireEvent.click(screen.getByRole("checkbox", { name: /docx/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /docx/ }));
     expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: /pdf/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /pdf/ }));
     expect(screen.getByText(WARNING)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "warning",
+    );
+    const badge = screen.getByText("Needs Sandbox");
+    // why: the icon is decorative, so no accessible query sees it
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(badge.querySelector("svg")).toHaveClass("lucide-box");
   });
 
   it("installs the picked Skills at the previewed commit and shows how each went", async () => {
     await renderInstall();
-    fireEvent.click(screen.getByRole("checkbox", { name: /pdf/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /pdf/ }));
     fireEvent.click(screen.getByRole("button", { name: "Install 1 skill" }));
 
     await screen.findByRole("link", { name: "pdf" });
@@ -160,6 +168,36 @@ describe("SkillGithubInstall", () => {
     );
   });
 
+  it("tracks which action is running", async () => {
+    await renderInstall();
+    fireEvent.click(screen.getByRole("switch", { name: /docx/ }));
+
+    let resolvePreview!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url.endsWith("/preview")
+          ? new Promise<Response>((resolve) => {
+              resolvePreview = resolve;
+            })
+          : Promise.resolve(Response.json({ results: [] })),
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Find skills" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Finding..." }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Install 1 skill" }),
+    ).toBeDisabled();
+
+    resolvePreview(Response.json(PREVIEW));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Find skills" })).toBeEnabled(),
+    );
+  });
+
   it("picks no more Skills than one install takes", async () => {
     PREVIEW_OVERRIDE.skills = Array.from({ length: 51 }, (_, i) =>
       candidate(`skills/s${i}`),
@@ -169,7 +207,7 @@ describe("SkillGithubInstall", () => {
     expect(
       screen.getByRole("button", { name: "Install 50 skills" }),
     ).toBeEnabled();
-    expect(screen.getAllByRole("checkbox")[50]).toBeDisabled();
+    expect(screen.getAllByRole("switch")[50]).toBeDisabled();
   });
 
   it("explains instead when the Organization's gate shuts this Workspace out", () => {

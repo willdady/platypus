@@ -6,13 +6,16 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { skillCreateSchema } from "@platypus/schemas";
+import { skillCreateSchema, SKILL_NAME_MAX_LENGTH } from "@platypus/schemas";
 import { expectSentBodyToMatchSchema } from "@/test/test-utils";
 import {
   authMock,
+  authState,
   swrMock,
   resetFormHarness,
   setDataFor,
+  setError,
+  setLoading,
   setupUser,
   stubAcceptedSave,
   toastSuccess,
@@ -20,7 +23,11 @@ import {
 
 vi.mock("@/components/auth-provider", () => authMock);
 vi.mock("swr", () => swrMock);
-vi.mock("@/components/skill-bundle", () => ({ SkillBundleCard: () => null }));
+vi.mock("@/components/skill-bundle", () => ({
+  SkillBundleCard: ({ readOnly }: { readOnly?: boolean }) => (
+    <div data-testid="skill-bundle" data-readonly={String(Boolean(readOnly))} />
+  ),
+}));
 
 import { SkillForm } from "./skill-form";
 
@@ -45,6 +52,15 @@ describe("SkillForm form submission", () => {
   beforeEach(() => {
     resetFormHarness();
     setDataFor("/agents", { results: [] });
+  });
+
+  it("caps the Name field at the schema limit", () => {
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    expect(screen.getByLabelText("Name")).toHaveAttribute(
+      "maxlength",
+      String(SKILL_NAME_MAX_LENGTH),
+    );
   });
 
   it("saves on Enter in the Name field", async () => {
@@ -74,6 +90,26 @@ describe("SkillForm Agent choices", () => {
     resetFormHarness();
   });
 
+  it("keeps a hidden Workspace Agent in the Agent choices", () => {
+    setDataFor("/agents", {
+      results: [
+        {
+          id: "a1",
+          name: "Hidden Helper",
+          description: "",
+          scope: "workspace",
+          isHidden: true,
+        },
+      ],
+    });
+
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    expect(
+      screen.getByRole("switch", { name: /Hidden Helper/ }),
+    ).toBeInTheDocument();
+  });
+
   it("offers only Workspace Agents, not Shared Organization Agents", () => {
     setDataFor("/agents", {
       results: [
@@ -100,6 +136,51 @@ describe("SkillForm Agent choices", () => {
     expect(
       screen.queryByRole("switch", { name: /Shared Helper/ }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("SkillForm Agent read failure", () => {
+  beforeEach(() => {
+    resetFormHarness();
+  });
+
+  it("shows the Agents read failure with a retry instead of hiding the card", () => {
+    setDataFor("/agents", undefined);
+    setError(new Error("500"), "/agents");
+
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load agents/,
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+});
+
+describe("SkillForm loading", () => {
+  beforeEach(() => {
+    resetFormHarness();
+    setDataFor("/agents", { results: [] });
+  });
+
+  it("shows a Bundle card skeleton while loading an existing Skill", () => {
+    setLoading("/skills/s1");
+    render(<SkillForm orgId="o1" workspaceId="ws1" skillId="s1" />);
+
+    const loading = screen.getByLabelText("Loading skill");
+    /* eslint-disable testing-library/no-node-access */
+    expect(loading.querySelector("[data-slot='card']")).not.toBeNull();
+    /* eslint-enable testing-library/no-node-access */
+  });
+
+  it("shows no Bundle card skeleton while creating a Skill", () => {
+    setLoading("/agents");
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    const loading = screen.getByLabelText("Loading skill");
+    /* eslint-disable testing-library/no-node-access */
+    expect(loading.querySelector("[data-slot='card']")).toBeNull();
+    /* eslint-enable testing-library/no-node-access */
   });
 });
 
@@ -169,6 +250,75 @@ describe("SkillForm save feedback", () => {
     await waitFor(() =>
       expect(toastSuccess).toHaveBeenCalledWith("Skill deleted"),
     );
+  });
+});
+
+describe("SkillForm read-only", () => {
+  beforeEach(() => {
+    resetFormHarness();
+  });
+
+  function renderSharedSkill(overrides: Record<string, unknown> = {}) {
+    setDataFor("/skills/s1", {
+      id: "s1",
+      workspaceId: "ws1",
+      scope: "organization",
+      name: "shared-skill",
+      description: "A long enough description for the shared skill.",
+      body: "A long enough body for the shared skill.",
+      argumentHint: null,
+      disableModelInvocation: false,
+      agentIds: ["a1"],
+      files: [],
+      ...overrides,
+    });
+    setDataFor("/agents", {
+      results: [
+        { id: "a1", name: "Helper", description: "", scope: "workspace" },
+      ],
+    });
+    return render(<SkillForm orgId="o1" workspaceId="ws1" skillId="s1" />);
+  }
+
+  it("is read-only for a Shared Skill, including the Agent switches and bundle", async () => {
+    renderSharedSkill();
+
+    expect(await screen.findByDisplayValue("shared-skill")).toBeInTheDocument();
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Organization settings" }),
+    ).toHaveAttribute("href", "/o1/settings/skills/s1");
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("Description")).toBeDisabled();
+    expect(screen.getByLabelText("Body")).toBeDisabled();
+    expect(screen.getByLabelText("Argument hint")).toBeDisabled();
+    expect(
+      screen.getByRole("switch", { name: "User-invocable only" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("switch", { name: /Helper/ })).toBeDisabled();
+    expect(screen.getByTestId("skill-bundle")).toHaveAttribute(
+      "data-readonly",
+      "true",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Update" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Delete/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("tells a Workspace Owner only an Organization admin can edit a Shared Skill", async () => {
+    authState.actor = "workspace-owner";
+    renderSharedSkill();
+
+    expect(await screen.findByDisplayValue("shared-skill")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Only an Organization admin can edit it/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Organization settings" }),
+    ).not.toBeInTheDocument();
   });
 });
 

@@ -6,11 +6,10 @@ import Link from "next/link";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useAuth } from "@/components/auth-provider";
 import {
+  canConfigureWorkspaceResource,
   canManageOrgSharedResource,
   canManageSharedResource,
-  type DelegatableResourceType,
 } from "@/lib/authorization";
-import { useCanConfigureWorkspaceResource } from "@/hooks/use-can-configure-workspace-resource";
 import { writeEntity, type Scope } from "@/lib/api-write";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import {
@@ -30,7 +29,7 @@ import {
   AttachmentCount,
   ManageAttachmentsDialog,
   SharedWithBadge,
-  UnattachedWarning,
+  UnattachedWarningLine,
 } from "./manage-sharing";
 import { RowActionsMenu } from "./row-actions-menu";
 import { Button } from "./ui/button";
@@ -65,7 +64,7 @@ export type ResourceListLabels = {
 
 export type ResourceListConfig = {
   readonly entity: string;
-  readonly resourceType: DelegatableResourceType;
+  readonly resourceType: "provider" | "mcp";
   readonly settingsKey: "providers" | "mcp";
   readonly labels: ResourceListLabels;
   readonly secondLine: "providerType" | "url";
@@ -81,10 +80,14 @@ export function ResourceList({
   workspaceId?: string;
   config: ResourceListConfig;
 }) {
-  const { actor } = useAuth();
-  const canConfigureInWorkspace = useCanConfigureWorkspaceResource(
-    config.resourceType,
-  );
+  const { actor, workspaceDelegation } = useAuth();
+  const canConfigureInWorkspace =
+    config.resourceType === "mcp" &&
+    canConfigureWorkspaceResource(
+      actor,
+      "mcp",
+      workspaceDelegation?.mcpSelfManagement === true,
+    );
   const [resourceToManage, setResourceToManage] =
     useState<ScopedResource | null>(null);
 
@@ -146,7 +149,13 @@ export function ResourceList({
           label={config.labels.attach}
           resources={resources}
           onAttached={mutate}
+          variant={resources.length ? "outline" : "default"}
         />
+      )}
+      {config.resourceType === "provider" && canAttach && workspaceId && (
+        <Button variant="outline" asChild>
+          <Link href={orgSettingsRoot}>Manage providers</Link>
+        </Button>
       )}
     </>
   );
@@ -175,7 +184,9 @@ export function ResourceList({
           <>
             <CardGridSkeleton
               singleColumn
-              titleBadges={workspaceId ? ["w-24"] : []}
+              titleBadges={
+                config.resourceType === "mcp" && workspaceId ? ["w-24"] : []
+              }
               descriptionLines={1}
               extra={
                 canManageAttachments && (
@@ -196,16 +207,17 @@ export function ResourceList({
           <EmptyState
             orgId={orgId}
             workspaceId={workspaceId}
-            canManage={canManage}
+            canManage={canManage || canAttach}
             action={canManage || canAttach ? actions : undefined}
           />
         }
         descriptionLines={1}
-        href={(resource) => settingsHref(resource.id)}
-        isShared={isShared}
+        href={(resource) =>
+          isShared(resource) ? undefined : settingsHref(resource.id)
+        }
         badges={(resource) =>
-          !workspaceId &&
-          resource.scope === "organization" && <OrganizationBadge />
+          config.resourceType === "mcp" &&
+          isShared(resource) && <OrganizationBadge />
         }
         meta={(resource) =>
           canManageAttachments && (
@@ -265,7 +277,9 @@ export function ResourceList({
             {(count) =>
               card({
                 className: count === 0 ? "border-warning" : undefined,
-                meta: count === 0 && <UnattachedWarning />,
+                meta: canManageAttachments && (
+                  <UnattachedWarningLine count={count} />
+                ),
               })
             }
           </AttachmentCount>

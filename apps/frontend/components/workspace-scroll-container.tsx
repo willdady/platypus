@@ -105,11 +105,11 @@ export function WorkspaceScrollContainer({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // why: pull-to-refresh's overscroll hides the input when the keyboard opens
-  const isChatRoute = /\/chat(\/|$)/.test(pathname);
+  const isAgentSessionRoute = /\/sessions(\/|$)/.test(pathname);
 
-  useBackScrollRestore(scrollRef, pathname, !isChatRoute);
+  useBackScrollRestore(scrollRef, pathname, !isAgentSessionRoute);
 
-  if (isChatRoute) {
+  if (isAgentSessionRoute) {
     return (
       <div data-testid="workspace-scroll-container" className={CONTENT_CLASSES}>
         {children}

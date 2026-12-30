@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ArchivedBadge } from "@/components/archived-badge";
 import { DisabledBadge } from "@/components/disabled-badge";
 import { EmptyCard } from "@/components/empty-card";
 import { Network } from "lucide-react";
@@ -17,7 +18,7 @@ import { useScopedList } from "@/hooks/use-scoped-list";
 import type { Serialized } from "@/lib/api-write";
 import type { OrgA2aEndpoint } from "@platypus/schemas";
 import { formatDate } from "@/lib/format-date";
-import { TokenCells, TokenTime } from "@/components/bearer-token";
+import { TokenCells, TokenDate } from "@/components/bearer-token";
 import { TableList } from "@/components/table-list";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import {
@@ -67,7 +68,7 @@ export function OrgA2aEndpointsList({ orgId }: { orgId: string }) {
           <EmptyCard
             icon={<Network />}
             title="No A2A endpoints configured"
-            description="No workspace in this organization has an A2A endpoint."
+            description="A2A endpoints let outside agents and apps talk to an Agent in a Workspace. A Workspace Owner creates one in Workspace settings."
           />
         }
         isEmpty={endpoints.length === 0}
@@ -88,11 +89,22 @@ export function OrgA2aEndpointsList({ orgId }: { orgId: string }) {
                 <TableRow>
                   <TableCell>
                     <div className="flex flex-col">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{endpoint.name}</span>
+                      <div className="flex max-w-52 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span
+                          className="truncate font-medium"
+                          title={endpoint.name}
+                        >
+                          {endpoint.name}
+                        </span>
                         {!endpoint.enabled && <DisabledBadge />}
+                        {endpoint.agentArchived && (
+                          <ArchivedBadge label="Agent archived" />
+                        )}
                       </div>
-                      <span className="text-xs text-muted-foreground">
+                      <span
+                        className="max-w-52 truncate text-xs text-muted-foreground"
+                        title={endpoint.agentName}
+                      >
                         Agent: {endpoint.agentName}
                       </span>
                     </div>
@@ -116,12 +128,14 @@ export function OrgA2aEndpointsList({ orgId }: { orgId: string }) {
                 {endpoint.tokens.map((token) => (
                   <TableRow key={token.id}>
                     <TableCell className="pl-8">
-                      <span className="text-muted-foreground">Token: </span>
-                      {token.name}
+                      <div className="max-w-48 truncate" title={token.name}>
+                        <span className="text-muted-foreground">Token: </span>
+                        {token.name}
+                      </div>
                     </TableCell>
                     <TableCell />
                     <TableCell>
-                      <TokenTime value={token.createdAt} />
+                      <TokenDate value={token.createdAt} />
                     </TableCell>
                     <TokenCells token={token} />
                     <TableCell className="text-right">
@@ -146,7 +160,7 @@ export function OrgA2aEndpointsList({ orgId }: { orgId: string }) {
         description={
           revoke.target?.token
             ? `Calls with the token "${revoke.target.token.name}" are refused from now on, and ${owner} gets a notification. The endpoint's other tokens keep working, and the owner can issue a new token.`
-            : `The endpoint "${revoke.target?.endpoint.name}" is deleted with all of its tokens, so its URL stops working. Its chats are kept, and ${owner} gets a notification. To stop the workspace having endpoints for good, change the organization's A2A setting.`
+            : `The endpoint "${revoke.target?.endpoint.name}" is deleted with all of its tokens, so its URL stops working. Its sessions are kept, and ${owner} gets a notification. To stop the workspace having endpoints for good, change the organization's A2A setting.`
         }
         confirmLabel={revoke.target?.token ? "Revoke token" : "Revoke endpoint"}
         confirmVariant="destructive"

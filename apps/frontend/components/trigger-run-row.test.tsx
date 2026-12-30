@@ -1,11 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import type { TriggerRunWithTrigger } from "@platypus/schemas";
-import {
-  TriggerRunRow,
-  triggerRunDetailHref,
-  RUN_WARNINGS_LABEL,
-} from "./trigger-run-row";
+import { TriggerRunRow, triggerRunDetailHref } from "./trigger-run-row";
+import { StatusIcon, RUN_WARNINGS_LABEL } from "./trigger-run-parts";
 import { openDropdownMenu } from "@/test/test-utils";
 import type { Serialized } from "@/lib/api-write";
 
@@ -113,7 +110,7 @@ describe("TriggerRunRow", () => {
       expect(menuItems()).toEqual(["Edit trigger", "Copy run id"]);
     });
 
-    it("adds View trigger's runs on the run's own page", async () => {
+    it("adds View trigger's runs on the run's own page, with no View session", async () => {
       render(
         <TriggerRunRow
           run={run()}
@@ -130,12 +127,32 @@ describe("TriggerRunRow", () => {
         "Copy run id",
       ]);
       expect(
+        screen.queryByRole("menuitem", { name: "View session" }),
+      ).not.toBeInTheDocument();
+      expect(
         screen.getByRole("menuitem", { name: "View trigger's runs" }),
       ).toHaveAttribute(
         "href",
         "/org-1/workspace/ws-1/trigger-runs?triggerId=trigger-1",
       );
     });
+
+    it.each(["pending", "suppressed"] as const)(
+      "offers no View session for a %s run",
+      async (status) => {
+        render(
+          <TriggerRunRow
+            run={run({ status })}
+            orgId="org-1"
+            workspaceId="ws-1"
+            linkToDetail={false}
+          />,
+        );
+        await openDropdownMenu();
+
+        expect(menuItems()).not.toContain("View session");
+      },
+    );
 
     it("does not open the run when the menu is opened or used", async () => {
       const onRowClick = vi.fn();
@@ -191,6 +208,37 @@ describe("TriggerRunRow", () => {
 
     expect(screen.getByText("Cancelled")).toBeInTheDocument();
     expect(screen.queryByText("Failed")).not.toBeInTheDocument();
+  });
+
+  it("uses the success badge for a successful run", () => {
+    render(<TriggerRunRow run={run()} orgId="org-1" workspaceId="ws-1" />);
+
+    expect(screen.getByText("Success")).toHaveClass(
+      "bg-success/10",
+      "text-success-foreground",
+    );
+  });
+
+  it("uses a neutral badge and icon for a suppressed firing", () => {
+    render(
+      <TriggerRunRow
+        run={run({ status: "suppressed" })}
+        orgId="org-1"
+        workspaceId="ws-1"
+      />,
+    );
+
+    const badge = screen.getByText("Suppressed");
+    expect(badge).toHaveClass("bg-secondary", "text-secondary-foreground");
+    // why: the status icon is decorative, so no accessible query sees it
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(badge.querySelector("svg")).not.toHaveClass("mr-1", "size-3");
+
+    render(<StatusIcon status="suppressed" />);
+    const icon = screen.getByRole("img", { name: "Suppressed" });
+    // why: the icon is decorative, so no accessible query sees it
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(icon.querySelector("svg")).toHaveClass("text-muted-foreground");
   });
 
   it("formats the elapsed time the way the run's timeline does", () => {

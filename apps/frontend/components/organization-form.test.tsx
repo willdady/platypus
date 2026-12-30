@@ -37,7 +37,7 @@ describe("OrganizationForm record read", () => {
 
     expect(screen.getByText("Couldn't load organization")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Back to organization" }),
+      screen.getByRole("link", { name: "Back to Organization" }),
     ).toHaveAttribute("href", "/org1");
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
   });
@@ -47,7 +47,9 @@ describe("OrganizationForm record read", () => {
     render(<OrganizationForm orgId="org1" />);
 
     expect(screen.getByLabelText("Name")).toHaveValue("Acme");
-    expect(screen.getByDisplayValue("We make anvils")).toBeInTheDocument();
+    expect(screen.getByLabelText("About this Organization")).toHaveValue(
+      "We make anvils",
+    );
   });
 
   it("renders the create form without waiting on a read", () => {

@@ -6,9 +6,10 @@ import {
   detachResource,
   scopedUrl,
   attachmentsEntity,
-  chatListEntity,
+  agentSessionListEntity,
   triggerListEntity,
   matchesCollection,
+  matchesCollectionList,
   organizationEntity,
   type Serialized,
 } from "./api-write";
@@ -30,7 +31,6 @@ const providerBody = {
   apiMode: "chat" as const,
   searchSource: "none",
   modelIds: [{ id: "gpt-4o" }],
-  taskModelId: "gpt-4o",
   memoryExtractionModelId: "gpt-4o",
 };
 
@@ -249,19 +249,35 @@ describe("scopedUrl — the read-side path shape", () => {
 });
 
 describe("the query-parameterized key builders", () => {
-  it("makes the parameterless chat list key a prefix of every variant of it", () => {
-    const prefix = scopedUrl(BACKEND_URL, chatListEntity(), {
+  it("makes the parameterless Session list key a prefix of every variant of it", () => {
+    const prefix = scopedUrl(BACKEND_URL, agentSessionListEntity(), {
       orgId: "org1",
       workspaceId: "ws1",
     });
-    const searched = scopedUrl(
+    const limited = scopedUrl(
       BACKEND_URL,
-      chatListEntity({ limit: 100, search: "hello there" }),
-      { orgId: "org1", workspaceId: "ws1" },
+      agentSessionListEntity({ limit: 100 }),
+      {
+        orgId: "org1",
+        workspaceId: "ws1",
+      },
     );
-    expect(searched.startsWith(prefix)).toBe(true);
-    expect(searched).toContain("limit=100");
-    expect(searched).toContain("search=hello+there");
+    expect(limited.startsWith(prefix)).toBe(true);
+    expect(limited).toContain("limit=100");
+  });
+
+  it("builds the Session list's filtered key with every supplied filter", () => {
+    expect(
+      agentSessionListEntity({
+        agentId: "a1",
+        kind: "interactive",
+        status: "running",
+        limit: 100,
+        offset: 20,
+      }),
+    ).toBe(
+      "sessions?agentId=a1&kind=interactive&status=running&limit=100&offset=20",
+    );
   });
 
   it("makes the parameterless trigger list key a prefix of its includeFired variant", () => {
@@ -308,9 +324,41 @@ describe("the query-parameterized key builders", () => {
     expect(matchesCollection(null, BACKEND_URL, "triggers", scope)).toBe(false);
   });
 
+  it("matches list keys with or without a query string, never an item key", () => {
+    const scope = { orgId: "org1", workspaceId: "ws1" };
+    const base =
+      "http://localhost:4000/organizations/org1/workspaces/ws1/sessions";
+
+    expect(matchesCollectionList(base, BACKEND_URL, "sessions", scope)).toBe(
+      true,
+    );
+    expect(
+      matchesCollectionList(
+        `${base}?agentId=a1&kind=interactive`,
+        BACKEND_URL,
+        "sessions",
+        scope,
+      ),
+    ).toBe(true);
+    expect(
+      matchesCollectionList(`${base}/s1`, BACKEND_URL, "sessions", scope),
+    ).toBe(false);
+    expect(
+      matchesCollectionList(
+        "http://localhost:4000/organizations/org1/workspaces/ws1/agents",
+        BACKEND_URL,
+        "sessions",
+        scope,
+      ),
+    ).toBe(false);
+  });
+
   it("spells the attachments key the same for every surface that asks", () => {
     expect(attachmentsEntity("skill", "s1")).toBe(
       "attachments?resourceType=skill&resourceId=s1",
+    );
+    expect(attachmentsEntity("agent", "a1", { includeMissing: true })).toBe(
+      "attachments?resourceType=agent&resourceId=a1&includeMissing=true",
     );
   });
 

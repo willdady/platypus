@@ -4,26 +4,26 @@ import {
   Field,
   FieldDescription,
   FieldError,
-  FieldLabel,
   FieldTitle,
 } from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
+import {
+  SwitchOption,
+  EVENT_TRIGGER_EVENT_GROUPS,
+  EventSwitches,
+} from "@/components/event-switches";
 import { SelectItem } from "@/components/ui/select";
 import { FormSelectField } from "@/components/form-select-field";
+import { ReadErrorAlert } from "@/components/read-error-alert";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useEffect, useState } from "react";
 import {
-  eventTriggerEventSchema,
   type EventTriggerEvent,
   type KanbanBoard,
   type KanbanBoardState,
 } from "@platypus/schemas";
 import type { TriggerFieldsProps } from "@/components/trigger-form";
 import { toggleInList } from "@/lib/toggle-in-list";
-
-// why: webhook-only trigger_run.* events are not subscribable
-const AVAILABLE_EVENTS = eventTriggerEventSchema.options;
 
 // why: mirrors kanban.ts changedCardFields; bookkeeping fields never appear
 const CHANGED_FIELD_OPTIONS = [
@@ -59,11 +59,23 @@ function TriggerEventFields({
     saved?.filters?.changedFields || [],
   );
 
-  const { results: boards } = useScopedList<KanbanBoard>("boards", scope);
-  const { data: boardStateData } = useScopedSWR<KanbanBoardState>(
+  const {
+    data: boardsData,
+    results: boards,
+    error: boardsError,
+    mutate: mutateBoards,
+  } = useScopedList<KanbanBoard>("boards", scope);
+  const boardsFailed = Boolean(boardsError && !boardsData);
+
+  const {
+    data: boardStateData,
+    error: boardStateError,
+    mutate: mutateBoardState,
+  } = useScopedSWR<KanbanBoardState>(
     `boards/${filterBoardId}/state`,
     filterBoardId ? scope : null,
   );
+  const columnsFailed = Boolean(boardStateError && !boardStateData);
   const columns = boardStateData?.columns || [];
 
   useEffect(() => {
@@ -124,63 +136,72 @@ function TriggerEventFields({
     <>
       <Field aria-labelledby="trigger-events-label">
         <FieldTitle id="trigger-events-label">Events</FieldTitle>
-        <FieldDescription>
-          Select the events that will trigger this agent.
-        </FieldDescription>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
-          {AVAILABLE_EVENTS.map((event) => (
-            <Field key={event} orientation="horizontal">
-              <Switch
-                id={`event-${event}`}
-                checked={selectedEvents.includes(event)}
-                onCheckedChange={() => handleEventToggle(event)}
-                disabled={disabled}
-              />
-              <FieldLabel htmlFor={`event-${event}`}>{event}</FieldLabel>
-            </Field>
-          ))}
-        </div>
+        <FieldDescription>Events that trigger this Agent.</FieldDescription>
+        <EventSwitches
+          groups={EVENT_TRIGGER_EVENT_GROUPS}
+          selected={selectedEvents}
+          onToggle={handleEventToggle}
+          disabled={disabled}
+        />
         {errors.config && <FieldError>{errors.config}</FieldError>}
       </Field>
 
       {selectedEvents.some((e) => e.startsWith("card.")) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <FormSelectField
-            label="Only cards in this Board"
-            name="trigger-filter-board"
-            value={filterBoardId || "__all__"}
-            onValueChange={(value) => {
-              setFilterBoardId(value === "__all__" ? "" : value);
-              setFilterColumnId("");
-            }}
-            placeholder="All boards"
-            disabled={disabled}
-          >
-            <SelectItem value="__all__">All boards</SelectItem>
-            {boards.map((board) => (
-              <SelectItem key={board.id} value={board.id}>
-                {board.name}
-              </SelectItem>
-            ))}
-          </FormSelectField>
-          {filterBoardId && (
+          <div className="flex flex-col gap-2">
             <FormSelectField
-              label="Only cards in this Column"
-              name="trigger-filter-column"
-              value={filterColumnId || "__all__"}
-              onValueChange={(value) =>
-                setFilterColumnId(value === "__all__" ? "" : value)
-              }
-              placeholder="All columns"
+              label="Only cards in this Board"
+              name="trigger-filter-board"
+              value={filterBoardId || "__all__"}
+              onValueChange={(value) => {
+                setFilterBoardId(value === "__all__" ? "" : value);
+                setFilterColumnId("");
+              }}
+              placeholder="All boards"
               disabled={disabled}
             >
-              <SelectItem value="__all__">All columns</SelectItem>
-              {columns.map((col) => (
-                <SelectItem key={col.id} value={col.id}>
-                  {col.name}
+              <SelectItem value="__all__">All boards</SelectItem>
+              {boards.map((board) => (
+                <SelectItem key={board.id} value={board.id}>
+                  {board.name}
                 </SelectItem>
               ))}
             </FormSelectField>
+            {boardsFailed && (
+              <ReadErrorAlert
+                error={boardsError}
+                subject="boards"
+                onRetry={() => void mutateBoards()}
+              />
+            )}
+          </div>
+          {filterBoardId && (
+            <div className="flex flex-col gap-2">
+              <FormSelectField
+                label="Only cards in this Column"
+                name="trigger-filter-column"
+                value={filterColumnId || "__all__"}
+                onValueChange={(value) =>
+                  setFilterColumnId(value === "__all__" ? "" : value)
+                }
+                placeholder="All columns"
+                disabled={disabled}
+              >
+                <SelectItem value="__all__">All columns</SelectItem>
+                {columns.map((col) => (
+                  <SelectItem key={col.id} value={col.id}>
+                    {col.name}
+                  </SelectItem>
+                ))}
+              </FormSelectField>
+              {columnsFailed && (
+                <ReadErrorAlert
+                  error={boardStateError}
+                  subject="columns"
+                  onRetry={() => void mutateBoardState()}
+                />
+              )}
+            </div>
           )}
         </div>
       )}
@@ -188,26 +209,23 @@ function TriggerEventFields({
       {selectedEvents.includes("card.updated") && (
         <Field aria-labelledby="trigger-changed-fields-label">
           <FieldTitle id="trigger-changed-fields-label">
-            Only when these fields change (card.updated)
+            Only when these fields change (Card updated)
           </FieldTitle>
           <FieldDescription>
-            Only fire on a card update when one of these fields actually
-            changed. Leave all off to fire on any change. Other selected events
-            are unaffected — to fire on a column change, select card.moved.
+            Run on Card updated only when one of these fields changes. Leave all
+            off to run on any change. Other events aren&apos;t affected; for
+            column changes, select Card moved.
           </FieldDescription>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-2">
             {CHANGED_FIELD_OPTIONS.map((field) => (
-              <Field key={field.value} orientation="horizontal">
-                <Switch
-                  id={`changed-field-${field.value}`}
-                  checked={filterChangedFields.includes(field.value)}
-                  onCheckedChange={() => handleChangedFieldToggle(field.value)}
-                  disabled={disabled}
-                />
-                <FieldLabel htmlFor={`changed-field-${field.value}`}>
-                  {field.label}
-                </FieldLabel>
-              </Field>
+              <SwitchOption
+                key={field.value}
+                id={`changed-field-${field.value}`}
+                label={field.label}
+                checked={filterChangedFields.includes(field.value)}
+                onToggle={() => handleChangedFieldToggle(field.value)}
+                disabled={disabled}
+              />
             ))}
           </div>
         </Field>

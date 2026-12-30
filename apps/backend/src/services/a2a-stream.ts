@@ -8,7 +8,11 @@ import {
   TaskNotFoundError,
   UnsupportedOperationError,
 } from "@a2a-js/sdk/errors";
-import { startA2aTurn, takeFollowerSlot, type A2aCaller } from "./a2a-task.ts";
+import {
+  serializeStartA2aTurn,
+  takeFollowerSlot,
+  type A2aCaller,
+} from "./a2a-task.ts";
 import {
   findA2aTask,
   isTerminal,
@@ -126,7 +130,7 @@ export async function* streamA2aMessage(
   caller: A2aCaller,
   params: SendMessageRequest,
 ): AsyncGenerator<StreamResponse> {
-  const { task, events: started } = await startA2aTurn(caller, params);
+  const { task, events: started } = await serializeStartA2aTurn(caller, params);
   // why: subscribed before the read, or an event published between them is missed
   const events = started ?? a2aTaskEvents.subscribe(task.id);
   let release: (() => void) | undefined;

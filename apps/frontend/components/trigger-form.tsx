@@ -10,6 +10,8 @@ import { FormAdvancedSection } from "@/components/form-advanced-section";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
+import { NoAgentsEmptyState } from "@/components/no-agents-empty-state";
+import { ReadErrorAlert } from "@/components/read-error-alert";
 import {
   CollapsibleSkeleton,
   FieldSkeleton,
@@ -43,9 +45,11 @@ import {
 import {
   gateAdmits,
   triggerTypeSchema,
+  TRIGGER_DESCRIPTION_MAX_LENGTH,
   TRIGGER_INSTRUCTION_MAX_LENGTH,
   TRIGGER_MAX_RUNS_TO_KEEP_MAX,
   TRIGGER_MAX_RUNS_TO_KEEP_MIN,
+  TRIGGER_NAME_MAX_LENGTH,
 } from "@platypus/schemas";
 import type { FormErrors } from "@/lib/form-errors";
 import { workspaceRoutes } from "@/lib/routes";
@@ -53,6 +57,8 @@ import { type Serialized } from "@/lib/api-write";
 import { TRIGGER_TYPE_LABELS } from "@/components/trigger-list";
 import { useOrganization } from "@/hooks/use-organization";
 import { useWorkspace } from "@/hooks/use-workspace";
+import { useAuth } from "@/components/auth-provider";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
 
 const INSTRUCTION_PLACEHOLDERS: Record<TriggerType, string> = {
   cron: "Generate a daily report of...",
@@ -61,11 +67,11 @@ const INSTRUCTION_PLACEHOLDERS: Record<TriggerType, string> = {
 };
 
 const INSTRUCTION_DESCRIPTIONS: Record<TriggerType, string> = {
-  cron: "The message sent to the agent each time this trigger runs",
+  cron: "Message sent to the Agent on each run.",
   event:
-    "The message sent to the agent when the event occurs. Event data is included automatically.",
+    "Message sent to the Agent when the event fires. Event data is added automatically.",
   inbound:
-    "The message sent to the agent on each call. The call's inputs appear above it with their descriptions, so refer to them by name.",
+    "Message sent to the Agent on each call. The call's inputs are added above it, so refer to them by name.",
 };
 
 export type SavedTrigger = {
@@ -94,6 +100,7 @@ export type TriggerFieldsProps = {
   clearErrors: (...ids: string[]) => void;
   onChange: (fields: TriggerTypeFields) => void;
   mutateRecord: () => Promise<unknown>;
+  readOnly?: boolean;
 };
 
 const TRIGGER_TYPE_FIELDS = {
@@ -120,7 +127,6 @@ type TriggerFormData = {
   instruction: string;
   enabled: boolean;
   maxRunsToKeep: number;
-  search: boolean;
   includeMemories: boolean;
   extractMemories: boolean;
 };
@@ -145,10 +151,7 @@ function TriggerFormSkeleton({ editing }: { editing: boolean }) {
             <FieldSkeleton className="flex-1" />
           </div>
           <FieldSkeleton />
-          <SwitchRowSkeleton />
-          <FieldSkeleton className="w-1/2" description={1} />
-          <SwitchRowSkeleton />
-          <SwitchRowSkeleton />
+          {editing && <SwitchRowSkeleton />}
           <CollapsibleSkeleton />
         </FormSkeletonGroup>
       </FormSkeletonSet>
@@ -167,11 +170,17 @@ function TriggerForm({
   triggerId?: string;
 }) {
   const scope = { orgId, workspaceId };
+  const { ownsWorkspace } = useAuth();
+  const readOnly = !ownsWorkspace;
 
-  const { results: agents, isLoading: agentsLoading } = useScopedList<Agent>(
-    "agents",
-    scope,
-  );
+  const {
+    data: agentsData,
+    results: agents,
+    error: agentsError,
+    isLoading: agentsLoading,
+    mutate: mutateAgents,
+  } = useScopedList<Agent>("agents", scope);
+  const agentsFailed = Boolean(agentsError && !agentsData);
   // why: derived, not written into the form, so a revalidated list can't overwrite the pick
   const defaultAgentId = triggerId ? "" : (agents[0]?.id ?? "");
 
@@ -223,7 +232,6 @@ function TriggerForm({
       instruction: "",
       enabled: true,
       maxRunsToKeep: 10,
-      search: false,
       includeMemories: false,
       extractMemories: false,
     },
@@ -237,7 +245,6 @@ function TriggerForm({
       instruction: trigger.instruction,
       enabled: trigger.enabled,
       maxRunsToKeep: trigger.maxRunsToKeep,
-      search: trigger.search ?? false,
       includeMemories: trigger.includeMemories ?? false,
       extractMemories: trigger.extractMemories ?? false,
     }),
@@ -252,7 +259,6 @@ function TriggerForm({
         instruction: data.instruction,
         enabled: data.enabled,
         maxRunsToKeep: data.maxRunsToKeep,
-        search: data.search,
         includeMemories: data.includeMemories,
         extractMemories: data.extractMemories,
       };
@@ -291,7 +297,7 @@ function TriggerForm({
       if (selectedFields?.onSaved?.(saved)) return;
       router.push(workspaceRoutes(orgId, workspaceId).root);
     },
-    failureMessage: "Error saving trigger",
+    failureMessage: "Failed to save trigger",
   });
 
   const filterListsLoading = useEventFilterListsLoading(trigger, scope);
@@ -306,7 +312,7 @@ function TriggerForm({
 
   const typeFieldsValid = selectedFields?.valid ?? false;
 
-  const scheduleLocked = isSubmitting || !!trigger?.firedAt;
+  const scheduleLocked = isSubmitting || readOnly || !!trigger?.firedAt;
   const gateClosed =
     organization !== undefined &&
     (organization.inboundTriggerGate !== "selected" ||
@@ -326,17 +332,23 @@ function TriggerForm({
         void submit();
       }}
     >
+      {readOnly && (
+        <ReadOnlyAlert>
+          Only the Workspace Owner can create or edit Triggers in this
+          Workspace.
+        </ReadOnlyAlert>
+      )}
       <FieldSet className="mb-6">
         <FieldGroup>
           <FormSelectField
-            label="Trigger Type"
+            label="Trigger type"
             name="trigger-type"
             value={triggerType}
             onValueChange={(value) => {
               const parsed = triggerTypeSchema.safeParse(value);
               if (parsed.success) setTriggerType(parsed.data);
             }}
-            disabled={isSubmitting || !!triggerId}
+            disabled={isSubmitting || readOnly || !!triggerId}
           >
             {Object.entries(TRIGGER_TYPE_LABELS).map(([value, label]) => (
               <SelectItem key={value} value={value}>
@@ -364,8 +376,9 @@ function TriggerForm({
                 placeholder="Daily report generation"
                 value={formData.name}
                 onChange={toFieldChange("name")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.name}
+                maxLength={TRIGGER_NAME_MAX_LENGTH}
                 initialFocus
               />
 
@@ -375,8 +388,9 @@ function TriggerForm({
                 placeholder="Optional description..."
                 value={formData.description}
                 onChange={toFieldChange("description")}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 error={validationErrors.description}
+                maxLength={TRIGGER_DESCRIPTION_MAX_LENGTH}
               />
 
               <FormSelectField
@@ -384,7 +398,7 @@ function TriggerForm({
                 name="agentId"
                 value={formData.agentId || defaultAgentId}
                 onValueChange={(value) => setField("agentId", value)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 placeholder="Select an agent"
                 error={validationErrors.agentId}
               >
@@ -396,13 +410,21 @@ function TriggerForm({
                 ))}
               </FormSelectField>
 
+              {agentsFailed && (
+                <ReadErrorAlert
+                  error={agentsError}
+                  subject="agents"
+                  onRetry={() => void mutateAgents()}
+                />
+              )}
+
               <ExpandableTextarea
                 id="instruction"
                 label="Instruction"
                 placeholder={INSTRUCTION_PLACEHOLDERS[triggerType]}
                 value={formData.instruction}
                 onChange={handleChange}
-                disabled={isSubmitting}
+                disabled={isSubmitting || readOnly}
                 maxLength={TRIGGER_INSTRUCTION_MAX_LENGTH}
                 error={validationErrors.instruction}
                 description={INSTRUCTION_DESCRIPTIONS[triggerType]}
@@ -416,7 +438,8 @@ function TriggerForm({
               active={type === triggerType && !inboundBlocked}
               trigger={trigger}
               scope={scope}
-              disabled={isSubmitting}
+              disabled={isSubmitting || readOnly}
+              readOnly={readOnly}
               errors={validationErrors}
               clearErrors={clearErrors}
               onChange={reportTypeFields}
@@ -426,52 +449,48 @@ function TriggerForm({
 
           {!inboundBlocked && (
             <>
-              <FormTextField
-                className="w-1/2"
-                label="Max Runs to Keep"
-                name="maxRunsToKeep"
-                type="number"
-                min={TRIGGER_MAX_RUNS_TO_KEEP_MIN}
-                max={TRIGGER_MAX_RUNS_TO_KEEP_MAX}
-                value={String(formData.maxRunsToKeep)}
-                onChange={(value) => setNumberField("maxRunsToKeep", value)}
-                disabled={isSubmitting}
-                error={validationErrors.maxRunsToKeep}
-                description="Minimum number of recent run records to keep; older ones are pruned"
-              />
+              {triggerId && (
+                <FormSwitchField
+                  name="enabled"
+                  label="Enabled"
+                  description={
+                    triggerType === "inbound"
+                      ? "Accept calls; disabled Triggers refuse them."
+                      : "Run this Trigger automatically."
+                  }
+                  checked={formData.enabled}
+                  onCheckedChange={(checked) =>
+                    setFormData((prev) => ({ ...prev, enabled: checked }))
+                  }
+                  disabled={scheduleLocked}
+                />
+              )}
 
-              <FormSwitchField
-                name="search"
-                label="Web Search"
-                description="Web search on the resolved provider — its built-in tool, or a Web-search backend selected on it"
-                checked={formData.search}
-                onCheckedChange={(checked) =>
-                  setFormData((prev) => ({ ...prev, search: checked }))
-                }
-                disabled={isSubmitting}
-              />
-
-              <FormSwitchField
-                name="enabled"
-                label="Enabled"
-                description={
-                  triggerType === "inbound"
-                    ? "Trigger accepts calls. A disabled one refuses them."
-                    : "Trigger will run automatically"
-                }
-                checked={formData.enabled}
-                onCheckedChange={(checked) =>
-                  setFormData((prev) => ({ ...prev, enabled: checked }))
-                }
-                disabled={scheduleLocked}
-              />
-
-              <FormAdvancedSection>
+              <FormAdvancedSection
+                hasError={Boolean(
+                  validationErrors.maxRunsToKeep ||
+                  validationErrors.includeMemories ||
+                  validationErrors.extractMemories,
+                )}
+              >
+                <FormTextField
+                  className="w-1/2"
+                  label="Max runs to keep"
+                  name="maxRunsToKeep"
+                  type="number"
+                  min={TRIGGER_MAX_RUNS_TO_KEEP_MIN}
+                  max={TRIGGER_MAX_RUNS_TO_KEEP_MAX}
+                  value={String(formData.maxRunsToKeep)}
+                  onChange={(value) => setNumberField("maxRunsToKeep", value)}
+                  disabled={isSubmitting || readOnly}
+                  error={validationErrors.maxRunsToKeep}
+                  description="Minimum recent runs to keep; older ones are pruned."
+                />
                 <FormSwitchField
                   className="pt-2"
                   name="includeMemories"
-                  label="Include Memories"
-                  description="Add your recent memory summaries to this trigger's system prompt. Off by default, so a run isn't influenced by chat activity unrelated to it."
+                  label="Include memories"
+                  description="Give runs your User facts and the Agent's recent Session recaps, and let it search and open its past Sessions."
                   checked={formData.includeMemories}
                   onCheckedChange={(checked) =>
                     setFormData((prev) => ({
@@ -479,13 +498,13 @@ function TriggerForm({
                       includeMemories: checked,
                     }))
                   }
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || readOnly}
                 />
                 <FormSwitchField
                   className="pt-2"
                   name="extractMemories"
-                  label="Extract Memories"
-                  description="Let this trigger's runs feed your memories. Off by default, since a run carries no preferences of yours."
+                  label="Extract memories"
+                  description="Write a recap of each run for the Agent to find later. Runs never create User facts."
                   checked={formData.extractMemories}
                   onCheckedChange={(checked) =>
                     setFormData((prev) => ({
@@ -493,7 +512,7 @@ function TriggerForm({
                       extractMemories: checked,
                     }))
                   }
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || readOnly}
                 />
               </FormAdvancedSection>
             </>
@@ -501,17 +520,19 @@ function TriggerForm({
         </FieldGroup>
       </FieldSet>
 
-      <FormFooterButtons
-        type="submit"
-        submitText={triggerId ? "Update" : "Save"}
-        pending={isSubmitting}
-        submitDisabled={
-          isSubmitting || !canSubmit || !typeFieldsValid || inboundBlocked
-        }
-        deleteVisible={!!triggerId}
-        deleteDisabled={isSubmitting}
-        onDelete={openDeleteDialog}
-      />
+      {!readOnly && (
+        <FormFooterButtons
+          type="submit"
+          submitText={triggerId ? "Update" : "Save"}
+          pending={isSubmitting}
+          submitDisabled={
+            isSubmitting || !canSubmit || !typeFieldsValid || inboundBlocked
+          }
+          deleteVisible={!!triggerId}
+          deleteDisabled={isSubmitting}
+          onDelete={openDeleteDialog}
+        />
+      )}
 
       <DeleteConfirmDialog
         noun="trigger"
@@ -528,9 +549,17 @@ function TriggerForm({
       subject="trigger"
       skeleton={<TriggerFormSkeleton editing={!!triggerId} />}
       backHref={workspaceRoutes(orgId, workspaceId).root}
-      backLabel="Back to workspace"
+      backLabel="Back to Workspace"
     >
-      {form}
+      {!triggerId && !readOnly && agentsData && agents.length === 0 ? (
+        <NoAgentsEmptyState
+          orgId={orgId}
+          workspaceId={workspaceId}
+          description="A trigger runs an agent automatically, so create an agent first."
+        />
+      ) : (
+        form
+      )}
     </DetailFormState>
   );
 }

@@ -27,7 +27,6 @@ import {
 } from "../utils/abort-race.ts";
 import {
   guardedCloser,
-  guardedSessionDispose,
   runCloser,
   type Closer,
   type CoreCloserRegistrar,
@@ -43,8 +42,15 @@ import {
   type ToolOwner,
   type ToolSetContext,
 } from "./index.ts";
+import { createTimeTools } from "./time.ts";
 
 type McpRow = typeof mcpTable.$inferSelect;
+
+// why: tools core adds outside a Tool set show no toolSetId to a gate, but a collision log still names core
+const CORE_TURN_TOOLS_OWNER: ToolOwner = {
+  toolSetId: "core",
+  plugin: CORE_BUILTIN_OWNER,
+};
 
 export const LAST_KNOWN_LISTING_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -73,7 +79,7 @@ export type ToolSessionScope = Omit<
   "agentId" | "registerCloser"
 >;
 
-// why: chat-execution opens the session beside the search backend in one Promise.all
+// why: turn-execution opens the session beside the search backend in one Promise.all
 export const deferCloserRegistrar =
   (session: Promise<ToolSession>): CoreCloserRegistrar =>
   (close, attribution) => {
@@ -187,17 +193,12 @@ export type ToolSession = {
   readOnlyToolNames: ReadonlySet<string>;
   gateScope: ToolGateScope;
   unloadedToolSets: readonly UnloadedToolSet[];
-  nest: (
-    agent: ToolSessionAgent,
-    textBudgetChars?: number,
-  ) => Promise<ToolSession>;
   registerCloser: CoreCloserRegistrar;
   dispose: () => Promise<void>;
 };
 
 export type ToolSessionOptions = {
   signal?: AbortSignal;
-  withheldToolSetIds: readonly string[];
   interactive: boolean;
 };
 
@@ -209,7 +210,7 @@ export const openToolSession = async (
   queries: ToolSessionQueries,
   options: ToolSessionOptions,
 ): Promise<ToolSession> => {
-  const { signal, withheldToolSetIds, interactive } = options;
+  const { signal, interactive } = options;
   const tools: Record<string, Tool> = {};
   const owners = new Map<string, ToolOwner>();
   const readOnlyToolNames = new Set<string>();
@@ -237,16 +238,24 @@ export const openToolSession = async (
     closers.push(guardedCloser(close, attribution));
   };
 
-  const claim = (incoming: Record<string, Tool>, owner: ToolOwner): void => {
-    const fresh = Object.fromEntries(
+  const freshTools = (incoming: Record<string, Tool>): Record<string, Tool> =>
+    Object.fromEntries(
       Object.entries(incoming).filter(
         ([name, tool]) => !isSameSharedTool(tools[name], tool),
       ),
     );
-    reportToolNameCollisions(fresh, owners, owner);
+
+  // why: a null owner records no Tool set for the tool, for a gate that asks where it came from
+  const claim = (
+    incoming: Record<string, Tool>,
+    owner: ToolOwner | null,
+  ): void => {
+    const fresh = freshTools(incoming);
+    reportToolNameCollisions(fresh, owners, owner ?? CORE_TURN_TOOLS_OWNER);
     for (const [name, tool] of Object.entries(fresh)) {
       tools[name] = tool;
-      owners.set(name, owner);
+      if (owner) owners.set(name, owner);
+      else owners.delete(name);
     }
   };
 
@@ -518,9 +527,7 @@ export const openToolSession = async (
       registerCloser,
     };
     const resolutions = await Promise.all(
-      agent.toolSetIds
-        .filter((toolSetId) => !withheldToolSetIds.includes(toolSetId))
-        .map((toolSetId) => resolveSafely(toolSetId, context)),
+      agent.toolSetIds.map((toolSetId) => resolveSafely(toolSetId, context)),
     );
     try {
       for (const resolution of resolutions) merge(resolution);
@@ -528,31 +535,9 @@ export const openToolSession = async (
       await dispose();
       throw error;
     }
+    claim(createTimeTools(scope.timezone), null);
     if (!interactive) delete tools[DOWNLOAD_TOOL_NAME];
   }
-
-  const nest: ToolSession["nest"] = async (nestedAgent, textBudgetChars) => {
-    const child = await openToolSession(
-      { ...scope, textBudgetChars: textBudgetChars ?? scope.textBudgetChars },
-      nestedAgent,
-      queries,
-      {
-        ...options,
-        interactive: false,
-      },
-    );
-    if (disposed) {
-      await child.dispose();
-      return {
-        ...child,
-        tools: {},
-        readOnlyToolNames: new Set(),
-        unloadedToolSets: [],
-      };
-    }
-    closers.push(guardedSessionDispose(child));
-    return child;
-  };
 
   return {
     tools,
@@ -568,7 +553,6 @@ export const openToolSession = async (
       readOnlyHints,
     },
     unloadedToolSets,
-    nest,
     registerCloser,
     dispose,
   };

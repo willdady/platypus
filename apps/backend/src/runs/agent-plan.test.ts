@@ -12,10 +12,7 @@ import {
   type GenerationPlanQueries,
 } from "./agent-plan.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
-import {
-  DEFAULT_AGENT_MAX_STEPS,
-  DEFAULT_DIRECT_MAX_STEPS,
-} from "@platypus/schemas";
+import { DEFAULT_AGENT_MAX_STEPS } from "@platypus/schemas";
 import type { ProviderRow } from "../services/provider-write.ts";
 import { makeProviderRow } from "../services/provider-row.test-fixtures.ts";
 
@@ -23,13 +20,11 @@ const baseProvider = makeProviderRow({
   id: "p1",
   name: "Test",
   organizationId: "org-1",
-  workspaceId: "ws-1",
   providerType: "OpenAI",
   modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
   apiKey: "sk-test",
   apiMode: "chat",
   searchSource: "native",
-  taskModelId: "gpt-4",
   memoryExtractionModelId: "gpt-4",
 });
 
@@ -40,14 +35,9 @@ const scope = {
 };
 
 const queriesWith = (providers: ProviderRow[]): GenerationPlanQueries => ({
-  getProvider: (id, orgId, workspaceId) =>
+  getProvider: (id, orgId, _workspaceId) =>
     Promise.resolve(
-      providers.find(
-        (p) =>
-          p.id === id &&
-          p.organizationId === orgId &&
-          p.workspaceId === workspaceId,
-      ) ?? null,
+      providers.find((p) => p.id === id && p.organizationId === orgId) ?? null,
     ),
 });
 
@@ -59,22 +49,19 @@ describe("resolveGenerationPlan", () => {
   it("throws NotFoundError when the Provider does not exist", async () => {
     await expect(
       resolveGenerationPlan(
-        { providerId: "missing", modelId: "gpt-4" },
+        { agent: { providerId: "missing", modelId: "gpt-4" } },
         scope,
         queriesWith([]),
       ),
     ).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  it.each([
-    ["another Workspace", { workspaceId: "ws-2" }],
-    ["another Organization", { organizationId: "org-2" }],
-  ])(
+  it.each([["another Organization", { organizationId: "org-2" }]])(
     "throws NotFoundError for a Provider that belongs to %s",
     async (_label, owner) => {
       await expect(
         resolveGenerationPlan(
-          { providerId: "p1", modelId: "gpt-4" },
+          { agent: { providerId: "p1", modelId: "gpt-4" } },
           scope,
           queriesWith([{ ...baseProvider, ...owner }]),
         ),
@@ -92,7 +79,7 @@ describe("resolveGenerationPlan", () => {
     "throws ValidationError when %s does not resolve on the Provider",
     async (modelId, message) => {
       const result = resolveGenerationPlan(
-        { providerId: "p1", modelId },
+        { agent: { providerId: "p1", modelId } },
         scope,
         queriesWith([baseProvider]),
       );
@@ -100,50 +87,6 @@ describe("resolveGenerationPlan", () => {
       await expect(result).rejects.toThrow(message);
     },
   );
-
-  it("resolves a direct Provider+model selection to the Direct step ceiling", async () => {
-    const { plan, resolvedModelId, modelReference } =
-      await resolveGenerationPlan(
-        { providerId: "p1", modelId: "gpt-4" },
-        scope,
-        queriesWith([baseProvider]),
-      );
-
-    expect(plan.maxSteps).toBe(DEFAULT_DIRECT_MAX_STEPS);
-    expect(resolvedModelId).toBe("gpt-4");
-    expect(modelReference).toBe("gpt-4");
-  });
-
-  it("forwards a direct selection's own step ceiling over the Direct default", async () => {
-    const { plan } = await resolveGenerationPlan(
-      { providerId: "p1", modelId: "gpt-4", maxSteps: 25 },
-      scope,
-      queriesWith([baseProvider]),
-    );
-
-    expect(plan.maxSteps).toBe(25);
-  });
-
-  it("resolves a direct selection's null step ceiling to the Direct default", async () => {
-    const { plan } = await resolveGenerationPlan(
-      { providerId: "p1", modelId: "gpt-4", maxSteps: null },
-      scope,
-      queriesWith([baseProvider]),
-    );
-
-    expect(plan.maxSteps).toBe(DEFAULT_DIRECT_MAX_STEPS);
-  });
-
-  it("forwards a direct selection's own sampling overrides, treating unset as absent", async () => {
-    const { plan } = await resolveGenerationPlan(
-      { providerId: "p1", modelId: "gpt-4", temperature: 0.2, topP: undefined },
-      scope,
-      queriesWith([baseProvider]),
-    );
-
-    expect(plan.temperature).toBe(0.2);
-    expect(plan).not.toHaveProperty("topP");
-  });
 
   it("falls back to the default step ceiling when an Agent declares none", async () => {
     const { plan } = await resolveGenerationPlan(

@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 type ExpandableTextareaProps = {
   id: string;
-  label?: string;
+  label: string;
   error?: string;
   description?: React.ReactNode;
   expandable?: boolean;
@@ -83,18 +83,14 @@ function ExpandableTextarea({
     </Button>
   );
 
-  const title = label || "Full Screen Editor";
-
   return (
     <>
       <Field data-invalid={!!error}>
         <div className="relative w-full group flex flex-col">
-          {label && (
-            <div className="flex justify-between items-center mb-2">
-              <FieldLabel htmlFor={id}>{label}</FieldLabel>
-              {expandButton}
-            </div>
-          )}
+          <div className="flex justify-between items-center mb-2">
+            <FieldLabel htmlFor={id}>{label}</FieldLabel>
+            {expandButton}
+          </div>
           <div className="w-full relative">
             <Textarea
               className={cn("resize-none min-h-16 max-h-[15em]", className)}
@@ -106,11 +102,6 @@ function ExpandableTextarea({
               aria-invalid={!!error}
               aria-describedby={ids.describedBy}
             />
-            {!label && expandButton && (
-              <div className="absolute top-2 right-2 flex gap-1">
-                {expandButton}
-              </div>
-            )}
             {renderCounter(value)}
           </div>
         </div>
@@ -136,7 +127,7 @@ function ExpandableTextarea({
           >
             <div className="flex justify-between items-center mb-2">
               <DialogTitle className="text-sm font-medium text-muted-foreground">
-                {title}
+                {label}
               </DialogTitle>
               <DialogClose asChild>
                 <Button
@@ -170,7 +161,7 @@ function ExpandableTextarea({
                   value={draftValue}
                   onChange={(e) => setDraftValue(e.target.value)}
                   id={id ? `${id}-expanded` : undefined}
-                  aria-label={title}
+                  aria-label={label}
                   {...props}
                   aria-invalid={!!error}
                   aria-describedby={ids.describedBy}

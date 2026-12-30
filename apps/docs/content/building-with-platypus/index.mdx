@@ -1,6 +1,6 @@
 ---
 title: Building with Platypus
-description: The Workspace Owner's guide — use a Chat, configure an Agent, give it tools and Skills, and put it to work with Triggers and Boards.
+description: The Workspace Owner's guide — use a Session, configure an Agent, give it tools and Skills, and put it to work with Triggers and Boards.
 ---
 
 import { Callout } from "nextra/components";
@@ -27,20 +27,25 @@ A Workspace cannot run an Agent until it can reach a model. That means a
 **Provider** — a configured connection to OpenAI, Anthropic, Google, Bedrock,
 OpenRouter, or any OpenAI-compatible endpoint of your own.
 
-Providers carry credentials, so by default an **Org Admin** creates them; a
-Workspace Owner can only manage their own where an Org Admin has switched that on.
+Providers carry credentials, so only an **Org Admin** can create, edit, test,
+delete, attach or detach one. A Workspace can use only the Providers an Org
+Admin attaches to it; its Owner can pick their models but never manage one.
 
 <Callout type="warning">
   A Workspace with no Provider shows **No providers configured** in place of the
-  Workspace home, and **New chat** is greyed out. That is this, not a bug. If
-  you can manage Providers here, click **Add provider** on that card; otherwise
-  ask an Org Admin, or see [Providers](/administering#providers-come-first) if
-  that's you.
+  Workspace home. That is this, not a bug. Ask an Org Admin to attach one — an
+  Org Admin can do it from **Workspace settings → Providers**, or create one
+  under **Organization settings → Providers** — see
+  [Providers](/administering#providers-come-first) if that's you.
 </Callout>
 
 ## Then, in this order
 
-1. **[Chat](/building-with-platypus/chat)** — the screen you'll spend the most
+Every Session belongs to an Agent. In a new Workspace, click **Create agent**
+on the Workspace home first — see
+[Create an Agent](/building-with-platypus/agents#create-an-agent).
+
+1. **[Sessions](/building-with-platypus/sessions)** — the screen you'll spend the most
    time in. Worth reading even if it looks self-explanatory: File parts, web
    search, voice, per-message editing, and what happens when you close the tab
    mid-run.

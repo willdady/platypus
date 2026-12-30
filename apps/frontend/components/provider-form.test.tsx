@@ -15,7 +15,6 @@ import {
 } from "@platypus/schemas";
 import {
   authMock,
-  authState,
   swrMock,
   setData,
   setDataFor,
@@ -51,7 +50,6 @@ function renderEditForm(
     apiKey: "sk-test",
     apiMode: "responses",
     modelIds,
-    taskModelId: "gpt-4o",
     memoryExtractionModelId: "gpt-4o",
     ...overrides,
   });
@@ -81,7 +79,9 @@ function openAddDialog() {
 }
 
 function openEditDialog(id: string) {
-  fireEvent.click(screen.getByRole("button", { name: `Edit model ${id}` }));
+  fireEvent.click(
+    within(modelCard(id)).getByRole("button", { name: "Edit model" }),
+  );
   return screen.getByRole("dialog", { name: "Edit model" });
 }
 
@@ -89,6 +89,10 @@ function type(dialog: HTMLElement, label: string, value: string) {
   fireEvent.change(within(dialog).getByLabelText(label), {
     target: { value },
   });
+}
+
+async function chooseContextWindow(dialog: HTMLElement, option: string) {
+  await selectOption(within(dialog).getByLabelText("Context window"), option);
 }
 
 function savedProviderBody(fetchMock: ReturnType<typeof vi.fn>) {
@@ -114,25 +118,25 @@ beforeEach(() => {
 describe("ProviderForm form submission", () => {
   beforeEach(() => resetFormHarness());
 
-  it("shows a Shared Bedrock Provider's Base URL when its API key is redacted", () => {
+  it("shows an existing Bedrock Provider's Base URL for an Org Admin to edit", () => {
     setData({
       id: "p1",
-      name: "Shared Bedrock",
+      name: "Bedrock",
       scope: "organization",
       providerType: "Bedrock",
-      apiKeySet: { configured: true },
+      apiKey: "sk-test",
       region: "us-east-1",
       baseUrl: "https://proxy.example",
       searchSource: "none",
       modelIds: [],
     });
 
-    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
+    render(<ProviderForm orgId="org1" providerId="p1" />);
 
     const url = screen.getByLabelText("Base URL");
     expect(url).toHaveValue("https://proxy.example");
-    expect(url).toBeDisabled();
-    expect(screen.getByLabelText("API Key")).toHaveValue("");
+    expect(url).toBeEnabled();
+    expect(screen.getByLabelText("API key")).toHaveValue("sk-test");
   });
 
   it("saves a Bedrock Provider without an API key or custom Base URL", async () => {
@@ -160,6 +164,24 @@ describe("ProviderForm form submission", () => {
     expect(payload).not.toHaveProperty("baseUrl");
   });
 
+  it("has no Embedding dimensions field and saves an existing Provider without error", async () => {
+    const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], {
+      embeddingModelId: "text-embedding-3-small",
+    });
+
+    expect(
+      screen.queryByLabelText("Embedding dimensions"),
+    ).not.toBeInTheDocument();
+
+    save();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(savedProviderBody(fetchMock)).toMatchObject({
+      embeddingModelId: "text-embedding-3-small",
+    });
+  });
+
   it("saves on Enter in the Name field", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
@@ -172,38 +194,36 @@ describe("ProviderForm form submission", () => {
     expect(savedProviderBody(fetchMock)).toMatchObject({ name: "Local" });
   });
 
-  it("creates a Provider with a model and its background model pointers", async () => {
+  it("creates a Provider with a model and its memory extraction pointer", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     render(<ProviderForm orgId="org1" />);
 
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Local" },
     });
-    fireEvent.change(screen.getByLabelText("API Key"), {
+    fireEvent.change(screen.getByLabelText("API key"), {
       target: { value: "sk-test" },
     });
     const dialog = openAddDialog();
     type(dialog, "Model ID", "gpt-4o");
+    await chooseContextWindow(dialog, "Not sure");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
-    await selectOption(screen.getByLabelText("Task Model"), "gpt-4o");
     await selectOption(
-      screen.getByLabelText("Memory Extraction Model"),
+      screen.getByLabelText("Memory extraction model"),
       "gpt-4o",
     );
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(
-      expectSentBodyToMatchSchema(fetchMock, providerCreateSchema),
-    ).toMatchObject({
+    const body = expectSentBodyToMatchSchema(fetchMock, providerCreateSchema);
+    expect(body).toMatchObject({
       name: "Local",
       apiKey: "sk-test",
       modelIds: [{ id: "gpt-4o" }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
-      taskModelSettings: null,
       memoryExtractionModelSettings: null,
     });
+    expect(body).not.toHaveProperty("taskModelSettings");
   });
 });
 
@@ -221,14 +241,17 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
   it("offers the Provider's models and flags a stored id that is not one", async () => {
     renderEditForm(models, { memoryExtractionModelId: "retired-model" });
 
-    const memory = await screen.findByLabelText("Memory Extraction Model");
+    const memory = await screen.findByLabelText("Memory extraction model");
     expect(memory).toHaveTextContent("retired-model (not in the model list)");
     expect(
       screen.getByText(/retired-model is not in this provider's model list/),
     ).toBeInTheDocument();
 
-    await selectOption(screen.getByLabelText("Task Model"), "gpt-4o-mini");
-    expect(screen.getByLabelText("Task Model")).toHaveTextContent(
+    await selectOption(
+      screen.getByLabelText("Memory extraction model"),
+      "gpt-4o-mini",
+    );
+    expect(screen.getByLabelText("Memory extraction model")).toHaveTextContent(
       "gpt-4o-mini",
     );
   });
@@ -250,33 +273,38 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
 
   it("clears a chosen model back to None, saving an empty id", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
-    renderEditForm(models, { taskModelId: "gpt-4o" });
+    renderEditForm(models, { memoryExtractionModelId: "gpt-4o" });
 
-    await selectOption(await screen.findByLabelText("Task Model"), "None");
+    await selectOption(
+      await screen.findByLabelText("Memory extraction model"),
+      "None",
+    );
     expect(
-      screen.getByRole("button", { name: "Task Model settings" }),
+      screen.getByRole("button", { name: "Memory extraction model settings" }),
     ).toBeDisabled();
     save();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(savedProviderBody(fetchMock)).toMatchObject({ taskModelId: "" });
+    expect(savedProviderBody(fetchMock)).toMatchObject({
+      memoryExtractionModelId: "",
+    });
   });
 
   it("disables Settings until a model is chosen", () => {
     render(<ProviderForm orgId="org1" />);
     expect(
-      screen.getByRole("button", { name: "Task Model settings" }),
+      screen.getByRole("button", { name: "Memory extraction model settings" }),
     ).toBeDisabled();
   });
 
   it("saves the dialog's fields as the block, and loads them back", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderEditForm(models, {
-      taskModelSettings: { temperature: 0.2 },
+      memoryExtractionModelSettings: { temperature: 0.2 },
     });
-    await screen.findByLabelText("Task Model");
+    await screen.findByLabelText("Memory extraction model");
 
-    const dialog = openSettings("Task Model");
+    const dialog = openSettings("Memory extraction model");
     expect(
       screen.getByText(
         "Leave a field empty to send nothing and use the model's own default.",
@@ -289,32 +317,33 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(savedProviderBody(fetchMock)).toMatchObject({
-      taskModelSettings: { temperature: 0.2, seed: 7 },
-      memoryExtractionModelSettings: null,
+      memoryExtractionModelSettings: { temperature: 0.2, seed: 7 },
     });
   });
 
   it("stores a block emptied in the dialog as no block", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
-    renderEditForm(models, { taskModelSettings: { temperature: 0.2 } });
-    await screen.findByLabelText("Task Model");
+    renderEditForm(models, {
+      memoryExtractionModelSettings: { temperature: 0.2 },
+    });
+    await screen.findByLabelText("Memory extraction model");
 
-    const dialog = openSettings("Task Model");
+    const dialog = openSettings("Memory extraction model");
     type(dialog, "Temperature", "");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     save();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(savedProviderBody(fetchMock)).toMatchObject({
-      taskModelSettings: null,
+      memoryExtractionModelSettings: null,
     });
   });
 
   it("shows a validation error inline and keeps the dialog open", async () => {
     renderEditForm(models);
-    await screen.findByLabelText("Task Model");
+    await screen.findByLabelText("Memory extraction model");
 
-    const dialog = openSettings("Task Model");
+    const dialog = openSettings("Memory extraction model");
     type(dialog, "Top-p", "2");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
@@ -323,6 +352,35 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
       "true",
     );
     expect(screen.getByRole("dialog")).toBe(dialog);
+  });
+
+  it("asks before discarding edits in the model settings dialog", async () => {
+    renderEditForm(models, {
+      memoryExtractionModelId: "gpt-4o",
+      memoryExtractionModelSettings: { temperature: 0.2 },
+    });
+    await screen.findByLabelText("Memory extraction model");
+
+    const dialog = openSettings("Memory extraction model");
+    type(dialog, "Temperature", "0.7");
+    fireEvent.keyDown(within(dialog).getByLabelText("Temperature"), {
+      key: "Escape",
+    });
+
+    expect(screen.getByText("Discard unsaved changes?")).toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(
+      screen.queryByText("Discard unsaved changes?"),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Temperature")).toHaveValue(0.7);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(unload()).toBe(false);
   });
 
   it("shows Thinking only where the model's Reasoning map declares it", async () => {
@@ -339,20 +397,23 @@ describe("ProviderForm Job settings (ADR-0045)", () => {
       ],
       {
         apiMode: "chat",
-        taskModelId: "qwen",
-        memoryExtractionModelId: "plain",
+        memoryExtractionModelId: "qwen",
       },
     );
-    await screen.findByLabelText("Task Model");
+    await screen.findByLabelText("Memory extraction model");
 
-    const task = openSettings("Task Model");
-    expect(within(task).getByLabelText("Thinking")).toBeInTheDocument();
-    expect(within(task).queryByLabelText("Effort")).not.toBeInTheDocument();
-    fireEvent.click(within(task).getByRole("button", { name: "Cancel" }));
+    const qwen = openSettings("Memory extraction model");
+    expect(within(qwen).getByLabelText("Thinking")).toBeInTheDocument();
+    expect(within(qwen).queryByLabelText("Effort")).not.toBeInTheDocument();
+    fireEvent.click(within(qwen).getByRole("button", { name: "Cancel" }));
 
-    const memory = openSettings("Memory Extraction Model");
-    expect(within(memory).queryByLabelText("Thinking")).not.toBeInTheDocument();
-    expect(within(memory).getByLabelText("Temperature")).toBeInTheDocument();
+    await selectOption(
+      screen.getByLabelText("Memory extraction model"),
+      "plain",
+    );
+    const plain = openSettings("Memory extraction model");
+    expect(within(plain).queryByLabelText("Thinking")).not.toBeInTheDocument();
+    expect(within(plain).getByLabelText("Temperature")).toBeInTheDocument();
   });
 });
 
@@ -364,16 +425,14 @@ describe("ProviderForm save feedback", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Local" },
     });
-    fireEvent.change(screen.getByLabelText("API Key"), {
+    fireEvent.change(screen.getByLabelText("API key"), {
       target: { value: "sk-test" },
     });
     const dialog = openAddDialog();
     type(dialog, "Model ID", "gpt-4o");
+    await chooseContextWindow(dialog, "Not sure");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
-    fireEvent.change(screen.getByLabelText("Task Model"), {
-      target: { value: "gpt-4o" },
-    });
-    fireEvent.change(screen.getByLabelText("Memory Extraction Model"), {
+    fireEvent.change(screen.getByLabelText("Memory extraction model"), {
       target: { value: "gpt-4o" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -442,7 +501,7 @@ describe("ProviderForm API key", () => {
   it("masks the key and reveals it on demand", () => {
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
 
-    const input = screen.getByLabelText("API Key");
+    const input = screen.getByLabelText("API key");
     expect(input).toHaveAttribute("type", "password");
 
     fireEvent.click(screen.getByRole("button", { name: "Show API key" }));
@@ -456,7 +515,7 @@ describe("ProviderForm API key", () => {
     save();
 
     expect(await screen.findByText("API key is required")).toBeVisible();
-    const input = screen.getByLabelText("API Key");
+    const input = screen.getByLabelText("API key");
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription("API key is required");
   });
@@ -500,7 +559,8 @@ describe("ProviderForm model cards", () => {
     expect(full).not.toHaveTextContent("Max text characters per file");
 
     const bare = modelCard("o3");
-    expect(bare).not.toHaveTextContent("Context window");
+    expect(full).not.toHaveTextContent("Context window not set");
+    expect(bare).toHaveTextContent("Context window not set");
     expect(bare).not.toHaveTextContent("Native file types");
     expect(bare).not.toHaveTextContent("Max output tokens");
   });
@@ -511,6 +571,20 @@ describe("ProviderForm model cards", () => {
     ]);
 
     expect(modelCard("qwen")).toHaveTextContent("Context window: 131,072");
+  });
+
+  it("shows a Reasoning map indicator on a model card", () => {
+    renderEditForm([
+      {
+        id: "reasoner",
+        passthroughFileTypes: [],
+        reasoning: { thinking: { on: { think: true }, off: { think: false } } },
+      },
+      { id: "plain", passthroughFileTypes: [] },
+    ]);
+
+    expect(modelCard("reasoner")).toHaveTextContent("Reasoning map");
+    expect(modelCard("plain")).not.toHaveTextContent("Reasoning map");
   });
 
   it("shows No models yet. for an empty list", () => {
@@ -527,7 +601,7 @@ describe("ProviderForm model cards", () => {
     ]);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove model gpt-4o" }),
+      within(modelCard("gpt-4o")).getByRole("button", { name: "Remove model" }),
     );
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -551,34 +625,6 @@ describe("ProviderForm model cards", () => {
     expect(savedModelIds(fetchMock)).toEqual([
       { id: "gpt-4o", passthroughFileTypes: [], contextWindow: 200000 },
     ]);
-  });
-
-  it("offers no Edit, Remove or Add model on a read-only provider", () => {
-    setData({
-      id: "p1",
-      name: "Shared",
-      providerType: "OpenAI",
-      apiMode: "responses",
-      scope: "organization",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
-      memoryExtractionModelId: "gpt-4o",
-    });
-    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
-
-    expect(modelCard("gpt-4o")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Edit model gpt-4o" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Remove model gpt-4o" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Test model gpt-4o" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Add model" }),
-    ).not.toBeInTheDocument();
   });
 });
 
@@ -607,6 +653,7 @@ describe("ProviderForm model dialog", () => {
     ).not.toBeInTheDocument();
 
     type(dialog, "Model ID", "o3");
+    await chooseContextWindow(dialog, "128k");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -616,7 +663,7 @@ describe("ProviderForm model dialog", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(savedModelIds(fetchMock)).toEqual([
       { id: "gpt-4o", passthroughFileTypes: [] },
-      { id: "o3", passthroughFileTypes: [] },
+      { id: "o3", passthroughFileTypes: [], contextWindow: 128000 },
     ]);
   });
 
@@ -668,14 +715,14 @@ describe("ProviderForm model dialog", () => {
     ]);
   });
 
-  it("carries the task and memory pointers along when their model is renamed", async () => {
+  it("carries the memory pointer along when its model is renamed", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderEditForm(
       [
         { id: "gpt-4o", passthroughFileTypes: [] },
         { id: "o3", passthroughFileTypes: [] },
       ],
-      { taskModelId: "gpt-4o", memoryExtractionModelId: "o3" },
+      { memoryExtractionModelId: "gpt-4o" },
     );
 
     const dialog = openEditDialog("gpt-4o");
@@ -685,8 +732,7 @@ describe("ProviderForm model dialog", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(savedProviderBody(fetchMock)).toMatchObject({
-      taskModelId: "gpt-5",
-      memoryExtractionModelId: "o3",
+      memoryExtractionModelId: "gpt-5",
     });
   });
 
@@ -699,7 +745,6 @@ describe("ProviderForm model dialog", () => {
       apiKey: "sk-test",
       apiMode: "responses",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
     });
     render(<ProviderForm orgId="org1" providerId="p1" />);
@@ -739,7 +784,7 @@ describe("ProviderForm model dialog", () => {
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Remove model gpt-4o" }),
+      within(modelCard("gpt-4o")).getByRole("button", { name: "Remove model" }),
     );
 
     expect(unload()).toBe(true);
@@ -772,19 +817,40 @@ describe("ProviderForm model dialog", () => {
           key: "Escape",
         }),
     ],
-  ])("discards the dialog's edits on %s, with no prompt", (_, close) => {
+  ])("asks before discarding the dialog's edits on %s", (_, close) => {
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
 
     const dialog = openEditDialog("gpt-4o");
     type(dialog, "Model ID", "changed");
     close(dialog);
 
+    expect(screen.getByText("Discard unsaved changes?")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Model ID")).toHaveValue("changed");
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(
+      screen.queryByText("Discard unsaved changes?"),
+    ).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Model ID")).toHaveValue("changed");
+
+    close(dialog);
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(modelCard("gpt-4o")).toBeInTheDocument();
+    expect(unload()).toBe(false);
+  });
+
+  it("closes the dialog without a prompt when nothing changed", () => {
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
+
+    const dialog = openEditDialog("gpt-4o");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(
       screen.queryByText("Discard unsaved changes?"),
     ).not.toBeInTheDocument();
-    expect(modelCard("gpt-4o")).toBeInTheDocument();
-    expect(unload()).toBe(false);
   });
 
   it("blocks Add on an empty Model ID and stages nothing", () => {
@@ -799,6 +865,41 @@ describe("ProviderForm model dialog", () => {
       "true",
     );
     expect(screen.getByText("No models yet.")).toBeInTheDocument();
+  });
+
+  it("blocks Add until a Context window or Not sure is chosen", async () => {
+    renderEditForm([]);
+
+    const dialog = openAddDialog();
+    const field = within(dialog).getByLabelText("Context window");
+    expect(field).toHaveTextContent("Choose a size");
+    type(dialog, "Model ID", "o3");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    expect(screen.getByText("Choose a size, or Not sure")).toBeInTheDocument();
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("No models yet.")).toBeInTheDocument();
+
+    await chooseContextWindow(dialog, "Not sure");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(modelCard("o3")).toHaveTextContent("Context window not set");
+  });
+
+  it("blocks Save on Custom with no size typed", () => {
+    renderEditForm([
+      { id: "qwen", passthroughFileTypes: [], contextWindow: 131072 },
+    ]);
+
+    const dialog = openEditDialog("qwen");
+    type(dialog, "Context window in tokens", "");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(
+      screen.getByText("Enter the size in tokens, or choose Not sure"),
+    ).toBeInTheDocument();
+    expect(modelCard("qwen")).toHaveTextContent("Context window: 131,072");
   });
 
   it("blocks Save on an out-of-range Context window", () => {
@@ -869,12 +970,14 @@ describe("ProviderForm model dialog", () => {
     expect(unload()).toBe(false);
   });
 
-  it("parses comma-separated other media types under Advanced", async () => {
+  it("parses comma-separated other media types under Advanced settings", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
 
     const dialog = openEditDialog("gpt-4o");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advanced" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Advanced settings" }),
+    );
     type(dialog, "Other media types", "image/png, , application/vnd.foo,");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     save();
@@ -971,6 +1074,7 @@ describe("ProviderForm model dialog", () => {
 
     const dialog = openAddDialog();
     type(dialog, "Model ID", "gpt-4o");
+    await chooseContextWindow(dialog, "Not sure");
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
@@ -991,7 +1095,6 @@ describe("ProviderForm switching Providers", () => {
       baseUrl: "https://p1.example.com",
       apiMode: "responses",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
     });
     const { rerender } = render(<ProviderForm orgId="org1" providerId="p1" />);
@@ -1007,13 +1110,12 @@ describe("ProviderForm switching Providers", () => {
       baseUrl: "https://p2.example.com",
       apiMode: "responses",
       modelIds: [{ id: "claude-opus", passthroughFileTypes: [] }],
-      taskModelId: "claude-opus",
       memoryExtractionModelId: "claude-opus",
     });
     rerender(<ProviderForm orgId="org1" providerId="p2" />);
 
     expect(screen.getByLabelText("Name")).toHaveValue("Anthropic provider");
-    expect(screen.getByLabelText("API Key")).toHaveValue("sk-p2");
+    expect(screen.getByLabelText("API key")).toHaveValue("sk-p2");
     expect(screen.getByLabelText("Base URL")).toHaveValue(
       "https://p2.example.com",
     );
@@ -1028,7 +1130,6 @@ describe("ProviderForm switching Providers", () => {
       apiKey: "sk-p1",
       apiMode: "responses",
       modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
       memoryExtractionModelId: "gpt-4o",
     } as unknown as Provider;
     setData(provider);
@@ -1143,19 +1244,22 @@ describe("ProviderForm validation errors on model cards", () => {
     [
       "remove",
       () =>
-        fireEvent.click(screen.getByRole("button", { name: "Remove model a" })),
+        fireEvent.click(
+          within(modelCard("a")).getByRole("button", { name: "Remove model" }),
+        ),
     ],
     [
       "add",
-      () => {
+      async () => {
         const dialog = openAddDialog();
         type(dialog, "Model ID", "d");
+        await chooseContextWindow(dialog, "Not sure");
         fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
       },
     ],
   ])(
     "retracts the card errors once a change is staged (%s)",
-    async (_, stage) => {
+    async (_, stage: () => void | Promise<void>) => {
       stubRejectedSave([
         { path: ["modelIds", 1, "alias"], message: "Alias 'dup' duplicates" },
         { path: ["modelIds", 2, "alias"], message: "Alias 'DUP' duplicates" },
@@ -1165,7 +1269,7 @@ describe("ProviderForm validation errors on model cards", () => {
       save();
       await screen.findByText("Alias 'dup' duplicates");
 
-      stage();
+      await stage();
 
       expect(
         screen.queryByText("Alias 'dup' duplicates"),
@@ -1179,7 +1283,7 @@ describe("ProviderForm validation errors on model cards", () => {
 
 describe("ProviderForm headers", () => {
   const openAdvanced = () =>
-    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
 
   const renderProvider = (overrides: Partial<Provider> = {}) =>
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], overrides);
@@ -1280,11 +1384,10 @@ describe("ProviderForm headers", () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderProvider({
       embeddingModelId: "text-embedding-3-small",
-      embeddingDimensions: 1536,
       headers: { "X-Trace": "first" },
     });
 
-    fireEvent.change(screen.getByLabelText("Embedding Model ID"), {
+    fireEvent.change(screen.getByLabelText("Embedding model ID"), {
       target: { value: "text-embedding-3-large" },
     });
 
@@ -1301,6 +1404,26 @@ describe("ProviderForm headers", () => {
       screen.queryByRole("dialog", { name: "Embedding configuration changed" }),
     ).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("warns that search uses keywords until recaps are embedded again after an embedding change", async () => {
+    stubAcceptedSave(ACCEPTED_SAVE);
+    renderProvider({
+      embeddingModelId: "text-embedding-3-small",
+    });
+
+    fireEvent.change(screen.getByLabelText("Embedding model ID"), {
+      target: { value: "text-embedding-3-large" },
+    });
+    save();
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Embedding configuration changed",
+    });
+    expect(dialog).toHaveTextContent(
+      "Changing the embedding model clears nothing. Until recaps are embedded again, Memory search uses keywords only for workspaces using this provider.",
+    );
+    expect(dialog).not.toHaveTextContent("dimensions");
   });
 
   it("shows a headers error from the API and retracts it on a row edit", async () => {
@@ -1331,20 +1454,32 @@ describe("ProviderForm headers", () => {
   });
 });
 
+describe("ProviderForm Models", () => {
+  it("names the Models group and its list", () => {
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
+
+    const group = screen.getByRole("group", { name: "Models" });
+    expect(within(group).getByText("gpt-4o")).toBeInTheDocument();
+    expect(
+      within(group).getByRole("button", { name: "Add model" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("ProviderForm extra body", () => {
   const renderOpenRouter = () => {
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], {
       name: "OpenRouter provider",
       providerType: "OpenRouter",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
   };
 
-  it("saves Extra Body as the JSON object typed into it", async () => {
+  it("saves Extra body as the JSON object typed into it", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
     renderOpenRouter();
 
-    fireEvent.change(screen.getByLabelText("Extra Body"), {
+    fireEvent.change(screen.getByLabelText("Extra body"), {
       target: { value: '{"customField": "value"}' },
     });
     save();
@@ -1360,14 +1495,14 @@ describe("ProviderForm extra body", () => {
     const saveButton = screen.getByRole("button", { name: "Update" });
     expect(saveButton).toBeEnabled();
 
-    fireEvent.change(screen.getByLabelText("Extra Body"), {
+    fireEvent.change(screen.getByLabelText("Extra body"), {
       target: { value: "{ not json" },
     });
 
     expect(screen.getByText("Invalid JSON")).toBeInTheDocument();
     expect(saveButton).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText("Extra Body"), {
+    fireEvent.change(screen.getByLabelText("Extra body"), {
       target: { value: "{}" },
     });
 
@@ -1390,12 +1525,11 @@ describe("ProviderForm Web search selector", () => {
       apiKey: "sk-test",
       searchSource: "native",
       modelIds: [{ id: "qwen", passthroughFileTypes: [] }],
-      taskModelId: "qwen",
       memoryExtractionModelId: "qwen",
       ...overrides,
     });
     const result = render(<ProviderForm orgId="org1" providerId="p1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
     return result;
   };
 
@@ -1444,14 +1578,16 @@ describe("ProviderForm Web search selector", () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
 
     renderWithAdvancedOpen({});
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Built-in search is unavailable",
+    expect(
+      screen.getByText("Built-in search is unavailable"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveAttribute(
+      "data-variant",
+      "warning",
     );
     const updateButton = screen.getByRole("button", { name: "Update" });
     expect(updateButton).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Test model qwen" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Test model" })).toBeDisabled();
     fireEvent.submit(updateButton);
 
     expect(toastError).toHaveBeenCalledWith(FIX_FORM_ERRORS_MESSAGE);
@@ -1470,7 +1606,7 @@ describe("ProviderForm Web search selector", () => {
     expect(savedProviderBody(fetchMock).searchSource).toBe("none");
   });
 
-  it("selects None when Provider Type loses native search", async () => {
+  it("selects None when Provider type loses native search", async () => {
     renderWithAdvancedOpen({ apiMode: "responses", searchSource: "native" });
     expect(searchSelect()).toHaveTextContent("The provider's built-in search");
 
@@ -1479,7 +1615,7 @@ describe("ProviderForm Web search selector", () => {
     expect(searchSelect()).toHaveTextContent("None");
   });
 
-  it("restores a selected built-in search when API Mode regains native search", async () => {
+  it("restores a selected built-in search when API mode regains native search", async () => {
     renderWithAdvancedOpen({ apiMode: "chat", searchSource: "native" });
     expect(searchSelect()).toHaveTextContent("unavailable here");
 
@@ -1501,7 +1637,7 @@ describe("ProviderForm Web search selector", () => {
 
     expect(searchSelect()).not.toBeNull();
     expect(
-      screen.getByText(/Couldn't load the installed backends/),
+      screen.getByText(/Couldn't load Web-search backends/),
     ).toBeInTheDocument();
   });
 
@@ -1538,7 +1674,7 @@ describe("ProviderForm Test action", () => {
   };
 
   const testButton = (id: string) =>
-    screen.getByRole("button", { name: `Test model ${id}` });
+    within(modelCard(id)).getByRole("button", { name: "Test model" });
 
   it("shows the result inline on the card that was tested", async () => {
     stubAcceptedSave(SUCCESS);
@@ -1578,7 +1714,6 @@ describe("ProviderForm Test action", () => {
         searchSource: "native",
       }),
     );
-    expect(body).not.toHaveProperty("taskModelId");
     expect(body).not.toHaveProperty("memoryExtractionModelId");
   });
 
@@ -1588,7 +1723,7 @@ describe("ProviderForm Test action", () => {
       headers: { "X-Trace": "first" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Toggle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Add header" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Header 2 name" }), {
       target: { value: "x-trace" },
@@ -1709,7 +1844,7 @@ describe("ProviderForm Test action", () => {
     await within(modelCard("gpt-4o")).findByText("Connection successful");
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Dismiss test result for gpt-4o" }),
+      screen.getByRole("button", { name: "Dismiss test result" }),
     );
 
     expect(screen.queryByText("Connection successful")).not.toBeInTheDocument();
@@ -1738,77 +1873,6 @@ describe("ProviderForm Test action", () => {
       within(modelCard("o3")).getByText("Connection successful"),
     ).toBeInTheDocument();
   });
-
-  it("offers no Test button to a Workspace Owner without the delegation", () => {
-    authState.actor = "workspace-owner";
-    authState.workspaceDelegation = {
-      providerSelfManagement: false,
-      mcpSelfManagement: false,
-    };
-    setData({
-      id: "p1",
-      name: "Workspace provider",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "workspace",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
-      memoryExtractionModelId: "gpt-4o",
-    });
-    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
-
-    expect(
-      screen.queryByRole("button", { name: "Test model gpt-4o" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Edit model gpt-4o" }),
-    ).toBeInTheDocument();
-  });
-
-  it("offers no Test button on the Organization surface to a non-admin", () => {
-    authState.actor = "org-member";
-    setData({
-      id: "p1",
-      name: "Org provider",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "organization",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
-      memoryExtractionModelId: "gpt-4o",
-    });
-    render(<ProviderForm orgId="org1" providerId="p1" />);
-
-    expect(
-      screen.queryByRole("button", { name: "Test model gpt-4o" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("offers Test to a Workspace Owner who was delegated Provider management", () => {
-    authState.actor = "workspace-owner";
-    authState.workspaceDelegation = {
-      providerSelfManagement: true,
-      mcpSelfManagement: false,
-    };
-    setData({
-      id: "p1",
-      name: "Workspace provider",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "workspace",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
-      memoryExtractionModelId: "gpt-4o",
-    });
-    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
-
-    expect(
-      screen.getByRole("button", { name: "Test model gpt-4o" }),
-    ).toBeInTheDocument();
-  });
 });
 
 describe("ProviderForm embedding test action", () => {
@@ -1821,30 +1885,26 @@ describe("ProviderForm embedding test action", () => {
   });
 
   const embeddingTestButton = () =>
-    screen.getByRole("button", { name: /^Test embedding model/ });
+    screen.getByRole("button", { name: "Test embedding model" });
 
   it("hides embedding fields and the test action on a legacy Anthropic Provider", () => {
     renderWithEmbedding({ providerType: "Anthropic" });
 
     expect(
-      screen.queryByLabelText("Embedding Model ID"),
+      screen.queryByLabelText("Embedding model ID"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByLabelText("Embedding Dimensions"),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /^Test embedding model/ }),
+      screen.queryByRole("button", { name: "Test embedding model" }),
     ).not.toBeInTheDocument();
   });
 
   const renderWithEmbedding = (overrides: Partial<Provider> = {}) =>
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], {
       embeddingModelId: EMBEDDING,
-      embeddingDimensions: 1536,
       ...overrides,
     });
 
-  it("sends the typed id, kind and dimensions unsaved", async () => {
+  it("sends the typed id and kind unsaved", async () => {
     const fetchMock = stubAcceptedSave(success());
     renderWithEmbedding();
 
@@ -1856,17 +1916,14 @@ describe("ProviderForm embedding test action", () => {
       expect.objectContaining({
         kind: "embedding",
         modelId: EMBEDDING,
-        embeddingDimensions: 1536,
       }),
     );
-    expect(body).not.toHaveProperty("taskModelId");
   });
 
   it("tests the embedding model with an empty Models list", async () => {
     const fetchMock = stubAcceptedSave(success());
     renderEditForm([], {
       embeddingModelId: EMBEDDING,
-      embeddingDimensions: 1536,
     });
 
     fireEvent.click(embeddingTestButton());
@@ -1895,18 +1952,19 @@ describe("ProviderForm embedding test action", () => {
     ).toBeInTheDocument();
   });
 
-  it("warns when the returned dimensions differ from the form's", async () => {
+  it("reports the returned dimensions without warning about a mismatch", async () => {
     stubAcceptedSave(success(3072));
     renderWithEmbedding();
 
     fireEvent.click(embeddingTestButton());
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Embedding dimensions differ");
+    expect(alert).toHaveTextContent("Embedding connection successful");
     expect(alert).toHaveTextContent(
-      "The Provider returned 3072 dimensions, but this form is set to 1536.",
+      `The Provider answered on ${EMBEDDING} and returned 3072 dimensions.`,
     );
-    expect(alert).toHaveAttribute("data-variant", "warning");
+    expect(alert).not.toHaveTextContent("Embedding dimensions differ");
+    expect(alert).toHaveAttribute("data-variant", "success");
   });
 
   it("says plainly when the Provider type has no embedding model", async () => {
@@ -1929,7 +1987,7 @@ describe("ProviderForm embedding test action", () => {
     expect(alert).toHaveAttribute("data-variant", "destructive");
   });
 
-  it("disables the test while the Embedding Model ID is empty", () => {
+  it("disables the test while the Embedding model ID is empty", () => {
     renderWithEmbedding({ embeddingModelId: null });
 
     expect(embeddingTestButton()).toBeDisabled();
@@ -1950,43 +2008,15 @@ describe("ProviderForm embedding test action", () => {
       screen.queryByText("Embedding connection successful"),
     ).not.toBeInTheDocument();
   });
-
-  it("hides the test from a caller who cannot configure providers", () => {
-    authState.actor = "org-member";
-    renderWithEmbedding();
-
-    expect(
-      screen.queryByRole("button", { name: /^Test embedding model/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("hides the test on a read-only Organization-shared Provider", () => {
-    setData({
-      id: "p1",
-      name: "Shared",
-      providerType: "OpenAI",
-      apiKey: "sk-test",
-      apiMode: "responses",
-      scope: "organization",
-      modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-      taskModelId: "gpt-4o",
-      memoryExtractionModelId: "gpt-4o",
-      embeddingModelId: EMBEDDING,
-      embeddingDimensions: 1536,
-    });
-    render(<ProviderForm orgId="org1" workspaceId="ws1" providerId="p1" />);
-
-    expect(
-      screen.queryByRole("button", { name: /^Test embedding model/ }),
-    ).not.toBeInTheDocument();
-  });
 });
 
 describe("ProviderForm model dialog Reasoning map", () => {
   const MAP = { thinking: { on: { think: true }, off: { think: false } } };
 
   const openReasoning = (dialog: HTMLElement) =>
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advanced" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Advanced settings" }),
+    );
 
   it("keeps a stored map through an unrelated edit", async () => {
     const fetchMock = stubAcceptedSave(ACCEPTED_SAVE);
@@ -2001,6 +2031,25 @@ describe("ProviderForm model dialog Reasoning map", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(savedModelIds(fetchMock)[0].reasoning).toEqual(MAP);
+  });
+
+  it("reopens Advanced settings when a refused map is hidden", () => {
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
+
+    const dialog = openEditDialog("gpt-4o");
+    openReasoning(dialog);
+    type(dialog, "Reasoning map", "{ nope");
+    openReasoning(dialog);
+    expect(
+      within(dialog).queryByLabelText("Reasoning map"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    expect(within(dialog).getByLabelText("Reasoning map")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
   });
 
   it("saves a good map", async () => {
@@ -2040,66 +2089,83 @@ describe("ProviderForm model dialog Reasoning map", () => {
   });
 });
 
-describe("ProviderForm 5.0 deprecation notes", () => {
-  it.each([
-    ["Organization", {}],
-    ["Workspace", { workspaceId: "ws1" }],
-  ])(
-    "says the Task Model and its Job settings go away in 5.0 on a %s Provider",
-    async (_scope, scopeProps) => {
-      setData({
-        id: "p1",
-        name: "OpenAI",
-        providerType: "OpenAI",
-        apiKey: "sk-test",
-        apiMode: "responses",
-        modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-        taskModelId: "gpt-4o",
-        memoryExtractionModelId: "gpt-4o",
-      });
-      render(<ProviderForm orgId="org1" providerId="p1" {...scopeProps} />, {
-        wrapper: UnsavedChangesProvider,
-      });
-
-      const taskModel = await screen.findByLabelText("Task Model");
-      expect(taskModel).toHaveAccessibleDescription(
-        /The Task Model and its Job settings go away in 5\.0/,
-      );
-      expect(taskModel).toHaveAccessibleDescription(
-        /Chats are no longer titled by a model/,
-      );
-    },
-  );
-
-  it("repeats the Task Model note in its Job settings dialog", async () => {
+describe("ProviderForm API mode placement", () => {
+  it("keeps API mode in Advanced settings until Base URL is filled, then moves it below Base URL with its value", async () => {
     renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
 
-    await screen.findByLabelText("Task Model");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Task Model settings" }),
-    );
-    const dialog = screen.getByRole("dialog", {
-      name: "Task Model settings",
+    expect(
+      screen.queryByRole("combobox", { name: "API mode" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
+    const apiMode = screen.getByRole("combobox", { name: "API mode" });
+    expect(apiMode).toHaveTextContent("Responses");
+    await selectOption(apiMode, "Chat Completions");
+    expect(apiMode).toHaveTextContent("Chat Completions");
+
+    const baseUrl = screen.getByLabelText("Base URL");
+    fireEvent.change(baseUrl, {
+      target: { value: "http://localhost:11434/v1" },
     });
-    expect(dialog).toHaveAccessibleDescription(
-      /The Task Model and its Job settings go away in 5\.0/,
+
+    const moved = screen.getByRole("combobox", { name: "API mode" });
+    expect(screen.getAllByRole("combobox", { name: "API mode" })).toHaveLength(
+      1,
     );
+    expect(moved).toHaveTextContent("Chat Completions");
+    expect(
+      baseUrl.compareDocumentPosition(moved) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      moved.compareDocumentPosition(
+        screen.getByRole("group", { name: "Models" }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
+    expect(
+      screen.getByRole("combobox", { name: "API mode" }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(baseUrl, { target: { value: "" } });
+    expect(
+      screen.queryByRole("combobox", { name: "API mode" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Advanced settings" }));
+    expect(
+      screen.getByRole("combobox", { name: "API mode" }),
+    ).toHaveTextContent("Chat Completions");
   });
 
-  it("leaves the Memory Extraction Model and its Job settings without the note", async () => {
-    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }], {
-      memoryExtractionModelId: "gpt-4o",
+  it("shows API mode below Base URL on an edit with a saved Base URL", () => {
+    renderEditForm([{ id: "qwen", passthroughFileTypes: [] }], {
+      baseUrl: "http://localhost:11434/v1",
+      apiMode: "chat",
     });
 
-    const memory = await screen.findByLabelText("Memory Extraction Model");
-    expect(memory).not.toHaveAccessibleDescription(/5\.0/);
+    expect(
+      screen.getByRole("button", { name: "Advanced settings" }),
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.getByRole("combobox", { name: "API mode" }),
+    ).toHaveTextContent("Chat Completions");
+  });
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Memory Extraction Model settings" }),
-    );
-    const dialog = screen.getByRole("dialog", {
-      name: "Memory Extraction Model settings",
-    });
-    expect(dialog).not.toHaveTextContent(/5\.0/);
+  it("opens Advanced settings when a field inside it has an error", async () => {
+    stubRejectedSave([
+      { path: ["securityGuardrails"], message: "Security guardrails too long" },
+    ]);
+    renderEditForm([{ id: "gpt-4o", passthroughFileTypes: [] }]);
+
+    const trigger = screen.getByRole("button", { name: "Advanced settings" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    save();
+
+    expect(
+      await screen.findByText("Security guardrails too long"),
+    ).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
   });
 });

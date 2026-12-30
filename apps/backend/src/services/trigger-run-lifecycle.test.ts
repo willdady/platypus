@@ -13,19 +13,29 @@ import {
   type Row,
 } from "../test-utils.ts";
 import { db, type Tx } from "../index.ts";
+import { transactionWithFollowUp } from "../db/transaction.ts";
 import { mockLogger } from "../test-setup.ts";
 import type { EventTriggerEventPayload } from "@platypus/schemas";
 
 vi.mock("nanoid", { spy: true });
 
-const { mockAnnounce, mockDeletePrefix } = vi.hoisted(() => ({
-  mockAnnounce: vi.fn(),
-  mockDeletePrefix: vi.fn<(prefix: string) => Promise<void>>(),
-}));
+const { mockAnnounce, mockDeletePrefix, delegatedAgentSessionIds } = vi.hoisted(
+  () => ({
+    mockAnnounce: vi.fn(),
+    mockDeletePrefix: vi.fn<(prefix: string) => Promise<void>>(),
+    delegatedAgentSessionIds: vi.fn<
+      (database: unknown, ids: readonly string[]) => Promise<string[]>
+    >(() => Promise.resolve([])),
+  }),
+);
 
 vi.mock("./trigger-run-announce.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./trigger-run-announce.ts")>()),
   announceTriggerRunsEnded: mockAnnounce,
+}));
+
+vi.mock("./delegated-agent-sessions.ts", () => ({
+  delegatedAgentSessionIds,
 }));
 
 vi.mock("../storage/index.ts", () => ({
@@ -57,7 +67,7 @@ const runRow = (fake: { tables: Record<string, Row[]> }, id = "run-1") =>
   fake.tables.trigger_run.find((run) => run.id === id);
 
 const seededWorld = (
-  rows: { runs?: Row[]; events?: Row[]; chats?: Row[] } = {},
+  rows: { runs?: Row[]; events?: Row[]; agentSessions?: Row[] } = {},
 ) =>
   seedDb({
     trigger: [
@@ -70,7 +80,7 @@ const seededWorld = (
     workspace: [{ id: "ws-1", organizationId: "org-1" }],
     trigger_run: rows.runs ?? [],
     trigger_run_event: rows.events ?? [],
-    chat: rows.chats ?? [],
+    agent_session: rows.agentSessions ?? [],
   });
 
 const end = (over: Partial<EndTriggerRunInput> = {}) =>
@@ -527,7 +537,7 @@ describe("a run's end", () => {
     await end({ status: "failed", error: new Error("Run timed out") });
 
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         runId: "run-1",
         triggerId: "trigger-1",
@@ -584,7 +594,6 @@ describe("a run's end", () => {
   it("prunes the ended run's Trigger history once the write has landed", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
-    vi.stubEnv("TRIGGER_BREAKER_WINDOW_SECONDS", "3600");
     const longAgo = new Date("2026-01-01T09:00:00Z");
     const fake = seedDb({
       trigger: [{ id: "trigger-1", workspaceId: "ws-1", maxRunsToKeep: 1 }],
@@ -638,7 +647,7 @@ describe("failUnstartedTriggerRun", () => {
       errorMessage: "Workspace not found",
     });
     expect(runRow(fake)?.completedAt).toBeInstanceOf(Date);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({ runId: "run-1", status: "failed" }),
     ]);
   });
@@ -714,7 +723,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-running")).toMatchObject({
@@ -727,7 +736,7 @@ describe("failAbandonedTriggerRuns", () => {
       expect.objectContaining({ id: "ev-1", status: "error" }),
       expect.objectContaining({ id: "ev-2", status: "running" }),
     ]);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({ runId: "run-running", status: "failed" }),
     ]);
   });
@@ -747,7 +756,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: new Date("2026-01-01T09:00:00Z"),
       pendingCutoff: new Date("2026-01-01T10:30:00Z"),
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-pending")?.status).toBe("failed");
@@ -770,7 +779,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
     await end({ status: "succeeded" });
 
@@ -780,7 +789,7 @@ describe("failAbandonedTriggerRuns", () => {
     });
     expect(fake.tables.trigger_run_event[0]).toMatchObject({ status: "error" });
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({ runId: "run-1", status: "failed" }),
     ]);
   });
@@ -800,15 +809,15 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(fake.queries.filter((q) => q.kind === "update")).toHaveLength(1);
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 
-  it("protects a recent run when its Chat just failed in the sink finish window", async () => {
-    // why: the sink writes Chat failed before the run ends, so a fresh terminal Chat must not be reclaimed.
+  it("protects a recent run when its Session just failed in the sink finish window", async () => {
+    // why: the sink writes Session failed before the run ends, so a fresh terminal Session must not be reclaimed.
     const fake = seededWorld({
       runs: [
         {
@@ -818,7 +827,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-chat-failed-fresh",
@@ -839,7 +848,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-chat-failed-fresh")?.status).toBe("running");
@@ -849,7 +858,7 @@ describe("failAbandonedTriggerRuns", () => {
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 
-  it("reclaims a recent run whose failed Chat heartbeat is stale and closes its events", async () => {
+  it("reclaims a recent run whose failed Session heartbeat is stale and closes its events", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -859,7 +868,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-chat-failed-stale",
@@ -880,7 +889,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-chat-failed-stale")).toMatchObject({
@@ -890,7 +899,7 @@ describe("failAbandonedTriggerRuns", () => {
     expect(fake.tables.trigger_run_event).toEqual([
       expect.objectContaining({ id: "ev-chat-1", status: "error" }),
     ]);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         runId: "run-chat-failed-stale",
         status: "failed",
@@ -898,7 +907,7 @@ describe("failAbandonedTriggerRuns", () => {
     ]);
   });
 
-  it("fails a recent running run whose Chat heartbeat went stale and closes its events", async () => {
+  it("fails a recent running run whose Session heartbeat went stale and closes its events", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -908,7 +917,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-chat-stale",
@@ -924,7 +933,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-chat-stale")).toMatchObject({ status: "failed" });
@@ -932,12 +941,12 @@ describe("failAbandonedTriggerRuns", () => {
       id: "ev-stale",
       status: "error",
     });
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({ runId: "run-chat-stale", status: "failed" }),
     ]);
   });
 
-  it("leaves a recent running run alone when its Chat is live", async () => {
+  it("leaves a recent running run alone when its Session is live", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -947,7 +956,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-chat-live",
@@ -960,14 +969,14 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-chat-live")?.status).toBe("running");
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 
-  it("leaves a recent run alone when its Chat already succeeded during the finish window", async () => {
+  it("leaves a recent run alone when its Session already succeeded during the finish window", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -977,7 +986,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-finishing",
@@ -998,7 +1007,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-finishing")?.status).toBe("running");
@@ -1008,7 +1017,7 @@ describe("failAbandonedTriggerRuns", () => {
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 
-  it("reclaims a running run whose succeeded Chat went stale after a crash between sinks", async () => {
+  it("reclaims a running run whose succeeded Session went stale after a crash between sinks", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -1018,7 +1027,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-succeeded-stale",
@@ -1039,7 +1048,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-succeeded-stale")).toMatchObject({
@@ -1050,7 +1059,7 @@ describe("failAbandonedTriggerRuns", () => {
       id: "ev-succ-stale",
       status: "error",
     });
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         runId: "run-succeeded-stale",
         status: "failed",
@@ -1058,7 +1067,7 @@ describe("failAbandonedTriggerRuns", () => {
     ]);
   });
 
-  it("leaves a recent run alone when its Chat was cancelled", async () => {
+  it("leaves a recent run alone when its Session was cancelled", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -1068,7 +1077,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-cancelled-chat",
@@ -1081,14 +1090,14 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-cancelled-chat")?.status).toBe("running");
     expect(mockAnnounce).not.toHaveBeenCalled();
   });
 
-  it("reclaims a running run whose cancelled Chat went stale", async () => {
+  it("reclaims a running run whose cancelled Session went stale", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -1098,7 +1107,7 @@ describe("failAbandonedTriggerRuns", () => {
           startedAt: recent,
         },
       ],
-      chats: [
+      agentSessions: [
         {
           id: "chat-1",
           triggerRunId: "run-cancelled-stale",
@@ -1111,11 +1120,11 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-cancelled-stale")?.status).toBe("failed");
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         runId: "run-cancelled-stale",
         status: "failed",
@@ -1123,7 +1132,7 @@ describe("failAbandonedTriggerRuns", () => {
     ]);
   });
 
-  it("leaves a recent run alone when it has no linked Chat", async () => {
+  it("leaves a recent run alone when it has no linked Session", async () => {
     const fake = seededWorld({
       runs: [
         {
@@ -1138,7 +1147,7 @@ describe("failAbandonedTriggerRuns", () => {
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     expect(runRow(fake, "run-no-chat")?.status).toBe("running");
@@ -1194,7 +1203,7 @@ describe("suppression", () => {
     });
 
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({
         runId: "run-suppressed",
         status: "suppressed",
@@ -1246,31 +1255,25 @@ describe("suppression", () => {
   });
 
   it("budgets suppressed rows separately from the runs they displaced", async () => {
-    vi.stubEnv("TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP", "2");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
     const old = (n: number) => new Date(NOW.getTime() - n * 60_000);
+    const oldSuppressed = Array.from({ length: 20 }, (_, i) => ({
+      id: `sup-${String(i + 1).padStart(2, "0")}`,
+      triggerId: "trigger-1",
+      status: "suppressed",
+      startedAt: old(i + 1),
+    }));
     const fake = seedDb({
       trigger: [{ id: "trigger-1", workspaceId: "ws-1", maxRunsToKeep: 10 }],
       workspace: [{ id: "ws-1", organizationId: "org-1" }],
       trigger_run: [
-        {
-          id: "sup-1",
-          triggerId: "trigger-1",
-          status: "suppressed",
-          startedAt: old(1),
-        },
-        {
-          id: "sup-2",
-          triggerId: "trigger-1",
-          status: "suppressed",
-          startedAt: old(2),
-        },
+        ...oldSuppressed,
         {
           id: "run-1",
           triggerId: "trigger-1",
           status: "success",
-          startedAt: old(3),
+          startedAt: old(21),
         },
       ],
     });
@@ -1282,12 +1285,13 @@ describe("suppression", () => {
       eventData: cardData,
     });
 
-    expect(
-      fake.tables.trigger_run
-        .filter((run) => run.status === "suppressed")
-        .map((run) => run.id)
-        .sort(),
-    ).toEqual(["run-suppressed", "sup-1"]);
+    const kept = fake.tables.trigger_run
+      .filter((run) => run.status === "suppressed")
+      .map((run) => run.id);
+    expect(kept).toHaveLength(20);
+    expect(kept).toContain("run-suppressed");
+    expect(kept).toContain("sup-01");
+    expect(kept).not.toContain("sup-20");
     expect(runRow(fake, "run-1")).toBeDefined();
   });
 
@@ -1391,10 +1395,10 @@ describe("cancelPendingTriggerRuns", () => {
     expect(runRow(fake, "run-elsewhere")?.status).toBe("pending");
     expect(mockAnnounce).not.toHaveBeenCalled();
 
-    await triggerRunsEnded(ended);
+    await transactionWithFollowUp(db, (tx) => triggerRunsEnded(tx, ended));
 
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
-    expect(mockAnnounce).toHaveBeenCalledWith([
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), [
       expect.objectContaining({ runId: "run-pending", status: "cancelled" }),
     ]);
   });
@@ -1405,19 +1409,23 @@ describe("retainTriggerRuns", () => {
     newest,
     suppressed,
     deleted = [],
+    doomed = deleted,
     deletedSuppressed = [],
   }: {
     newest: { id: string }[];
     suppressed: { id: string }[];
+    doomed?: { id: string }[];
     deleted?: { id: string }[];
     deletedSuppressed?: { id: string }[];
   }) => {
     mockDb.limit
       .mockResolvedValueOnce(newest)
       .mockResolvedValueOnce(suppressed);
-    mockDb.returning
-      .mockResolvedValueOnce(deleted)
-      .mockResolvedValueOnce(deletedSuppressed);
+    if (newest.length > 0) mockDb.for.mockResolvedValueOnce(doomed);
+    if (doomed.length > 0) {
+      mockDb.returning.mockResolvedValueOnce(deleted);
+    }
+    mockDb.returning.mockResolvedValueOnce(deletedSuppressed);
   };
 
   const deleteWhere = () => {
@@ -1435,6 +1443,8 @@ describe("retainTriggerRuns", () => {
   beforeEach(() => {
     resetMockDb();
     vi.clearAllMocks();
+    delegatedAgentSessionIds.mockReset();
+    delegatedAgentSessionIds.mockResolvedValue([]);
     mockDeletePrefix.mockResolvedValue(undefined);
   });
 
@@ -1446,7 +1456,6 @@ describe("retainTriggerRuns", () => {
   it("keeps every run inside the breaker window, however small maxRunsToKeep is", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
-    vi.stubEnv("TRIGGER_BREAKER_WINDOW_SECONDS", "3600");
     stubRetention({ newest: [{ id: "newest" }], suppressed: [] });
 
     await retainTriggerRuns("trigger-1", 1);
@@ -1469,10 +1478,10 @@ describe("retainTriggerRuns", () => {
     expect(deleteWhere().params).toEqual(
       expect.arrayContaining(["newest", "newer"]),
     );
-    expect(mockDb.select).toHaveBeenCalledTimes(2);
+    expect(mockDb.select).toHaveBeenCalledTimes(3);
   });
 
-  it("derives the kept window from the configured breaker window", async () => {
+  it("ignores the removed breaker window variable and keeps the fixed one-hour window", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T12:00:00Z"));
     vi.stubEnv("TRIGGER_BREAKER_WINDOW_SECONDS", "60");
@@ -1481,24 +1490,28 @@ describe("retainTriggerRuns", () => {
     await retainTriggerRuns("trigger-1", 1);
 
     expect(deleteWhere().sql).toContain(`"trigger_run"."started_at" <=`);
-    expect(deleteWhere().params).toContain("2026-01-01T11:59:00.000Z");
+    expect(deleteWhere().params).toContain("2026-01-01T11:00:00.000Z");
   });
 
   it("budgets suppressed rows separately from maxRunsToKeep", async () => {
-    vi.stubEnv("TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP", "1");
+    const suppressed = Array.from({ length: 20 }, (_, i) => ({
+      id: `suppressed-${i + 1}`,
+    }));
     stubRetention({
       newest: [{ id: "newest" }],
-      suppressed: [{ id: "suppressed-newest" }],
+      suppressed,
     });
 
     await retainTriggerRuns("trigger-1", 1);
 
-    expect(deleteWhere()).toEqual({
-      sql:
-        `("trigger_run"."trigger_id" = $1 and ` +
-        `"trigger_run"."status" = $2 and "trigger_run"."id" not in ($3))`,
-      params: ["trigger-1", "suppressed", "suppressed-newest"],
-    });
+    expect(deleteWhere().sql).toContain(
+      `"trigger_run"."status" = $2 and "trigger_run"."id" not in (`,
+    );
+    expect(deleteWhere().params).toEqual([
+      "trigger-1",
+      "suppressed",
+      ...suppressed.map((row) => row.id),
+    ]);
   });
 
   it("never prunes a run still in flight, however old", async () => {
@@ -1521,21 +1534,22 @@ describe("retainTriggerRuns", () => {
   });
 
   it("still budgets suppressed rows when maxRunsToKeep is zero", async () => {
-    vi.stubEnv("TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP", "1");
-    mockDb.limit.mockResolvedValueOnce([{ id: "suppressed-newest" }]);
+    const suppressed = Array.from({ length: 20 }, (_, i) => ({
+      id: `suppressed-${i + 1}`,
+    }));
+    mockDb.limit.mockResolvedValueOnce(suppressed);
     mockDb.returning.mockResolvedValueOnce([]);
 
     await retainTriggerRuns("trigger-1", 0);
 
-    expect(deleteWhere()).toEqual({
-      sql:
-        `("trigger_run"."trigger_id" = $1 and ` +
-        `"trigger_run"."status" = $2 and "trigger_run"."id" not in ($3))`,
-      params: ["trigger-1", "suppressed", "suppressed-newest"],
-    });
+    expect(deleteWhere().params).toEqual([
+      "trigger-1",
+      "suppressed",
+      ...suppressed.map((row) => row.id),
+    ]);
   });
 
-  it("deletes the stored files under each pruned run Chat's prefix", async () => {
+  it("deletes the stored files under each pruned run Session's prefix", async () => {
     stubRetention({
       newest: [{ id: "newest" }],
       suppressed: [],
@@ -1550,6 +1564,69 @@ describe("retainTriggerRuns", () => {
     expect(
       mockDeletePrefix.mock.calls.map(([prefix]) => prefix).sort(),
     ).toEqual(["org-1/ws-1/run-1/", "org-1/ws-1/run-2/"]);
+  });
+
+  it("deletes the stored files of pruned runs' delegated Sessions too", async () => {
+    stubRetention({
+      newest: [{ id: "newest" }],
+      suppressed: [],
+      doomed: [{ id: "run-1" }, { id: "run-2" }],
+      deleted: [{ id: "run-1" }, { id: "run-2" }],
+    });
+    delegatedAgentSessionIds.mockResolvedValueOnce(["del-1", "del-2"]);
+
+    await retainTriggerRuns("trigger-1", 1, {
+      orgId: "org-1",
+      workspaceId: "ws-1",
+    });
+
+    expect(delegatedAgentSessionIds).toHaveBeenCalledWith(expect.anything(), [
+      "run-1",
+      "run-2",
+    ]);
+    expect(
+      mockDeletePrefix.mock.calls.map(([prefix]) => prefix).sort(),
+    ).toEqual([
+      "org-1/ws-1/del-1/",
+      "org-1/ws-1/del-2/",
+      "org-1/ws-1/run-1/",
+      "org-1/ws-1/run-2/",
+    ]);
+  });
+
+  it("deletes exactly the runs it selected and locked, skipping the delete when none qualify", async () => {
+    stubRetention({
+      newest: [{ id: "newest" }],
+      suppressed: [],
+      doomed: [{ id: "run-old" }, { id: "run-older" }],
+      deleted: [{ id: "run-old" }, { id: "run-older" }],
+    });
+
+    await retainTriggerRuns("trigger-1", 1, {
+      orgId: "org-1",
+      workspaceId: "ws-1",
+    });
+
+    const deleteWheres = renderedWheres().filter((query) =>
+      query.sql.includes(`"trigger_run"."id" in`),
+    );
+    expect(deleteWheres).toHaveLength(1);
+    expect(deleteWheres[0]?.params).toEqual(
+      expect.arrayContaining(["run-old", "run-older"]),
+    );
+
+    resetMockDb();
+    vi.clearAllMocks();
+    stubRetention({
+      newest: [{ id: "newest" }],
+      suppressed: [],
+      doomed: [],
+    });
+    await retainTriggerRuns("trigger-1", 1, {
+      orgId: "org-1",
+      workspaceId: "ws-1",
+    });
+    expect(mockDb.delete).not.toHaveBeenCalled();
   });
 
   it("logs a storage failure without failing the prune", async () => {

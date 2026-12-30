@@ -105,6 +105,28 @@ describe("InviteTokenPage", () => {
     expect(await screen.findByText("Invitation not found")).toBeInTheDocument();
   });
 
+  it("shows a retryable load error, not not-found, when the lookup fails", async () => {
+    let fail = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        fail ? jsonResponse(500, {}) : jsonResponse(200, RESOLUTION_BODY),
+      ),
+    );
+
+    render(<InviteTokenPage />);
+
+    expect(
+      await screen.findByText("Couldn't load invitation"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Invitation not found")).not.toBeInTheDocument();
+
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByLabelText("Email")).toBeInTheDocument();
+  });
+
   describe("no session", () => {
     it("renders a registration form with the invited email fixed and non-editable", async () => {
       stubInvite();
@@ -140,6 +162,32 @@ describe("InviteTokenPage", () => {
         name: "Robin",
         password: "at-least-8-chars",
       });
+    });
+
+    it("keeps the Accept invitation verb while registering", async () => {
+      let resolveRegister!: (response: Response) => void;
+      const fetchMock = vi.fn((url: string) =>
+        String(url).endsWith("/register")
+          ? new Promise<Response>((resolve) => {
+              resolveRegister = resolve;
+            })
+          : Promise.resolve(jsonResponse(200, RESOLUTION_BODY)),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      render(<InviteTokenPage />);
+      await fillRegistration();
+
+      expect(
+        await screen.findByRole("button", {
+          name: "Accepting invitation...",
+        }),
+      ).toBeDisabled();
+
+      resolveRegister(jsonResponse(200, ACCEPT_BODY));
+      await waitFor(() =>
+        expect(mockPush).toHaveBeenCalledWith(WORKSPACE_PATH),
+      );
     });
 
     it("keeps the registration form, with the reason, when it is refused", async () => {

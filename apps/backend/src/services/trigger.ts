@@ -24,6 +24,7 @@ import {
   bearerTokenStatus,
   issuedTokenFields,
 } from "./bearer-token.ts";
+import { lockAgent } from "./agent-session-run-lifecycle.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import { requireBoard, requireColumn } from "./kanban-shared.ts";
 import {
@@ -34,6 +35,7 @@ import {
 } from "./workspace-resource.ts";
 import { oneRow } from "../db/one-row.ts";
 import { deleteTriggerRunFiles } from "./trigger-run-files.ts";
+import { delegatedAgentSessionIds } from "./delegated-agent-sessions.ts";
 
 const INBOUND_TOKEN_PREFIX = "pit_";
 
@@ -47,7 +49,6 @@ type TriggerBaseFields = {
   instruction: string;
   enabled: boolean;
   maxRunsToKeep: number;
-  search: boolean;
   includeMemories: boolean;
   extractMemories: boolean;
   config: CronTriggerConfig | EventTriggerConfig | InboundTriggerConfig;
@@ -217,11 +218,14 @@ export const toPublicTrigger = (row: TriggerRow) => {
   };
 };
 
-const requireUsableAgent = async (
+// why: archive and detach take FOR UPDATE on the Agent, so they either see this Trigger or are seen here
+const lockUsableAgent = async (
+  tx: Tx,
   ctx: ScopeContext,
   agentId: string,
 ): Promise<void> => {
-  if (!(await resolveScoped(db, "agent", agentId, ctx))) {
+  await lockAgent(tx, agentId);
+  if (!(await resolveScoped(tx, "agent", agentId, ctx))) {
     throw new ValidationError("Agent not found in this workspace");
   }
 };
@@ -234,7 +238,6 @@ export async function createTrigger(
   if (fields.type === "inbound" && !allowInbound) {
     throw new ValidationError(INBOUND_ONLY_IN_UI);
   }
-  await requireUsableAgent(ctx, fields.agentId);
 
   let nextRunAt: Date | null = null;
   let config: CronTriggerConfig | EventTriggerConfig | InboundTriggerConfig;
@@ -270,7 +273,6 @@ export async function createTrigger(
     instruction: fields.instruction,
     enabled: fields.enabled,
     maxRunsToKeep: fields.maxRunsToKeep,
-    search: fields.search,
     includeMemories: fields.includeMemories,
     extractMemories: fields.extractMemories,
     config,
@@ -280,6 +282,7 @@ export async function createTrigger(
   const row = oneRow(
     await db.transaction(async (tx) => {
       if (oneOff) await requireOneOffRoom(tx, ctx);
+      await lockUsableAgent(tx, ctx, fields.agentId);
       return tx.insert(triggerTable).values(values).returning();
     }),
   );
@@ -312,9 +315,6 @@ export async function updateTrigger(
     );
   }
   if (existing.firedAt) requireNotReArmed(existing, fields);
-  if (fields.agentId !== undefined) {
-    await requireUsableAgent(ctx, fields.agentId);
-  }
   const effectiveType: TriggerType = fields.type ?? existing.type;
 
   const updateData: Partial<TriggerRow> = {
@@ -330,7 +330,6 @@ export async function updateTrigger(
   if (fields.enabled !== undefined) updateData.enabled = fields.enabled;
   if (fields.maxRunsToKeep !== undefined)
     updateData.maxRunsToKeep = fields.maxRunsToKeep;
-  if (fields.search !== undefined) updateData.search = fields.search;
   if (fields.includeMemories !== undefined)
     updateData.includeMemories = fields.includeMemories;
   if (fields.extractMemories !== undefined)
@@ -378,6 +377,9 @@ export async function updateTrigger(
 
   const row = await db.transaction(async (tx) => {
     if (needsOneOffRoom) await requireOneOffRoom(tx, ctx);
+    if (fields.agentId !== undefined) {
+      await lockUsableAgent(tx, ctx, fields.agentId);
+    }
     return updateOwned(
       tx,
       "trigger",
@@ -452,7 +454,7 @@ export const deleteTrigger = async (
   { allowInbound }: TriggerWriteOptions,
 ): Promise<boolean> => {
   const ref = { id: triggerId, workspaceId: ctx.workspaceId };
-  const runIds = await db.transaction(async (tx) => {
+  const fileSessionIds = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select()
       .from(triggerTable)
@@ -464,22 +466,23 @@ export const deleteTrigger = async (
       throw new ValidationError(INBOUND_ONLY_IN_UI);
     }
 
-    const ids = (
+    const runIds = (
       await tx
         .select({ id: triggerRunTable.id })
         .from(triggerRunTable)
         .where(eq(triggerRunTable.triggerId, triggerId))
     ).map(({ id }) => id);
+    const delegatedIds = await delegatedAgentSessionIds(tx, runIds);
 
     await tx.delete(triggerTable).where(ownedWhere("trigger", ref));
-    return ids;
+    return [...runIds, ...delegatedIds];
   });
 
-  if (!runIds) return false;
+  if (!fileSessionIds) return false;
 
   await deleteTriggerRunFiles(
     { orgId: ctx.orgId, workspaceId: ctx.workspaceId },
-    runIds,
+    fileSessionIds,
   );
   return true;
 };

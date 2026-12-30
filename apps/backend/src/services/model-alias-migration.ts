@@ -2,7 +2,6 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, type Executor } from "../index.ts";
 import {
   agent as agentTable,
-  chat as chatTable,
   provider as providerTable,
 } from "../db/schema.ts";
 import { MODEL_ALIAS_PREFIX, type AliasRepoint } from "@platypus/schemas";
@@ -71,17 +70,6 @@ export const deMigrateOrphanedAliases = async (
       )
       .returning({ id: agentTable.id });
 
-    const chats = await exec
-      .update(chatTable)
-      .set({ modelId, updatedAt: new Date() })
-      .where(
-        and(
-          eq(chatTable.providerId, providerId),
-          sql`lower(${chatTable.modelId}) = ${reference}`,
-        ),
-      )
-      .returning({ id: chatTable.id });
-
     const fallbackAgents = await exec
       .update(agentTable)
       .set({ fallbackModelId: modelId, updatedAt: new Date() })
@@ -97,7 +85,6 @@ export const deMigrateOrphanedAliases = async (
       alias,
       modelId,
       agents: agents.length + fallbackAgents.length,
-      chats: chats.length,
     });
   }
 

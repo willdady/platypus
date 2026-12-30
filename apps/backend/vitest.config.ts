@@ -16,7 +16,13 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     // why: the .pg tests need a real Postgres; vitest.pg.config.ts runs them
-    exclude: ["node_modules", "drizzle", "**/*.pg.test.ts"],
+    // why: compile-time-only type assertions, checked by tsc, not a runtime suite
+    exclude: [
+      "node_modules",
+      "drizzle",
+      "**/*.pg.test.ts",
+      "src/db/transaction-types.test.ts",
+    ],
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],

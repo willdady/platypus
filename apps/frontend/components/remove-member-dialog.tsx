@@ -24,6 +24,8 @@ import { useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useMutation } from "@/hooks/use-mutation";
 import { ListError } from "@/components/list-state";
+import { LoadingRegion } from "@/components/list-skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { scopedUrl, writeAt, type Serialized } from "@/lib/api-write";
 import {
   NoRecipientHint,
@@ -82,6 +84,7 @@ export function RemoveMemberDialog({
     data: workspacesData,
     results: workspaces,
     error: workspacesError,
+    isLoading: workspacesLoading,
     mutate: retryWorkspaces,
   } = useScopedList<Workspace>("workspaces", { orgId });
   const owned = workspaces.filter((w) => w.ownerId === member.userId);
@@ -124,11 +127,21 @@ export function RemoveMemberDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (!next && pending) return;
         if (!next) setDeleteError(null);
         onOpenChange(next);
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto"
+        onPointerDownOutside={(e) => {
+          if (pending) e.preventDefault();
+        }}
+        onEscapeKeyDown={(e) => {
+          if (pending) e.preventDefault();
+        }}
+        showCloseButton={!pending}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-destructive">
             <AlertTriangle className="size-5" />
@@ -146,6 +159,14 @@ export function RemoveMemberDialog({
             subject="workspaces"
             onRetry={() => void retryWorkspaces()}
           />
+        ) : workspacesLoading ? (
+          <LoadingRegion
+            label="Loading workspaces"
+            className="flex flex-col gap-2"
+          >
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </LoadingRegion>
         ) : (
           owned.length > 0 && (
             <div className="flex flex-col gap-4">
@@ -153,14 +174,20 @@ export function RemoveMemberDialog({
                 They own{" "}
                 {owned.length === 1 ? "a workspace" : "these workspaces"} here.
                 Transfer each one to another member, or delete it. A transfer
-                switches off its Triggers, revokes its tokens and clears its
-                sign-ins; its Boards and Sandbox files are kept.
+                switches off its Triggers, revokes its tokens, clears its
+                sign-ins and deletes its User facts; its Boards and Sandbox
+                files are kept.
               </p>
               {recipients.length === 0 && <NoRecipientHint orgId={orgId} />}
               {owned.map((w) => {
                 const draft = draftOf(w.id);
                 return (
-                  <FieldGroup key={w.id} className="rounded-md border p-3">
+                  <FieldGroup
+                    key={w.id}
+                    role="group"
+                    aria-label={w.name}
+                    className="rounded-md border p-3"
+                  >
                     <FormSelectField
                       label={w.name}
                       name={`action-${w.id}`}

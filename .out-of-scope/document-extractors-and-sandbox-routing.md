@@ -113,9 +113,8 @@ addressed by telling the User about the other option, not by choosing for them.
 - **Bake converters into the Sandbox image** (Tesseract, LibreOffice, Python
   libraries) where the Sandbox has no route to a package index.
 
-A Chat on a bare model has no Sandbox, so such a file is still refused there.
-That is the intended shape: an Agent grants capability and a bare model is bare
-(see
+An Agent without the `sandbox` Tool set has no Sandbox, so such a file is still
+refused there. That is the intended shape: an Agent grants capability (see
 [`capability-discovery-for-ad-hoc-chats.md`](./capability-discovery-for-ad-hoc-chats.md)).
 
 ## What remains open

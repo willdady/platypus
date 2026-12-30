@@ -3,7 +3,9 @@ import { nanoid } from "nanoid";
 import type { Tx } from "../index.ts";
 import type { ScopeContext } from "../scope.ts";
 import { invalidMemoryProviders } from "./memory-provider-validation.ts";
+import { applyMemoryLimitOnEnable } from "./memory-session-limit.ts";
 import { logger } from "../logger.ts";
+import { attachmentNeeds } from "./attachment-needs.ts";
 import {
   blueprint as blueprintTable,
   blueprintItem as blueprintItemTable,
@@ -12,7 +14,6 @@ import {
 } from "../db/schema.ts";
 
 const TIER2_FIELDS = [
-  "taskModelProviderId",
   "memoryExtractionProviderId",
   "memoryEmbeddingProviderId",
   "context",
@@ -36,7 +37,6 @@ export const applyBlueprintsToWorkspace = async (
   const blueprints = await exec
     .select({
       id: blueprintTable.id,
-      taskModelProviderId: blueprintTable.taskModelProviderId,
       memoryExtractionProviderId: blueprintTable.memoryExtractionProviderId,
       memoryEmbeddingProviderId: blueprintTable.memoryEmbeddingProviderId,
       context: blueprintTable.context,
@@ -62,6 +62,9 @@ export const applyBlueprintsToWorkspace = async (
           .from(blueprintItemTable)
           .where(inArray(blueprintItemTable.blueprintId, foundIds));
 
+  const needs =
+    itemRows.length === 0 ? [] : await attachmentNeeds(exec, orgId, itemRows);
+
   const seen = new Set<string>();
   const attachValues: {
     id: string;
@@ -69,7 +72,7 @@ export const applyBlueprintsToWorkspace = async (
     resourceType: (typeof itemRows)[number]["resourceType"];
     resourceId: string;
   }[] = [];
-  for (const row of itemRows) {
+  for (const row of [...itemRows, ...needs]) {
     const key = `${row.resourceType}:${row.resourceId}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -110,6 +113,11 @@ export const applyBlueprintsToWorkspace = async (
     );
   }
   if (Object.keys(merged).length > 0) {
+    await applyMemoryLimitOnEnable(
+      exec,
+      workspaceId,
+      merged.memoryExtractionProviderId,
+    );
     await exec
       .update(workspaceTable)
       .set({ ...merged, updatedAt: new Date() })

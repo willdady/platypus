@@ -5,25 +5,31 @@ import {
 } from "ai";
 import type { InferUIMessageChunk, ModelMessage } from "ai";
 import {
-  drizzleChatTurnQueries,
-  prepareChatTurn,
+  drizzleTurnQueries,
+  prepareTurn,
   validateTurnAttachments,
-  type ChatTurn,
-} from "../services/chat-execution.ts";
+  type Turn,
+  type TurnContext,
+} from "../services/turn-execution.ts";
 import type { ToolActivityEvent } from "../services/tool-activity.ts";
 import { ConflictError } from "../errors.ts";
 import { toError } from "../utils/error-message.ts";
 import { logger } from "../logger.ts";
 import { convertDataPart } from "../sandbox/upload-note.ts";
-import { actorUserId, type WorkspaceScope } from "../scope.ts";
+import { actorUserId, rootPrincipalOf, type WorkspaceScope } from "../scope.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import type { RunTimeouts } from "./run-registry.ts";
 import { startRun, type RunLifecycle } from "./run-lifecycle.ts";
-import { driveChat, driveOnce } from "./drive.ts";
-import { RunEventRecorder } from "./run-events.ts";
+import { driveAgentSession, driveOnce } from "./drive.ts";
+import { RunEventRecorder, type RunEventScope } from "./run-events.ts";
 import { withStreamKeepalive } from "./stream-keepalive.ts";
 import { hasOutput, holdFirstOutput } from "./first-output.ts";
+import { createInboxSteering } from "../services/agent-session-steering.ts";
+import { deliveredInboxEntryIdsFromParts } from "../services/steering-message-parts.ts";
+import { withTaskResultsForModel } from "../services/task-result.ts";
+import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import type {
+  Delegation,
   ParentRunContext,
   ResolvedRunPlan,
   RunInput,
@@ -36,11 +42,18 @@ export type StreamOptions = {
   origin: string;
   frontendUrl: string;
   timeouts?: RunTimeouts;
+  // why: only a Session that owns an Inbox passes this; other streams never read one
+  steering?: { claimToken: string; delegated: boolean };
+  delegation?: Delegation;
+  // why: a delegated Turn records its work beneath the Tool call that asked for it
+  events?: RunEventScope;
+  assertNotCancelled?: () => void;
 };
 
 export type GenerateOptions = {
   frontendUrl: string;
   timeouts?: RunTimeouts;
+  delegation?: Delegation;
 };
 
 export type GenerateResult = {
@@ -49,12 +62,10 @@ export type GenerateResult = {
 };
 
 const userFromScope = (scope: WorkspaceScope): { id: string; name: string } => {
-  const p = scope.principal;
-  if (p.kind === "user") return { id: p.userId, name: p.name };
-  if (p.kind === "trigger" || p.kind === "a2a") {
-    return { id: p.onBehalfOfUserId, name: p.name };
-  }
-  return { id: actorUserId(scope.principal), name: "Sub-agent" };
+  return {
+    id: actorUserId(scope.principal),
+    name: rootPrincipalOf(scope.principal).name,
+  };
 };
 
 type RunState = {
@@ -98,14 +109,16 @@ export class AgentRunner {
     input: RunInput,
     origin: string | undefined,
     frontendUrl: string,
-    timeouts: RunTimeouts | undefined,
     onActivity: (event: ToolActivityEvent) => void,
     signal: AbortSignal,
     setDelegateUsage: ParentRunContext["setDelegateUsage"],
-    fallbackAllowed: boolean,
-  ): Promise<ChatTurn> {
+    setDelegatedSession: ParentRunContext["setDelegatedSession"],
+    resolvedContext: TurnContext | undefined,
+    delegation: Delegation | undefined,
+  ): Promise<Turn> {
     const { runId, ...turnRequest } = input;
-    return prepareChatTurn(
+    const root = rootPrincipalOf(scope.principal);
+    return prepareTurn(
       {
         ...turnRequest,
         orgId: scope.orgId,
@@ -115,14 +128,20 @@ export class AgentRunner {
         origin,
         frontendUrl,
         runMode: scope.principal.kind === "user" ? "interactive" : "headless",
-        fallbackAllowed,
-        a2aClientName:
-          scope.principal.kind === "a2a" ? scope.principal.name : undefined,
+        fallbackAllowed: root.kind === "trigger",
+        a2aClientName: root.kind === "a2a" ? root.name : undefined,
+        principal: scope.principal,
         onActivity,
-        run: { runId, scope, timeouts, setDelegateUsage },
+        run: {
+          runId,
+          ...(delegation ? { delegation } : {}),
+          setDelegateUsage,
+          setDelegatedSession,
+        },
         signal,
+        ...(resolvedContext ? { resolvedContext } : {}),
       },
-      drizzleChatTurnQueries,
+      drizzleTurnQueries,
     );
   }
 
@@ -134,11 +153,12 @@ export class AgentRunner {
     frontendUrl: string;
     timeouts?: RunTimeouts;
     events?: RunEventRecorder;
-    fallbackAllowed?: boolean;
+    delegation?: Delegation;
+    assertNotCancelled?: () => void;
   }): Promise<{
     state: RunState;
     run: ReturnType<typeof startRun>;
-    turn: ChatTurn;
+    turn: Turn;
     modelMessages: ModelMessage[];
     progressStats: { current: RunStats };
     facts: TurnFacts;
@@ -146,7 +166,7 @@ export class AgentRunner {
     const { scope, input, sink } = params;
     const prepStartMs = Date.now();
 
-    await validateTurnAttachments(
+    const resolvedContext = await validateTurnAttachments(
       {
         request: input.request,
         messages: input.messages,
@@ -154,7 +174,7 @@ export class AgentRunner {
         workspaceId: scope.workspaceId,
         sessionId: input.runId,
       },
-      drizzleChatTurnQueries,
+      drizzleTurnQueries,
     );
 
     const state: RunState = {
@@ -163,11 +183,14 @@ export class AgentRunner {
     // why: the snapshot loop drives onProgress between step ends; carry the latest step stats.
     const progressStats: { current: RunStats } = { current: {} };
 
+    // why: no await between the pending-cancel check and registering the run
+    params.assertNotCancelled?.();
+
     const run = startRun({
       runId: input.runId,
       turnId: input.turnId,
       timeouts: params.timeouts,
-      onTerminate: async ({ status, error, stats }) => {
+      onTerminate: async ({ status, error, stats, stoppedByShutdown }) => {
         try {
           await sink.onFinish({
             runId: input.runId,
@@ -176,6 +199,7 @@ export class AgentRunner {
             stats,
             error,
             finalText: state.finalText,
+            stoppedByShutdown,
           });
         } catch (err) {
           logger.error({ err, runId: input.runId }, "Error in onFinish");
@@ -211,11 +235,12 @@ export class AgentRunner {
           input,
           params.origin,
           params.frontendUrl,
-          params.timeouts,
           run.onActivity,
           run.handle.signal,
           run.setDelegateUsage,
-          params.fallbackAllowed ?? false,
+          run.setDelegatedSession,
+          resolvedContext,
+          params.delegation,
         ),
     );
 
@@ -244,10 +269,16 @@ export class AgentRunner {
         };
         await sink.onResolved({ runId: input.runId, plan });
 
-        return convertToModelMessages(turn.stream.messages, {
-          ignoreIncompleteToolCalls: true,
-          convertDataPart,
-        });
+        return convertToModelMessages(
+          withTaskResultsForModel(
+            turn.stream.messages,
+            turn.stream.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+          ),
+          {
+            ignoreIncompleteToolCalls: true,
+            convertDataPart,
+          },
+        );
       },
     );
 
@@ -259,6 +290,7 @@ export class AgentRunner {
       progressStats,
       facts: {
         agentId: turn.resolved.agentId,
+        ...(input.request.automatic ? { automatic: true as const } : {}),
         searchUnavailable: turn.searchUnavailable,
         prepDurationMs: Date.now() - prepStartMs,
         summaryId: turn.stream.summaryId,
@@ -282,27 +314,53 @@ export class AgentRunner {
         origin: options.origin,
         frontendUrl: options.frontendUrl,
         timeouts: options.timeouts,
+        delegation: options.delegation,
+        assertNotCancelled: options.assertNotCancelled,
       });
 
     logger.debug(
       { systemPrompt: turn.stream.system },
-      "System prompt for chat",
+      "System prompt for Session",
     );
 
+    const delegated = params.scope.principal.kind === "subAgent";
     const toolDurations = new Map<string, number>();
+    const steering = options.steering
+      ? createInboxSteering({
+          orgId: params.scope.orgId,
+          workspaceId: params.scope.workspaceId,
+          agentSessionId: input.runId,
+          claimToken: options.steering.claimToken,
+          delegated: options.steering.delegated,
+          origin: options.origin,
+          passthroughFileTypes: turn.passthroughFileTypes,
+          textBudgetChars:
+            turn.stream.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+          activePathMessages: input.messages,
+          liveDelegatedCalls: () => run.delegatedSessions(),
+        })
+      : undefined;
 
     const drive = await finishFailedOnThrow(
       run,
       "Run failed before its drive took over",
       () =>
-        driveChat({
+        driveAgentSession({
           plan: turn.stream,
           modelMessages,
           run,
           originalMessages: input.messages,
-          facts,
+          // why: a delegated reply shows no preparation time or search warning
+          facts: delegated
+            ? { agentId: facts.agentId, summaryId: facts.summaryId }
+            : facts,
+          delegated,
+          events: options.events,
+          fallback: turn.fallback,
           generateMessageId: createIdGenerator({ prefix: "msg", size: 16 }),
           toolDurations,
+          ...(steering ? { steering } : {}),
+          ...(input.request.automatic ? { startNewMessage: true } : {}),
           onToolExecutionEnd: ({ toolCall, toolExecutionMs }) => {
             toolDurations.set(toolCall.toolCallId, toolExecutionMs);
           },
@@ -316,12 +374,30 @@ export class AgentRunner {
     const { promise: saved, resolve: outputSaved } =
       Promise.withResolvers<void>();
     let outputSeen = false;
+    const savedSteeringIds = new Set<string>();
 
     // why: drained server-side so a disconnected client can't stop the run (ADR-0053)
     void (async () => {
       try {
         for await (const message of drive.snapshots) {
           state.messages = foldSnapshot(input.messages, message);
+          for (const id of deliveredInboxEntryIdsFromParts(message.parts)) {
+            if (savedSteeringIds.has(id)) continue;
+            savedSteeringIds.add(id);
+            if (params.sink.onSteeringDelivered) {
+              void params.sink
+                .onSteeringDelivered({
+                  runId: input.runId,
+                  messages: state.messages,
+                })
+                .catch((err) =>
+                  logger.error(
+                    { err, runId: input.runId },
+                    "Error saving a steering reply",
+                  ),
+                );
+            }
+          }
           // why: hand growing output to the throttled sink so a mid-step flush keeps the newest text.
           if (hasOutput(message)) {
             void params.sink
@@ -360,7 +436,10 @@ export class AgentRunner {
         await drive.done;
       }
     })().catch((err) =>
-      logger.error({ err, runId: input.runId }, "Chat drive background error"),
+      logger.error(
+        { err, runId: input.runId },
+        "Session drive background error",
+      ),
     );
 
     // why: client branch only; the persisted reply must never carry the wait's status row
@@ -392,7 +471,7 @@ export class AgentRunner {
       frontendUrl: options.frontendUrl,
       timeouts: options.timeouts,
       events,
-      fallbackAllowed: true,
+      delegation: options.delegation,
     });
 
     const { text, stats } = await driveOnce({

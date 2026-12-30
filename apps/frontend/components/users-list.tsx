@@ -10,16 +10,22 @@ import {
 } from "@/components/ui/table";
 import { formatDate } from "@/lib/format-date";
 import { Badge } from "@/components/ui/badge";
-import { Shield, KeyRound } from "lucide-react";
+import { Users, Shield, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { useAuth, type User } from "@/components/auth-provider";
 import { joinUrl } from "@/lib/utils";
 import { writeAt, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { useDeleteFlow } from "@/hooks/use-delete-flow";
+import { useRequestedPage, useServerPageBounds } from "@/hooks/use-list-params";
 import { ChangePasswordDialog } from "@/components/change-password-dialog";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
-import { ListState } from "@/components/list-state";
+import { EmptyCard } from "@/components/empty-card";
+import {
+  ListFooter,
+  ListPagination,
+  serverPage,
+} from "@/components/list-pagination";
 import {
   BadgeSkeleton,
   IconButtonSkeleton,
@@ -36,16 +42,37 @@ export type ListedUser = Serialized<User>;
 
 type ListUsersResponse = {
   users: ListedUser[];
+  total: number;
 };
+
+const PAGE_SIZE = 25;
+const PAGE_PARAM = "usersPage";
 
 export function UsersList() {
   const { user: currentUser } = useAuth();
   const [changingPasswordUser, setChangingPasswordUser] =
     useState<ListedUser | null>(null);
 
+  const requestedPage = useRequestedPage(PAGE_PARAM);
+  const query = new URLSearchParams({
+    limit: String(PAGE_SIZE),
+    offset: String((requestedPage - 1) * PAGE_SIZE),
+    // why: email is unique, so no account repeats or goes missing between pages
+    sortBy: "email",
+  });
+
   const { data, error, isLoading, mutate } = useScopedSWR<ListUsersResponse>(
-    "auth/admin/list-users",
+    `auth/admin/list-users?${query.toString()}`,
     {},
+    // why: a page revisited within SWR's dedupe window would keep its old total
+    { keepPreviousData: true, dedupingInterval: 0 },
+  );
+
+  const { page, pageCount, pastEnd } = useServerPageBounds(
+    PAGE_PARAM,
+    requestedPage,
+    data?.total,
+    PAGE_SIZE,
   );
 
   const deleteFlow = useDeleteFlow<ListedUser>({
@@ -60,11 +87,12 @@ export function UsersList() {
   });
 
   const users = data?.users || [];
+  const pageWindow = serverPage(users, page, pageCount, PAGE_SIZE);
 
   return (
     <>
       <TableList
-        isLoading={isLoading}
+        isLoading={(isLoading && !data) || pastEnd}
         data={data}
         error={error}
         subject="users"
@@ -88,7 +116,13 @@ export function UsersList() {
             ]}
           />
         }
-        empty={<ListState variant="empty">No users found.</ListState>}
+        empty={
+          <EmptyCard
+            icon={<Users />}
+            title="No users yet"
+            description="User accounts for this Platypus instance appear here when people accept an invitation or sign up."
+          />
+        }
         isEmpty={users.length === 0}
         onRetry={() => void mutate()}
       >
@@ -125,16 +159,9 @@ export function UsersList() {
                       {user.banned ? (
                         <Badge variant="destructive">Banned</Badge>
                       ) : user.emailVerified ? (
-                        <Badge variant="outline" className="text-success">
-                          Verified
-                        </Badge>
+                        <Badge variant="success">Verified</Badge>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className="text-warning-foreground"
-                        >
-                          Unverified
-                        </Badge>
+                        <Badge variant="warning">Unverified</Badge>
                       )}
                     </div>
                   </TableCell>
@@ -171,6 +198,19 @@ export function UsersList() {
         </Table>
       </TableList>
 
+      {pageCount > 1 && (
+        <ListFooter
+          className="mt-4"
+          pagination={
+            <ListPagination
+              page={pageWindow}
+              param={PAGE_PARAM}
+              aria-label="Users pages"
+            />
+          }
+        />
+      )}
+
       {changingPasswordUser && (
         <ChangePasswordDialog
           user={changingPasswordUser}
@@ -190,7 +230,9 @@ export function UsersList() {
           consequence={
             <>
               Their email is {deleteFlow.target.email}, and all of their data is
-              removed from the system.
+              removed from the system. Any Workspace they own is deleted too,
+              stopping any running Session reply, Trigger run or A2A task in it
+              first.
             </>
           }
           requireTypedConfirmation

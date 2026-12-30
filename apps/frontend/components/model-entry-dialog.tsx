@@ -3,13 +3,14 @@
 import { useRef, useState } from "react";
 import {
   AudioLines,
-  ChevronsUpDown,
   FileText,
   ImageIcon,
   Info,
   Video,
   type LucideIcon,
 } from "lucide-react";
+import { useUnsavedChangesGuard } from "@/components/unsaved-changes-guard";
+import { deepEqual } from "@/lib/deep-equal";
 import {
   CONTEXT_WINDOW_MAX,
   CONTEXT_WINDOW_MIN,
@@ -29,16 +30,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { FormAdvancedSection } from "@/components/form-advanced-section";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import {
+  Field,
   FieldError,
   FieldGroup,
   FieldLabel,
   FieldSet,
+  FieldTitle,
 } from "@/components/ui/field";
 import {
   Select,
@@ -115,16 +114,14 @@ function ModelField({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1" data-invalid={!!error}>
+    <Field data-invalid={!!error}>
       <div className="flex items-center gap-1.5">
-        <FieldLabel htmlFor={htmlFor} className="text-xs text-muted-foreground">
-          {label}
-        </FieldLabel>
+        <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
         <InfoHint label={label}>{hint}</InfoHint>
       </div>
       {children}
       {error && <FieldError>{error}</FieldError>}
-    </div>
+    </Field>
   );
 }
 
@@ -145,39 +142,58 @@ export function ModelEntryDialog({
   onSubmit: (model: ModelConfigView) => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<ModelConfigView>(
-    model ?? { id: "", passthroughFileTypes: [] },
-  );
-  const [storedFileTypes] = useState(() =>
-    splitNativeFileTypes(draft.passthroughFileTypes),
-  );
+  const [initial] = useState(() => {
+    const initialDraft = model ?? { id: "", passthroughFileTypes: [] };
+    const storedFileTypes = splitNativeFileTypes(
+      initialDraft.passthroughFileTypes,
+    );
+    return {
+      draft: initialDraft,
+      toggledFileTypes: storedFileTypes.toggled,
+      otherFileTypesText: storedFileTypes.other.join(", "),
+      hasOtherFileTypes: storedFileTypes.other.length > 0,
+      reasoningText: initialDraft.reasoning
+        ? JSON.stringify(initialDraft.reasoning, null, 2)
+        : "",
+      customContextWindow:
+        optionForContextWindow(initialDraft.contextWindow) ===
+        CONTEXT_WINDOW_CUSTOM,
+    };
+  });
+  const [draft, setDraft] = useState<ModelConfigView>(initial.draft);
   const [toggledFileTypes, setToggledFileTypes] = useState(
-    storedFileTypes.toggled,
+    initial.toggledFileTypes,
   );
   // why: keep the raw text — parsing per keystroke eats the comma before the next type
   const [otherFileTypesText, setOtherFileTypesText] = useState(
-    storedFileTypes.other.join(", "),
-  );
-  // why: open Advanced when a stored value would otherwise be hidden
-  const [advancedOpen, setAdvancedOpen] = useState(
-    storedFileTypes.other.length > 0 || !!draft.reasoning,
+    initial.otherFileTypesText,
   );
   const [fieldErrors, setFieldErrors] = useState<FormErrors>(errors ?? {});
-  const [storedReasoningText] = useState(() =>
-    draft.reasoning ? JSON.stringify(draft.reasoning, null, 2) : "",
-  );
   // why: parse the Reasoning map on submit, so half-typed JSON isn't rejected
-  const [reasoningText, setReasoningText] = useState(storedReasoningText);
+  const [reasoningText, setReasoningText] = useState(initial.reasoningText);
 
-  // why: Custom needs its own state — a cleared window would snap back to Not set
+  // why: a new model starts with nothing picked, so leaving the window unset is a choice
+  const [contextWindowChosen, setContextWindowChosen] = useState(!!model);
+  // why: Custom needs its own state — a cleared window would snap back to Not sure
   const [customContextWindow, setCustomContextWindow] = useState(
-    optionForContextWindow(draft.contextWindow) === CONTEXT_WINDOW_CUSTOM,
+    initial.customContextWindow,
   );
   const storedContextWindowOption = optionForContextWindow(draft.contextWindow);
   const contextWindowOption =
     customContextWindow || storedContextWindowOption === CONTEXT_WINDOW_CUSTOM
       ? CONTEXT_WINDOW_CUSTOM
       : storedContextWindowOption;
+
+  const isDirty =
+    !deepEqual(draft, initial.draft) ||
+    !deepEqual(
+      joinNativeFileTypes(toggledFileTypes, otherFileTypesText),
+      joinNativeFileTypes(initial.toggledFileTypes, initial.otherFileTypesText),
+    ) ||
+    otherFileTypesText !== initial.otherFileTypesText ||
+    reasoningText !== initial.reasoningText ||
+    customContextWindow !== initial.customContextWindow;
+  const confirmDiscard = useUnsavedChangesGuard(isDirty);
 
   const update = <K extends keyof ModelConfigView>(
     field: K,
@@ -203,7 +219,7 @@ export function ModelEntryDialog({
           ? stored
           : fileTypes,
     };
-    if (reasoningText !== storedReasoningText) {
+    if (reasoningText !== initial.reasoningText) {
       try {
         entry.reasoning =
           reasoningText.trim() === ""
@@ -218,8 +234,19 @@ export function ModelEntryDialog({
       }
     }
     const result = modelConfigSchema.safeParse(entry);
-    if (!result.success) {
-      setFieldErrors(parseValidationErrors({ error: result.error.issues }));
+    const errors = result.success
+      ? {}
+      : parseValidationErrors({ error: result.error.issues });
+    if (!contextWindowChosen) {
+      errors.contextWindow = "Choose a size, or Not sure";
+    } else if (
+      contextWindowOption === CONTEXT_WINDOW_CUSTOM &&
+      draft.contextWindow === undefined
+    ) {
+      errors.contextWindow = "Enter the size in tokens, or choose Not sure";
+    }
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
       return;
     }
     onSubmit(entry);
@@ -229,7 +256,12 @@ export function ModelEntryDialog({
   const modelIdRef = useRef<HTMLInputElement>(null);
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) confirmDiscard(onClose);
+      }}
+    >
       <DialogContent
         className="max-h-[90vh] overflow-y-auto"
         onOpenAutoFocus={(e) => {
@@ -250,11 +282,11 @@ export function ModelEntryDialog({
           className="flex flex-col gap-4"
         >
           <FieldSet>
-            <FieldGroup className="gap-3">
+            <FieldGroup>
               <ModelField
                 htmlFor="model-id"
                 label="Model ID"
-                hint="The model id sent to the vendor, exactly as the vendor names it."
+                hint="The vendor's exact model ID."
                 error={fieldErrors.id}
               >
                 <Input
@@ -270,7 +302,7 @@ export function ModelEntryDialog({
               <ModelField
                 htmlFor="model-alias"
                 label="Alias"
-                hint="Optional stable name Agents and Chats can select instead of the model ID. Pointing the alias at a newer model upgrades all of them at once."
+                hint="Optional stable name Agents and Sessions can select. Repoint it to upgrade all of them at once."
                 error={fieldErrors.alias}
               >
                 <Input
@@ -292,19 +324,19 @@ export function ModelEntryDialog({
                 label="Context window"
                 hint={
                   <>
-                    The model&apos;s <strong>total</strong> token capacity, not
-                    a cap on the reply. Listed sizes are decimal, so{" "}
-                    <code>128k</code> is 128,000. Optional; without it a Chat on
-                    this model shows a hint in place of the context meter, and
-                    long Chats are not condensed ahead of time.
+                    <strong>Total</strong> tokens this model can handle, from
+                    the vendor&apos;s model page. If unset, long Sessions may be
+                    summarised too early or too late, and the context meter is
+                    hidden. If unsure, round down.
                   </>
                 }
                 error={fieldErrors.contextWindow}
               >
                 <div className="flex items-center gap-2">
                   <Select
-                    value={contextWindowOption}
+                    value={contextWindowChosen ? contextWindowOption : ""}
                     onValueChange={(value) => {
+                      setContextWindowChosen(true);
                       setCustomContextWindow(value === CONTEXT_WINDOW_CUSTOM);
                       update(
                         "contextWindow",
@@ -316,11 +348,11 @@ export function ModelEntryDialog({
                       id="model-context-window"
                       aria-invalid={!!fieldErrors.contextWindow}
                     >
-                      <SelectValue />
+                      <SelectValue placeholder="Choose a size" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={CONTEXT_WINDOW_UNSET}>
-                        Not set
+                        Not sure
                       </SelectItem>
                       {CONTEXT_WINDOW_PRESETS.map((preset) => (
                         <SelectItem
@@ -356,23 +388,18 @@ export function ModelEntryDialog({
                 </div>
               </ModelField>
 
-              <div
-                role="group"
+              <Field
                 aria-labelledby="model-passthrough-label"
-                className="flex flex-col gap-2"
                 data-invalid={!!fieldErrors.passthroughFileTypes}
               >
                 <div className="flex items-center gap-1.5">
-                  <span
-                    id="model-passthrough-label"
-                    className="text-xs text-muted-foreground"
-                  >
+                  <FieldTitle id="model-passthrough-label">
                     Native file types
-                  </span>
+                  </FieldTitle>
                   <InfoHint label="Native file types">
-                    File types this model reads <strong>natively</strong>. Other
-                    files are converted to text where possible, so this is a
-                    capability setting, <strong>not a security filter</strong>.
+                    File types this model reads <strong>natively</strong>.
+                    Others are converted to text where possible. A capability
+                    setting, <strong>not a security filter</strong>.
                   </InfoHint>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -414,25 +441,22 @@ export function ModelEntryDialog({
                 {fieldErrors.passthroughFileTypes && (
                   <FieldError>{fieldErrors.passthroughFileTypes}</FieldError>
                 )}
-              </div>
+              </Field>
 
-              <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-                <CollapsibleTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground -ml-2 h-7 px-2 text-xs"
-                  >
-                    Advanced
-                    <ChevronsUpDown className="size-3.5" />
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="flex flex-col gap-3">
+              <FormAdvancedSection
+                // why: open when a stored value would otherwise be hidden
+                defaultOpen={
+                  initial.hasOtherFileTypes || !!initial.draft.reasoning
+                }
+                hasError={Boolean(
+                  fieldErrors.passthroughFileTypes || fieldErrors.reasoning,
+                )}
+              >
+                <FieldGroup>
                   <ModelField
                     htmlFor="model-passthrough-other"
                     label="Other media types"
-                    hint="Further media types this model reads natively, comma-separated."
+                    hint="More media types this model reads natively, comma-separated."
                   >
                     <Input
                       id="model-passthrough-other"
@@ -452,9 +476,9 @@ export function ModelEntryDialog({
                     label="Reasoning map"
                     hint={
                       <>
-                        JSON saying which reasoning controls this model has and
-                        the request fields each one sends. Only an OpenAI
-                        provider in chat mode sends them. Leave empty for none.
+                        JSON describing this model&apos;s reasoning controls and
+                        the request fields each sends. Only OpenAI Providers in
+                        chat mode use it. Leave empty for none.
                       </>
                     }
                     error={fieldErrors.reasoning}
@@ -474,14 +498,14 @@ export function ModelEntryDialog({
                       }}
                     />
                   </ModelField>
-                </CollapsibleContent>
-              </Collapsible>
+                </FieldGroup>
+              </FormAdvancedSection>
 
-              <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-x-4 gap-y-7 sm:grid-cols-2">
                 <ModelField
                   htmlFor="model-extracted-chars"
                   label="Max text characters per file"
-                  hint="How much text a single file may add to a turn — inlined text files and extracted document text alike. Protects a small context window. Leave empty for the default."
+                  hint="Max text one file can add to a turn, including inline and extracted document text. Protects small context windows. Leave empty for the default."
                   error={fieldErrors.maxExtractedTextChars}
                 >
                   <Input
@@ -505,10 +529,9 @@ export function ModelEntryDialog({
                   label="Max output tokens"
                   hint={
                     <>
-                      The most this model may produce in a{" "}
-                      <strong>single reply</strong> — a cap on the answer, not
-                      the window. Leave empty to use the vendor’s own default,
-                      which may be well below what the model can actually write.
+                      Max tokens in a <strong>single reply</strong>, not the
+                      context window. Leave empty for the vendor default, which
+                      may be well below the model&apos;s limit.
                     </>
                   }
                   error={fieldErrors.maxOutputTokens}
@@ -533,7 +556,11 @@ export function ModelEntryDialog({
           </FieldSet>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => confirmDiscard(onClose)}
+            >
               Cancel
             </Button>
             <Button type="submit">{model ? "Save" : "Add"}</Button>

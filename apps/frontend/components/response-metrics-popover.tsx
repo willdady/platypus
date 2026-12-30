@@ -1,9 +1,13 @@
 "use client";
 
 import { InfoIcon } from "lucide-react";
-import type { CachedInputTokens, ChatMessageMetadata } from "@platypus/schemas";
+import type {
+  CachedInputTokens,
+  AgentSessionMessageMetadata,
+} from "@platypus/schemas";
 import { MessageAction } from "./ai-elements/message";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { cachedTokenBreakdown } from "@/lib/cached-tokens";
 import { formatTokenCount } from "@/lib/token-count";
 import { formatToolDuration } from "@/lib/tool-duration";
@@ -20,7 +24,7 @@ type ResponseMetrics = {
 };
 
 export function responseMetrics(
-  metadata: ChatMessageMetadata | undefined,
+  metadata: AgentSessionMessageMetadata | undefined,
 ): ResponseMetrics | undefined {
   const tokenUsage = metadata?.tokenUsage;
   const prepDurationMs = metadata?.prepDurationMs;
@@ -130,7 +134,7 @@ function ResponseMetricsContent({ metrics }: { metrics: ResponseMetrics }) {
 }
 
 export type ResponseMetricsPopoverProps = {
-  metadata: ChatMessageMetadata | undefined;
+  metadata: AgentSessionMessageMetadata | undefined;
 };
 
 export function ResponseMetricsPopover({
@@ -141,16 +145,24 @@ export function ResponseMetricsPopover({
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <MessageAction
-          className="text-muted-foreground"
-          variant="ghost"
-          size="icon"
-          label="Response metrics"
-        >
-          <InfoIcon className="size-4" />
-        </MessageAction>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <MessageAction
+              className="text-muted-foreground"
+              variant="ghost"
+              size="icon"
+              label="Response metrics"
+              tooltip={false}
+            >
+              <InfoIcon className="size-4" />
+            </MessageAction>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>
+          <p>Response metrics</p>
+        </TooltipContent>
+      </Tooltip>
       <PopoverContent align="start" className="w-64">
         <ResponseMetricsContent metrics={metrics} />
       </PopoverContent>

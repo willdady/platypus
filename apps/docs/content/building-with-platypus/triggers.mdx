@@ -7,7 +7,7 @@ import { Callout, Steps } from "nextra/components";
 
 # Triggers
 
-A **Trigger** runs an Agent automatically, without anyone sitting in a Chat. Each
+A **Trigger** runs an Agent automatically, without anyone sitting in a Session. Each
 Trigger sends a fixed instruction to a chosen Agent and records the result. There
 are three types:
 
@@ -32,6 +32,10 @@ event by name.
 
 ## Create a Trigger
 
+Only the Workspace Owner can create, edit or delete a Trigger. An Org Admin
+opening the Workspace sees the list and forms read-only, and can still browse
+Trigger runs.
+
 <Steps>
 
 ### Open the Trigger form
@@ -39,39 +43,44 @@ event by name.
 On **Home**, expand the **Triggers** section and click **Create
 trigger**, or choose **Create trigger** from the command menu.
 
+A Trigger needs an Agent to run. If the Workspace has none, the page asks you to
+[create an Agent](/building-with-platypus/agents#create-an-agent) first.
+
 ### Pick the type and Agent
 
-- **Trigger Type** — **Cron**, **Event** or **Inbound**. This is fixed once the
+- **Trigger type** — **Cron**, **Event** or **Inbound**. This is fixed once the
   Trigger is created.
 - **Name** and **Description** — label the Trigger (description optional).
 - **Agent** — which Agent to run.
 - **Instruction** — the message sent to the Agent every time the Trigger fires
-  (up to 10,000 characters). For Event triggers, the event's data arrives
-  above it — see [Event payloads](#event-payloads). For Inbound triggers, the
-  call's inputs do — see [What the Agent sees](#what-the-agent-sees).
+  (up to 10,000 characters). For Event Triggers, the event's data arrives above
+  it — see [Event payloads](#event-payloads). For Inbound Triggers, the call's
+  inputs do — see [What the Agent sees](#what-the-agent-sees).
 
 ### Set the cadence (Cron)
 
-Choose a **Schedule Mode**:
+Choose a **Schedule mode**:
 
 - **Simple** — pick a **Frequency** (every 5 / 10 / 15 / 30 minutes, hourly,
   daily, weekly, or monthly). Depending on the frequency you'll also set the
-  **Hour**, **Minute**, **Day of Week**, or **Day of Month**.
-- **Advanced** — enter a raw **Cron Expression** (`minute hour day-of-month month
+  **Hour**, **Minute**, **Day of week**, or **Day of month**.
+- **Advanced** — enter a raw **Cron expression** (`minute hour day-of-month month
 day-of-week`), e.g. `0 9 * * *` for "every day at 9:00 AM".
 
 Set the **Timezone** — the schedule is evaluated in that zone. Search the list
 to find a zone, or choose **Show more** to see more of it at a time. A new Trigger
 defaults to the **Timezone** on your profile, then your browser's, then `UTC`;
-editing a Trigger shows the zone it was saved with. A **Next Run Preview** shows when it will fire next. Toggle **One-off
+editing a Trigger shows the zone it was saved with. A **Next run preview** shows when it will fire next. Toggle **One-off
 Trigger** to run once, at the first time the schedule names.
 
 A One-off Trigger is spent once it fires. It stays switched off for good: you
 cannot re-enable it or change its schedule, so its form greys out the schedule
 and **Enabled**. Every other field stays editable, and you can delete it. To run it again, [clone it](#clone-a-trigger).
-A fired One-off Trigger drops out of the Triggers list and the Workspace home
-count; switch on **Show fired** above the list to see it. **Show fired** is greyed out while the list shows only **Event** or
-**Inbound** Triggers, since only a Cron Trigger can be a One-off. It is deleted, together with its run, **7 days** after that run ends,
+A fired One-off Trigger drops out of the Triggers list; switch on **Show
+fired** above the list to see it. When the only matching
+Triggers are fired One-offs, the list says so instead of looking empty. **Show
+fired** is greyed out while the list shows only **Event** or **Inbound**
+Triggers, since only a Cron Trigger can be a One-off. It is deleted, together with its run, **7 days** after that run ends,
 whether the run succeeded or not.
 
 A Workspace holds at most **50** One-off Triggers that have not fired yet,
@@ -80,8 +89,8 @@ refused; delete one or wait for one to fire.
 
 <Callout type="warning">
   A cron expression has no year. A One-off Trigger for a date already past this
-  year does not fail: it fires on that date next year. Check the **Next Run
-  Preview** before you save.
+  year does not fail: it fires on that date next year. Check the **Next run
+  preview** before you save.
 </Callout>
 
 An Agent with the **Triggers** Tool set can create One-off Triggers too, for
@@ -98,13 +107,14 @@ will fire.
 
 ### Or choose events (Event)
 
-For an Event trigger, select one or more **Events** (e.g. `card.created`,
-`card.updated`, `card.moved`, `notification.created`). A Trigger run ending is
-not among them: those events go only to a
-[Webhook](/building-with-platypus/webhooks#trigger-run-events). Optionally narrow with
-**Only cards in this Board** and **Only cards in this Column** so the Trigger
-only fires for activity in one place. The filters appear once you select a card
-event, and **Only cards in this Column** once you pick a Board.
+For an Event Trigger, select one or more **Events**, grouped under **Notifications**
+and **Cards**. The form shows each in plain words: `card.created` is **Card
+created**, `card.updated` is **Card updated**. A Trigger run ending is not among
+them: those events go only to a
+[Webhook](/building-with-platypus/webhooks#trigger-run-events). Optionally
+narrow with **Only cards in this Board** and **Only cards in this Column** so
+the Trigger only fires for activity in one place. The filters appear once you
+select a card event, and **Only cards in this Column** once you pick a Board.
 
 The Board and Column filters apply to notification events too, and a
 notification has no Board, so it never matches. Put notification events on
@@ -116,7 +126,7 @@ Agent whenever a card enters a specific column, without re-firing on later
 edits to cards already sitting there.
 
 When `card.updated` is among the selected events, an **Only when these fields
-change (card.updated)** control appears — pick one or more card attributes
+change (Card updated)** control appears — pick one or more card attributes
 (Title, Body, Labels, Assignees, Due date, Priority) and `card.updated` fires
 only when one
 of them actually changed, not on every write to a matching card. Leave them all
@@ -134,7 +144,7 @@ control, receives `card.updated` (with
 <Callout type="info">
   A write made by an Agent never fires an Event Trigger that runs that same
   Agent, wherever the Agent was working: in this Trigger's run, as a Sub-Agent,
-  or in a Chat. Asking Agent X in a Chat to create a card does not fire a
+  or in a Session. Asking Agent X in a Session to create a card does not fire a
   Trigger that runs X; the log records `skipped_self_actor`. The same holds for
   a write by any Sub-Agent X delegated to, at any depth. A change made by a
   person directly, or by an Agent outside that delegation, still fires it.
@@ -142,7 +152,7 @@ control, receives `card.updated` (with
 
 ### Or declare inputs (Inbound)
 
-For an Inbound trigger, **Add input** for each value the caller sends, up to 10.
+For an Inbound Trigger, **Add input** for each value the caller sends, up to 10.
 Each input has:
 
 - a name — letters, digits and underscores, starting with a letter or
@@ -158,20 +168,20 @@ days (**90** unless you change it). See [The record key](#the-record-key) for
 why marking one matters.
 
 Only you can create, edit or delete an Inbound Trigger, in the Triggers
-section. An Agent's Trigger tools refuse to, so a token never lands in a Chat
+section. An Agent's Trigger tools refuse to, so a token never lands in a Session
 and a caller can't talk an Agent into removing the integration it depends on.
 
 ### Finish
 
-Set **Max Runs to Keep** (the fewest recent run records to keep: 1 to 1,000,
-default 10), optionally
-enable **Web Search** (web search on the resolved Provider — its built-in tool,
-or a Web-search backend selected on it; see [Providers &
-models](/concepts/providers#web-search)), and leave **Enabled** on. Expand
-**Advanced settings** if the run needs your Memory summaries, or should feed
-your Memories — see [Memories in a run](#memories-in-a-run). Click **Save** (**Update** when editing). A new
-Inbound trigger then shows its token and endpoint once, in **Copy the token
-now**. Copy both, then click **I've copied it**, the only way to close it.
+Expand **Advanced settings** to set **Max runs to keep** (the fewest recent run
+records to keep: 1 to 1,000, default 10), or if the run needs your User facts
+and recent Session recaps, or should feed your Memories — see [Memories in a
+run](#memories-in-a-run). A Trigger run searches the web when its Agent's **Web
+search** switch is on and the resolved Provider can search — see [Providers &
+models](/concepts/providers#web-search). A new Trigger starts enabled;
+**Enabled** appears when editing one. Click **Save** (**Update** when editing).
+A new Inbound Trigger then shows its token and endpoint once, in **Copy the
+token now**. Copy both, then click **I've copied it**, the only way to close it.
 
 </Steps>
 
@@ -209,11 +219,12 @@ events or inputs, and settings. It takes none of the original's runs, and:
 ## What a run does
 
 When a Trigger fires, Platypus runs its Agent against the **instruction** as a
-background job — there's no live Chat window. The run is captured as a
-**trigger run** record: it starts as _Running_ (an Inbound or One-off run is
-_Pending_ first), accrues stats (steps, tool calls,
-token counts, how full the Context window got), and ends _Success_, _Failed_ or
-_Cancelled_. A _Failed_ run also posts a
+background job — there's no live Session window. The run is captured as a
+**Trigger run** record: it starts as _Running_ (an Inbound or One-off run is
+_Pending_ first), accrues stats (steps, tool calls, token counts, how full the
+Context window got), and ends _Success_, _Failed_ or _Cancelled_. To stop a run,
+the Workspace Owner opens its Session and presses **Stop** or **Escape**; any
+task it delegated stops too. A _Failed_ run also posts a
 [Notification](/building-with-platypus/notifications#when-a-trigger-run-fails)
 to the Workspace bell, naming the Trigger and the reason. A run still _Pending_
 after five minutes lost its server before it could start, and is marked
@@ -253,29 +264,51 @@ new run instead of being handed the stuck one.
   tool and gets the same answer three times is stopped too. The run is recorded
   as _failed_ with a reason naming the repeated tool, so it can't quietly burn
   its whole step budget. (Only unattended work is stopped this way: Trigger
-  runs and Sub-Agents. The top-level Chat turn is not.)
-- Older run records are pruned automatically, keeping at least the newest **Max
-  Runs to Keep** non-suppressed runs.
+  runs and Sub-Agents. The top-level Turn is not.)
+- Older run records are pruned automatically, keeping at least the newest **Max runs to keep** non-suppressed runs.
 
 ### The run's Transcript
 
-Each run keeps its Transcript as a Chat: the Instruction it was given (with the
+Each run keeps its Transcript as a Session: the Instruction it was given (with the
 event payload or call inputs above it), and every reply, tool call and tool
 result the Agent produced, written as the run goes. A run that fails or is
 cancelled keeps what it wrote up to that point. A _Suppressed_ run never started,
 so it has none.
 
-The app doesn't show a run's Transcript. It is the record
-[Extract Memories](#memories-in-a-run) reads, and the run page still shows the
-**Response** and **Timeline**.
+The run's Session holds the whole Transcript: the response and tool calls in the
+conversation, and a linked row for each delegated task. It is read-only in the
+app and is deleted with its run. It is the record
+[Extract memories](#memories-in-a-run) reads.
 
-- **It isn't in your Chat list.** The sidebar and its search leave run Chats out,
-  so a Trigger firing every few minutes doesn't bury your own.
-- **Its title is the Trigger's name and the run's start time** in UTC. Platypus
-  never re-titles it.
-- **It is deleted with its run.** Pruning under **Max Runs to Keep** deletes the
-  pruned runs' Chats and the files stored in their messages, and deleting the
-  Trigger deletes them all.
+- **It is listed under the Agent's Automated tab.** The sidebar lists Agents,
+  not Sessions. Open an Agent's tray and choose **Automated**, or its **Trigger
+  runs** filter: runs are grouped by date, and each row shows the Triggers
+  icon and the Trigger's name. Trigger runs stay out of the **Sessions** tab, so
+  a Trigger firing every few minutes doesn't bury your own.
+- **Its label is the Trigger's name and the run's start time** in UTC, worked
+  out when shown.
+- **It is deleted with its run.** Pruning under **Max runs to keep** deletes the
+  pruned runs' Sessions, the files stored in their messages and any delegated
+  tasks those runs started, and deleting the Trigger deletes them all.
+
+A strip above the Session's conversation shows how the run went: the Trigger's
+name, linked to the Trigger, the run's status, start time, duration, event type,
+stats, warnings, notices and error — the same details as its row on **Trigger
+runs**. A run that succeeded without one of its Tool sets shows that warning
+there without opening anything. The strip updates while the run is running and
+shows the final status when it ends. On a phone, the stats fold behind **Show
+stats**; the status, warnings and error stay visible. The strip's ⋮ menu offers
+**Edit trigger**, **View trigger's runs** and **Copy run id**. If the run's
+details can't be read, the conversation still shows and **Retry** in the strip
+tries again. An Org Admin who does not own the Workspace sees the same strip,
+and the Session still can't be changed from the app.
+
+The **Timeline** button in the Session's header opens the run's timeline in the
+side panel beside the conversation; the same button closes it. Its open state
+lives in the address bar, so a refresh keeps it open, and on a phone it opens as
+a sheet as Files does. It replaces an open Files or Artifact panel, and only one
+side panel is open at a time. The timeline refreshes with the strip while the
+run is live. Other Sessions have no **Timeline** button.
 
 ### Run limits
 
@@ -301,40 +334,41 @@ unrelated Notifications.
 
 The cap is deployment configuration set by your Operator, not a field on the
 Trigger: see [the run-rate
-breaker](/reference/backend-configuration#the-run-rate-breaker). **Max Runs to
-Keep** is not the ceiling — it is how much history to keep, and runs inside the
-breaker's window are kept beyond it. Suppressed runs do not count toward **Max
-Runs to Keep**; they have their own retention cap,
-`TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP`, on [the same reference
+breaker](/reference/backend-configuration#the-run-rate-breaker). **Max runs to keep** is not the ceiling — it is how much history to keep, and runs inside the
+breaker's one-hour window are kept beyond it. Suppressed runs do not count toward **Max runs to keep**; they have their own retention cap: the newest 20 suppressed rows per Trigger,
+described on [the same reference
 page](/reference/backend-configuration#the-run-rate-breaker).
 
 ### Memories in a run
 
-A Trigger run does not carry your Memory summaries. **Advanced settings →
-Include Memories** on the Trigger adds them, and it is **off** by default.
+A Trigger run does not carry your Memory unless its **Include memories** is on.
+**Advanced settings → Include memories** gives this Trigger's runs your
+Workspace's **User facts** and the Agent's recent **Session recaps** from your
+own Sessions, and lets the Agent search and open its past Sessions. It is
+**off** by default. With Memory off in the Workspace, a run gets nothing either
+way. With it on, the run also gets `searchPastSessions` and `readPastSession`,
+so it can search this Agent's earlier Session recaps and open the Session behind
+a match. With it off, the run gets neither tool. A Sub-Agent delegated to during
+the run gets your User facts when **Include memories** is on, and never gets
+recaps or either past-Session tool.
 
-Off is the default because it keeps a firing repeatable. Summaries are written
-in the background from the Chats you hold elsewhere, so a Trigger with them on
-composes a different system prompt from one day to the next while its
-Instruction, its Agent and its cadence have not changed. Turn them on where the
-Instruction is about you — a daily briefing, a summary written in your voice —
-and leave them off for a narrow, repetitive job.
+Off is the default because it keeps a firing repeatable. A run has no stored
+snapshot: each firing reads the current facts and recaps, and a search reads
+whichever Sessions exist at that moment, while the Instruction, Agent and
+cadence stay the same. The recaps a run starts with never come from
+Trigger runs or A2A Sessions. Turn it on where the Instruction is about you — a daily briefing, a
+summary written in your voice — and leave it off for a narrow, repetitive job.
 
-The control governs the summaries in the system prompt, nothing else. An Agent
-with the **Memory** Tool set keeps its memory tools either way and can
-look a memory up during the run. See [Memory &
-context](/concepts/memory-and-context).
-
-**Advanced settings → Extract Memories** works the other way round: it lets the
-Trigger's [run Transcripts](#the-runs-transcript) feed your Memories, as your
-own Chats do. It is **off** by default, because a run carries no preferences of
-yours to capture: with it on, whatever an event payload or an Inbound caller put
-in front of the Agent can land in your Memories. Turning it on applies to the
-Trigger's runs that are still kept, not only new ones.
+**Advanced settings → Extract memories** writes a recap of each run, which this
+Agent can find later. With Memory off in the Workspace, it writes nothing. Runs
+never create User facts. It is **off** by default, because a run carries no
+preferences of yours to capture: with it on, whatever an event payload or an
+Inbound caller put in front of the Agent can land in that recap. Turning it on
+applies to the Trigger's runs that are still kept, not only new ones.
 
 ## Event payloads
 
-An Event trigger's Agent doesn't only get your **Instruction** — the event
+An Event Trigger's Agent doesn't only get your **Instruction** — the event
 arrives first, above it:
 
 ````
@@ -360,7 +394,7 @@ Post a one-line summary of what changed on this card.
 
 Because the event sits above your text, the Instruction can point at it — "the
 card in the event data above" — instead of describing where to look. It only
-appears for Event triggers; a Cron run gets the Instruction on its own.
+appears for Event Triggers; a Cron run gets the Instruction on its own.
 
 The fenced block contains selected fields from the event data. If the block
 would exceed the model's text budget, the Agent receives a shortened preview
@@ -422,7 +456,7 @@ The call is answered before the Agent starts:
 | `202` `{ "runId": "…", "deduplicated": true }`  | That record already has a run pending or running; this is its id, and nothing new started.                                                  |
 | `400`                                           | The body isn't `{ "inputs": { … } }` JSON, a required input is missing, one isn't declared, or a value isn't a string. The body says which. |
 | `404`                                           | Refused. See below.                                                                                                                         |
-| `413`                                           | The body is larger than your Operator allows (64 KiB unless they changed it).                                                               |
+| `413`                                           | The body is larger than the 64 KiB cap.                                                                                                     |
 | `429`                                           | The server is running as many inbound runs as it allows, and this call would start another. Retry after the seconds in `Retry-After`.       |
 
 An empty body, or one with no `inputs`, is a call with no inputs: accepted when
@@ -461,7 +495,7 @@ one marked:
   running gets that run's id back with `"deduplicated": true`. Its inputs are
   dropped and no second Agent starts on the same issue. A run that was
   _Running_ when its server restarted keeps the record until the crash sweep
-  marks it _Failed_: usually within about two minutes of the crash, or, when there is no Chat link to follow, five minutes after the
+  marks it _Failed_: usually within about two minutes of the crash, or, when there is no Session link to follow, five minutes after the
   [Trigger run
   timeout](/reference/backend-configuration#triggers) has passed. Until then, calls for
   that record get the stalled run's id back and no new run starts.
@@ -624,7 +658,7 @@ filtered view survives a refresh and can be sent to a colleague as a link:
 list.
 
 Each row carries the run's status, when it started and how long it took, the
-event type for Event triggers, per-run stats, and any error message. It's the
+event type for Event Triggers, per-run stats, and any error message. It's the
 place to confirm a schedule is actually firing and to debug a Trigger that's
 failing.
 
@@ -641,7 +675,7 @@ models, even if it ended _Success_:
 - A fallback from one model to another: the primary Provider could not serve
   the run, so it switched to the Agent's
   [Fallback model](/building-with-platypus/agents#add-a-fallback-model) and
-  stayed on it for the rest of the run. A Chat turn never switches.
+  stayed on it for the rest of the run. A Turn never switches.
 
 Warnings never change a run's status. A clean run shows none. The reason
 says what to fix:
@@ -651,7 +685,7 @@ says what to fix:
 | not found                     | The Tool set or MCP no longer exists. It is shown by id. Remove it from the Agent.                                                                                                                                                                     |
 | its Plugin failed to build it | The Plugin behind the Tool set failed or took longer than 20 seconds. Check the backend logs.                                                                                                                                                          |
 | misconfigured                 | The MCP has no URL. Edit the MCP.                                                                                                                                                                                                                      |
-| rejected its credentials      | The MCP refused its credentials. Fix its token, use **Re-authorize** on an **Authorization code (user)** MCP, or on a **Client credentials (service account)** MCP check the account's access and its **Issuer**, **Client ID** and **Client Secret**. |
+| rejected its credentials      | The MCP refused its credentials. Fix its token, use **Re-authorize** on an **Authorization code (user)** MCP, or on a **Client credentials (service account)** MCP check the account's access and its **Issuer**, **Client ID** and **Client secret**. |
 | unreachable                   | The MCP could not be reached in 20 seconds, and it had no tool list from the last day to use instead.                                                                                                                                                  |
 
 An MCP that was unreachable but listed its tools within the last day still
@@ -670,14 +704,20 @@ happened behind the scenes.
 
 ### Inspect a run
 
-Clicking a row opens the run's own page: the same row at the top, then the
-**Response** when the run left one, then the run's **Timeline**. The Response
-is the final text the Agent produced, and the first thing to read when you
-want to know what a headless run concluded; the Timeline below it explains
-why. A _Suppressed_ row has no page to open, because no
-Agent ran; its three-dot menu still works. On the run's page, the row's
-three-dot menu adds **View trigger's runs**, which goes back to Trigger runs
-filtered to that Trigger.
+Clicking a run opens its Session, or its run page when it has no Session. In the
+Session, the run's strip sits above the conversation, and the conversation holds
+the final response the Agent produced, every tool call and result, and a linked
+row for each delegated task it started. Pick a delegated row to open that task's
+Session. The response is the first thing to read when you want to know what a
+headless run concluded; the timeline explains why. The strip's ⋮ menu adds
+**View trigger's runs**, which goes back to Trigger runs filtered to that
+Trigger.
+
+A run with no Session has a reduced run page showing only its row, with its
+status and error. A _Pending_ run's page keeps refreshing and opens the Session
+once the run starts. A run that failed before starting, and a _Suppressed_ run,
+stay on that reduced page; a _Suppressed_ row is not a link in **Trigger runs**,
+though its three-dot menu still works.
 
 The timeline answers "where did this run's time go?". It is a waterfall: one
 line per thing the Agent did, laid out against the run's whole span, so a long
@@ -702,17 +742,17 @@ sub-millisecond call is still drawn at a minimum width, so it does not vanish.
 
 What a line **never** carries is content: no tool inputs, no tool outputs, no
 reasoning or message text. The timeline records the shape and duration of a
-run, and only that. Debugging _what_ a tool was asked, as opposed to _how long
-it took_ and _whether it failed_, still means reproducing the call in a Chat.
+run, and only that. To see what a tool was asked or returned, read the
+conversation beside the timeline.
 
-While a run is _Pending_ or _Running_ the page refreshes itself, and any
-line still in progress is drawn out to the present moment. Once a run has
-ended, a line that was never seen to finish — typically because the server
-restarted mid-run — reads **Unknown duration** instead of a bar, since nobody
-observed its end.
+While a run is _Pending_ its run page refreshes itself, and while it is
+_Running_ the Session's strip and timeline refresh themselves; any line still in
+progress is drawn out to the present moment. Once a run has ended, a line that
+was never seen to finish — typically because the server restarted mid-run —
+reads **Unknown duration** instead of a bar, since nobody observed its end.
 
 A run that ran before timelines existed, or that failed before its first step,
-has no timeline; the page says so rather than showing an empty chart. A run
+has no timeline; the panel says so rather than showing an empty chart. A run
 keeps the first ten thousand events, and says its timeline is incomplete when
 it recorded more than that or when its final events could not be saved.
 
@@ -740,7 +780,7 @@ the icon is absent for a Provider that reports no cache detail.
 A run that never happened leaves no row in **Trigger runs** — unless it was the
 [run limit](#run-limits) that dropped it, which records a _Suppressed_ row. A
 run that did happen can be missing too: it was later pruned, once newer runs
-pushed it past the Trigger's [**Max Runs to Keep**](#what-a-run-does). For
+pushed it past the Trigger's [**Max runs to keep**](#what-a-run-does). For
 anything else the answer is in the backend logs. Every time an event reaches a
 Trigger that subscribes to it, Platypus writes a dispatch decision line naming
 the event, the Trigger, the Trigger's Agent, the Agents that were running when
@@ -752,7 +792,7 @@ the write happened, and one of five outcomes:
 - `fired` — the debounce window closed and the run starts. It is logged only
   when the run starts, not when the event first arrives.
 - `skipped_self_actor` — the Trigger's own Agent, or a Sub-Agent it delegated
-  to, made the write — in a Trigger run, as a Sub-Agent, or in a Chat — so the
+  to, made the write — in a Trigger run, as a Sub-Agent, or in a Session — so the
   Trigger does not run.
 - `suppressed` — the run limit had already been reached for this Trigger and
   record, so the firing was dropped before the Agent started. The dropped firing

@@ -17,7 +17,8 @@ capabilities** without maintaining a fork. Its extension points are, by design,
 
 - **Sandbox backends** — execution environments
 - **Tool sets** — capabilities an agent invokes
-- a **messaging gateway** — planned as a third
+- **Web-search backends** — search and URL reading
+- **Tool gates** — verdicts on tool calls and results
 
 The extension-point set is intentionally **fixed** — "The set is fixed — Plugins
 cannot define new ones" (GLOSSARY.md). A plugin fills a core-owned slot; it does
@@ -32,8 +33,8 @@ an in-app surface as out of scope; the proposal asks to reverse exactly that
 posture, and the answer is that it stays a non-goal.
 
 The extension surface is `PluginContributions` (`packages/plugin-sdk/index.ts`),
-today exactly two keys — `toolSets?` and `sandboxBackends?`. Both ship _code that
-core drives_, never _a view core frames_.
+today exactly four keys — `toolSets?`, `sandboxBackends?`, `webBackends?` and
+`toolGates?`. All ship _code that core drives_, never _a view core frames_.
 
 ## Preferred alternative: an iframe widget on the existing dashboards feature
 
@@ -66,9 +67,8 @@ append-only API change. Reconsidering means first deciding that human-facing,
 core-framed _plugin_ surfaces belong in Platypus at all, then amending ADR-0013
 to open a UI extension point (and settling the iframe sandboxing /
 signed-identity security model). Until that directional decision changes, this
-stays out of scope. Note that the dashboards iframe-widget alternative does **not**
-require reopening this — it is a separate, in-scope piece of work. Delete this
-file only if the _plugin extension-point_ decision itself is revisited.
+stays out of scope. Delete this file only if the _plugin extension-point_
+decision itself is revisited.
 
 ## Prior requests
 

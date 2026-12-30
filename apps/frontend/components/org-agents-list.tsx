@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { AgentAvatar } from "@/components/agent-avatar";
-import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
+import { ArchiveAgentDialog } from "@/components/archive-agent-dialog";
+import { ArchivedAgentsSection } from "@/components/archived-agents-section";
 import { EmptyCard } from "@/components/empty-card";
 import { EntityCardList } from "@/components/entity-card-list";
 import {
@@ -12,8 +13,9 @@ import {
 } from "@/components/list-skeletons";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Bot, Share2 } from "lucide-react";
-import { type Agent } from "@platypus/schemas";
+import { type Agent, type ArchivedAgent } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
 import { useAuth } from "@/components/auth-provider";
 import { canManageOrgSharedResource } from "@/lib/authorization";
 import {
@@ -22,12 +24,9 @@ import {
   SharedWithBadge,
   UnattachedWarningLine,
 } from "@/components/manage-sharing";
-import { DeleteBlockedDialog } from "@/components/shared-resource-actions";
-import { writeEntity, type Scope, type Serialized } from "@/lib/api-write";
-import { useDeleteFlow } from "@/hooks/use-delete-flow";
+import { type Scope, type Serialized } from "@/lib/api-write";
 import { orgRoutes } from "@/lib/routes";
 import { sortByName } from "@/lib/utils";
-import { useSharedDeleteGuard } from "@/hooks/use-shared-resource-actions";
 
 export function OrgAgentsList({ orgId }: { orgId: string }) {
   const { actor } = useAuth();
@@ -35,6 +34,8 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
   const [agentToManage, setAgentToManage] = useState<Serialized<Agent> | null>(
     null,
   );
+  const [agentToArchive, setAgentToArchive] =
+    useState<Serialized<Agent> | null>(null);
 
   const scope: Scope = { orgId };
 
@@ -47,17 +48,11 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
   } = useScopedList<Agent>("agents", scope);
 
   const agents = sortByName(rows);
-
-  const deleteFlow = useDeleteFlow<Serialized<Agent>>({
-    mutate,
-    delete: (agent, url) => writeEntity(url, "agents", scope, { id: agent.id }),
-  });
-
-  const deleteGuard = useSharedDeleteGuard<Serialized<Agent>>({
-    resourceType: "agent",
+  const { results: archivedAgents } = useScopedList<ArchivedAgent>(
+    ARCHIVED_AGENTS_ENTITY,
     scope,
-    onAllowed: deleteFlow.request,
-  });
+  );
+  const hasArchived = archivedAgents.length > 0;
 
   return (
     <>
@@ -75,10 +70,7 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
             media
             extra={
               canManage && (
-                <>
-                  <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-32" />
-                  <div className="mt-1 h-4" />
-                </>
+                <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-32" />
               )
             }
             actions={canManage ? <IconButtonSkeleton /> : null}
@@ -87,12 +79,22 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
         empty={
           <EmptyCard
             icon={<Bot />}
-            title="No shared agents yet"
-            description="Promote a workspace agent to the organization to share it across workspaces."
+            title={
+              hasArchived ? "No active shared agents" : "No shared agents yet"
+            }
+            description={
+              hasArchived
+                ? "Archived shared agents appear in the Archived section below. Promote a workspace agent to share it across workspaces."
+                : "Promote a workspace agent to the organization to share it across workspaces."
+            }
           />
         }
         media={(agent) => (
-          <AgentAvatar agent={agent} className="size-12 self-start" />
+          <AgentAvatar
+            agent={agent}
+            className="size-12 self-start"
+            decorative
+          />
         )}
         meta={(agent) =>
           canManage && (
@@ -105,6 +107,7 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
             </div>
           )
         }
+        href={(agent) => orgRoutes(orgId).settings.agentDetail(agent.id)}
         menu={
           canManage
             ? (agent) => (
@@ -120,8 +123,8 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
                       onSelect: () => setAgentToManage(agent),
                     },
                   ]}
-                  remove={{
-                    onSelect: () => void deleteGuard.request(agent),
+                  archive={{
+                    onSelect: () => setAgentToArchive(agent),
                   }}
                 />
               )
@@ -143,6 +146,12 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
         )}
       />
 
+      <ArchivedAgentsSection
+        scope={scope}
+        canRestore={canManage}
+        onRestored={() => mutate()}
+      />
+
       <ManageAttachmentsDialog
         orgId={orgId}
         resourceType="agent"
@@ -150,16 +159,13 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
         onClose={() => setAgentToManage(null)}
       />
 
-      <DeleteConfirmDialog
-        noun="shared agent"
-        name={deleteFlow.target?.name}
-        {...deleteFlow.dialogProps}
-      />
-
-      <DeleteBlockedDialog
-        guard={deleteGuard}
-        noun="agent"
-        onManage={setAgentToManage}
+      <ArchiveAgentDialog
+        agent={agentToArchive}
+        orgId={orgId}
+        onClose={() => setAgentToArchive(null)}
+        onArchived={async () => {
+          await mutate();
+        }}
       />
     </>
   );

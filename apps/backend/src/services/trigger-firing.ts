@@ -12,7 +12,7 @@ import { errorMessage } from "../utils/error-message.ts";
 import { agentRunner } from "../runs/agent-runner.ts";
 import { frontendBaseUrl } from "../base-urls.ts";
 import { TriggerSink } from "../runs/sinks/trigger-sink.ts";
-import { ChatSink } from "../runs/sinks/chat-sink.ts";
+import { AgentSessionSink } from "../runs/sinks/agent-session-sink.ts";
 import { compositeSink } from "../runs/sinks/composite-sink.ts";
 import { callerDataBlock } from "./caller-data.ts";
 import {
@@ -25,6 +25,7 @@ import {
   ownerStandingColumns,
 } from "./owner-membership.ts";
 import { triggerTimeouts } from "../runs/trigger-timeouts.ts";
+import { delegationFrom } from "./turn-start.ts";
 import { workspaceScopeForTrigger } from "../scope.ts";
 import {
   currentCausingAgents,
@@ -151,9 +152,6 @@ export const composeInboundInputs = (
   );
 };
 
-const runChatTitle = (name: string, startedAt: Date): string =>
-  `${name} · ${startedAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-
 const resolveModelBudget = async (
   providerId: string,
   modelReference: string,
@@ -270,13 +268,9 @@ const runTrigger = async (
 
   const input: RunInput = {
     runId,
-    request: { agentId, search: trigger.search },
+    request: { agentId },
     messages,
-    eventPrompt,
-    inboundPrompt,
-    memoriesReferenceDate: new Date(),
     includeMemories: trigger.includeMemories,
-    memoryTools: true,
   };
 
   const owner = { workspaceId, ownerId: workspace.ownerId };
@@ -293,18 +287,17 @@ const runTrigger = async (
         onRunRecorded: hooks?.onRunRecorded,
         onRunCommitted: hooks?.onRunCommitted,
       });
-  // why: run sink first; the Chat row references the run row
+  // why: run sink first; the Session row references the run row
   const sink = compositeSink(
     runSink,
-    new ChatSink({
+    new AgentSessionSink({
       orgId: workspace.organizationId,
       ...owner,
       message: messages[0],
       parentId: null,
-      newChat: {
+      newAgentSession: {
         agentId,
         triggerRunId: runId,
-        title: runChatTitle(trigger.name, new Date()),
       },
     }),
   );
@@ -331,6 +324,11 @@ const runTrigger = async (
         options: {
           frontendUrl: frontendBaseUrl(),
           timeouts: triggerTimeouts(),
+          delegation: delegationFrom({
+            parentAgentSessionId: runId,
+            ownerId: workspace.ownerId,
+            waits: true,
+          }),
         },
       }),
     ),

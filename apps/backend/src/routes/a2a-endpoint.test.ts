@@ -132,6 +132,41 @@ describe("A2A endpoint routes", () => {
       );
     });
 
+    it("marks an endpoint whose Agent is archived", async () => {
+      const fake = seed({ endpoints: [endpoint()] });
+      fake.tables.agent[0].archivedAt = "2026-01-01";
+
+      const res = await app.request(baseUrl);
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { results: Row[] };
+      expect(body.results[0]?.agentArchived).toBe(true);
+    });
+
+    it("returns the Agent's name and archived state with one endpoint", async () => {
+      const fake = seed({ endpoints: [endpoint()] });
+      fake.tables.agent[0].archivedAt = "2026-01-01";
+
+      const res = await app.request(`${baseUrl}/ep-1`);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        id: "ep-1",
+        agentName: "Helper",
+        agentArchived: true,
+      });
+    });
+
+    it("creates no endpoint for an archived Agent", async () => {
+      const fake = seed({ endpoints: [] });
+      fake.tables.agent[0].archivedAt = "2026-01-01";
+
+      const res = await send("", "POST", { agentId: "agent-1" });
+
+      expect(res.status).toBe(404);
+      expect(fake.tables.a2a_endpoint).toEqual([]);
+    });
+
     it("counts each endpoint's unexpired tokens, listing one with none", async () => {
       const past = new Date("2020-01-01T00:00:00.000Z");
       const later = (days: number) =>
@@ -624,9 +659,9 @@ describe("A2A endpoint routes", () => {
       expect(await call("ep-1", ROVO)).toEqual(answered);
     });
 
-    it("answers a deleted endpoint's URL as an unknown one, keeping its Chats", async () => {
+    it("answers a deleted endpoint's URL as an unknown one, keeping its Sessions", async () => {
       const fake = seedClients();
-      fake.tables.chat = [
+      fake.tables.agent_session = [
         {
           id: "chat-1",
           workspaceId: "ws-1",
@@ -646,7 +681,7 @@ describe("A2A endpoint routes", () => {
       expect(
         (await app.request("/a2a/ep-1/.well-known/agent-card.json")).status,
       ).toBe(404);
-      expect(fake.tables.chat).toEqual([
+      expect(fake.tables.agent_session).toEqual([
         expect.objectContaining({ id: "chat-1", a2aEndpointId: "ep-1" }),
       ]);
       expect(await call("ep-2", DESK)).toEqual(answered);

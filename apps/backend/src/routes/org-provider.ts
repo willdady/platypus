@@ -43,7 +43,7 @@ orgProvider.post(
     const { orgId } = orgScopeOf(c);
     const data = c.req.valid("json");
 
-    const row = await createProvider({ kind: "organization", orgId }, data, db);
+    const row = await createProvider(orgId, data, db);
     return respond(
       c,
       providerResponseSchema,
@@ -90,7 +90,7 @@ orgProvider.put(
     const data = c.req.valid("json");
 
     const { row, aliasRepoints } = await updateProvider(
-      { kind: "organization", orgId },
+      orgId,
       providerId,
       data,
     );
@@ -115,7 +115,7 @@ orgProvider.delete(
     const { orgId } = orgScopeOf(c);
     const providerId = c.req.param("providerId");
 
-    await deleteProvider({ kind: "organization", orgId }, providerId);
+    await deleteProvider(orgId, providerId);
 
     return c.json({ message: "Provider deleted" });
   },

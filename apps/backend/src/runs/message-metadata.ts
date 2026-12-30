@@ -6,7 +6,7 @@ import {
 } from "./stream-error.ts";
 import { pickCachedInput, sumUsage } from "./run-stats.ts";
 import { isContextOverflowError } from "../services/context-overflow.ts";
-import type { ChatMessageMetadata } from "../types.ts";
+import type { AgentSessionMessageMetadata } from "../types.ts";
 import type { TurnFacts } from "./types.ts";
 
 export type MessageMetadataFacts = TurnFacts & {
@@ -17,11 +17,13 @@ export type MessageMetadataFacts = TurnFacts & {
   now?: () => number;
   isClearableTool?: (toolName: string) => boolean;
   delegatedUsage?: () => readonly ModelUsage[];
-  continued?: ChatMessageMetadata;
+  delegatedSessions?: () => ReadonlyMap<string, string>;
+  continued?: AgentSessionMessageMetadata;
 };
 
 export const createMessageMetadata = ({
   agentId,
+  automatic,
   toolDurations = new Map(),
   searchUnavailable = false,
   stepCeiling,
@@ -30,6 +32,7 @@ export const createMessageMetadata = ({
   now = Date.now,
   isClearableTool,
   delegatedUsage,
+  delegatedSessions,
   continued,
   summaryId,
   cappedFileParts,
@@ -45,10 +48,11 @@ export const createMessageMetadata = ({
     part,
   }: {
     part: TextStreamPart<ToolSet>;
-  }): ChatMessageMetadata | undefined => {
+  }): AgentSessionMessageMetadata | undefined => {
     if (part.type === "start") {
-      const meta: ChatMessageMetadata = {};
+      const meta: AgentSessionMessageMetadata = {};
       if (agentId) meta.agentId = agentId;
+      if (automatic) meta.automatic = true;
       if (searchUnavailable) meta.searchUnavailable = true;
       if (cappedFileParts && cappedFileParts.length > 0)
         meta.cappedFileParts = cappedFileParts;
@@ -61,7 +65,7 @@ export const createMessageMetadata = ({
     }
     if (part.type === "finish-step") {
       steps += 1;
-      const meta: ChatMessageMetadata = {};
+      const meta: AgentSessionMessageMetadata = {};
       const { inputTokens, outputTokens } = part.usage;
 
       if (summaryId !== undefined) meta.summaryId = summaryId;
@@ -99,10 +103,16 @@ export const createMessageMetadata = ({
       return Object.keys(meta).length > 0 ? meta : undefined;
     }
     if (part.type === "tool-result" || part.type === "tool-error") {
-      const meta: ChatMessageMetadata = {};
+      const meta: AgentSessionMessageMetadata = {};
       const durationMs = toolDurations.get(part.toolCallId);
       if (durationMs !== undefined) {
         meta.toolDurations = { [part.toolCallId]: Math.round(durationMs) };
+      }
+      const delegatedSessionId = delegatedSessions?.().get(part.toolCallId);
+      if (delegatedSessionId !== undefined) {
+        meta.delegatedSessions = {
+          [part.toolCallId]: delegatedSessionId,
+        };
       }
       if (isClearableTool?.(part.toolName)) {
         calledClearableToolNames.add(part.toolName);

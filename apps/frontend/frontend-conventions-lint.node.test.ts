@@ -175,16 +175,15 @@ export function UntypedButtonProbe() {
       'Give a Button inside a <form> an explicit type ("submit" for the save, "button" otherwise); an untyped Button submits the form.',
   },
   {
-    name: "a Unicode ellipsis in a pending label",
+    name: "a pending label with a Unicode ellipsis",
     source: `
 import { Button } from "@/components/ui/button";
 
 export function PendingEllipsisProbe() {
-  return <Button type="button">Saving…</Button>;
+  return <Button type="button">Stopping tasks…</Button>;
 }
 `,
-    message:
-      'A pending button label uses the ASCII ellipsis: "Saving...", not "Saving…".',
+    message: 'Pending labels use the ASCII ellipsis: "...", not "…".',
   },
   {
     name: "a readForLabel call",
@@ -250,7 +249,7 @@ const EXEMPT_PRIMITIVES = [
 
 const EXEMPT_LEGITIMATE_USES = [
   {
-    reason: "the chat sidebar row, not a card",
+    reason: "the Session sidebar row, not a card",
     file: "components/app-sidebar.tsx",
     message: PROBES[2].message,
   },
@@ -262,11 +261,6 @@ const EXEMPT_LEGITIMATE_USES = [
   {
     reason: "the notification bell",
     file: "components/notifications-dropdown.tsx",
-    message: PROBES[2].message,
-  },
-  {
-    reason: "the theme picker",
-    file: "components/mode-toggle.tsx",
     message: PROBES[2].message,
   },
   {
@@ -300,18 +294,13 @@ const EXEMPT_LEGITIMATE_USES = [
     message: PROBES[1].message,
   },
   {
-    reason: "the model trigger's placeholder",
-    file: "components/model-selector-dialog.tsx",
-    message: PROBES[1].message,
-  },
-  {
     reason: "the attached-workspaces count placeholder",
     file: "components/manage-sharing.tsx",
     message: PROBES[1].message,
   },
   {
     reason: "a summary stat's value placeholder",
-    file: "app/[orgId]/workspace/[workspaceId]/(sidebar)/page.tsx",
+    file: "app/[orgId]/workspace/[workspaceId]/(plain)/page.tsx",
     message: PROBES[1].message,
   },
   {

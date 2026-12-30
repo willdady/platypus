@@ -8,6 +8,7 @@ import {
   attachment as attachmentTable,
 } from "../db/schema.ts";
 import {
+  providerHasEmbeddings,
   workspaceTransferSchema,
   workspaceUpdateSchema,
 } from "@platypus/schemas";
@@ -37,6 +38,7 @@ import {
 } from "../services/workspace-delete.ts";
 import { transferWorkspace } from "../services/workspace-transfer.ts";
 import { requireMemoryProviderCapable } from "../services/memory-provider-validation.ts";
+import { applyMemoryLimitOnEnable } from "../services/memory-session-limit.ts";
 import { oneRow } from "../db/one-row.ts";
 import { workspaceCreateRequestSchema } from "../services/provider-schemas.ts";
 
@@ -58,6 +60,7 @@ workspace.post(
       provider,
       sharedProviderIds = [],
       sandbox,
+      memory,
       ...workspaceFields
     } = data;
 
@@ -106,8 +109,23 @@ workspace.post(
       );
       const ctx = { orgId, workspaceId: row.id };
 
+      let createdProvider:
+        Awaited<ReturnType<typeof createProvider>> | undefined;
       if (provider) {
-        await createProvider({ kind: "workspace", ctx }, provider, tx);
+        try {
+          createdProvider = await createProvider(orgId, provider, tx);
+        } catch (error) {
+          if (error instanceof ValidationError && error.issues?.length) {
+            throw new ValidationError(
+              error.message,
+              error.issues.map((issue) => ({
+                ...issue,
+                path: ["provider", ...issue.path],
+              })),
+            );
+          }
+          throw error;
+        }
       }
       if (sharedProviderIds.length > 0) {
         await tx.insert(attachmentTable).values(
@@ -119,10 +137,56 @@ workspace.post(
           })),
         );
       }
+      if (createdProvider) {
+        await tx.insert(attachmentTable).values({
+          id: nanoid(),
+          workspaceId: row.id,
+          resourceType: "provider" as const,
+          resourceId: createdProvider.id,
+        });
+      }
+
+      let record = row;
+      if (memory) {
+        const memoryProvider =
+          memory.source === "new"
+            ? createdProvider
+            : (await resolveScoped(tx, "provider", memory.providerId, ctx))
+                ?.row;
+        if (!memoryProvider) {
+          throw new ValidationError(
+            "Memory provider was not created for this Workspace",
+          );
+        }
+        const memoryEmbeddingProviderId =
+          memoryProvider.embeddingModelId &&
+          providerHasEmbeddings(memoryProvider.providerType)
+            ? memoryProvider.id
+            : null;
+        await requireMemoryProviderCapable(
+          {
+            memoryExtractionProviderId: memoryProvider.id,
+            memoryEmbeddingProviderId,
+          },
+          ctx,
+          tx,
+        );
+        record = oneRow(
+          await tx
+            .update(workspaceTable)
+            .set({
+              memoryExtractionProviderId: memoryProvider.id,
+              memoryEmbeddingProviderId,
+            })
+            .where(eq(workspaceTable.id, row.id))
+            .returning(),
+        );
+      }
+
       if (sandbox) {
         await createSandbox(row.id, sandbox, tx);
       }
-      return row;
+      return record;
     });
     return c.json(record, 201);
   },
@@ -185,29 +249,27 @@ workspace.put(
 
     const isAdmin = c.get("orgMembership")?.role === "admin";
     if (!isAdmin) {
-      delete data.providerSelfManagement;
       delete data.mcpSelfManagement;
       delete data.inboundTriggersAllowed;
     }
 
     await requireMemoryProviderCapable(data, scope);
-    if (
-      data.taskModelProviderId &&
-      !(await resolveScoped(db, "provider", data.taskModelProviderId, scope))
-    ) {
-      throw new ValidationError(
-        `Invalid task model provider: ${data.taskModelProviderId} not found`,
-      );
-    }
 
-    const record = await db
-      .update(workspaceTable)
-      .set({
-        ...data,
-        updatedAt: new Date(),
-      })
-      .where(eq(workspaceTable.id, workspaceId))
-      .returning();
+    const record = await db.transaction(async (tx) => {
+      await applyMemoryLimitOnEnable(
+        tx,
+        workspaceId,
+        data.memoryExtractionProviderId,
+      );
+      return tx
+        .update(workspaceTable)
+        .set({
+          ...data,
+          updatedAt: new Date(),
+        })
+        .where(eq(workspaceTable.id, workspaceId))
+        .returning();
+    });
 
     if (record.length === 0) {
       return c.json({ error: "Workspace not found" }, 404);

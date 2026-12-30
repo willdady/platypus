@@ -13,18 +13,19 @@ import type {
 } from "@platypus/schemas";
 import { webhookEventEntity, webhookEventScope } from "@platypus/schemas";
 import { errorMessage } from "../utils/error-message.ts";
-import { currentExecutor } from "../db/executor-context.ts";
+import type { FollowUpTx } from "../db/transaction.ts";
 import { enqueueWebhookEvents } from "./outbox.ts";
 
 const SHARED_BUCKET = "unknown";
 
 export async function dispatchWebhookEvent(
+  transaction: FollowUpTx,
   orgId: string,
   workspaceId: string,
   payload: WebhookEventPayload,
 ): Promise<void> {
   try {
-    await enqueueWebhookEvents(currentExecutor(), {
+    await enqueueWebhookEvents(transaction, {
       orgId,
       workspaceId,
       payload,
@@ -44,6 +45,7 @@ export async function dispatchWebhookEvent(
 }
 
 export async function dispatchEvent(
+  transaction: FollowUpTx,
   orgId: string,
   workspaceId: string,
   payload: EventTriggerEventPayload,
@@ -51,7 +53,6 @@ export async function dispatchEvent(
   const { event } = payload;
   const causingAgents = currentCausingAgents();
   const originatingTriggerId = currentOriginatingTrigger();
-  const database = currentExecutor();
 
   const logDecision = (
     trigger: { id: string; agentId: string | null },
@@ -77,14 +78,14 @@ export async function dispatchEvent(
   const breakerEntityId = entity.kind === "entity" ? entity.id : undefined;
 
   try {
-    await enqueueWebhookEvents(database, {
+    await enqueueWebhookEvents(transaction, {
       orgId,
       workspaceId,
       payload,
       timestamp: new Date().toISOString(),
     });
 
-    const eventTriggers = await database
+    const eventTriggers = await transaction
       .select()
       .from(triggerTable)
       .where(
@@ -148,7 +149,7 @@ export async function dispatchEvent(
         entity.kind === "entity" ? entity.id : SHARED_BUCKET
       }`;
 
-      await debounceTriggerExecution(database, {
+      await debounceTriggerExecution(transaction, {
         key: debounceKey,
         trigger: { id: trigger.id, agentId: trigger.agentId },
         orgId,

@@ -14,9 +14,10 @@ docker compose pull
 docker compose up -d
 ```
 
-Everything else on this page is what to do around those two commands. Read the
-section for the version you are **coming from** — the requirements accumulate, so
-a 1.x deployment moving to the current release needs every section below it.
+Everything else on this page is what to do around those two commands. Sections
+run newest first. Read the section for the version you are **coming from** and
+every section above it, up to [Upgrading to 5.0](#upgrading-to-50): the
+requirements accumulate.
 
 ## What every upgrade does
 
@@ -32,7 +33,7 @@ newer schema in place under a backend that was never tested against it.
   the `pg_dump` command is in [Running in
   production](/self-hosting/production#back-the-database-up-on-a-schedule-and-before-every-upgrade).
   Uploaded files are not in that dump — back those up from the same moment, or a
-  restore gives you Chats whose File parts have vanished.
+  restore gives you Sessions whose File parts have vanished.
 </Callout>
 
 Two more things worth doing every time:
@@ -45,42 +46,525 @@ Two more things worth doing every time:
 
 ## Upgrading to 5.0
 
-**5.0 deletes every Chat that has no Agent** — one started on a Provider and
-model directly, or one whose Agent was deleted. A Shared Agent that still
-exists but is only detached from the Workspace still counts as the Chat's Agent,
-so that Chat is kept. Sending in it is blocked until its Owner picks an Agent or
-a model. Picking a model drops the Agent from the Chat, and 5.0 then deletes it,
-so attach the Agent again or pick another one.
-The upgrade deletes a deleted Chat's stored files
-too, including files attached to its messages and files uploaded to the
-Sandbox through it. Artifacts are kept.
+**Providers now belong to the Organization only.** Every Workspace Provider
+becomes an Organization Provider attached to its original Workspace, and
+Workspace Owners can no longer manage Providers. If anyone on your deployment
+entered a personal Provider key, read [Workspace Providers become Organization
+Providers](#workspace-providers-become-organization-providers) before upgrading.
+
+**Sessions are no longer run against a bare model.** A Turn runs only against an
+Agent, and the message box no longer has a model or Agent picker. A new
+Session's first Turn sent to `POST …/sessions/<agent-session-id>/turns` must
+carry an `agentId`; without one, or with a `providerId` or `modelId`, it is
+refused with a `400`. The per-Chat model settings are gone too — their dialog,
+their fields in the API and their stored columns — so set Instructions, sampling
+parameters, Reasoning controls and **Max steps** on the Agent. To try another
+model, clone the Agent and edit the copy.
+
+**Each Session belongs to one Agent, set when it is created and never changed.**
+Existing conversations keep the Agent they last used — the one recorded by their
+most recent Turn — and can be continued with it. They can no longer switch
+Agent: a Turn naming a different Agent is refused with a `409`, and nothing is
+stored. Start a new Session with the other Agent instead. For an existing
+Session, `agentId` in a turn request is optional; omit it, or send the Session's
+own.
+
+**5.0 permanently deletes every Chat that has no Agent** — one from before this
+change, or one whose Agent was deleted. The upgrade deletes the Chat with its
+messages and Transcript summaries, and cannot be undone. Files attached to the
+deleted Chats' messages go too: the backend removes them after it starts, and
+catches up if storage was unreachable at the time. Files uploaded to the Sandbox
+stay in the Sandbox. Back up the database and stored files before upgrading, and
+keep anything you need from affected Chats while you are still on 4.x.
+
+A Shared Agent that still exists but is only detached from the Workspace still
+counts as the Chat's Agent, so that Chat is kept. A Trigger run whose Chat is
+deleted keeps its run record, without a Transcript. Artifacts and Notifications
+from deleted Chats are kept, without their source.
 
 **Every Chat also loses its title**, including titles you typed. 5.0 labels a
-Chat by its date and the first line of its first message instead.
+Session by its date and the first line of its first message instead.
 
-To keep a Chat that would be deleted, open it on 4.x, pick an Agent from its
+**Renaming, Chat search and Chat pins are gone.** A Session's label cannot be
+edited, Sessions cannot be searched or pinned; Agents are pinned instead.
+
+**Personal per-Workspace contexts are gone.** 5.0 removes the Contexts settings
+screen, and the upgrade migration deletes every User's per-Workspace context.
+Global contexts survive unchanged and move to **My settings → Profile**, as
+**About me**. Before upgrading, copy any per-Workspace context you want to keep
+into the Workspace's **Context** field (**About this Workspace** in 5.0; Org
+Admins can read it) or your **Global Context** (**About me** in 5.0). To keep
+one as a User fact, save the text elsewhere first and add it after upgrading:
+User facts are new in 5.0. There is no export, and deleted notes cannot be
+recovered.
+
+**The sidebar lists Agents, not Sessions,** and shows only beside a Session. Opening an Agent shows its most
+recently active Session, or an empty one. The Agent picker in the message box is
+gone; open the Agent you want from the sidebar. Sessions are reached from the
+speech bubble button in their Agent's Session header.
+
+To keep a Chat that would be deleted, open it on 4.x, select an Agent in its
 model picker and send a message so the Chat records that Agent. For a Chat you
 will let go, copy out anything you want to keep and download its saved files
 before upgrading. There is no export for Chats.
 
-### The Task Model and Task Model Provider go away
+### Workspace Providers become Organization Providers
+
+**What happens.** Every Workspace Provider becomes an Organization Provider
+attached only to the Workspace it came from. Agents, Fallback models, Memory
+settings keep working unchanged.
+
+**Who controls it.** Only Org Admins can see or change a Provider's key. They can
+attach the Provider to other Workspaces, whose use is then billed to the same
+account.
+
+**What Owners lose.** Workspace Owners can't add, edit or delete Providers, even
+where **Owner-managed providers** was on. That switch is gone from the form, the
+API and the database.
+
+**What becomes visible.** Any Organization member can read a Provider's name and
+non-secret settings through the API, but not its key or custom headers. A
+Workspace-level read never reveals credentials, Org Admins included.
+
+**What may be renamed.** A converted Provider whose name is already used by
+another Provider in the Organization becomes `<name> (<Workspace name>)`. If
+that is also taken, the migration adds ` 2`, ` 3` and so on. For example,
+`OpenAI` in the Workspace `Support` becomes `OpenAI (Support)`. A name unique in
+its Organization keeps it. Provider names may now be up to 80 characters so a
+renamed Provider still saves.
+
+**What to do before upgrading.** Look for personal keys: a Provider a Workspace
+Owner created for their own account. To keep one out of the Organization, move
+everything that uses it to another Provider, delete it while still on 4.x, and
+revoke the key with the vendor — backups may still contain it.
+
+Run this read-only query on 4.x to list every Provider that will move. It does
+not select keys or headers:
+
+```sql
+SELECT p."name",
+       p."provider_type",
+       w."name" AS "workspace",
+       u."name" AS "owner",
+       o."name" AS "organization"
+FROM "provider" p
+JOIN "workspace" w ON w."id" = p."workspace_id"
+JOIN "user" u ON u."id" = w."owner_id"
+JOIN "organization" o ON o."id" = w."organization_id"
+WHERE p."workspace_id" IS NOT NULL
+ORDER BY o."name", w."name", p."name";
+```
+
+### Agents are archived instead of deleted
+
+**An Agent is archived, not deleted.** Its Sessions, Provider and model,
+Instructions, tools, Skills, pins, avatar, A2A endpoints and tokens, and
+Sub-Agent links stay stored. An archived Agent leaves the sidebar, the
+Workspace's Agents list, pickers and the command menu, and waits in a collapsed
+**Archived** section on the Workspace home and, for Shared Agents, in **Organization settings → Agents**. Restoring it brings all of that back.
+
+**Who can archive:** the **Workspace Owner** archives a Workspace Agent (an Org
+Admin no longer can); an **Org Admin** archives a Shared Agent. A Shared Agent
+must be detached from every Workspace and removed from every Blueprint first,
+and a Shared Agent still attached or listed is refused with `409`. Archiving is
+also refused with `409` while a Trigger uses the Agent (the message names each
+Trigger) or while the Agent is replying in any Session, including while it works
+on a delegated task, or while a task it delegated is still running. Archiving an
+already archived Agent succeeds and keeps the first `archived_at` date;
+restoring an active Agent succeeds and changes nothing.
+
+**API changes** on both `/organizations/:orgId/workspaces/:workspaceId/agents`
+and `/organizations/:orgId/agents`:
+
+| Request                             | Result                                                                                                                                                                                                                                                                                                           |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT …/agents/<agentId>/archive`    | Archives the Agent, or keeps the first date if already archived.                                                                                                                                                                                                                                                 |
+| `DELETE …/agents/<agentId>/archive` | Restores the Agent, or does nothing if already active.                                                                                                                                                                                                                                                           |
+| `DELETE …/agents/<agentId>`         | **Removed** — now returns `404`.                                                                                                                                                                                                                                                                                 |
+| `GET …/agents`                      | Active Agents only.                                                                                                                                                                                                                                                                                              |
+| `GET …/agents?archived=true`        | Archived Agents by name, each as `{ id, name, avatarUrl, reason }` and nothing else, with `reason: "archived"`. A Workspace path also lists detached Shared Agents that have an interactive, A2A or delegated Session there, with `reason: "detached"`; the Organization path lists archived Shared Agents only. |
+
+An archived Agent is absent from every shared resolver, so reading, editing,
+changing its avatar, pinning, promoting or attaching it, assigning it to a Board
+card, creating or editing a Trigger or A2A endpoint for it, editing a parent to
+add it as a Sub-Agent, or listing it in Agent discovery all answer as for an
+unknown Agent. Starting a new Session with it is refused as for an unknown
+Agent. A Session it already owns can still be read, stopped and deleted, but
+every other write is refused with `409` because the Session's Agent is archived;
+`GET …/sessions/<agentSessionId>` now carries a `readOnlyReason` when the
+Session can't be changed from the app.
+
+**Behavior changes in existing responses:**
+
+- A2A endpoint lists (`A2aEndpointListItem` and `OrgA2aEndpoint`) gain
+  `agentArchived`. An endpoint whose Agent is archived answers every call and its
+  Agent Card as a disabled endpoint does (`404`), logs `agent_archived` as the
+  reason, and keeps its tokens for when the Agent is restored.
+- Artifact responses gain `createdByAgentName`, joined by `createdByAgentId`;
+  it is `null` when no Agent exists.
+- Deleting a Provider still refuses while an archived Agent uses it, and that
+  Agent is now marked as archived in the refusal.
+- An archived Sub-Agent is left out of the parent's catalogue silently instead
+  of being reported unavailable, and archiving is refused while the Sub-Agent
+  works on a delegated task.
+
+**Agent Management Tool set:** `archiveAgent` replaces `deleteAgent` with the
+same inputs; its description says the Workspace Owner can restore the Agent.
+There is no restore Tool. Stored messages that called `deleteAgent` still show
+their icon. Update custom Instructions that tell an Agent to call `deleteAgent`.
+Agent Management also includes the four read Tools from Agent Discovery, so
+granting both sets gives each Tool once.
+
+**Database:** `agent` gains nullable `archived_at`, and
+`agent_session.agent_id` becomes `NOT NULL` with a foreign key to `agent.id` and
+`ON DELETE CASCADE`. Before adding the constraint, the upgrade deletes any
+Session with no Agent or whose Agent no longer exists, queues its stored files
+for cleanup, and keeps the rest. Deleting a Workspace or Organization removes
+its active and archived Agents, their Sessions, Triggers and Trigger runs.
+
+**Attaching a Shared Agent also attaches what it needs**: any missing Provider,
+Skills, MCP servers and Sub-Agents.
+
+### Detached Shared Agents keep their Sessions
+
+**Detaching a Shared Agent no longer makes its Sessions unreachable.** A Shared
+Agent that is not attached to a Workspace but has an interactive, A2A or
+delegated Session there is detached: it appears in that Workspace's
+`GET …/agents?archived=true` with `reason: "detached"`, even if it is also
+archived, and its Sessions stay reachable. It has no other representation in the
+Workspace, and its settings are returned in no Workspace response, including
+Session and Artifact responses.
+Its Sessions can be read, stopped and deleted, but every other write is refused
+with `409` because the Session's Agent is no longer attached to the Workspace.
+`GET …/sessions/<agentSessionId>` carries `readOnlyReason: "agent_detached"`.
+An Artifact it created still carries `createdByAgentName`.
+
+Detaching a Shared Agent is refused with `409` while it is replying in any
+Session in that Workspace, including an A2A Session, a Trigger run or a
+delegated task, or while a task it delegated there is still running; replies in
+other Workspaces and stale runs don't block it. It is also refused with `409`
+while a Trigger in that Workspace uses the Agent. Attaching the Shared Agent again
+brings it back to the sidebar and makes its Sessions continuable. Its pin,
+hidden mark and A2A endpoints removed at detach do not come back.
+
+### A2A Sessions are read-only to the Owner
+
+**An A2A client's Session can no longer be continued from the app.** It belongs
+to the client that started it: the Owner can read it, stop a running reply and
+delete it, but cannot send a turn, edit, regenerate or delete a message, compact
+it, switch Alternatives or answer a Tool approval. The API refuses those
+requests with `409`. `GET …/sessions/<agent-session-id>` now carries
+`readOnlyReason: "a2a_client"` on these Sessions. The client keeps continuing
+them over A2A as before, including Sessions from before the upgrade. A Session
+stays read-only after its endpoint or token is deleted.
+
+### The Task Model and Task Model Provider are gone
 
 Every Provider's **Task Model** and its Job settings, each Workspace's **Task
-Model Provider**, and the **Task model provider** on Blueprints go away in 5.0.
-Chats are no longer titled by a model: 5.0 labels a Chat by its date and the
-first line of its first message. The Agent's own model writes **Transcript
-summaries**, so an Agent on an expensive model pays that model's price for them.
+Model Provider**, and the **Task model provider** on Blueprints are gone. Sessions
+are labelled by their date and the first line of their first message, never by a
+model.
 
-### Daily memory summaries are deleted
+**Transcript summaries** are now written by the Agent's own model, so an Agent
+on an expensive model pays that model's price for them — both for the summary
+prompt's input tokens and for its output tokens. The Task Model Provider was
+often a cheaper model chosen for this work; that saving is gone. The summary's
+tokens are not counted in any reply's **Input** or **Output**; the expanded
+summary shows the model that wrote it and the tokens it used. If the cost
+matters, move the Agent to a cheaper model.
 
-Upgrading deletes every daily memory summary in every Workspace, and they are
-not converted. Memory is built afresh from recent conversations. Every Agent can
-recall its own past conversations wherever Memory is on, so the **Memory** Tool
-set goes away and there is no Tool set to grant. **Memory Summary Retention**
-goes too.
+### The Memory Tool set and Memory Summary Retention are gone
 
-**Memory Extraction Model**, its Job settings, and the Workspace's **Memory
-Extraction Provider** and **Memory Embedding Provider** stay.
+The **Memory** Tool set is no longer offered, and upgrading removes it from
+every Agent's grants, keeping every other Tool set in place and in order. Every
+Agent instead gets `searchPastSessions` and `readPastSession` on its own when
+Memory is on; an A2A endpoint's runs get `searchPastSessions` alone when its
+**Include memories** is on. No Tool set is needed, and the tools are absent with
+Memory off, in a delegated Sub-Agent task, or with **Include memories** off.
+
+**Memory Summary Retention** is gone from the Workspace form and the API.
+**Daily summaries are deleted on upgrade and not converted** to User facts or
+Session recaps. Stored Memory snapshots are cleared too, so each existing
+Session takes a fresh snapshot on its next Turn.
+
+The extraction job now builds Memory in the background. Of the Sessions you had
+before the upgrade, it reads at most five per Agent, counting only your own
+Sessions active in the last **30 days**; existing Trigger runs and A2A Sessions
+are left out. Messages sent after the upgrade are read as normal. Once a Session
+has been quiet for an hour, it writes a **Session recap** for that Session;
+pressing **New session** to leave one starts its recap at once, and the first
+message of the new Session waits up to five seconds for it, falling back to the
+last recap or an excerpt from the end of the old Session. See [What Memory is
+built from](/concepts/memory-and-context#what-memory-is-built-from) for the
+limit and what is left out. Agents can search those recaps and open the Session
+behind a match.
+
+The extraction job also learns **User facts** from what the User wrote in their
+own Sessions, up to the Workspace's **100-fact** limit. It reads only messages
+sent after the upgrade, so User facts start empty: an older conversation in a
+Workspace that changed hands may be the previous Owner's. Trigger runs and A2A
+Sessions never add, change or remove one. A fact deleted on the **Memory** page
+does not come back when its Session's recap is rebuilt. The Workspace Owner can
+also choose **Delete all** on the **Memory** page to delete every User fact and
+Session recap in the Workspace; Sessions and their messages stay, and only
+messages sent afterwards are remembered.
+
+In the User's own Session with Memory on, the Agent also gets `rememberFact` and
+`forgetFact`: asking it to remember saves a User fact, and asking it to forget
+deletes facts written by an Agent or the background job, never one the User wrote
+or edited. Both are absent in Trigger runs, A2A Sessions, delegated Sub-Agent
+tasks and with Memory off. Forgetting a fact also stops the background job from
+learning it again from earlier messages in that Session.
+
+While Memory is on, the System prompt's **Memories** block holds the Workspace's
+**User facts** and the Agent's last five recaps of your own Sessions. A Trigger
+run or A2A Session gets it only with **Include memories** on, and turning Memory
+off removes it from the next Turn. A delegated Sub-Agent gets the User facts
+when the run that delegated to it was given Memory, and no recaps.
+
+**Memory extraction model**, its Job settings, and the Workspace's **Memory
+extraction Provider** and **Memory embedding Provider** stay. Session recaps now
+use the **Memory embedding Provider** so search works by meaning. Changing its
+embedding model clears nothing: old embeddings are ignored and search falls back
+to keywords until the background job re-embeds the recaps.
+
+### The Embedding dimensions setting is gone
+
+**Embedding dimensions** is gone from the Provider form, the API and the
+database: a Provider create, update or test request that still sends
+`embeddingDimensions` is refused. No action is needed. A Provider's
+**Embedding model ID** and the number of dimensions its embedding test reports
+both stay; search by meaning matches on the Provider, embedding model and a
+stored vector's actual length.
+
+### The Time, Math Conversions and Identifiers Tool sets are gone
+
+The **Time**, **Math Conversions** and **Identifiers** Tool sets are no longer
+offered, and upgrading removes all three from every Agent's grants, keeping every
+other Tool set in place and in order.
+
+Every run now gets `getCurrentTime` and `convertTimezone` on its own — Sessions,
+Trigger runs, A2A Sessions and delegated Sub-Agent tasks — with no Tool set to
+grant. Both report in your profile **Timezone**, or the deployment's `TIMEZONE`
+fallback. The system prompt is unchanged and still carries no date or time, so
+its prefix stays cacheable between Turns. The **Triggers** Tool set also no
+longer supplies its own `getCurrentTime`; the always-present one replaces it.
+
+The **Math Conversions** tools (`convertTemperature`, `convertDistance`,
+`convertWeight`, `convertVolume`) and the **Identifiers** tools (`generateUuid`,
+`generateNanoId`) are gone with no replacement. Rewrite any Agent or Skill
+instructions that tell an Agent to call them. Stored messages from before the
+upgrade still show their old Tool calls and icons.
+
+**Agents that used to send no tools now need a model that accepts tools.**
+Before this release, an Agent with no Tool sets in a Workspace with Memory off
+sent no tools at all. Every request now carries `getCurrentTime` and
+`convertTimezone`, so the model or server must accept tools or the turn fails.
+Two self-hosted cases need a server or model change:
+
+- **vLLM** enables tool calling only when it is started with
+  `--enable-auto-tool-choice` and a matching `--tool-call-parser` for the model.
+  A server started without automatic tool choice rejects a request that carries
+  tools; add both flags and restart it.
+- **Ollama** needs a model with tool support. It rejects a request that carries
+  tools for a model without it. Use `ollama show` to check the model's
+  capabilities, or choose a tool-capable model.
+
+If a model or server cannot accept tools, move the Agent to a Provider and model
+that can.
+
+The always-on utilities Plugin that held those three Tool sets is removed. It
+had no deployment configuration, so there is nothing to change.
+
+### Web search is an Agent setting
+
+**Web search moves from each message and Trigger to the Agent.** An Agent has a
+new **Web search** switch in its **Tools** section, off by default; Sessions,
+Trigger runs, delegated tasks and automatic replies all use it. The composer's
+**Search** toggle and its stored inbox field, and a Trigger's **Web search**
+switch and stored `search` field, are removed. A turn request no longer accepts
+`search`, and a Trigger or inbox request that sends it is refused. The **Agent
+Management** Tool set can set it; the **Triggers** tools no longer can. Only an
+Org Admin can change it on a Shared Agent.
+
+**A2A endpoints keep their Web search switch as a limit.** An A2A run searches
+only when both its Agent and its endpoint allow it, and the endpoint's limit
+also applies to delegated Sub-Agent tasks. No existing A2A endpoint gains search
+from the upgrade.
+
+**The migration turns Web search on for an Agent only when it has at least one
+Trigger and every one of its Triggers had search on.** All other Agents start
+off, so some Triggers will lose search. Before upgrading, run this query on your
+database to list the Triggers that will lose it:
+
+```sql
+SELECT t."id", t."name", t."workspace_id", t."agent_id"
+FROM "trigger" AS t
+WHERE t."search" = true
+  AND EXISTS (
+    SELECT 1 FROM "trigger" AS other
+    WHERE other."agent_id" = t."agent_id"
+      AND other."search" = false
+  );
+```
+
+Turn **Web search** on for those Agents after upgrading to keep those Triggers
+searching. Agents with no Trigger also start off, and an A2A endpoint whose
+Agent's switch is off stops searching until you turn it on.
+
+**Database:** `agent` gains `search`, default false, filled from Triggers before
+`trigger.search` is dropped.
+
+### The Agent form is shorter, and Input placeholder is gone
+
+**The Agent form now lists only chosen Tools, Skills and Sub-Agents.** Each
+card has an **Add** button that opens a searchable dialog where you can pick
+several at once, and each chosen item has a remove button. **Fallback model**,
+**Max steps** and **Reasoning** moved under **Advanced settings**, which opens
+automatically when one of them has an error. Saving an existing Agent without
+edits changes nothing else.
+
+**The Input placeholder field is removed.** The Session input always uses its
+default placeholder text. Agents no longer have one: the field is gone from the
+Agent form, Agent responses and requests, the Agent Management tools and the
+database. A create or update request that sends `inputPlaceholder` is refused
+with a `400` because requests are strict. The upgrade drops the
+`agent.input_placeholder` column, so any custom placeholder text an Agent stored
+is lost.
+
+### Chats are stored under new names
+
+The database's tables and columns for Chats have new names. Update any script or
+database tool that queries them directly:
+
+| Before                                                         | After                     |
+| -------------------------------------------------------------- | ------------------------- |
+| table `chat`                                                   | `agent_session`           |
+| table `chat_message`                                           | `agent_session_message`   |
+| table `chat_summary`                                           | `agent_session_summary`   |
+| column `chat_id` on `chat_message`, `chat_summary`, `a2a_task` | `agent_session_id`        |
+| column `source_chat_id` on `artifact`, `notification`          | `source_agent_session_id` |
+
+Indexes and constraints are renamed to match.
+
+The backend's logs also use the Session names. Any log search or alert that
+matches these fields needs updating:
+
+| Before            | After                     |
+| ----------------- | ------------------------- |
+| `chatId`          | `agentSessionId`          |
+| `chatStaleCutoff` | `agentSessionStaleCutoff` |
+
+Log messages that mentioned a Chat now say Session.
+
+### Chats are Sessions in the API, the app and the Tools
+
+The API, shared schemas and frontend identifiers now say Session. The old API
+paths return `404`, and the old app addresses redirect permanently. Nothing is
+aliased.
+
+| Before                                                                                             | After                                                                                                                       |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET/POST …/organizations/:orgId/workspaces/:workspaceId/chat` and every sub-path                  | `…/sessions`                                                                                                                |
+| `/chat/:chatId`, including `/turns`, `/cancel`, `/messages/:messageId`, `/compact`, `/active-leaf` | `/sessions/:agentSessionId`, with the same sub-paths                                                                        |
+| Transcript summary field `chatId`                                                                  | `agentSessionId`                                                                                                            |
+| Notification source `{ "kind": "chat", "chatId": "…" }`                                            | `{ "kind": "session", "agentSessionId": "…" }`                                                                              |
+| Artifact field and list filter `sourceChatId`                                                      | `sourceAgentSessionId`                                                                                                      |
+| app address `…/workspace/:workspaceId/chat` and `…/chat/:id`                                       | `…/workspace/:workspaceId/sessions` and `…/sessions/:id` (`?agentId=` stays; old links redirect permanently)                |
+| Tool set `chats` named **Chats**                                                                   | Tool set `sessions` named **Sessions** (the migration rewrites every Agent's grants, keeping order and removing duplicates) |
+| Tool `listChats`                                                                                   | `listSessions`                                                                                                              |
+| `listSessions` output `chats`                                                                      | `sessions`                                                                                                                  |
+| Tool `readTranscript` input `chatId` and Transcript page `chat`                                    | `agentSessionId` and `session` (`readTranscript` itself is unchanged)                                                       |
+
+The API refuses `chats` as a Tool set id, as it does any unknown id. Stored
+messages still show the old `listChats` name with its Tool icon. A
+`readTranscript` cursor issued before the upgrade is rejected as invalid; call
+the Tool again without a cursor.
+
+A Notification posted from a Chat before the upgrade still opens its Session.
+
+### Delegated Sub-Agents get more context and their own Skills
+
+A delegated task now sends more to its model. A Sub-Agent's system prompt uses
+the same fragments as a Turn: **About this Organization** and **About this
+Workspace**, its own Agent identity, the User line saying who the run is for,
+**About me**, the User's timezone, its own Skills catalogue and `loadSkill` and
+`readSkillFile` Tools, and Sandbox orientation when it has the Sandbox Tools. When the delegating
+run was given Memory it also gets the same User facts, fitted to its own text
+budget. It still sees only the parent's task text, never the parent's
+conversation, and still gets no Sub-Agent catalogue or past-Session and fact
+Tools.
+
+If a Sub-Agent's Instructions copied Skill text or text from **About this
+Workspace** in by hand
+to make up for the gap, you can shorten them.
+
+### Delegated tasks have their own Sessions
+
+Each task an Agent delegates to a Sub-Agent is now saved as its own Session
+of that Sub-Agent, from the moment it starts, including when it fails or is
+stopped. Its row in the parent Session has an **Open session** link to it, for
+running, finished, failed and stopped tasks. The link opens the delegated
+Session in the same tab: it names the Agent that delegated the task and links
+back to its parent Session or Trigger run, has no message box or editing
+actions, and refreshes while the task runs. Deleting the delegated Session
+removes the link once the parent's Session list has refreshed.
+
+The delegated Session holds the full transcript. The parent Session's row shows
+only the task's latest activity while it runs, and its final **Response** when
+it ends; the stored parent message no longer keeps the full Activity list.
+Delegations saved before the upgrade are not turned into Sessions: their rows
+keep their stored Activity list and have no **Open session** link.
+
+### Delegated tasks run in the background in your own Sessions
+
+In your own Session, delegating to a Sub-Agent now returns at once and the
+Agent carries on. The Task keeps its own step ceiling and time limits, and when
+it ends its result is delivered to the parent as a message from Platypus — in
+the running reply if there is one, or in an automatic reply that starts when the
+Session is idle. It waits while you have edited or switched away from the
+message that delegated it. Stopping the reply leaves its tasks running; stopping
+one task still works and says you stopped it.
+
+Automatic replies cost what any Turn costs: each one sends the Session's
+conversation to the Agent's model and is billed on its own. An Agent writes at
+most `MAX_AUTOMATIC_TURNS` automatic replies in a row — 10 by default, and `0`
+turns automatic replies off. Set `MAX_AUTOMATIC_TURNS` on the backend to change
+the limit. Results also wait for your next message after a Stop, after a result
+whose Task you stopped, and after a failed reply until a newer result or your
+next message arrives.
+
+A background task's tokens stay on its delegated Session and are no longer
+added to the parent reply's **Token usage**. Trigger runs and A2A Sessions still
+wait for their Sub-Agents and still include their tokens. A task result is never
+saved as a message you wrote, and Memory never learns a User fact from it.
+
+### Seven tuning variables are removed
+
+The backend fixes seven limits at their former defaults. Setting any of these
+variables logs one boot warning naming it and changes nothing; delete it from
+`.env`:
+
+- `MEMORY_EXTRACTION_INTERVAL_MS` — fixed at 5 minutes.
+- `SCHEDULE_SCHEDULER_INTERVAL_MS` — fixed at 1 minute.
+- `TRIGGER_BREAKER_WINDOW_SECONDS` — fixed at 1 hour.
+- `TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP` — fixed at 20 rows per Trigger.
+- `INBOUND_TRIGGER_MAX_BODY_BYTES` — fixed at 64 KiB.
+- `A2A_MAX_BODY_BYTES` — fixed at 1 MiB.
+- `A2A_MAX_CONCURRENT_STREAMS` — fixed at 100 streams.
+
+The timeouts, concurrency limits, `TRIGGER_BREAKER_MAX_RUNS`,
+`MAX_AUTOMATIC_TURNS` and `DATABASE_POOL_MAX` still work and are documented on
+[Backend configuration](/reference/backend-configuration); the example files no
+longer list them.
+
+### `ALLOWED_ORIGINS` is optional
+
+When `ALLOWED_ORIGINS` is unset, the backend now allows the origin of
+`FRONTEND_URL`: scheme, host and port, with any path dropped. Sign-in works
+without it. New example files no longer contain the line; an existing
+`ALLOWED_ORIGINS` still applies, so update it if you change `FRONTEND_URL`, or
+delete it to follow `FRONTEND_URL` automatically.
 
 ## Coming from 4.10
 
@@ -93,12 +577,12 @@ refused until you omit or fix them.
 
 | Saved setting                                                             | Refused for                                                               | Fix                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Web search** set to **The provider's built-in search** (`searchSource`) | **Bedrock**, and **OpenAI** with **API Mode** set to **Chat Completions** | Under **Advanced settings → Web search**, choose **None** or an installed backend; for **OpenAI** you can instead set **API Mode** to **Responses**. **Bedrock** Providers saved before this release default to built-in search, so each one is refused on its next save until you change it. |
-| **Embedding Model ID** and **Embedding Dimensions**                       | **Anthropic** (or any type without embeddings)                            | Leave both empty, or change the Provider type to one that supports embeddings.                                                                                                                                                                                                                |
-| **Extra Body** (`extraBody`)                                              | Any type other than **OpenRouter**                                        | Clear **Extra Body**.                                                                                                                                                                                                                                                                         |
+| **Web search** set to **The provider's built-in search** (`searchSource`) | **Bedrock**, and **OpenAI** with **API mode** set to **Chat Completions** | Under **Advanced settings → Web search**, choose **None** or an installed backend; for **OpenAI** you can instead set **API mode** to **Responses**. **Bedrock** Providers saved before this release default to built-in search, so each one is refused on its next save until you change it. |
+| **Embedding model ID** and **Embedding dimensions**                       | **Anthropic** (or any type without embeddings)                            | Leave both empty, or change the Provider type to one that supports embeddings.                                                                                                                                                                                                                |
+| **Extra body** (`extraBody`)                                              | Any type other than **OpenRouter**                                        | Clear **Extra body**.                                                                                                                                                                                                                                                                         |
 | **Region** (`region`)                                                     | Any type other than **Bedrock**                                           | Clear **Region**.                                                                                                                                                                                                                                                                             |
-| **Base URL** (`baseUrl`)                                                  | **Bedrock** with no **API Key**                                           | Set an **API Key** for the custom endpoint, or clear **Base URL**.                                                                                                                                                                                                                            |
-| **Organization**, **Project**, **API Mode** set to **Chat Completions**   | Any type other than **OpenAI**                                            | Clear **Organization** and **Project**, and set **API Mode** to **Responses**.                                                                                                                                                                                                                |
+| **Base URL** (`baseUrl`)                                                  | **Bedrock** with no **API key**                                           | Set an **API key** for the custom endpoint, or clear **Base URL**.                                                                                                                                                                                                                            |
+| **Organization**, **Project**, **API mode** set to **Chat Completions**   | Any type other than **OpenAI**                                            | Clear **Organization** and **Project**, and set **API mode** to **Responses**.                                                                                                                                                                                                                |
 
 ## Coming from 4.2
 
@@ -236,7 +720,7 @@ services on one origin or on two subdomains of one parent domain; see
 
 Session lifetimes were never configurable, and there is nothing to change; the
 lifetime and the revocation delay are now stated in
-[Sessions](/reference/backend-configuration#sessions) rather than left implicit.
+[Sign-in sessions](/reference/backend-configuration#sign-in-sessions) rather than left implicit.
 
 ### The session read has a bound
 
@@ -276,36 +760,37 @@ v4](/extending/plugin-api-and-config#moving-to-api-v4).
 Anything that drives the backend API directly — a script, an integration, or a
 custom client — must now send exactly the fields each endpoint accepts:
 
-- An unknown query or body key is refused with a `400` and an issues list,
-  where it used to be silently dropped. Remove fields the API no longer
-  describes rather than leaving them in the payload.
-- A Chat turn is addressed in the path, as `POST …/chat/<chat-id>/turns`, and
-  its body names the Chat no longer. The body also carries `trigger`: `submit`,
-  `regenerate-message` or `respond-to-approvals`.
+- An unknown query or body key is refused with a `400` and an issues list, where
+  it used to be silently dropped. Remove fields the API no longer describes
+  rather than leaving them in the payload.
+- A Session turn is addressed in the path, as
+  `POST …/sessions/<agent-session-id>/turns`, and its body no longer names the
+  Session. The body also carries `trigger`: `submit`, `regenerate-message` or
+  `respond-to-approvals`.
 - Creating an Agent, Skill, MCP or Provider names no scope. The Organization or
   Workspace in the URL is the only scope; sending `organizationId` or
   `workspaceId` in one of those create bodies is a `400`.
-- Creating a Context requires `workspaceId`, which is `null` for a global
-  Context. It is never an empty string.
-- Saving an Organization gate requires `allowedWorkspaceIds`: an array turns
-  the listed Workspaces on and the rest off, while `null` leaves every switch
-  as it is.
-- A Provider's `modelIds` holds model objects only, such as
-  `{"id": "gpt-4"}`. A bare string entry is a `400`.
-- Partial updates use `PATCH`; full replacements keep `PUT`. The endpoints
-  that changed from `PUT` to `PATCH` are Chat settings, Triggers, Kanban cards
-  and comments, Webhooks, and A2A endpoints.
-- Removing a member now requires a `workspaces` array. Send `[]` when the
-  member owns none.
+- Creating a Context sends only `content`; a `workspaceId` is a `400`. The
+  get-one and delete Context endpoints are removed.
+- Saving an Organization gate requires `allowedWorkspaceIds`: an array turns the
+  listed Workspaces on and the rest off, while `null` leaves every switch as it
+  is.
+- A Provider's `modelIds` holds model objects only, such as `{"id": "gpt-4"}`. A
+  bare string entry is a `400`.
+- Partial updates use `PATCH`; full replacements keep `PUT`. The endpoints that
+  changed from `PUT` to `PATCH` are Chats, Triggers, Kanban cards and comments,
+  Webhooks, and A2A endpoints.
+- Removing a member now requires a `workspaces` array. Send `[]` when the member
+  owns none.
 - MCP connection testing of a stored server is addressed by its id, as
-  `POST …/mcps/<mcp-id>/test`; the unsaved test at `POST …/mcps/test` requires
-  `name`.
+  `POST …/mcps/<mcp-id>/test`; the unsaved test at `POST …/mcps/test` requires `name`.
 - `searchSource` and `apiMode` are required on Provider create and update.
 
 Attachments are managed through the Workspace's own endpoint only:
-`POST …/workspaces/<workspace-id>/attachments` with a `resourceType` and
-`resourceId`, and `DELETE …/workspaces/<workspace-id>/attachments/<resource-type>/<resource-id>`.
-The Organization attachment list still reads
+`POST …/workspaces/<workspace-id>/attachments` with a `resourceType` and `resourceId`,
+and
+`DELETE …/workspaces/<workspace-id>/attachments/<resource-type>/<resource-id>`. The
+Organization attachment list still reads
 `GET …/attachments?resourceType=…&resourceId=…`.
 
 ### The Docker Sandbox overlay is renamed
@@ -388,19 +873,27 @@ existing deployment:
 See [Backend configuration](/reference/backend-configuration) for what each
 variable accepts.
 
+## Coming from 3.13
+
+A Docker Sandbox container created before 3.14 does not clean up after a killed
+command, so its process cap fills over time and commands start failing. Delete
+the Sandbox and create it again to get a new container. Deleting the Sandbox
+also removes its files.
+
 ## Coming from 2.x
 
 Configuration is stable across 2.x, and the migrations that run at container
 start need no action from you. One behaviour change does.
 
 **Triggers stop carrying Memory summaries.** Before 3.0 every Trigger run
-carried your Memory summaries. 3.0 added **Include Memories** to the Trigger
+carried your Memory summaries. 3.0 added **Include memories** to the Trigger
 form, and every existing Trigger has it **off**. A Trigger whose Instruction
 quietly relied on a summary, such as "the project I mentioned" or "my usual
 format", now has nothing to read it from. The run doesn't fail; it answers
-differently. Turn **Include Memories** back on for those Triggers under
-**Advanced settings**, or write the fact into the Instruction. See [Memories in
-a run](/building-with-platypus/triggers#memories-in-a-run).
+differently. Write the fact into the Instruction, or add it as a User fact and
+turn **Include memories** on for that Trigger under **Advanced settings**. 5.0
+deletes the old summaries themselves. See [Memories in a
+run](/building-with-platypus/triggers#memories-in-a-run).
 
 <Callout type="info">
   New **gate-able** core Plugins introduced in a later release are **not**
@@ -489,9 +982,9 @@ can carry a Plugin's `credentials` block. Inject it from your secret manager; ne
 
 ### Also new in 2.0
 
-The **SSH** Sandbox backend, `@platypus/ssh` — the one Sandbox option viable in
-horizontally-scaled deployments, where Docker cannot run. See
-[SSH adapter](/self-hosting/sandbox/ssh).
+The **SSH** Sandbox backend, `@platypus/ssh`. It works in horizontally-scaled
+deployments, where the Docker backend cannot run. See [SSH
+adapter](/self-hosting/sandbox/ssh).
 
 ## Where to next
 

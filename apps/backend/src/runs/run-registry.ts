@@ -1,6 +1,13 @@
 import { ConflictError, ServiceUnavailableError } from "../errors.ts";
 import type { RunId } from "./types.ts";
 
+export class ShutdownCancellationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ShutdownCancellationError";
+  }
+}
+
 export class TimeoutError extends Error {
   readonly kind: "step" | "run";
   readonly limitMs: number;
@@ -24,6 +31,8 @@ export const describeTimeout = (error: TimeoutError): string =>
   error.kind === "step"
     ? `The model stopped sending output for ${humanizeMs(error.limitMs)}, so the run was stopped. Anything it had already written is kept above.`
     : `The run hit its ${humanizeMs(error.limitMs)} time limit and was stopped. Anything already written is kept above.`;
+
+export class RunInProgressError extends ConflictError {}
 
 export type RegisterOptions = {
   turnId?: string;
@@ -69,6 +78,10 @@ export type CancelOptions = {
 export class RunRegistry {
   private readonly entries = new Map<RunId, Entry>();
   private readonly idleWaiters = new Set<() => void>();
+  private readonly cancelWaiters = new Map<
+    RunId,
+    Map<string, Set<() => void>>
+  >();
   private stopRequested = false;
 
   private stop(entry: Entry, reason: Error): void {
@@ -92,7 +105,9 @@ export class RunRegistry {
     }
     const existing = this.entries.get(runId);
     if (existing) {
-      throw new ConflictError(`A run is already in progress for '${runId}'`);
+      throw new RunInProgressError(
+        `A run is already in progress for '${runId}'`,
+      );
     }
 
     const controller = new AbortController();
@@ -126,8 +141,8 @@ export class RunRegistry {
       entry.finished = true;
       const error = new TimeoutError(
         kind === "step"
-          ? `Run '${runId}' exceeded per-step timeout of ${perStepTimeoutMs}ms`
-          : `Run '${runId}' exceeded per-run timeout of ${perRunTimeoutMs}ms`,
+          ? `Run exceeded per-step timeout of ${perStepTimeoutMs}ms`
+          : `Run exceeded per-run timeout of ${perRunTimeoutMs}ms`,
         kind,
         kind === "step" ? perStepTimeoutMs : perRunTimeoutMs,
       );
@@ -142,46 +157,83 @@ export class RunRegistry {
 
     this.entries.set(runId, entry);
 
-    const armStep = (e: Entry) => {
-      if (e.stepTimer) clearTimeout(e.stepTimer);
-      e.stepTimer = undefined;
-      e.lastActivityAt = Date.now();
-      if (e.holds > 0) return;
-      e.stepTimer = setTimeout(() => fireTimeout("step"), e.perStepTimeoutMs);
+    const armStep = () => {
+      if (entry.stepTimer) clearTimeout(entry.stepTimer);
+      entry.stepTimer = undefined;
+      entry.lastActivityAt = Date.now();
+      if (entry.holds > 0) return;
+      entry.stepTimer = setTimeout(
+        () => fireTimeout("step"),
+        entry.perStepTimeoutMs,
+      );
     };
 
+    // why: a later run can hold the same id, so a handle uses its own entry and never looks it up by id
     return {
       runId,
       signal: controller.signal,
       abort: (reason) => {
-        const e = this.entries.get(runId);
-        if (!e || e.finished) return;
-        this.stop(e, reason);
+        if (entry.finished) return;
+        this.stop(entry, reason);
       },
       bumpStep: () => {
-        const e = this.entries.get(runId);
-        if (!e || e.finished) return;
-        armStep(e);
+        if (entry.finished) return;
+        armStep();
       },
       noteActivity: () => {
-        const e = this.entries.get(runId);
-        if (!e || e.finished) return;
+        if (entry.finished) return;
         // why: runs once per streamed chunk; stamp only, the step timer re-arms from the stamp
-        e.lastActivityAt = Date.now();
+        entry.lastActivityAt = Date.now();
       },
       holdStep: () => {
-        const e = this.entries.get(runId);
-        if (!e || e.finished) return;
-        e.holds += 1;
-        armStep(e);
+        if (entry.finished) return;
+        entry.holds += 1;
+        armStep();
       },
       releaseStep: () => {
-        const e = this.entries.get(runId);
-        if (!e || e.finished || e.holds === 0) return;
-        e.holds -= 1;
-        armStep(e);
+        if (entry.finished || entry.holds === 0) return;
+        entry.holds -= 1;
+        armStep();
       },
     };
+  }
+
+  onCancel(
+    runId: RunId,
+    workspaceId: string,
+    listener: () => void,
+  ): () => void {
+    let byWorkspace = this.cancelWaiters.get(runId);
+    if (!byWorkspace) {
+      byWorkspace = new Map();
+      this.cancelWaiters.set(runId, byWorkspace);
+    }
+    let listeners = byWorkspace.get(workspaceId);
+    if (!listeners) {
+      listeners = new Set();
+      byWorkspace.set(workspaceId, listeners);
+    }
+    listeners.add(listener);
+    return () => {
+      const currentByWorkspace = this.cancelWaiters.get(runId);
+      if (!currentByWorkspace) return;
+      const current = currentByWorkspace.get(workspaceId);
+      if (!current) return;
+      current.delete(listener);
+      if (current.size === 0) currentByWorkspace.delete(workspaceId);
+      if (currentByWorkspace.size === 0) this.cancelWaiters.delete(runId);
+    };
+  }
+
+  hasPending(runId: RunId, workspaceId: string): boolean {
+    return (this.cancelWaiters.get(runId)?.get(workspaceId)?.size ?? 0) > 0;
+  }
+
+  cancelPending(runId: RunId, workspaceId: string): boolean {
+    const listeners = this.cancelWaiters.get(runId)?.get(workspaceId);
+    if (!listeners || listeners.size === 0) return false;
+    for (const listener of [...listeners]) listener();
+    return true;
   }
 
   cancel(runId: RunId, options: CancelOptions = {}): boolean {
@@ -190,7 +242,11 @@ export class RunRegistry {
     if (options.turnId !== undefined && entry.turnId !== options.turnId) {
       return false;
     }
-    this.stop(entry, new Error(`Run '${runId}' cancelled`));
+    // why: the cause must be fixed when cancelled, not read later when the process may be stopping
+    const reason = this.stopping
+      ? new ShutdownCancellationError(`Run '${runId}' cancelled`)
+      : new Error(`Run '${runId}' cancelled`);
+    this.stop(entry, reason);
     return true;
   }
 

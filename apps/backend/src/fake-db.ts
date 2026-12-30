@@ -5,13 +5,14 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 
 export type Row = Record<string, unknown>;
 
-export type ColumnRef = { table: string; name: string };
+export type ColumnRef = { table: string; name: string; key?: string };
 
 export type Condition = SQL | SQL.Aliased | undefined | null;
 
 type Resolve = (ref: ColumnRef) => unknown;
 
 const TABLE_NAME = Symbol.for("drizzle:Name");
+const COLUMNS = Symbol.for("drizzle:Columns");
 
 const tableNameOf = (table: unknown): string => {
   const name = (table as Record<symbol, unknown> | null)?.[TABLE_NAME];
@@ -35,9 +36,23 @@ const isColumn = (value: unknown): boolean => {
 const toCamel = (name: string) =>
   name.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
+const keyOf = (column: unknown): string | undefined => {
+  const col = column as { table?: Record<symbol, Record<string, unknown>> };
+  const columns = col.table?.[COLUMNS];
+  if (!columns) return undefined;
+  for (const [key, value] of Object.entries(columns)) {
+    if (value === column) return key;
+  }
+  return undefined;
+};
+
 const refOf = (column: unknown): ColumnRef => {
   const col = column as { name: string; table: object };
-  return { table: tableNameOf(col.table), name: col.name };
+  return {
+    table: tableNameOf(col.table),
+    name: col.name,
+    key: keyOf(column),
+  };
 };
 
 type SqlToken =
@@ -183,6 +198,16 @@ const numberish = (value: unknown): number | string | null | undefined =>
   value instanceof Date
     ? value.getTime()
     : (value as number | string | null | undefined);
+
+const maxValue = (values: unknown[]): unknown => {
+  const present = values.filter((value) => value != null);
+  if (present.length === 0) return null;
+  return present.reduce((best, current) =>
+    (numberish(current) as number) > (numberish(best) as number)
+      ? current
+      : best,
+  );
+};
 
 const compare = (
   op: "=" | "<>" | ">" | ">=" | "<" | "<=",
@@ -370,12 +395,35 @@ class ExpressionParser {
         if (lexeme.word === "null") return () => null;
         if (lexeme.word === "true") return () => true;
         if (lexeme.word === "false") return () => false;
+        if (lexeme.word === "case") return this.parseCase();
         if (this.peek()?.type === "open") return this.parseCall(lexeme.word);
         return this.unsupported();
       }
       default:
         return this.unsupported();
     }
+  }
+
+  private parseCase(): Operand {
+    this.expectKeyword("when");
+    const condition = this.parseOr();
+    this.expectKeyword("then");
+    const when = this.parseOperand();
+    const otherwise = this.acceptKeyword("else")
+      ? this.parseOperand()
+      : () => null;
+    this.expectKeyword("end");
+    return (resolve) =>
+      condition(resolve) ? when(resolve) : otherwise(resolve);
+  }
+
+  parseMaxArgument(): Operand {
+    this.expectKeyword("max");
+    if (this.take()?.type !== "open") this.unsupported();
+    const operand = this.parseOperand();
+    if (this.take()?.type !== "close") this.unsupported();
+    if (this.peek()) this.unsupported();
+    return operand;
   }
 
   private parseCall(name: string): Operand {
@@ -394,6 +442,15 @@ class ExpressionParser {
         const [value] = args;
         const resolved = value(resolve);
         return typeof resolved === "string" ? resolved.toLowerCase() : resolved;
+      };
+    }
+    if (name === "coalesce") {
+      return (resolve) => {
+        for (const arg of args) {
+          const resolved = arg(resolve);
+          if (resolved != null) return resolved;
+        }
+        return null;
       };
     }
     return this.unsupported();
@@ -474,7 +531,12 @@ const LATERAL = Symbol("fake-db:lateral");
 
 type Aggregate =
   | { kind: "count"; aliased: boolean }
-  | { kind: "max"; column: ColumnRef; aliased: boolean };
+  | { kind: "max"; column: ColumnRef; aliased: boolean }
+  | {
+      kind: "maxExpression";
+      value: (resolve: Resolve) => unknown;
+      aliased: boolean;
+    };
 
 const aggregateOf = (value: unknown): Aggregate | null => {
   const aliased = value instanceof SQL.Aliased;
@@ -488,6 +550,18 @@ const aggregateOf = (value: unknown): Aggregate | null => {
   const column = tokens.find((token) => token.kind === "column");
   if (column?.kind === "column" && /^max\(\?\)(::\w+)?$/.test(shape)) {
     return { kind: "max", column: column.column, aliased };
+  }
+  if (/^max\(/.test(shape)) {
+    try {
+      const parser = new ExpressionParser(lexemesOf(tokens), sourceOf(tokens));
+      return {
+        kind: "maxExpression",
+        value: parser.parseMaxArgument(),
+        aliased,
+      };
+    } catch {
+      return null;
+    }
   }
   return null;
 };
@@ -540,8 +614,10 @@ const sqlValueOf = (value: unknown, resolve: Resolve): unknown => {
 
 const flatResolver =
   (row: Row): Resolve =>
-  (ref) =>
-    ref.name in row ? row[ref.name] : row[toCamel(ref.name)];
+  (ref) => {
+    if (ref.key !== undefined && ref.key in row) return row[ref.key];
+    return ref.name in row ? row[ref.name] : row[toCamel(ref.name)];
+  };
 
 const joinedResolver =
   (row: Row): Resolve =>
@@ -556,12 +632,31 @@ const joinedResolver =
 
 type OrderMarker = {
   op: "asc" | "desc";
-  column: ColumnRef;
+  value: (resolve: Resolve) => unknown;
   nulls?: "first" | "last";
 };
 
+const directionOf = (
+  text: string,
+): { op: "asc" | "desc"; nulls?: "first" | "last" } | null => {
+  const match = /^\s*(?:(asc)|(desc))?(?:\s+nulls\s+(first|last))?\s*$/i.exec(
+    text,
+  );
+  if (!match || text.trim() === "") return null;
+  const groups = match.slice(1) as (string | undefined)[];
+  return {
+    op: groups[1] ? "desc" : "asc",
+    ...(groups[2]
+      ? { nulls: groups[2].toLowerCase() as "first" | "last" }
+      : {}),
+  };
+};
+
 const orderMarkerOf = (value: unknown): OrderMarker => {
-  if (isColumn(value)) return { op: "asc", column: refOf(value) };
+  if (isColumn(value)) {
+    const column = refOf(value);
+    return { op: "asc", value: (resolve) => resolve(column) };
+  }
   if (value instanceof SQL.Aliased) return orderMarkerOf(value.sql);
   if (!(value instanceof SQL)) {
     throw new Error(
@@ -569,33 +664,69 @@ const orderMarkerOf = (value: unknown): OrderMarker => {
     );
   }
   const tokens = tokensOf(value);
-  const column: SqlToken | undefined = tokens.find(
-    (token) => token.kind === "column",
-  );
-  const text = tokens
-    .filter((token) => token.kind === "text")
-    .map((token) => token.text)
-    .join(" ");
-  const match = /^\s*(?:(asc)|(desc))?(?:\s+nulls\s+(first|last))?\s*$/i.exec(
-    text,
+  const columns = tokens.filter(
+    (token): token is Extract<SqlToken, { kind: "column" }> =>
+      token.kind === "column",
   );
   if (
-    !match ||
-    text.trim() === "" ||
-    !column ||
     tokens.some((token) => token.kind !== "text" && token.kind !== "column")
   ) {
     throw new Error(
       `fake db cannot interpret this order fragment: \`${sourceOf(tokens)}\``,
     );
   }
-  const groups = match.slice(1) as (string | undefined)[];
+  const text = tokens
+    .filter((token) => token.kind === "text")
+    .map((token) => token.text)
+    .join(" ");
+  // why: a coalesce order ranks rows by the first non-null column in it
+  if (
+    columns.length > 0 &&
+    sourceOf(tokens).trim().toLowerCase().startsWith("coalesce(")
+  ) {
+    const shape = sourceOf(tokens).replace(/\s+/g, " ").trim();
+    const match =
+      /^coalesce\(\s*\?(?:\s*,\s*\?)*\s*\)(?:\s+(asc|desc))?(?:\s+nulls\s+(first|last))?$/i.exec(
+        shape,
+      );
+    if (!match) {
+      throw new Error(
+        `fake db cannot interpret this order fragment: \`${sourceOf(tokens)}\``,
+      );
+    }
+    const nulls = match[2]
+      ? (match[2].toLowerCase() as "first" | "last")
+      : undefined;
+    const direction = match[1]
+      ? (match[1].toLowerCase() as "asc" | "desc")
+      : undefined;
+    return {
+      op: direction === "desc" ? "desc" : "asc",
+      value: (resolve) => {
+        for (const column of columns) {
+          const resolved = resolve(column.column);
+          if (resolved != null) return resolved;
+        }
+        return null;
+      },
+      ...(nulls ? { nulls } : {}),
+    };
+  }
+  if (text.trim() === "" || columns.length !== 1) {
+    throw new Error(
+      `fake db cannot interpret this order fragment: \`${sourceOf(tokens)}\``,
+    );
+  }
+  const direction = directionOf(text);
+  if (!direction) {
+    throw new Error(
+      `fake db cannot interpret this order fragment: \`${sourceOf(tokens)}\``,
+    );
+  }
+  const column = columns[0].column;
   return {
-    op: groups[1] ? "desc" : "asc",
-    column: column.column,
-    ...(groups[2]
-      ? { nulls: groups[2].toLowerCase() as "first" | "last" }
-      : {}),
+    ...direction,
+    value: (resolve) => resolve(column),
   };
 };
 
@@ -751,10 +882,9 @@ export const createFakeDb = (
         if (aggregate?.kind === "count") {
           out[key] = group.length;
         } else if (aggregate?.kind === "max") {
-          const values = group
-            .map((r) => r(aggregate.column))
-            .filter((v) => v != null) as number[];
-          out[key] = values.length ? Math.max(...values) : null;
+          out[key] = maxValue(group.map((r) => r(aggregate.column)));
+        } else if (aggregate?.kind === "maxExpression") {
+          out[key] = maxValue(group.map(aggregate.value));
         } else if (isColumn(value)) {
           out[key] = resolve(refOf(value));
         } else if (isNested(value)) {
@@ -848,12 +978,12 @@ export const createFakeDb = (
           satisfies(resolverFor(row), condition),
         );
 
-        for (const { column, op, nulls } of [...order].reverse()) {
+        for (const { value, op, nulls } of [...order].reverse()) {
           matched = matched.slice().sort((a, b) => {
             const valueOf = (v: unknown): unknown =>
               v instanceof Date ? v.getTime() : v;
-            const leftValue = valueOf(resolverFor(a)(column));
-            const rightValue = valueOf(resolverFor(b)(column));
+            const leftValue = valueOf(value(resolverFor(a)));
+            const rightValue = valueOf(value(resolverFor(b)));
             const leftNull = leftValue == null;
             const rightNull = rightValue == null;
             if (nulls === "last") {

@@ -28,14 +28,23 @@ describe("trigger-breaker", () => {
       });
     });
 
-    it("reads every setting from the environment", () => {
+    it("reads TRIGGER_BREAKER_MAX_RUNS and ignores the removed breaker variables", () => {
       expect(
         triggerBreakerConfig({
           TRIGGER_BREAKER_MAX_RUNS: "5",
           TRIGGER_BREAKER_WINDOW_SECONDS: "60",
           TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP: "3",
         }),
-      ).toEqual({ maxRuns: 5, windowSeconds: 60, suppressedRunsToKeep: 3 });
+      ).toEqual({ maxRuns: 5, windowSeconds: 3600, suppressedRunsToKeep: 20 });
+    });
+
+    it("ignores malformed values of the removed breaker variables", () => {
+      expect(
+        triggerBreakerConfig({
+          TRIGGER_BREAKER_WINDOW_SECONDS: "banana",
+          TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP: "-1",
+        }),
+      ).toEqual({ maxRuns: 20, windowSeconds: 3600, suppressedRunsToKeep: 20 });
     });
 
     it.each(["banana", "0", "-1", "1.5", "  "])(
@@ -73,20 +82,13 @@ describe("trigger-breaker", () => {
       );
     });
 
-    it("says out loud that a longer window retains more runs", () => {
-      vi.stubEnv("TRIGGER_BREAKER_WINDOW_SECONDS", "7200");
-
+    it("reports the fixed window and suppressed-row budget at boot", () => {
       validateTriggerBreakerConfig();
 
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ windowSeconds: 7200 }),
-        expect.stringContaining("retained for the whole window"),
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        { maxRuns: 20, windowSeconds: 3600, suppressedRunsToKeep: 20 },
+        "Trigger run-rate breaker configured",
       );
-    });
-
-    it("says nothing when the window is the default", () => {
-      validateTriggerBreakerConfig();
-
       expect(mockLogger.warn).not.toHaveBeenCalled();
     });
   });

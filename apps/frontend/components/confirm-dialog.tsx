@@ -78,6 +78,7 @@ export function ConfirmDialog({
       }}
     >
       <DialogContent
+        className="grid-cols-1"
         onCloseAutoFocus={onCloseAutoFocus}
         onPointerDownOutside={(e) => {
           if (loading) {
@@ -97,6 +98,7 @@ export function ConfirmDialog({
           {confirmPhrase && (
             <div className="mt-4">
               <Input
+                aria-label={`Type '${confirmPhrase}' to confirm`}
                 placeholder={`Type '${confirmPhrase}' to confirm`}
                 value={typedPhrase}
                 onChange={(e) => setTypedPhrase(e.target.value)}

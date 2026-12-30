@@ -15,6 +15,12 @@ export const deleteOrganizationRows = async (
     .select({ id: workspaceTable.id })
     .from(workspaceTable)
     .where(eq(workspaceTable.organizationId, orgId));
+  // why: same lock order as Workspace deletion, so a turn claiming at the same moment cannot deadlock
+  await tx
+    .select({ id: workspaceTable.id })
+    .from(workspaceTable)
+    .where(eq(workspaceTable.organizationId, orgId))
+    .for("update");
   await tx
     .delete(triggerTable)
     .where(inArray(triggerTable.workspaceId, workspaceIdsQuery));

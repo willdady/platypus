@@ -10,25 +10,19 @@ export type A2aSettings = {
 };
 
 const DEFAULT_A2A_MAX_CONCURRENT_RUNS = 10;
-const DEFAULT_A2A_MAX_CONCURRENT_STREAMS = 100;
-const DEFAULT_A2A_MAX_BODY_BYTES = 1048576;
+export const A2A_MAX_CONCURRENT_STREAMS = 100;
+export const A2A_MAX_BODY_BYTES = 1048576;
 
-export const a2aSettings = (): A2aSettings => ({
+export const a2aSettings = (
+  env: NodeJS.ProcessEnv = process.env,
+): A2aSettings => ({
   maxConcurrentRuns: readPositiveInt(
     "A2A_MAX_CONCURRENT_RUNS",
     DEFAULT_A2A_MAX_CONCURRENT_RUNS,
-    process.env,
+    env,
   ),
-  maxConcurrentStreams: readPositiveInt(
-    "A2A_MAX_CONCURRENT_STREAMS",
-    DEFAULT_A2A_MAX_CONCURRENT_STREAMS,
-    process.env,
-  ),
-  maxBodyBytes: readPositiveInt(
-    "A2A_MAX_BODY_BYTES",
-    DEFAULT_A2A_MAX_BODY_BYTES,
-    process.env,
-  ),
+  maxConcurrentStreams: A2A_MAX_CONCURRENT_STREAMS,
+  maxBodyBytes: A2A_MAX_BODY_BYTES,
 });
 
 export const validateA2aSettings = (): A2aSettings => {
@@ -88,6 +82,7 @@ export type A2aCallOutcome = "ok" | "rejected" | "rate_limited";
 export type A2aRejectReason =
   | "unknown_endpoint"
   | "disabled"
+  | "agent_archived"
   | "gate"
   | "owner_left"
   | "missing_token"
@@ -238,7 +233,7 @@ export type A2aCallLogEntry = {
   outcome: A2aCallOutcome;
   reason?: A2aRejectReason;
   taskId?: string;
-  chatId?: string;
+  agentSessionId?: string;
 };
 
 export const A2A_CALL_LOG_MESSAGE = "A2A call";
@@ -254,7 +249,7 @@ export const logA2aCall = (entry: A2aCallLogEntry): void => {
       outcome: entry.outcome,
       reason: entry.reason ?? null,
       taskId: entry.taskId ?? null,
-      chatId: entry.chatId ?? null,
+      agentSessionId: entry.agentSessionId ?? null,
     },
     A2A_CALL_LOG_MESSAGE,
   );

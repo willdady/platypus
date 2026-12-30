@@ -28,6 +28,15 @@ export const hasOutput = (reply: PlatypusUIMessage): boolean => {
   );
 };
 
+// why: an automatic reply starts with its delivered results, which are not the model's output
+export const hasOnlyDeliveredParts = (reply: PlatypusUIMessage): boolean =>
+  reply.parts.every(
+    (part) =>
+      part.type === "data-task-result" ||
+      part.type === "steering-message" ||
+      part.type === "step-start",
+  );
+
 export const firstOutputLatch = (): ((chunk: { type: string }) => boolean) => {
   let stepStarted = false;
   let seen = false;

@@ -10,6 +10,7 @@ import {
 import { WORKSPACE_NAME_MAX_LENGTH } from "@platypus/schemas";
 import { applyBlueprintsToWorkspace } from "./blueprint-apply.ts";
 import { ConflictError, NotFoundError } from "../errors.ts";
+import { isInvitationLive } from "./invitation-liveness.ts";
 
 const possessive = (name: string): string =>
   /s$/i.test(name) ? `${name}'` : `${name}'s`;
@@ -48,7 +49,7 @@ export async function acceptInvitationForUser(
     }
 
     // why: read the clock after the lock; the invite can expire while waiting on another writer
-    if (new Date(invite.expiresAt) <= new Date()) {
+    if (!isInvitationLive(invite)) {
       await tx
         .update(invitationTable)
         .set({ status: "expired" })

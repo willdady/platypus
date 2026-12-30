@@ -7,7 +7,7 @@ import {
   CircleCheck,
   CircleX,
   ExternalLink,
-  SquareTerminal,
+  Box,
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/collapsible";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Markdown } from "@/components/markdown";
 import { useBackendUrl } from "@/components/auth-provider";
 import { useMutation } from "@/hooks/use-mutation";
@@ -42,7 +43,7 @@ export function ThirdPartyScriptsAlert({
   action: "installing" | "updating";
 }) {
   return (
-    <Alert>
+    <Alert variant="warning">
       <TriangleAlert />
       <AlertTitle>Third-party scripts</AlertTitle>
       <AlertDescription>
@@ -83,20 +84,19 @@ function CandidateRow({
   return (
     <li className="flex flex-col gap-2 p-3">
       <div className="flex items-start gap-3">
-        <input
+        <Switch
           id={id}
-          type="checkbox"
-          className="mt-1 size-4"
+          className="mt-0.5"
           checked={checked}
           disabled={reason !== null || (full && !checked)}
-          onChange={(event) => onCheckedChange(event.target.checked)}
+          onCheckedChange={onCheckedChange}
         />
         <label htmlFor={id} className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2 font-medium">
             {skill.name ?? skill.skillPath}
             {skill.needsSandbox && (
               <Badge variant="pill">
-                <SquareTerminal />
+                <Box />
                 Needs Sandbox
               </Badge>
             )}
@@ -123,7 +123,7 @@ function CandidateRow({
         </label>
       </div>
       {skill.body !== null && (
-        <Collapsible className="pl-7">
+        <Collapsible className="pl-11">
           <CollapsibleTrigger className="group flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" />
             Review SKILL.md and {skill.files.length}{" "}
@@ -174,42 +174,53 @@ export function SkillGithubInstall({
   const [results, setResults] = useState<
     SkillGithubInstallResult["results"] | null
   >(null);
+  const [runningAction, setRunningAction] = useState<
+    "preview" | "install" | null
+  >(null);
 
   const url = (action: string) =>
     scopedUrl(backendUrl, `skills/github/${action}`, scope);
 
   const { run, pending } = useMutation(
     async (action: "preview" | "install") => {
-      if (action === "preview") {
-        const outcome = await writeAt<SkillGithubPreview>(url("preview"), {
-          method: "POST",
-          data: { source },
-        });
+      setRunningAction(action);
+      try {
+        if (action === "preview") {
+          const outcome = await writeAt<SkillGithubPreview>(url("preview"), {
+            method: "POST",
+            data: { source },
+          });
+          if (outcome.outcome !== "success") {
+            toast.error(outcome.message);
+            return;
+          }
+          setPreview(outcome.data);
+          setSelected(new Set());
+          setResults(null);
+          return;
+        }
+        if (!preview) return;
+        const outcome = await writeAt<SkillGithubInstallResult>(
+          url("install"),
+          {
+            method: "POST",
+            data: {
+              owner: preview.owner,
+              repo: preview.repo,
+              ref: preview.ref,
+              commitSha: preview.commitSha,
+              skillPaths: [...selected],
+            },
+          },
+        );
         if (outcome.outcome !== "success") {
           toast.error(outcome.message);
           return;
         }
-        setPreview(outcome.data);
-        setSelected(new Set());
-        setResults(null);
-        return;
+        setResults(outcome.data.results);
+      } finally {
+        setRunningAction(null);
       }
-      if (!preview) return;
-      const outcome = await writeAt<SkillGithubInstallResult>(url("install"), {
-        method: "POST",
-        data: {
-          owner: preview.owner,
-          repo: preview.repo,
-          ref: preview.ref,
-          commitSha: preview.commitSha,
-          skillPaths: [...selected],
-        },
-      });
-      if (outcome.outcome !== "success") {
-        toast.error(outcome.message);
-        return;
-      }
-      setResults(outcome.data.results);
     },
   );
 
@@ -295,13 +306,13 @@ export function SkillGithubInstall({
             autoComplete="off"
           />
           <FieldDescription>
-            A repository, or a folder in it. Every skill in it is listed for you
-            to review before anything is installed.
+            A repository or folder. You&apos;ll review every Skill before
+            anything is installed.
           </FieldDescription>
         </Field>
         <div>
           <Button type="submit" disabled={pending || source.trim() === ""}>
-            {pending && !preview ? "Finding..." : "Find skills"}
+            {runningAction === "preview" ? "Finding..." : "Find skills"}
           </Button>
         </div>
       </form>
@@ -383,7 +394,7 @@ export function SkillGithubInstall({
                 disabled={pending || selected.size === 0}
                 onClick={() => void run("install")}
               >
-                {pending
+                {runningAction === "install"
                   ? "Installing..."
                   : selected.size === 1
                     ? "Install 1 skill"

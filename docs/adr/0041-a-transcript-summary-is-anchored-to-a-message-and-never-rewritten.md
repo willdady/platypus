@@ -246,3 +246,28 @@ clearable too: it can be large, and the model can call `loadSkill` again if it
 still needs the instructions. Restoring Skills after a summary keeps them in
 force across the summary itself. Rejected: keeping summaries off for undeclared
 windows, for the reason given in ADR-0018's amendment.
+
+## Amended by ADR-0059
+
+ADR-0059 removes the task model (#2497). The amendment above ("the task model
+writes the summary first") is withdrawn: every pass uses the Agent's own model.
+A context overflow still retries once from an earlier anchor; any other failure
+or unusable reply proceeds without a summary. Summaries send no Job settings:
+when, and only when, the Agent has Thinking explicitly turned off, they send the
+same thinking-off options a turn of that Agent would send; otherwise they send
+no reasoning or sampling settings.
+
+> **Update (2026-12-27): A new summary builds only on an intact one.** The prior
+> summary was picked by its anchor alone, so one that a **Delete** had made
+> unusable was still handed to the next pass, and the deleted text came back in
+> the new summary. The prior must now cover exactly the live path up to its
+> anchor. Without it a pass may have to read more than one window, so a call that
+> still overflows after the one-turn retry halves its range and folds the rest
+> piece by piece, up to 12 calls. Each piece is stored as an ordinary summary, so
+> a pass that is cut short still leaves a usable one.
+
+> **Update (2026-12-30): A delegated Session takes summaries (#2710).** The
+> rejected option "Summarising a Trigger run or a Sub-Agent run" now holds only
+> for a **Trigger run**'s own Session. A **Sub-Agent**'s task is a Turn in a
+> Session of its own (ADR-0063), so it can hold a Transcript to condense, and it
+> takes a summary by the same two automatic triggers as the User's own Session.

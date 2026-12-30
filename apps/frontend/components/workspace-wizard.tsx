@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { z } from "zod";
+import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { useSWRConfig } from "swr";
 import { toast } from "sonner";
@@ -31,6 +31,7 @@ import { useUnsavedChangesGuard } from "@/components/unsaved-changes-guard";
 import { FormTextField } from "@/components/form-text-field";
 import { FormSelectField } from "@/components/form-select-field";
 import { FormSwitchField } from "@/components/form-switch-field";
+import { providerHasModelFor } from "@/lib/provider-model-label";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -42,6 +43,7 @@ import {
 } from "@/components/ui/item";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyCard } from "@/components/empty-card";
+import { ReadErrorAlert } from "@/components/read-error-alert";
 import { ListError } from "@/components/list-state";
 import {
   InlineSkeleton,
@@ -51,12 +53,12 @@ import {
 import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { SelectItem } from "@/components/ui/select";
 
-const STEPS = ["Workspace", "Provider", "Sandbox"] as const;
+const STEPS = ["Workspace", "Provider", "Memory", "Sandbox"] as const;
 
 // why: each step uses the schema the backend validates the create with
-const workspaceStepSchema = workspaceCreateSchema.pick({
-  name: true,
-  context: true,
+const workspaceStepSchema = z.object({
+  name: workspaceCreateSchema.shape.name,
+  context: workspaceCreateSchema.shape.context,
 });
 // why: the backend decides whether the Operator allows ambient Bedrock credentials
 const providerStepSchema = workspaceCreateSchemaFor({
@@ -97,7 +99,18 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
   const [pickedSource, setProviderSource] = useState<"new" | "shared">();
   const [provider, setProvider] =
     useState<z.output<typeof providerStepSchema>>();
+  const [providerServerErrors, setProviderServerErrors] = useState<FormErrors>(
+    {},
+  );
   const [sharedProviderIds, setSharedProviderIds] = useState<string[]>([]);
+
+  const [memoryOn, setMemoryOn] = useState(false);
+  const [pickedMemorySharedProviderId, setPickedMemorySharedProviderId] =
+    useState<string | null>(null);
+  const [
+    showNewProviderMemoryModelPicker,
+    setShowNewProviderMemoryModelPicker,
+  ] = useState(false);
 
   const [withSandbox, setWithSandbox] = useState(false);
 
@@ -112,10 +125,17 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
     ownerChanged ||
     sharedProviderIds.length > 0 ||
     provider !== undefined ||
+    memoryOn ||
     withSandbox;
   useUnsavedChangesGuard(isDirty);
 
-  const { results: members } = useScopedList<Member>("members", { orgId });
+  const {
+    data: membersData,
+    results: members,
+    error: membersError,
+    mutate: mutateMembers,
+  } = useScopedList<Member>("members", { orgId });
+  const membersFailed = Boolean(membersError && !membersData);
   const {
     data: sharedProvidersData,
     results: sharedProviders,
@@ -141,6 +161,24 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
     (providersReadable && sharedProviders.length === 0 ? "new" : "shared");
   const hasSandboxBackends = backends.length > 0;
   const backendsFailed = Boolean(backendsError && !backendsData);
+
+  const sharedProvidersServingMemory = (ids: string[]) =>
+    sharedProviders.filter(
+      (p) => ids.includes(p.id) && providerHasModelFor(p, "memoryExtraction"),
+    );
+  const sharedMemoryProviders = sharedProvidersServingMemory(sharedProviderIds);
+  const memoryAvailable =
+    providerSource === "new"
+      ? Boolean(provider?.memoryExtractionModelId)
+      : sharedMemoryProviders.length > 0;
+  const memorySharedProviderId =
+    sharedMemoryProviders.find((p) => p.id === pickedMemorySharedProviderId)
+      ?.id ??
+    sharedMemoryProviders[0]?.id ??
+    null;
+  const turnOffMemoryIfUnavailable = (available: boolean) => {
+    if (!available) setMemoryOn(false);
+  };
 
   // why: offer the current user — a super-admin may not appear in /members
   const ownerOptions =
@@ -168,8 +206,23 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
     const parsed = providerStepSchema.safeParse(payload);
     if (!parsed.success) return Promise.resolve(invalid(parsed.error.issues));
     setProvider(parsed.data);
+    setProviderServerErrors({});
+    setShowNewProviderMemoryModelPicker(!parsed.data.memoryExtractionModelId);
+    turnOffMemoryIfUnavailable(Boolean(parsed.data.memoryExtractionModelId));
     setStep(2);
     return Promise.resolve(accepted);
+  };
+
+  const pickNewProviderMemoryModel = (modelId: string) => {
+    setProvider((prev) =>
+      prev
+        ? {
+            ...prev,
+            memoryExtractionModelId: modelId,
+            memoryExtractionModelSettings: null,
+          }
+        : prev,
+    );
   };
 
   const create = async (
@@ -181,6 +234,14 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
       if (!parsed.success) return invalid(parsed.error.issues);
       parsedSandbox = parsed.data;
     }
+    const memoryRequest =
+      memoryOn && memoryAvailable
+        ? providerSource === "new"
+          ? { source: "new" as const }
+          : memorySharedProviderId
+            ? { source: "shared" as const, providerId: memorySharedProviderId }
+            : undefined
+        : undefined;
     const outcome = await writeEntity<"workspaces", Workspace>(
       backendUrl,
       "workspaces",
@@ -191,6 +252,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
           context: context || null,
           ownerId: ownerId || undefined,
           ...(providerSource === "new" ? { provider } : { sharedProviderIds }),
+          ...(memoryRequest ? { memory: memoryRequest } : {}),
           sandbox: parsedSandbox,
         },
       },
@@ -202,6 +264,19 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
       return accepted;
     }
     if (outcome.outcome === "invalid") {
+      const providerErrors = Object.fromEntries(
+        Object.entries(outcome.fieldErrors)
+          .filter(([key]) => key.startsWith("provider."))
+          .map(([key, message]) => [key.slice("provider.".length), message]),
+      );
+      if (Object.keys(providerErrors).length > 0) {
+        setProviderSource("new");
+        setProviderServerErrors(providerErrors);
+        setStep(1);
+        return sandbox
+          ? { outcome: "error", message: outcome.message }
+          : { ...outcome, fieldErrors: providerErrors };
+      }
       // why: only the Sandbox's fields are on screen to show an error against
       const sandboxErrors = Object.fromEntries(
         Object.entries(outcome.fieldErrors)
@@ -271,7 +346,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
               value={ownerId || user?.id || ""}
               onValueChange={setOwnerId}
               placeholder="Select an owner"
-              description="The member who will own this workspace. Defaults to you."
+              description="Who will own this Workspace. Defaults to you."
             >
               {ownerOptions.map((m) => (
                 <SelectItem key={m.userId} value={m.userId}>
@@ -281,9 +356,17 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
               ))}
             </FormSelectField>
 
+            {membersFailed && (
+              <ReadErrorAlert
+                error={membersError}
+                subject="members"
+                onRetry={() => void mutateMembers()}
+              />
+            )}
+
             <ExpandableTextarea
               id="workspace-context"
-              label="Context"
+              label="About this Workspace"
               placeholder="Optional context for this workspace"
               value={context}
               onChange={(e) => {
@@ -293,7 +376,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                 setContext(e.target.value);
               }}
               error={workspaceErrors.context}
-              description="Additional context about this workspace included in all chats in this workspace"
+              description="Context included in every Session, Trigger run and A2A conversation in this Workspace."
               className="!font-mono"
               maxLength={CONTEXT_MAX_LENGTH}
             />
@@ -304,17 +387,24 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
 
       <div hidden={step !== 1}>
         <p className="mb-6 text-sm text-muted-foreground">
-          A workspace needs at least one provider before it can run chats or
-          agents.
+          Add at least one Provider to run Sessions or Agents. A new Provider is
+          added to your Organization, and admins can attach it to other
+          Workspaces.
         </p>
         <Tabs
           value={providerSource}
-          onValueChange={(value) =>
-            setProviderSource(value as "new" | "shared")
-          }
+          onValueChange={(value) => {
+            const next = value as "new" | "shared";
+            setProviderSource(next);
+            turnOffMemoryIfUnavailable(
+              next === "new"
+                ? Boolean(provider?.memoryExtractionModelId)
+                : sharedProvidersServingMemory(sharedProviderIds).length > 0,
+            );
+          }}
         >
           <TabsList className="mb-6">
-            <TabsTrigger value="shared">Shared provider</TabsTrigger>
+            <TabsTrigger value="shared">Existing provider</TabsTrigger>
             <TabsTrigger value="new">New provider</TabsTrigger>
           </TabsList>
           <TabsContent
@@ -325,6 +415,8 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
             <ProviderForm
               orgId={orgId}
               draft={{ write: stashProvider, onBack: back, submitText: "Next" }}
+              draftMemoryExtractionModelId={provider?.memoryExtractionModelId}
+              draftErrors={providerServerErrors}
             />
           </TabsContent>
           <TabsContent
@@ -333,7 +425,7 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
             className="data-[state=inactive]:hidden"
           >
             {isLoadingSharedProviders ? (
-              <LoadingRegion label="Loading shared providers" className="mb-6">
+              <LoadingRegion label="Loading providers" className="mb-6">
                 <ItemRowsSkeleton rows={2} />
               </LoadingRegion>
             ) : sharedProvidersError && !sharedProvidersData ? (
@@ -348,8 +440,8 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
               <EmptyCard
                 className="mb-6"
                 icon={<Unplug />}
-                title="No shared providers configured"
-                description="This organization has no shared providers yet. Create a new provider for this workspace instead."
+                title="No providers configured"
+                description="This organization has no providers yet. Create a new provider for your organization instead."
               />
             ) : (
               <ul className="mb-6">
@@ -364,11 +456,20 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
                           <Switch
                             id={`shared-${p.id}`}
                             checked={sharedProviderIds.includes(p.id)}
-                            onCheckedChange={(on) =>
-                              setSharedProviderIds((prev) =>
-                                toggleInList(prev, p.id, on),
-                              )
-                            }
+                            onCheckedChange={(on) => {
+                              const nextIds = toggleInList(
+                                sharedProviderIds,
+                                p.id,
+                                on,
+                              );
+                              setSharedProviderIds(nextIds);
+                              if (providerSource === "shared") {
+                                turnOffMemoryIfUnavailable(
+                                  sharedProvidersServingMemory(nextIds).length >
+                                    0,
+                                );
+                              }
+                            }}
                           />
                         </ItemActions>
                       </label>
@@ -396,13 +497,90 @@ export function WorkspaceWizard({ orgId }: { orgId: string }) {
         <div className="mb-6">
           <FormSwitchField
             align="end"
+            name="memoryOn"
+            label="Turn on Memory (Recommended)"
+            description={
+              <>
+                Agents remember past Sessions and what they learn about you. A
+                model reads your conversations in the background, which costs
+                tokens on your Provider. You can change this later in Workspace
+                settings.
+                {!memoryAvailable && (
+                  <>
+                    {" "}
+                    {providerSource === "new"
+                      ? "Choose a Memory extraction model below to turn on Memory."
+                      : sharedProviderIds.length === 0
+                        ? "Choose an existing Provider in the Provider step to turn on Memory."
+                        : "None of the chosen Providers has a Memory extraction model. Pick one that does in the Provider step."}
+                  </>
+                )}
+              </>
+            }
+            checked={memoryOn && memoryAvailable}
+            onCheckedChange={(on) => setMemoryOn(on && memoryAvailable)}
+            disabled={!memoryAvailable}
+          />
+          {providerSource === "new" &&
+            provider &&
+            showNewProviderMemoryModelPicker &&
+            provider.modelIds.length > 0 && (
+              <FormSelectField
+                className="pt-2"
+                label="Memory extraction model"
+                name="newProviderMemoryExtractionModel"
+                value={provider.memoryExtractionModelId}
+                onValueChange={pickNewProviderMemoryModel}
+                placeholder="Select a model"
+                description="Model used to extract memories in the background."
+              >
+                {Array.from(
+                  new Set(provider.modelIds.map((model) => model.id)),
+                ).map((modelId) => (
+                  <SelectItem key={modelId} value={modelId}>
+                    {modelId}
+                  </SelectItem>
+                ))}
+              </FormSelectField>
+            )}
+          {providerSource === "shared" &&
+            memoryOn &&
+            memorySharedProviderId && (
+              <FormSelectField
+                className="pt-2"
+                label="Memory extraction Provider"
+                name="memorySharedProviderId"
+                value={memorySharedProviderId}
+                onValueChange={setPickedMemorySharedProviderId}
+                description="Provider for background memory extraction."
+              >
+                {sharedMemoryProviders.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </FormSelectField>
+            )}
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={back}>
+            Back
+          </Button>
+          <Button onClick={() => setStep(3)}>Next</Button>
+        </div>
+      </div>
+
+      <div hidden={step !== 3}>
+        <div className="mb-6">
+          <FormSwitchField
+            align="end"
             name="withSandbox"
-            label="Configure a sandbox"
+            label="Configure a sandbox (Recommended)"
             description={
               isLoadingBackends ? (
                 <InlineSkeleton className="w-80 max-w-full" />
               ) : backendsFailed ? undefined : hasSandboxBackends ? (
-                "Optional. Gives agents shell and filesystem tools in an isolated environment. You can add one later in the workspace settings."
+                "Adds shell and filesystem tools in an isolated environment. You can add one later in Workspace settings."
               ) : (
                 "No sandbox backends are installed on this server."
               )

@@ -35,8 +35,10 @@ beforeAll(async () => {
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme');
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support');
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds")
-      VALUES ('p1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]');
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('p1', 'org-1', 'P', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p1' || '-' || 'ws-1', 'ws-1', 'provider', 'p1');
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
       VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
   `);
@@ -47,21 +49,21 @@ const TOKEN_COLUMNS = `"id", "endpoint_id", "name", "token_hash", "token_created
 
 beforeEach(async () => {
   await pg.exec(`
-    DELETE FROM "chat";
+    DELETE FROM "agent_session";
     DELETE FROM "a2a_endpoint";
     INSERT INTO "a2a_endpoint" ("id", "workspace_id", "agent_id", "name", "description")
       VALUES ('ep-1', 'ws-1', 'agent-1', 'Helper', 'Helps');
     INSERT INTO "a2a_token" (${TOKEN_COLUMNS})
       VALUES ('tok-1', 'ep-1', 'Hermes', 'h1', now(), now() + interval '90 days'),
              ('tok-2', 'ep-1', 'Iris', 'h2', now(), now() + interval '90 days');
-    INSERT INTO "chat" ("id", "workspace_id", "title", "a2a_endpoint_id", "a2a_token_id", "a2a_client_name")
-      VALUES ('chat-1', 'ws-1', 'A2A', 'ep-1', 'tok-1', 'Hermes'),
-             ('chat-2', 'ws-1', 'A2A', 'ep-1', 'tok-1', 'Hermes');
-    INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts")
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "a2a_endpoint_id", "a2a_token_id", "a2a_client_name")
+      VALUES ('chat-1', 'ws-1', 'agent-1', 'ep-1', 'tok-1', 'Hermes'),
+             ('chat-2', 'ws-1', 'agent-1', 'ep-1', 'tok-1', 'Hermes');
+    INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts")
       VALUES ('chat-1', 'msg-a', NULL, 'user', '[]'),
              ('chat-1', 'msg-b', NULL, 'user', '[]'),
              ('chat-2', 'msg-a', NULL, 'user', '[]');
-    INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id")
+    INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "endpoint_id", "token_id")
       VALUES ('task-1', 'chat-1', 'msg-a', 'ep-1', 'tok-1'),
              ('task-2', 'chat-1', 'msg-b', 'ep-1', 'tok-1');
     INSERT INTO "a2a_push_config" ("id", "task_id", "url")
@@ -76,11 +78,11 @@ const ids = async (table: string) =>
     (row) => row.id,
   );
 
-describe("a2a_task (chat_id, message_id)", () => {
+describe("a2a_task (agent_session_id, message_id)", () => {
   it("refuses a second Task for a turn, as a unique violation", async () => {
     const error = await holder
       .db!.insert(a2aTaskTable)
-      .values({ id: "task-dup", chatId: "chat-1", messageId: "msg-a" })
+      .values({ id: "task-dup", agentSessionId: "chat-1", messageId: "msg-a" })
       .then(
         () => undefined,
         (e: unknown) => e,
@@ -90,9 +92,9 @@ describe("a2a_task (chat_id, message_id)", () => {
     expect(await ids("a2a_task")).toEqual(["task-1", "task-2"]);
   });
 
-  it("allows the same message id in another Chat", async () => {
+  it("allows the same message id in another Session", async () => {
     await pg.exec(`
-      INSERT INTO "a2a_task" ("id", "chat_id", "message_id")
+      INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id")
         VALUES ('task-3', 'chat-2', 'msg-a');
     `);
 
@@ -101,26 +103,26 @@ describe("a2a_task (chat_id, message_id)", () => {
 });
 
 describe("a2a_task's turn and push configs", () => {
-  it("refuse a Task for a message its Chat does not have", async () => {
+  it("refuse a Task for a message its Session does not have", async () => {
     await expect(
       pg.exec(`
-        INSERT INTO "a2a_task" ("id", "chat_id", "message_id")
+        INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id")
           VALUES ('task-3', 'chat-2', 'msg-b');
       `),
-    ).rejects.toThrow(/a2a_task_chat_id_message_id_chat_message_chat_id_id_fk/);
+    ).rejects.toThrow(/a2a_task_message_fk/);
   });
 
   it("go with the turn's message", async () => {
     await pg.exec(
-      `DELETE FROM "chat_message" WHERE "chat_id" = 'chat-1' AND "id" = 'msg-a'`,
+      `DELETE FROM "agent_session_message" WHERE "agent_session_id" = 'chat-1' AND "id" = 'msg-a'`,
     );
 
     expect(await ids("a2a_task")).toEqual(["task-2"]);
     expect(await ids("a2a_push_config")).toEqual(["cfg-2"]);
   });
 
-  it("go with the Chat", async () => {
-    await pg.exec(`DELETE FROM "chat" WHERE "id" = 'chat-1'`);
+  it("go with the Session", async () => {
+    await pg.exec(`DELETE FROM "agent_session" WHERE "id" = 'chat-1'`);
 
     expect(await ids("a2a_task")).toEqual([]);
     expect(await ids("a2a_push_config")).toEqual([]);
@@ -134,19 +136,19 @@ describe("a2a_task's turn and push configs", () => {
 });
 
 describe("deleting a token or endpoint", () => {
-  const chats = () =>
+  const agentSessions = () =>
     rows(
-      `SELECT "id", "a2a_endpoint_id", "a2a_token_id" FROM "chat" ORDER BY "id"`,
+      `SELECT "id", "a2a_endpoint_id", "a2a_token_id" FROM "agent_session" ORDER BY "id"`,
     );
   const tasks = () =>
     rows(
       `SELECT "id", "endpoint_id", "token_id" FROM "a2a_task" ORDER BY "id"`,
     );
 
-  it("keeps a token's Chats and Tasks, naming no token", async () => {
+  it("keeps a token's Sessions and Tasks, naming no token", async () => {
     await pg.exec(`DELETE FROM "a2a_token" WHERE "id" = 'tok-1'`);
 
-    expect(await chats()).toEqual([
+    expect(await agentSessions()).toEqual([
       { id: "chat-1", a2a_endpoint_id: "ep-1", a2a_token_id: null },
       { id: "chat-2", a2a_endpoint_id: "ep-1", a2a_token_id: null },
     ]);
@@ -157,13 +159,15 @@ describe("deleting a token or endpoint", () => {
     expect(await ids("a2a_push_config")).toEqual(["cfg-1", "cfg-2"]);
   });
 
-  it("keeps an endpoint's Chats and Tasks, naming no endpoint or token", async () => {
+  it("keeps an endpoint's Sessions and Tasks, naming no endpoint or token", async () => {
     await pg.exec(`DELETE FROM "a2a_endpoint" WHERE "id" = 'ep-1'`);
 
     expect(await ids("a2a_token")).toEqual([]);
-    expect(await ids("chat")).toEqual(["chat-1", "chat-2"]);
+    expect(await ids("agent_session")).toEqual(["chat-1", "chat-2"]);
     expect(
-      await rows(`SELECT "a2a_token_id" FROM "chat" GROUP BY "a2a_token_id"`),
+      await rows(
+        `SELECT "a2a_token_id" FROM "agent_session" GROUP BY "a2a_token_id"`,
+      ),
     ).toEqual([{ a2a_token_id: null }]);
     expect(await tasks()).toEqual([
       { id: "task-1", endpoint_id: null, token_id: null },
@@ -217,7 +221,7 @@ describe("A2A column defaults", () => {
 
   it("make a Task unended, unpushed, and stamped to the millisecond", async () => {
     await pg.exec(`
-      INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "status_at")
+      INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "status_at")
         VALUES ('task-3', 'chat-2', 'msg-a', '2026-01-01 00:00:00.123456');
     `);
 
@@ -249,12 +253,12 @@ describe("ListTasks on Postgres", () => {
   const TIE = "2026-01-01 00:00:01";
   beforeEach(async () => {
     await pg.exec(`
-      DELETE FROM "chat";
-      INSERT INTO "chat" ("id", "workspace_id", "title", "a2a_endpoint_id", "a2a_token_id", "a2a_client_name")
-        VALUES ('chat-1', 'ws-1', 'A2A', 'ep-1', 'tok-1', 'Hermes');
-      INSERT INTO "chat_message" ("chat_id", "id", "parent_id", "role", "parts")
+      DELETE FROM "agent_session";
+      INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "a2a_endpoint_id", "a2a_token_id", "a2a_client_name")
+        VALUES ('chat-1', 'ws-1', 'agent-1', 'ep-1', 'tok-1', 'Hermes');
+      INSERT INTO "agent_session_message" ("agent_session_id", "id", "parent_id", "role", "parts")
         SELECT 'chat-1', 'msg-' || n, NULL, 'user', '[]' FROM generate_series(1, 7) AS n;
-      INSERT INTO "a2a_task" ("id", "chat_id", "message_id", "endpoint_id", "token_id", "state", "status_at")
+      INSERT INTO "a2a_task" ("id", "agent_session_id", "message_id", "endpoint_id", "token_id", "state", "status_at")
         VALUES ('task-z', 'chat-1', 'msg-1', 'ep-1', 'tok-1', 'completed', '2026-01-01 00:00:00'),
                ('task-c', 'chat-1', 'msg-2', 'ep-1', 'tok-1', 'completed', '${TIE}.000'),
                ('task-e', 'chat-1', 'msg-3', 'ep-1', 'tok-1', 'failed', '${TIE}.0004'),

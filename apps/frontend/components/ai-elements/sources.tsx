@@ -34,7 +34,9 @@ export function SourcesTrigger({
     >
       {children ?? (
         <>
-          <p className="font-medium">Used {count} sources</p>
+          <p className="font-medium">
+            Used {count} {count === 1 ? "source" : "sources"}
+          </p>
           <ChevronDownIcon className="size-4" />
         </>
       )}

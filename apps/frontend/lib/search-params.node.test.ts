@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { replaceSearchParam } from "./search-params";
 
-function stubWindow(search: string, pathname = "/org1/chat") {
+function stubWindow(search: string, pathname = "/org1/sessions") {
   const replaceState = vi.fn();
   vi.stubGlobal("window", {
     location: { search, pathname },
@@ -34,6 +34,6 @@ describe("replaceSearchParam", () => {
 
     replaceSearchParam("model", "");
 
-    expect(replaceState).toHaveBeenCalledWith(null, "", "/org1/chat");
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/org1/sessions");
   });
 });

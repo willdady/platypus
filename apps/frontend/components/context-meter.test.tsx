@@ -1,6 +1,5 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
-import { AnimatePresence, MotionGlobalConfig } from "motion/react";
+import { describe, it, expect } from "vitest";
+import { render, screen } from "@testing-library/react";
 
 import {
   ContextMeter,
@@ -8,110 +7,29 @@ import {
   ContextWindowHint,
 } from "./context-meter";
 
-const motionPreference = vi.hoisted(() => ({
-  isMobile: true,
-  reducedMotion: false,
-}));
-
-vi.mock("@/hooks/use-mobile", () => ({
-  useIsMobile: () => motionPreference.isMobile,
-}));
-
-vi.mock("motion/react", async (importOriginal) => {
-  const motion = await importOriginal<typeof import("motion/react")>();
-  return {
-    ...motion,
-    useReducedMotion: () => motionPreference.reducedMotion,
-  };
-});
-
-afterEach(() => {
-  MotionGlobalConfig.instantAnimations = false;
-  motionPreference.isMobile = true;
-  motionPreference.reducedMotion = false;
-});
-
 describe("ContextMeterEntrance", () => {
-  const renderPresence = (visible: boolean, label = "meter") =>
-    render(
-      <AnimatePresence initial={false}>
-        {visible && (
-          <ContextMeterEntrance key="context-meter">
-            <span>{label}</span>
-          </ContextMeterEntrance>
-        )}
-      </AnimatePresence>,
-    );
+  const entrance = () => screen.queryByTestId("context-meter-entrance");
+  const ANIMATES = /max-md:animate-/;
 
-  const entranceFor = () => screen.getByTestId("context-meter-entrance");
+  it("shows a meter present on the first render without animating it", () => {
+    render(<ContextMeterEntrance>meter</ContextMeterEntrance>);
 
-  it("shows a meter present on the first render at its natural height", () => {
-    renderPresence(true);
-
-    const entrance = entranceFor();
-    expect(entrance).toHaveStyle({ height: "auto", opacity: "1" });
-    expect(entrance).toHaveClass(
-      "shrink-0",
-      "overflow-hidden",
-      "-mb-3",
-      "sm:mb-0",
-    );
+    expect(entrance()).toHaveTextContent("meter");
+    expect(entrance()).toHaveClass("shrink-0", "-mb-3", "sm:mb-0");
+    expect(entrance()?.className).not.toMatch(ANIMATES);
   });
 
-  it("animates a mobile meter that becomes available without restarting on rerender", async () => {
-    // why: the tween is Motion's; where it starts and lands is ours
-    MotionGlobalConfig.instantAnimations = true;
-    const view = renderPresence(false);
+  it("animates a meter that becomes available without restarting on rerender", () => {
+    const view = render(<ContextMeterEntrance>{null}</ContextMeterEntrance>);
+    expect(entrance()).not.toBeInTheDocument();
 
-    view.rerender(
-      <AnimatePresence initial={false}>
-        <ContextMeterEntrance key="context-meter">
-          <span>meter</span>
-        </ContextMeterEntrance>
-      </AnimatePresence>,
-    );
+    view.rerender(<ContextMeterEntrance>meter</ContextMeterEntrance>);
+    const arrived = entrance();
+    expect(arrived?.className).toMatch(ANIMATES);
 
-    const entrance = entranceFor();
-    // why: 0.75rem of bleed reports as 12px in the computed style
-    expect(entrance).toHaveStyle({ height: "12px", opacity: "0" });
-
-    await waitFor(() =>
-      expect(entrance).toHaveStyle({ height: "auto", opacity: "1" }),
-    );
-
-    view.rerender(
-      <AnimatePresence initial={false}>
-        <ContextMeterEntrance key="context-meter">
-          <span>updated meter</span>
-        </ContextMeterEntrance>
-      </AnimatePresence>,
-    );
-    expect(entranceFor()).toHaveStyle({
-      height: "auto",
-      opacity: "1",
-    });
-  });
-
-  it.each([
-    { name: "desktop", isMobile: false, reducedMotion: false },
-    { name: "reduced motion", isMobile: true, reducedMotion: true },
-  ])("shows a newly available meter immediately on $name", (preference) => {
-    motionPreference.isMobile = preference.isMobile;
-    motionPreference.reducedMotion = preference.reducedMotion;
-    const view = renderPresence(false);
-
-    view.rerender(
-      <AnimatePresence initial={false}>
-        <ContextMeterEntrance key="context-meter">
-          <span>meter</span>
-        </ContextMeterEntrance>
-      </AnimatePresence>,
-    );
-
-    expect(entranceFor()).toHaveStyle({
-      height: "auto",
-      opacity: "1",
-    });
+    view.rerender(<ContextMeterEntrance>updated meter</ContextMeterEntrance>);
+    expect(entrance()).toBe(arrived);
+    expect(entrance()?.className).toMatch(ANIMATES);
   });
 });
 
@@ -123,7 +41,7 @@ describe("ContextWindowHint", () => {
 
     expect(screen.getByText(/No Context window set/)).toBeInTheDocument();
     expect(
-      screen.getByText(/Long Chats use a text budget/),
+      screen.getByText(/Long Sessions use a text budget/),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Provider settings/ }),

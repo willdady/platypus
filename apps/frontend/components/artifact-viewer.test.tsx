@@ -3,8 +3,7 @@ import type { ComponentProps } from "react";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import { formatDateTime } from "@/lib/format-date";
 
-const { artifactHook, versionsHook, copy, scopedList } = vi.hoisted(() => ({
-  scopedList: vi.fn(() => ({ results: [] as unknown[] })),
+const { artifactHook, versionsHook, copy } = vi.hoisted(() => ({
   artifactHook:
     vi.fn<
       (
@@ -36,9 +35,6 @@ vi.mock("@/hooks/use-artifact", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/clipboard", () => ({ copyWithToast: copy }));
-vi.mock("@/hooks/use-scoped-list", () => ({
-  useScopedList: () => scopedList(),
-}));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ user: { id: "u1" }, isPending: false }),
   useBackendUrl: () => "http://test",
@@ -69,7 +65,6 @@ const markdown = {
   artifact: {
     id: "artifact-1",
     workspaceId: "ws-1",
-    sourceChatId: "chat-1",
     title: "Release notes",
     type: "markdown",
     language: null,
@@ -132,8 +127,6 @@ function renderViewer(
 }
 
 beforeEach(() => {
-  scopedList.mockReset();
-  scopedList.mockReturnValue({ results: [] });
   artifactHook.mockReset();
   artifactHook.mockReturnValue({ data: markdown, isLoading: false });
   versionsHook.mockReset();
@@ -146,63 +139,49 @@ afterEach(() => {
 });
 
 describe("ArtifactViewer", () => {
-  it("shows Created by linking to the available Agent", () => {
+  it("names the creating Agent as plain text", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
-        artifact: { ...markdown.artifact, createdByAgentId: "agent-1" },
-      },
-      isLoading: false,
-    });
-    scopedList.mockReturnValue({
-      results: [{ id: "agent-1", name: "Helper" }],
-    });
-
-    renderViewer({ showCreator: true });
-
-    expect(screen.getByText(/Created by/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Helper" })).toHaveAttribute(
-      "href",
-      "/org-1/workspace/ws-1/agents/agent-1",
-    );
-  });
-
-  it("shows no Created by when the Agent is unavailable in this Workspace", () => {
-    artifactHook.mockReturnValue({
-      data: {
-        ...markdown,
-        artifact: { ...markdown.artifact, createdByAgentId: "agent-gone" },
+        artifact: {
+          ...markdown.artifact,
+          createdByAgentId: "agent-1",
+          createdByAgentName: "Helper",
+        },
       },
       isLoading: false,
     });
 
-    renderViewer({ showCreator: true });
+    renderViewer({ showOrigin: true });
 
-    expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+    expect(screen.getByText("Created by Helper")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Helper/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows no Created by when the Artifact has no creator", () => {
-    renderViewer({ showCreator: true });
+    renderViewer({ showOrigin: true });
 
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
   });
 
-  it("leaves Created by off the Chat panel", () => {
+  it("leaves Created by off the Session panel", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
-        artifact: { ...markdown.artifact, createdByAgentId: "agent-1" },
+        artifact: {
+          ...markdown.artifact,
+          createdByAgentId: "agent-1",
+          createdByAgentName: "Helper",
+        },
       },
       isLoading: false,
-    });
-    scopedList.mockReturnValue({
-      results: [{ id: "agent-1", name: "Helper" }],
     });
 
     renderViewer();
 
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
-    expect(scopedList).toHaveBeenCalledOnce();
   });
 
   it("shows the title, type and version with the rendered preview", () => {
@@ -311,7 +290,7 @@ describe("ArtifactViewer", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens the version a Chat Card named, and marks it read-only", () => {
+  it("opens the version a Session Card named, and marks it read-only", () => {
     artifactHook.mockImplementation(
       (_scope: unknown, _id: string, version?: number) => ({
         data: version === 1 ? firstVersion : markdown,
@@ -658,63 +637,59 @@ describe("ArtifactViewer", () => {
     expect(screen.getByText("Read-only")).toBeInTheDocument();
   });
 
-  it("links to the source Chat from the detail screen, left of Copy", () => {
-    renderViewer({ showSourceChat: true });
-
-    const link = screen.getByRole("link", { name: "Open source Chat" });
-    expect(link).toHaveAttribute("href", "/org-1/workspace/ws-1/chat/chat-1");
-    expect(link.innerHTML).toContain("lucide-message-square");
-    const copy = screen.getByRole("button", {
-      name: "Copy Artifact source",
-    });
-    expect(
-      link.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  it("omits the source Chat button without a source Chat", () => {
+  it("links to the source Session only when asked to show the origin", () => {
     artifactHook.mockReturnValue({
       data: {
         ...markdown,
-        artifact: { ...markdown.artifact, sourceChatId: null },
+        artifact: {
+          ...markdown.artifact,
+          sourceAgentSessionId: "agent-session-1",
+        },
       },
       isLoading: false,
     });
-    renderViewer({ showSourceChat: true });
+    const { unmount } = renderViewer({ showOrigin: true });
 
+    expect(screen.getByRole("link", { name: "Open session" })).toHaveAttribute(
+      "href",
+      "/org-1/workspace/ws-1/sessions/agent-session-1",
+    );
+
+    unmount();
+    renderViewer();
     expect(
-      screen.queryByRole("link", { name: "Open source Chat" }),
+      screen.queryByRole("link", { name: "Open session" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Copy Artifact source" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Download Artifact" }),
-    ).toBeInTheDocument();
   });
 
-  it("offers no source Chat button in the Chat side panel, where the panel owns the viewer", () => {
-    renderViewer();
+  it("offers no Session link for an Artifact with no source Session", () => {
+    artifactHook.mockReturnValue({
+      data: {
+        ...markdown,
+        artifact: { ...markdown.artifact, sourceAgentSessionId: null },
+      },
+      isLoading: false,
+    });
+    renderViewer({ showOrigin: true });
 
     expect(
-      screen.queryByRole("link", { name: "Open source Chat" }),
+      screen.queryByRole("link", { name: "Open session" }),
     ).not.toBeInTheDocument();
   });
 
   it("shows a tooltip matching each icon button's accessible name on focus", () => {
-    renderViewer({ showSourceChat: true });
+    renderViewer();
 
     for (const [name, role] of [
-      ["Open source Chat", "link"],
       ["Copy Artifact source", "button"],
       ["Download Artifact", "button"],
     ] as const) {
       const control = screen.getByRole(role, { name });
-      fireEvent.focus(control);
+      act(() => control.focus());
 
       expect(screen.getByRole("tooltip")).toHaveTextContent(name);
 
-      fireEvent.blur(control);
+      act(() => control.blur());
       expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     }
   });
@@ -740,6 +715,29 @@ describe("ArtifactViewer", () => {
     }
   });
 
+  it("gives the full-screen and close controls tooltips", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const name of ["View full screen", "Close Artifact"]) {
+        const view = renderViewer({
+          onClose: vi.fn(),
+          fullScreen: { active: false, onToggle: vi.fn() },
+        });
+        const control = screen.getByRole("button", { name });
+
+        fireEvent.pointerMove(control, { pointerType: "mouse" });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1000);
+        });
+
+        expect(screen.getByRole("tooltip")).toHaveTextContent(name);
+        view.unmount();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("closes from the header", () => {
     const onClose = vi.fn();
     renderViewer({ onClose });
@@ -756,7 +754,7 @@ describe("ArtifactViewer", () => {
     });
 
     const expand = screen.getByRole("button", { name: "View full screen" });
-    expect(expand).toHaveClass("hidden", "lg:inline-flex");
+    expect(expand).not.toHaveClass("hidden");
     fireEvent.click(expand);
     expect(onToggle).toHaveBeenCalledOnce();
     unmount();
@@ -819,9 +817,9 @@ describe("ArtifactViewer while the Agent is still writing", () => {
       live: { status: "streaming", content: "" },
     });
 
-    expect(screen.getByText("Creating Artifact…")).toBeInTheDocument();
+    expect(screen.getByText("Creating Artifact...")).toBeInTheDocument();
     expect(
-      screen.getByText("Waiting for the Agent to write this Artifact…"),
+      screen.getByText("Waiting for the Agent to write this Artifact..."),
     ).toBeInTheDocument();
   });
 

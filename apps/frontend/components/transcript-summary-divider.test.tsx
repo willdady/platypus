@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import type { TranscriptSummaryStats } from "@platypus/schemas";
-import type { ChatTranscriptSummary } from "@/lib/chat-summary";
+import type { AgentSessionTranscriptSummary } from "@/lib/agent-session-summary";
 import {
   SUMMARY_DIVIDER_TEXT,
   TranscriptSummaryDivider,
@@ -22,11 +22,11 @@ function stats(
 }
 
 function summary(
-  overrides: Partial<ChatTranscriptSummary> = {},
-): ChatTranscriptSummary {
+  overrides: Partial<AgentSessionTranscriptSummary> = {},
+): AgentSessionTranscriptSummary {
   return {
     id: "summary-1",
-    chatId: "chat-1",
+    agentSessionId: "agent-session-1",
     anchorId: "message-1",
     coveredIds: ["message-1"],
     text: SUMMARY_TEXT,

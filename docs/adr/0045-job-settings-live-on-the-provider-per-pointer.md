@@ -26,3 +26,15 @@ Settled while building #1922:
 - The declared-entry rule is held by the form, which offers only declared Model entries. The API does not enforce it, because a pointer saved before this change must keep saving.
 - A Transcript summary skips the task model when its input is over half the task model's declared Context window, the job budget memory extraction already uses, and goes straight to the Chat's model. This holds with no Job settings set, so it is the one job request that changed for an untouched Provider: a server that silently truncates would otherwise summarise a cut-off conversation.
 - A Thinking budget that is actually sent is added to the job's internal output cap. On OpenAI-compatible servers thinking counts toward `max_tokens`, so a budget at or above the cap would use up the reply. That sum is held to the job model's declared Max output tokens, so a job never asks for more than its Model entry allows; where none is declared the sum is sent as it is, and the vendor is left to reject it.
+
+## Amended by ADR-0059
+
+ADR-0059 removes the task model (#2497), narrowing this ADR to the Provider's
+`memoryExtractionModelId` pointer and its one **Job settings** block. Withdrawn:
+the block beside `taskModelId`; the rule that both pointers name declared Model
+entries; the option of one block shared by every job on the task model; and the
+consequences and notes about a Transcript summary falling back to the Chat's
+model, the task block applying to the Chat's own call, and skipping the task
+model on an over-half declared Context window.
+
+Transcript summaries now use the Agent's own model and send no Job settings.

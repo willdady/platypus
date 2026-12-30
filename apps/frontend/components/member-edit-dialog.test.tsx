@@ -8,7 +8,9 @@ import {
   authMock,
   swrMock,
   resetFormHarness,
+  setupUser,
   stubAcceptedSave,
+  stubPendingSave,
   stubRejectedSave,
   toastError,
   toastSuccess,
@@ -30,13 +32,13 @@ const member = {
 
 const onSuccess = vi.fn();
 
-function renderDialog() {
+function renderDialog(onOpenChange = vi.fn()) {
   return render(
     <MemberEditDialog
       orgId="org1"
       member={member}
       open
-      onOpenChange={() => {}}
+      onOpenChange={onOpenChange}
       onSuccess={onSuccess}
     />,
   );
@@ -45,7 +47,7 @@ function renderDialog() {
 async function changeRoleToAdmin() {
   renderDialog();
   await selectOption(
-    screen.getByRole("combobox", { name: "Organization Role" }),
+    screen.getByRole("combobox", { name: "Org role" }),
     "Admin",
   );
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -57,6 +59,31 @@ beforeEach(() => {
 });
 
 describe("MemberEditDialog", () => {
+  it("submits as a real form and stays open while saving", async () => {
+    const { resolve } = stubPendingSave({ id: "m1", role: "admin" });
+    const onOpenChange = vi.fn();
+    renderDialog(onOpenChange);
+    await selectOption(
+      screen.getByRole("combobox", { name: "Org role" }),
+      "Admin",
+    );
+
+    const save = screen.getByRole("button", { name: "Save" });
+    const form = (save as HTMLButtonElement).form;
+    expect(form).toHaveAttribute("novalidate");
+    fireEvent.submit(form!);
+
+    expect(
+      await screen.findByRole("button", { name: "Saving..." }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await setupUser().keyboard("{Escape}");
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    resolve();
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+  });
+
   it("keeps Save disabled until the role changes", () => {
     renderDialog();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -74,7 +101,7 @@ describe("MemberEditDialog", () => {
     expect(
       expectSentBodyToMatchSchema(fetchMock, organizationMemberUpdateSchema),
     ).toEqual({ role: "admin" });
-    expect(toastSuccess).toHaveBeenCalledWith("Member role updated");
+    expect(toastSuccess).toHaveBeenCalledWith("Org role updated");
   });
 
   it("toasts the backend's message on a refusal and stays open", async () => {

@@ -1,329 +1,70 @@
-import { describe, it, expect, vi } from "vitest";
-import type { Agent, Provider } from "@platypus/schemas";
+import { describe, it, expect } from "vitest";
+import type { Agent } from "@platypus/schemas";
 import { resolveRestoredSelection } from "./restore-selection";
 import type { Serialized } from "./api-write";
-
-function provider(
-  over: Partial<Serialized<Provider>> = {},
-): Serialized<Provider> {
-  return {
-    id: "p1",
-    name: "Test",
-    modelIds: [{ id: "gpt-4", passthroughFileTypes: [] }],
-    ...over,
-  } as unknown as Serialized<Provider>;
-}
 
 function agent(over: Partial<Serialized<Agent>> = {}): Serialized<Agent> {
   return {
     id: "a1",
-    providerId: "p1",
-    modelId: "gpt-4",
+    name: "Writer",
     ...over,
   } as unknown as Serialized<Agent>;
 }
 
-describe("resolveRestoredSelection — priority 1 (existing chat)", () => {
-  it("restores the chat's Agent when it still exists", () => {
-    const result = resolveRestoredSelection({
-      chatData: { agentId: "a1" },
-      storedSelection: null,
-      providers: [provider()],
-      agents: [agent()],
-    });
-    expect(result).toMatchObject({
-      agentId: "a1",
-      modelId: "",
-      providerId: "",
-    });
-  });
-
-  it("falls through to provider/model when the chat's Agent was deleted", () => {
-    const result = resolveRestoredSelection({
-      chatData: {
-        agentId: "deleted-agent",
-        providerId: "p1",
-        modelId: "gpt-4",
-      },
-      storedSelection: null,
-      providers: [provider()],
-      agents: [agent({ id: "some-other-agent" })],
-    });
-    expect(result).toMatchObject({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
-  });
-
-  it("does not judge the Agent reference before `agents` has loaded", () => {
-    const result = resolveRestoredSelection({
-      chatData: {
-        agentId: "a1",
-        providerId: "p1",
-        modelId: "gpt-4",
-      },
-      storedSelection: null,
-      providers: [provider()],
-      agents: [],
-    });
-    expect(result).toEqual({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
-  });
-
-  it("restores a bare model id to its aliased option (ADR-0017)", () => {
-    const result = resolveRestoredSelection({
-      chatData: { providerId: "p1", modelId: "gpt-4" },
-      storedSelection: null,
-      providers: [
-        provider({
-          modelIds: [
-            { id: "gpt-4", alias: "flagship", passthroughFileTypes: [] },
-          ],
-        }),
-      ],
-      agents: [],
-    });
-    expect(result).toMatchObject({
-      agentId: "",
-      modelId: "alias:flagship",
-      providerId: "p1",
-    });
-  });
-
-  it("falls back to the provider's first model when the persisted model is gone", () => {
-    const result = resolveRestoredSelection({
-      chatData: {
-        providerId: "p1",
-        modelId: "removed-model",
-      },
-      storedSelection: null,
-      providers: [provider()],
-      agents: [],
-    });
-    expect(result).toMatchObject({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
-  });
-
-  it("falls back to the first available provider when the persisted Provider was removed", () => {
-    const fallbackProvider = provider({
-      id: "p2",
-      modelIds: [{ id: "claude", passthroughFileTypes: [] }],
-    });
-    const result = resolveRestoredSelection({
-      chatData: {
-        providerId: "removed-provider",
-        modelId: "gpt-4",
-      },
-      storedSelection: null,
-      providers: [fallbackProvider],
-      agents: [],
-    });
-    expect(result).toMatchObject({
-      agentId: "",
-      modelId: "claude",
-      providerId: "p2",
-    });
-  });
-});
-
-describe("resolveRestoredSelection — priority 2 (localStorage, new chats only)", () => {
-  it("restores a stored Agent selection", () => {
-    const result = resolveRestoredSelection({
-      chatData: undefined,
-      storedSelection: { type: "agent", id: "a1" },
-      providers: [provider()],
-      agents: [agent()],
-    });
-    expect(result).toMatchObject({
-      agentId: "a1",
-      modelId: "",
-      providerId: "",
-    });
-  });
-
-  it("restores a stored provider/model selection", () => {
-    const result = resolveRestoredSelection({
-      chatData: undefined,
-      storedSelection: { type: "provider", providerId: "p1", modelId: "gpt-4" },
-      providers: [provider()],
-      agents: [],
-    });
-    expect(result).toMatchObject({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
-  });
-
-  it.each([
-    ["an Agent that was deleted", { type: "agent", id: "gone" }],
-    [
-      "a model its Provider no longer offers",
-      { type: "provider", providerId: "p1", modelId: "removed-model" },
-    ],
-    [
-      "a Provider that was removed",
-      { type: "provider", providerId: "gone", modelId: "gpt-4" },
-    ],
-  ] as const)(
-    "falls through to priority 3 when the stored value names %s",
-    (_name, storedSelection) => {
-      const result = resolveRestoredSelection({
-        chatData: undefined,
-        storedSelection,
-        providers: [provider()],
+describe("resolveRestoredSelection", () => {
+  it("restores an existing Session's Agent", () => {
+    expect(
+      resolveRestoredSelection({
+        agentSessionData: { agentId: "a1" },
         agents: [agent()],
-      });
-      expect(result).toMatchObject({
-        agentId: "",
-        modelId: "gpt-4",
-        providerId: "p1",
-      });
-    },
-  );
-
-  it("is never consulted when a chat already exists", () => {
-    const result = resolveRestoredSelection({
-      chatData: {},
-      storedSelection: { type: "agent", id: "a1" },
-      providers: [provider()],
-      agents: [agent()],
-    });
-    expect(result).toMatchObject({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
+      }),
+    ).toEqual({ agentId: "a1" });
   });
 
-  it("falls through to priority 3 when the stored value names an empty/absent selection", () => {
-    const result = resolveRestoredSelection({
-      chatData: undefined,
-      storedSelection: null,
-      providers: [provider()],
-      agents: [],
-    });
-    expect(result).toMatchObject({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
-  });
-});
-
-describe("resolveRestoredSelection — priority 3 (fallback)", () => {
-  it("falls back to the first provider's first model for a brand-new chat with empty storage", () => {
-    const result = resolveRestoredSelection({
-      chatData: undefined,
-      storedSelection: null,
-      providers: [provider(), provider({ id: "p2" })],
-      agents: [],
-    });
-    expect(result).toMatchObject({
-      agentId: "",
-      modelId: "gpt-4",
-      providerId: "p1",
-    });
-  });
-
-  it("returns null when there are no providers to fall back to", () => {
-    const result = resolveRestoredSelection({
-      chatData: undefined,
-      storedSelection: null,
-      providers: [],
-      agents: [],
-    });
-    expect(result).toBeNull();
-  });
-});
-
-describe("resolveRestoredSelection — reporting a substitution", () => {
-  it("reports nothing when the chat's own selection is restored", () => {
-    const result = resolveRestoredSelection({
-      chatData: { providerId: "p1", modelId: "gpt-4" },
-      storedSelection: null,
-      providers: [provider()],
-      agents: [],
-    });
-    expect(result?.substitution).toBeUndefined();
-  });
-
-  it.each([
-    [
-      "the chat's Agent was deleted",
-      { agentId: "gone" },
-      { missing: "agent", source: "chat" },
-    ],
-    [
-      "the chat's Provider was removed",
-      { providerId: "gone", modelId: "gpt-4" },
-      { missing: "provider", source: "chat" },
-    ],
-    [
-      "the chat's model is no longer offered",
-      { providerId: "p1", modelId: "removed-model" },
-      { missing: "model", source: "chat" },
-    ],
-  ] as const)("says so when %s", (_name, chatData, expected) => {
-    const result = resolveRestoredSelection({
-      chatData,
-      storedSelection: null,
-      providers: [provider()],
-      agents: [agent({ id: "other" })],
-    });
-    expect(result?.substitution).toEqual(expected);
-  });
-
-  it.each([
-    ["Agent", { type: "agent", id: "gone" }, "agent"],
-    [
-      "Provider",
-      { type: "provider", providerId: "gone", modelId: "gpt-4" },
-      "provider",
-    ],
-    [
-      "model",
-      { type: "provider", providerId: "p1", modelId: "removed-model" },
-      "model",
-    ],
-  ] as const)(
-    "says so when the last-used %s is gone",
-    (_name, storedSelection, missing) => {
-      const result = resolveRestoredSelection({
-        chatData: undefined,
-        storedSelection,
-        providers: [provider()],
+  it("keeps an existing Session whose Agent is gone on that Agent, so it reads read-only", () => {
+    expect(
+      resolveRestoredSelection({
+        agentSessionData: { agentId: "gone" },
         agents: [agent()],
-      });
-      expect(result?.substitution).toEqual({ missing, source: "lastUsed" });
-    },
-  );
-
-  it("reports nothing for a brand-new chat with nothing remembered", () => {
-    const result = resolveRestoredSelection({
-      chatData: undefined,
-      storedSelection: null,
-      providers: [provider()],
-      agents: [],
-    });
-    expect(result?.substitution).toBeUndefined();
+      }),
+    ).toEqual({ agentId: "gone" });
   });
 
-  it("does not log to the console", () => {
-    const warn = vi.spyOn(console, "warn");
-    resolveRestoredSelection({
-      chatData: { providerId: "gone", modelId: "gpt-4" },
-      storedSelection: null,
-      providers: [provider()],
-      agents: [],
-    });
-    expect(warn).not.toHaveBeenCalled();
+  it("leaves an existing Session with no Agent empty, so it reads read-only", () => {
+    expect(
+      resolveRestoredSelection({
+        agentSessionData: {},
+        agents: [agent()],
+      }),
+    ).toEqual({ agentId: "" });
+  });
+
+  it("opens a new Session on the requested Agent", () => {
+    expect(
+      resolveRestoredSelection({
+        agentSessionData: undefined,
+        agents: [agent(), agent({ id: "a2", name: "Coder" })],
+        initialAgentId: "a2",
+      }),
+    ).toEqual({ agentId: "a2" });
+  });
+
+  it("leaves a new Session empty when the requested Agent is gone", () => {
+    expect(
+      resolveRestoredSelection({
+        agentSessionData: undefined,
+        agents: [agent(), agent({ id: "a2" })],
+        initialAgentId: "gone",
+      }),
+    ).toEqual({ agentId: "" });
+  });
+
+  it("leaves a new Session with no Agents empty", () => {
+    expect(
+      resolveRestoredSelection({
+        agentSessionData: undefined,
+        agents: [],
+      }),
+    ).toEqual({ agentId: "" });
   });
 });

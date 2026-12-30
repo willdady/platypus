@@ -142,8 +142,8 @@ export function NotificationsDropdown({
   const sourceHref = (source: NotificationSource) => {
     if (!source || !orgId || !workspaceId) return null;
     const routes = workspaceRoutes(orgId, workspaceId);
-    return source.kind === "chat"
-      ? routes.chat.detail(source.chatId)
+    return source.kind === "session"
+      ? routes.sessions.detail(source.agentSessionId)
       : routes.triggerRuns.detail(source.triggerRunId);
   };
 
@@ -324,7 +324,7 @@ export function NotificationsDropdown({
                   >
                     <div className="flex items-center gap-2 font-medium">
                       <Mail className="size-4" />
-                      Organization Invitation
+                      Organization invitation
                     </div>
                     <div className="text-xs text-muted-foreground line-clamp-2">
                       You&apos;ve been invited to join{" "}

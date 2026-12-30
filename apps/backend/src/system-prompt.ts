@@ -1,52 +1,63 @@
 import { type Skill } from "@platypus/schemas";
 import type { agent as agentTable } from "./db/schema.ts";
-import { DELEGATE_TOOL_NAME } from "./tools/turn-tool-names.ts";
-import { MEMORY_TOOLSET_ID } from "./tools/index.ts";
-import type { MemorySummary } from "./services/memory-retrieval.ts";
+import {
+  DELEGATE_TOOL_NAME,
+  FORGET_FACT_TOOL_NAME,
+  LIST_DELEGATED_TASKS_TOOL_NAME,
+  READ_DELEGATED_TASK_TOOL_NAME,
+  READ_PAST_SESSION_TOOL_NAME,
+  REMEMBER_FACT_TOOL_NAME,
+  SEARCH_PAST_SESSIONS_TOOL_NAME,
+} from "./tools/turn-tool-names.ts";
 import { renderSecurityGuardrails } from "./security-prompt.ts";
+import { SUB_AGENT_STARTED_NOTE } from "./services/task-result.ts";
 
 type AgentRecord = typeof agentTable.$inferSelect;
 
-export type SystemPromptTurnContext = {
-  memories: MemorySummary[];
-};
+export const SUB_AGENT_HANDOVER_INSTRUCTION =
+  "Your final message is your whole handover. The agent that gave you this task sees only that message, not your earlier messages, your tool calls or their results, so put every finding it needs into it.";
 
 export type SystemPromptStableContext = {
   workspace: { id: string; context?: string };
-  agent: AgentRecord | null;
+  agent: Pick<AgentRecord, "id" | "name" | "instructions"> | null;
   user: {
     id: string;
     name: string;
     globalContext?: string;
-    workspaceContext?: string;
     timezone?: string;
   };
   memoriesBlock: string;
-  memorySearchAvailable: boolean;
+  factTools?: { remember: boolean; forget: boolean };
+  pastSessionTools?: { search: boolean; read: boolean };
+  delegatedTaskTools?: boolean;
   fsDownloadAvailable: boolean;
   sandboxToolsAvailable: boolean;
   skills: Array<Pick<Skill, "name" | "description">>;
   subAgents: Array<{ name: string; description?: string | null }>;
   unavailableSubAgents?: Array<{ id: string; name?: string; reason?: string }>;
   sandboxEnvKeys?: string[];
-  fallbackInstructions?: string;
   securityGuardrails?: string | null;
   organizationIdentityContext?: string | null;
   runMode: "interactive" | "headless";
   a2aClientName?: string;
+  delegatedTask?: boolean;
+  backgroundDelegation?: boolean;
 };
 
 type Fragment = (ctx: SystemPromptStableContext) => string | null;
 
 const instructionsFragment: Fragment = (ctx) => {
-  const instructions = ctx.agent?.instructions ?? ctx.fallbackInstructions;
-  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- blank instructions fall back to the default
-  return instructions?.trim() || "You are a helpful AI assistant.";
+  const instructions = ctx.agent?.instructions?.trim();
+  if (instructions) return instructions;
+  if (ctx.delegatedTask && ctx.agent) {
+    return `You are a specialized sub-agent named "${ctx.agent.name}". Complete the task you are given thoroughly and accurately.`;
+  }
+  return "You are a helpful AI assistant.";
 };
 
 const agentIdentityFragment: Fragment = (ctx) => {
-  if (ctx.runMode !== "headless" || !ctx.agent) return null;
-  return `You are an agent named "${ctx.agent.name}" with id \`${ctx.agent.id}\`. When a tool requires an agent identifier (for example, to assign a task or card to you), use this id.`;
+  if (!ctx.agent) return null;
+  return `You are an agent named "${ctx.agent.name}" with id \`${ctx.agent.id}\`. When a tool requires an agent identifier (for example, to assign a task or card to you), use this id. If your instructions give you a different name, use that name when referring to yourself.`;
 };
 
 const organizationFragment: Fragment = (ctx) => {
@@ -80,34 +91,34 @@ const userFragment: Fragment = (ctx) => {
 
 const userContextFragment: Fragment = (ctx) => {
   const global = ctx.user.globalContext?.trim();
-  const workspace = ctx.user.workspaceContext?.trim();
-  if (!global && !workspace) return null;
-
-  const parts: string[] = [
-    "Use the following context about the user to personalize your responses.",
-  ];
-  if (global) parts.push(`<userContext>\n${global}\n</userContext>`);
-  if (workspace)
-    parts.push(`<userWorkspaceContext>\n${workspace}\n</userWorkspaceContext>`);
-  return parts.join("\n\n");
+  if (!global) return null;
+  return `Use the following context about the user to personalize your responses.\n\n<userContext>\n${global}\n</userContext>`;
 };
 
-const memoriesBlockFragment: Fragment = (ctx) => {
-  if (!ctx.memoriesBlock.trim()) return null;
-  return `<memories>\n${ctx.memoriesBlock.trim()}\n</memories>`;
+export function renderMemoriesBlock(memoriesBlock: string): string | null {
+  const block = memoriesBlock.trim();
+  if (!block) return null;
+  return `<memories>\n${block}\n</memories>`;
+}
+
+const memoriesBlockFragment: Fragment = (ctx) =>
+  renderMemoriesBlock(ctx.memoriesBlock);
+
+const factToolsFragment: Fragment = (ctx) => {
+  if (!ctx.factTools) return null;
+  const names: string[] = [];
+  if (ctx.factTools.remember) names.push(REMEMBER_FACT_TOOL_NAME);
+  if (ctx.factTools.forget) names.push(FORGET_FACT_TOOL_NAME);
+  if (names.length === 0) return null;
+  return `A newer Tool result beats the facts listed above (${names.join(" or ")}).`;
 };
 
-const memoryToolsFragment: Fragment = (ctx) => {
-  const hasMemoryTools =
-    ctx.agent?.toolSetIds.includes(MEMORY_TOOLSET_ID) ?? false;
-  if (!hasMemoryTools) return null;
-
-  const tools = ctx.memorySearchAvailable
-    ? "memorySearch and memoryGet tools"
-    : "the memoryGet tool";
-  return ctx.memoriesBlock.trim()
-    ? `You also have access to ${tools} to look up older or more specific memories beyond what is shown above.`
-    : `You have access to ${tools} to look up memories from past conversations.`;
+const pastSessionsFragment: Fragment = (ctx) => {
+  if (!ctx.pastSessionTools?.search) return null;
+  if (ctx.pastSessionTools.read) {
+    return `Use ${SEARCH_PAST_SESSIONS_TOOL_NAME} to find this Agent's earlier Sessions, and ${READ_PAST_SESSION_TOOL_NAME} to open one.`;
+  }
+  return `Use ${SEARCH_PAST_SESSIONS_TOOL_NAME} to find this Agent's earlier Sessions.`;
 };
 
 const skillsFragment: Fragment = (ctx) => {
@@ -118,9 +129,14 @@ const skillsFragment: Fragment = (ctx) => {
   return `You have access to the following skills. When a user's request relates to one of these skills, use the loadSkill tool to retrieve the full skill content before responding.\n\n<skills>\n${skillsXml}\n</skills>`;
 };
 
+const DELEGATED_TASKS_PROMPT = `Use ${LIST_DELEGATED_TASKS_TOOL_NAME} to find tasks you delegated earlier, and ${READ_DELEGATED_TASK_TOOL_NAME} to see how one was done.`;
+
 const subAgentsFragment: Fragment = (ctx) => {
   const unavailable = ctx.unavailableSubAgents ?? [];
-  if (!ctx.subAgents.length && !unavailable.length) return null;
+  const showDelegatedLine = ctx.delegatedTaskTools === true;
+  if (!ctx.subAgents.length && !unavailable.length && !showDelegatedLine) {
+    return null;
+  }
 
   const sections: string[] = [];
 
@@ -136,7 +152,13 @@ You can delegate specialized tasks to the following sub-agents. Call the \`${DEL
 
 ${lines.join("\n")}
 
-Each task description MUST be entirely self-contained — sub-agents cannot see the parent conversation, other tasks, or any prior context. Include all relevant information directly in each task description. Wait for the sub-agent to complete before using its result.`);
+The description of a new task MUST be entirely self-contained — sub-agents cannot see the parent conversation, other tasks, or any prior context. Include all relevant information directly in it. ${
+      ctx.backgroundDelegation
+        ? `Each delegation returns at once. ${SUB_AGENT_STARTED_NOTE}`
+        : "Wait for the sub-agent to complete before using its result."
+    }
+
+Each task starts a new Session of the sub-agent, and you are told its Session id. To follow up on or correct the same work, pass that id as \`sessionId\`: the sub-agent still has everything it did there, so send only what is new. This also works while it is still running: it reads your message before its next step. Leave \`sessionId\` out for anything unrelated, or that should run at the same time.`);
   }
 
   if (unavailable.length) {
@@ -159,6 +181,8 @@ ${lines.join("\n")}
 Do not try to delegate to them. If a request needs one, tell the user it is unavailable and give the reason above rather than silently working around it.`);
   }
 
+  if (showDelegatedLine) sections.push(DELEGATED_TASKS_PROMPT);
+
   return sections.join("\n\n");
 };
 
@@ -169,7 +193,7 @@ const sandboxFragment: Fragment = (ctx) => {
 
 You have access to a persistent Linux sandbox. All paths you pass to the sandbox tools (\`shellExec\`, \`fsRead\`, \`fsWrite\`, \`fsEdit\`, \`fsList\`) are resolved relative to its workspace root, and every \`shellExec\` call starts in that root unless you pass \`cwd\`. Use relative paths; don't hardcode absolute paths in shell commands, because where the root lives depends on the sandbox. A path that resolves outside the workspace root is rejected; the workspace root is your working directory, not a security boundary, because shell commands can still reach whatever the sandbox environment allows.
 
-Files you write persist across chat turns — the filesystem is the same one your earlier turns saw and the same one your next turns will see. Use this: stash work, leave notes, build incrementally.
+Files you write persist across turns — the filesystem is the same one your earlier turns saw and the same one your next turns will see. Use this: stash work, leave notes, build incrementally.
 
 Each \`shellExec\` call starts a fresh shell. No working directory or environment carries across calls; pass \`cwd\` and \`env\` explicitly per call. To run multiple commands sharing state, combine them in one call (e.g. \`cd foo && make\`).${
     ctx.sandboxEnvKeys && ctx.sandboxEnvKeys.length > 0
@@ -190,6 +214,9 @@ To give the user a file — especially a binary or large one — call \`fsDownlo
 Shell commands time out (default 60s, hard cap 600s). For long jobs, run them in the background and poll for completion.`;
 };
 
+const handoverFragment: Fragment = (ctx) =>
+  ctx.delegatedTask ? SUB_AGENT_HANDOVER_INSTRUCTION : null;
+
 const securityFragment: Fragment = (ctx) =>
   renderSecurityGuardrails(ctx.securityGuardrails);
 
@@ -201,10 +228,12 @@ const FRAGMENTS: Fragment[] = [
   userFragment,
   userContextFragment,
   memoriesBlockFragment,
-  memoryToolsFragment,
+  factToolsFragment,
+  pastSessionsFragment,
   skillsFragment,
   subAgentsFragment,
   sandboxFragment,
+  handoverFragment,
   securityFragment,
 ];
 

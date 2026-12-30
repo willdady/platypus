@@ -63,8 +63,15 @@ export function WorkspaceOwnerCell({
   return (
     <TableCell>
       <div className="flex flex-col">
-        <span>{workspaceName}</span>
-        <span className="text-xs text-muted-foreground">{ownerName}</span>
+        <span className="max-w-36 truncate" title={workspaceName}>
+          {workspaceName}
+        </span>
+        <span
+          className="max-w-36 truncate text-xs text-muted-foreground"
+          title={ownerName}
+        >
+          {ownerName}
+        </span>
       </div>
     </TableCell>
   );

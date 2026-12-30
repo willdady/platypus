@@ -45,6 +45,62 @@ describe("Organization Attachment (central sharing) Routes", () => {
     });
 
   describe("GET /", () => {
+    it("omits missing needs unless the caller asks for them", async () => {
+      mockSession();
+      seed({
+        organization_member: membership("admin"),
+        workspace: workspaces,
+        agent: [{ ...sharedAgent, providerId: "p-needs" }],
+        provider: [
+          {
+            id: "p-needs",
+            name: "Primary",
+            organizationId: orgId,
+            workspaceId: null,
+          },
+        ],
+        attachment: [
+          {
+            id: "att-1",
+            workspaceId: "ws-1",
+            resourceType: "agent",
+            resourceId: "agent-1",
+            createdAt,
+          },
+        ],
+      });
+
+      const plain = await app.request(
+        `${baseUrl}?resourceType=agent&resourceId=agent-1`,
+      );
+      expect(plain.status).toBe(200);
+      expect(
+        ((await plain.json()) as { results: Record<string, unknown>[] })
+          .results[0],
+      ).not.toHaveProperty("missing");
+
+      const withMissing = await app.request(
+        `${baseUrl}?resourceType=agent&resourceId=agent-1&includeMissing=true`,
+      );
+      expect(withMissing.status).toBe(200);
+      expect(
+        (await withMissing.json()) as Record<string, unknown>,
+      ).toMatchObject({
+        results: [
+          {
+            workspaceId: "ws-1",
+            missing: [
+              {
+                resourceType: "provider",
+                resourceId: "p-needs",
+                name: "Primary",
+              },
+            ],
+          },
+        ],
+      });
+    });
+
     it("lists the workspaces a shared resource is attached to", async () => {
       mockSession();
       seed({
@@ -378,6 +434,44 @@ describe("Organization Attachment (central sharing) Routes", () => {
       expect(reattach.status).toBe(201);
       expect(
         fake.tables.workspace_agent_pin.map((p) => [p.workspaceId, p.agentId]),
+      ).toEqual([
+        ["ws-1", "agent-2"],
+        ["ws-2", "agent-1"],
+      ]);
+    });
+
+    it("unhides a detached Shared Agent in that Workspace only, so re-attaching leaves it unhidden", async () => {
+      mockSession();
+      const fake = seed({
+        organization_member: membership("admin"),
+        workspace: workspaces,
+        agent: [sharedAgent],
+        attachment: attachments,
+        workspace_agent_hidden: [
+          { workspaceId: "ws-1", agentId: "agent-1" },
+          { workspaceId: "ws-1", agentId: "agent-2" },
+          { workspaceId: "ws-2", agentId: "agent-1" },
+        ],
+      });
+
+      expect((await app.request(delUrl, { method: "DELETE" })).status).toBe(
+        200,
+      );
+      const reattach = await app.request(writeBase, {
+        method: "POST",
+        body: JSON.stringify({
+          resourceType: "agent",
+          resourceId: "agent-1",
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+
+      expect(reattach.status).toBe(201);
+      expect(
+        fake.tables.workspace_agent_hidden.map((p) => [
+          p.workspaceId,
+          p.agentId,
+        ]),
       ).toEqual([
         ["ws-1", "agent-2"],
         ["ws-2", "agent-1"],

@@ -178,7 +178,7 @@ describe("OrgInboundTriggersList", () => {
     expect(screen.getByText("No inbound triggers yet")).toBeInTheDocument();
     expect(
       screen.getByText(
-        /No workspace in this organization has an Inbound Trigger/,
+        /A Workspace Owner creates one with Create trigger in that Workspace's Triggers section/,
       ),
     ).toBeInTheDocument();
   });

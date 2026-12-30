@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Suspense } from "react";
 import type { TriggerRunStats, TriggerRunWithTrigger } from "@platypus/schemas";
 
@@ -20,6 +21,8 @@ const state = {
   resolved: true,
   error: undefined as Error | undefined,
   triggers: [] as { id: string; name: string }[],
+  triggersError: undefined as Error | undefined,
+  triggersMutate: vi.fn(),
 };
 
 vi.mock("swr/infinite", () => ({
@@ -55,7 +58,12 @@ const TRIGGERS = [
 
 vi.mock("swr", () => ({
   useSWRConfig: () => ({ cache: new Map() }),
-  default: () => ({ data: { results: state.triggers }, isLoading: false }),
+  default: () => ({
+    data: state.triggersError ? undefined : { results: state.triggers },
+    error: state.triggersError,
+    isLoading: false,
+    mutate: state.triggersMutate,
+  }),
 }));
 
 vi.mock("@/components/auth-provider", () => ({
@@ -91,7 +99,7 @@ import {
   RUN_CUT_SHORT_NOTICE,
   RUN_STEP_LIMIT_NOTICE,
 } from "@/components/turn-notice";
-import { RUN_SUPPRESSED_NOTICE } from "@/components/trigger-run-row";
+import { RUN_SUPPRESSED_NOTICE } from "@/components/trigger-run-parts";
 import {
   firePageShow,
   openDropdownMenu,
@@ -156,6 +164,8 @@ beforeEach(() => {
   state.resolved = true;
   state.error = undefined;
   state.triggers = TRIGGERS;
+  state.triggersError = undefined;
+  state.triggersMutate.mockReset();
 });
 
 describe("Trigger runs list", () => {
@@ -262,6 +272,28 @@ describe("Trigger runs filters", () => {
     expect(window.location.search).toBe("?status=failed");
     expect(state.keys[0]).toContain("status=failed");
     expect(replaceSpy).not.toHaveBeenCalled();
+  });
+
+  it("shows the triggers read failure above the filters with a retry", async () => {
+    state.triggersError = new Error("500");
+    await renderRuns([run()]);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Failed to load triggers/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(state.triggersMutate).toHaveBeenCalled();
+  });
+
+  it("labels a filtered trigger it cannot look up without showing its raw id", async () => {
+    state.triggersError = new Error("500");
+    window.history.replaceState(null, "", "?triggerId=trigger-missing");
+    await renderRuns([]);
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("combobox").map((el) => el.textContent),
+    ).toContain("Selected trigger");
   });
 
   it("drops the parameter again when the filter goes back to all", async () => {
@@ -541,7 +573,7 @@ describe("Trigger runs stats", () => {
       ]);
 
       expect(screen.getByText(/100 in \/ 4\.1K out/)).toBeInTheDocument();
-      fireEvent.focus(screen.getByText(/100 in \/ 4\.1K out/));
+      await userEvent.hover(screen.getByText(/100 in \/ 4\.1K out/));
 
       expect(
         await screen.findByText("of which 2.7K read from cache"),

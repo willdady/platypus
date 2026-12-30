@@ -498,15 +498,18 @@ describe("kanban module — Boards and Columns", () => {
       expect(positionOf("col-b")).toBe(1);
     });
 
-    it("refuses an id that is not on the Board, changing nothing", async () => {
+    it.each([
+      ["a partial list", ["col-a1"]],
+      ["a repeated column", ["col-a1", "col-a1"]],
+      ["a foreign id", ["col-a1", "col-b"]],
+      ["an extra id", ["col-a1", "col-a2", "col-a1"]],
+    ])("refuses %s, changing nothing", async (_label, columnIds) => {
       const { fake, database } = seed();
       const before = snapshot(fake);
 
       await expect(
-        reorderColumns(database, scope, "board-a", ["col-a1", "col-b"]),
-      ).rejects.toThrow(
-        new ValidationError("Some column IDs do not belong to this board"),
-      );
+        reorderColumns(database, scope, "board-a", columnIds),
+      ).rejects.toThrow(ValidationError);
       expect(fake.tables).toEqual(before);
     });
   });
@@ -592,6 +595,32 @@ describe("kanban module — Boards and Columns", () => {
       ).toEqual([
         ["col-a1", ["card-1", "card-2"]],
         ["col-a2", ["card-3"]],
+      ]);
+    });
+
+    it("keeps an archived Agent's name on a card already assigned to it", async () => {
+      const seeded = rows();
+      seeded.agent = [
+        {
+          id: "agent-1",
+          name: "Archived Bot",
+          avatarKey: null,
+          archivedAt: "2026-01-01",
+        },
+      ];
+      const { database } = seed(seeded);
+
+      const state = await resolveBoardState(
+        database,
+        await getBoardState(database, scope, "board-a"),
+        "http://api.test",
+      );
+
+      expect(
+        state.columns[0].cards.find((card) => card.id === "card-2")
+          ?.resolvedAssignees,
+      ).toEqual([
+        { type: "agent", id: "agent-1", name: "Archived Bot", image: null },
       ]);
     });
 

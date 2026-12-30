@@ -11,7 +11,7 @@ import {
 import type { A2aCaller } from "./a2a-task.ts";
 import { findA2aTask, taskHasEnded, type TaskRow } from "./a2a-task-state.ts";
 import { oneRow } from "../db/one-row.ts";
-import { transactionWithExecutor } from "../db/executor-context.ts";
+import { transactionWithFollowUp } from "../db/transaction.ts";
 import {
   a2aPushConfigHash,
   discardA2aPushOutboxRows,
@@ -120,7 +120,7 @@ export const storePushConfig = async (
     new RequestMalformedError(
       "A push notification config's url can't change once its Task has ended",
     );
-  const row = await transactionWithExecutor(db, async (tx) => {
+  const row = await transactionWithFollowUp(db, async (tx) => {
     // why: the Task row is the per-Task mutex, so racing registrations can't both pass the cap
     await tx
       .select({ id: a2aTaskTable.id })
@@ -265,7 +265,7 @@ export const deleteA2aPushConfig = async (
 ): Promise<void> => {
   const task = await findA2aTask(caller, params.taskId);
   requireConfigId(params.id);
-  await transactionWithExecutor(db, async (tx) => {
+  await transactionWithFollowUp(db, async (tx) => {
     await tx.delete(a2aPushConfigTable).where(configKey(task.id, params.id));
     await discardA2aPushOutboxRows(tx, task.id, params.id);
   });

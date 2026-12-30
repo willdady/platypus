@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
-  BotMessageSquare,
   Unplug,
   Wrench,
   Settings,
@@ -11,6 +10,7 @@ import {
   Home,
   Info,
   Bot,
+  BotMessageSquare,
   Sparkles,
   KanbanSquare,
   FileText,
@@ -19,6 +19,7 @@ import {
   BookOpen,
   History,
   RotateCw,
+  User,
 } from "lucide-react";
 
 import {
@@ -32,8 +33,9 @@ import {
 import { AgentAvatar } from "@/components/agent-avatar";
 import { splitPinned } from "@/lib/pinned-agents";
 import type { Agent, KanbanBoard, Trigger } from "@platypus/schemas";
+import { useNewSessionButton } from "@/hooks/use-new-session-button";
+import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
 import { useScopedList } from "@/hooks/use-scoped-list";
-import { useHasNoProviders } from "@/hooks/use-has-no-providers";
 import { appRoutes, userRoutes, workspaceRoutes } from "@/lib/routes";
 import { triggerListEntity, type Serialized } from "@/lib/api-write";
 
@@ -63,6 +65,8 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
   const router = useRouter();
   const routes = workspaceRoutes(orgId, workspaceId);
   const scope = { orgId, workspaceId };
+  const opener = useWorkspaceOpenAgent();
+  const { newSessionButton } = useNewSessionButton();
 
   const {
     data: agentsData,
@@ -87,8 +91,6 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
     error: triggersError,
     mutate: mutateTriggers,
   } = useScopedList<Trigger>(triggerListEntity(), scope);
-  const hasNoProviders = useHasNoProviders(scope);
-
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
@@ -110,10 +112,14 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
     <CommandItem
       key={agent.id}
       onSelect={() => {
-        runCommand(() => router.push(routes.chat.forAgent(agent.id)));
+        runCommand(() =>
+          opener
+            ? opener.openAgent(agent.id)
+            : router.push(routes.agents.sessions(agent.id)),
+        );
       }}
     >
-      <AgentAvatar agent={agent} className="size-4" />
+      <AgentAvatar agent={agent} className="size-4" decorative />
       <span>{agent.name}</span>
     </CommandItem>
   );
@@ -123,6 +129,18 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
       <CommandInput placeholder="Type a command or search..." />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
+        {newSessionButton && (
+          <CommandGroup>
+            <CommandItem
+              onSelect={() => {
+                runCommand(() => newSessionButton.click());
+              }}
+            >
+              <BotMessageSquare />
+              <span>New session</span>
+            </CommandItem>
+          </CommandGroup>
+        )}
         <CommandGroup heading="Go to">
           <CommandItem
             onSelect={() => {
@@ -157,15 +175,6 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
           >
             <ArrowLeftRight />
             <span>Switch org</span>
-          </CommandItem>
-          <CommandItem
-            disabled={hasNoProviders}
-            onSelect={() => {
-              runCommand(() => router.push(routes.chat.root));
-            }}
-          >
-            <BotMessageSquare />
-            <span>New chat</span>
           </CommandItem>
           <CommandItem
             onSelect={() => {
@@ -220,8 +229,8 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
               runCommand(() => router.push(userRoutes.profile));
             }}
           >
-            <Settings />
-            <span>Profile settings</span>
+            <User />
+            <span>Profile</span>
           </CommandItem>
           <CommandItem
             onSelect={() => {
@@ -245,7 +254,7 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
             }}
           >
             <Wrench />
-            <span>MCP Servers</span>
+            <span>MCP servers</span>
           </CommandItem>
           <CommandItem
             onSelect={() => {

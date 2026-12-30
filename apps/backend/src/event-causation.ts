@@ -19,26 +19,39 @@ export function withAgentCausation<T>(
   return agentId ? withCausation([agentId], fn) : fn();
 }
 
+export const childCausation = (agentId: string): AgentChain => [
+  ...currentCausingAgents(),
+  agentId,
+];
+
 export function withChildCausation<T>(agentId: string, fn: () => T): T {
-  const parent = chainStorage.getStore();
-  const child: AgentChain = parent ? [...parent, agentId] : [agentId];
-  return chainStorage.run(child, fn);
+  return chainStorage.run(childCausation(agentId), fn);
 }
 
-const originatingTriggerStorage = new AsyncLocalStorage<string>();
+const originatingTriggerStorage = new AsyncLocalStorage<{
+  triggerId?: string;
+}>();
 
 export const currentOriginatingTrigger = (): string | undefined =>
-  originatingTriggerStorage.getStore();
+  originatingTriggerStorage.getStore()?.triggerId;
 
 export function withOriginatingTrigger<T>(
   triggerId: string | undefined,
   fn: () => T,
 ): T {
-  return triggerId ? originatingTriggerStorage.run(triggerId, fn) : fn();
+  return originatingTriggerStorage.run({ triggerId }, fn);
 }
 
+// why: a request read into a running Turn brings its own chain; changed in place, because that Turn's work already runs under this one
+export const joinCausation = (chain: AgentChain, triggerId?: string): void => {
+  const current = chainStorage.getStore() as string[] | undefined;
+  current?.push(...chain.filter((id) => !current.includes(id)));
+  const origin = originatingTriggerStorage.getStore();
+  if (origin) origin.triggerId ??= triggerId;
+};
+
 export type RunSource =
-  | { kind: "chat"; chatId: string }
+  | { kind: "agentSession"; agentSessionId: string }
   | { kind: "triggerRun"; triggerRunId: string };
 
 const runSourceStorage = new AsyncLocalStorage<RunSource>();

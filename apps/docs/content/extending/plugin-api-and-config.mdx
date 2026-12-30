@@ -60,8 +60,8 @@ package specifiers.
   Don't reuse a core Plugin's name without its `@platypus/` scope. `web-fetch`
   and `@platypus/web-fetch` both read `PLATYPUS_PLUGIN_CONFIG_WEB_FETCH`, so the
   backend refuses to start with both loaded. A Plugin named `ssh`, `docker` or
-  `web-fetch` can't run beside that core Plugin, and one named `tools-basic` or
-  `tools-platform` fails on every deployment, because those two always load.
+  `web-fetch` can't run beside that core Plugin, and one named `tools-platform`
+  fails on every deployment, because it always loads.
 </Callout>
 
 ## Boot is fail-loud and all-or-nothing
@@ -84,7 +84,7 @@ Any of these aborts startup with an error naming your Plugin:
 - its contribution ids collide with another Plugin's.
 
 A contribution is shape-checked too, so an incomplete one is refused up front
-rather than failing later inside somebody's Chat. TypeScript already requires the
+rather than failing later inside somebody's Session. TypeScript already requires the
 fields; this check is what catches a Plugin shipped as plain JavaScript, and what
 turns a missing field into an error with your Plugin's name on it.
 
@@ -133,7 +133,8 @@ were narrowing by hand:
   filled on every turn since they arrived, so read them directly — drop the `UTC`
   fallback and the `undefined` check.
 - **A Tool set's `description` is required.** It is the sentence a Workspace
-  Owner reads on the Agent form beside the switch that grants the set.
+  Owner reads in the Agent form's Add tools dialog beside the Tool set that
+  grants it.
 - **Your manifest can type its deploy-time config.** Declare
   `PlatypusPlugin<Config>` — and `PlatypusPlugin<Config, Credentials>` when you
   also declare a `credentialsSchema` — taking each type from its schema with

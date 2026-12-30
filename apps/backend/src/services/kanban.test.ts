@@ -255,6 +255,27 @@ describe("kanban module", () => {
       ).rejects.toThrow("Invalid agent assignee");
     });
 
+    it("rejects an archived Agent and keeps it out of the picker", async () => {
+      const { database } = seed({
+        agent: [
+          {
+            id: "archived-agent",
+            organizationId: null,
+            workspaceId: "ws-1",
+            archivedAt: "2026-01-01",
+          },
+        ],
+      });
+
+      await expect(
+        requireValidAssignees(
+          database,
+          [{ type: "agent", id: "archived-agent" }],
+          scope,
+        ),
+      ).rejects.toThrow("Invalid agent assignee");
+    });
+
     it("asks nothing when there are no assignees", async () => {
       const { fake, database } = seed();
 
@@ -603,6 +624,7 @@ describe("kanban module", () => {
         position: 1,
       });
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.moved", {
@@ -613,6 +635,7 @@ describe("kanban module", () => {
         }),
       );
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", {
@@ -639,11 +662,13 @@ describe("kanban module", () => {
 
       expect(cardIn(fake, "card-1")?.position).toBe(3);
       expect(dispatchEvent).not.toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.moved", {}),
       );
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", {
@@ -755,6 +780,7 @@ describe("kanban module", () => {
         priority: "medium",
       });
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", { changedFields: [] }),
@@ -770,6 +796,7 @@ describe("kanban module", () => {
 
       expect(cardIn(fake, "card-1")?.body).toBe("New body");
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", { changedFields: ["body"] }),
@@ -787,10 +814,33 @@ describe("kanban module", () => {
 
       expect(cardIn(fake, "card-1")?.body).toBe("New body");
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", { changedFields: ["body"] }),
       );
+    });
+
+    it("saves other fields while the card keeps an assignee that is no longer valid", async () => {
+      const gone = [{ type: "user" as const, id: "left-the-org" }];
+      const { fake, database } = seed({
+        kanban_card: [card("card-1", "col-old", { assignees: gone })],
+      });
+
+      await updateCard(database, ctx, "card-1", {
+        title: "Retitled",
+        assignees: gone,
+      });
+
+      expect(cardIn(fake, "card-1")).toMatchObject({
+        title: "Retitled",
+        assignees: gone,
+      });
+      await expect(
+        updateCard(database, ctx, "card-1", {
+          assignees: [...gone, { type: "user", id: "outsider" }],
+        }),
+      ).rejects.toThrow("Invalid user assignee");
     });
 
     it("rejects an unknown label id and writes neither card nor history", async () => {
@@ -1029,6 +1079,7 @@ describe("kanban module", () => {
       ]);
       expect(cardIn(fake, "card-1")?.priority).toBe("high");
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", { changedFields: ["priority"] }),
@@ -1062,6 +1113,7 @@ describe("kanban module", () => {
       expect(cardIn(fake, "card-1")?.columnId).toBe("col-new");
       expect(cardIn(fake, "card-2")?.columnId).toBe("col-new");
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.moved", {
@@ -1070,11 +1122,13 @@ describe("kanban module", () => {
         }),
       );
       expect(dispatchEvent).not.toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.moved", { id: "card-2" }),
       );
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", {
@@ -1083,6 +1137,7 @@ describe("kanban module", () => {
         }),
       );
       expect(dispatchEvent).toHaveBeenCalledWith(
+        expect.anything(),
         "org-1",
         "ws-1",
         dispatched("card.updated", { id: "card-2", changedFields: [] }),

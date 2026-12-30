@@ -23,9 +23,9 @@ vi.mock("sonner", () => ({
 
 function fields() {
   return {
-    current: screen.getByLabelText("Current Password"),
-    next: screen.getByLabelText("New Password"),
-    confirm: screen.getByLabelText("Confirm New Password"),
+    current: screen.getByLabelText("Current password"),
+    next: screen.getByLabelText("New password"),
+    confirm: screen.getByLabelText("Confirm new password"),
   };
 }
 

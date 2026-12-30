@@ -17,3 +17,6 @@
 **/.vscode
 **/.idea
 **/.history
+**/*.test.ts
+**/*.test.tsx
+**/drizzle/meta/*_snapshot.json

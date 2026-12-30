@@ -5,6 +5,7 @@ import {
   A2A_ENDPOINT_DESCRIPTION_MAX_LENGTH,
   A2A_ENDPOINT_NAME_MAX_LENGTH,
   type A2aEndpoint,
+  type A2aEndpointListItem,
   type A2aToken,
   type Agent,
 } from "@platypus/schemas";
@@ -14,19 +15,25 @@ import { FormTextField } from "@/components/form-text-field";
 import { FormTextareaField } from "@/components/form-textarea-field";
 import { FormSelectField } from "@/components/form-select-field";
 import { FormSwitchField } from "@/components/form-switch-field";
+import { FieldWarning } from "@/components/field-warning";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import { DetailFormState } from "@/components/detail-form-state";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { A2aEndpointNotices } from "@/components/a2a-endpoint-notices";
 import { A2aTokens, ACCESS_SECTION_ID } from "@/components/a2a-tokens";
+import { ReadOnlyAlert } from "@/components/read-only-alert";
 import { useAuth } from "@/components/auth-provider";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { workspaceRoutes } from "@/lib/routes";
 import type { Serialized } from "@/lib/api-write";
 
-type Endpoint = Serialized<A2aEndpoint> & { tokens: Serialized<A2aToken>[] };
+type Endpoint = Serialized<A2aEndpoint> & {
+  tokens: Serialized<A2aToken>[];
+  agentName?: A2aEndpointListItem["agentName"];
+  agentArchived?: A2aEndpointListItem["agentArchived"];
+};
 
 const INITIAL_DATA = {
   agentId: "",
@@ -141,6 +148,12 @@ function A2aEndpointForm({
         void submit();
       }}
     >
+      {readOnly && (
+        <ReadOnlyAlert>
+          Only the Workspace Owner can create or edit A2A endpoints in this
+          Workspace.
+        </ReadOnlyAlert>
+      )}
       <A2aEndpointNotices orgId={orgId} workspaceId={workspaceId} />
 
       <FieldSet className="mb-6">
@@ -155,10 +168,16 @@ function A2aEndpointForm({
             error={validationErrors.agentId}
             description={
               isEditMode
-                ? "An endpoint stays with the agent it was made for."
-                : "The agent outside callers talk to."
+                ? "The Agent is fixed after creation."
+                : "Agent outside callers talk to."
             }
           >
+            {endpoint?.agentArchived &&
+              !agents.some((agent) => agent.id === endpoint.agentId) && (
+                <SelectItem value={endpoint.agentId} disabled>
+                  {endpoint.agentName ?? "Unknown Agent"} (archived)
+                </SelectItem>
+              )}
             {agents.map((agent) => (
               <SelectItem key={agent.id} value={agent.id}>
                 <AgentAvatar agent={agent} className="size-5" decorative />
@@ -188,13 +207,13 @@ function A2aEndpointForm({
             error={validationErrors.description}
             maxLength={A2A_ENDPOINT_DESCRIPTION_MAX_LENGTH}
             placeholder={isEditMode ? undefined : "The agent's description"}
-            description="Shown to outside callers on the agent card, in place of the agent's own description."
+            description="Shown on the agent card instead of the Agent's description."
           />
 
           <FormSwitchField
             name="enabled"
             label="Enabled"
-            description="When disabled, the endpoint answers every call with Not Found."
+            description="Disabled endpoints answer every call with Not Found."
             checked={formData.enabled}
             onCheckedChange={(checked) => setField("enabled", checked)}
             disabled={isSubmitting || readOnly}
@@ -203,7 +222,7 @@ function A2aEndpointForm({
           <FormSwitchField
             name="search"
             label="Web search"
-            description="Web search on the agent's provider — its built-in tool, or a Web-search backend selected on it."
+            description="Let runs search the web when the Agent's Web search is on, using the Provider's setting."
             checked={formData.search}
             onCheckedChange={(checked) => setField("search", checked)}
             disabled={isSubmitting || readOnly}
@@ -211,8 +230,19 @@ function A2aEndpointForm({
 
           <FormSwitchField
             name="includeMemories"
-            label="Include Memories"
-            description="Add your recent memory summaries to the agent's system prompt on this endpoint's runs. Leave off if anyone other than you holds a token."
+            label="Include memories"
+            description={
+              <>
+                Give Sessions your User facts and the Agent&apos;s recent
+                recaps, and let it search past recaps.
+                {formData.includeMemories && (
+                  <FieldWarning className="mt-1">
+                    Anyone with a token for this endpoint could make the Agent
+                    reveal your User facts and Session recaps.
+                  </FieldWarning>
+                )}
+              </>
+            }
             checked={formData.includeMemories}
             onCheckedChange={(checked) => setField("includeMemories", checked)}
             disabled={isSubmitting || readOnly}
@@ -220,8 +250,8 @@ function A2aEndpointForm({
 
           <FormSwitchField
             name="extractMemories"
-            label="Extract Memories"
-            description="Let this endpoint's chats feed your memories, including turns you add to them yourself. Leave off if anyone other than you holds a token."
+            label="Extract memories"
+            description="Write a recap of each Session for the Agent to find later. Clients never create User facts."
             checked={formData.extractMemories}
             onCheckedChange={(checked) => setField("extractMemories", checked)}
             disabled={isSubmitting || readOnly}

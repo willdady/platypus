@@ -1,6 +1,6 @@
 ---
 title: Workspace settings
-description: The per-Workspace form — its Context, the task and memory Providers, memory retention, the two switches that hand work to the owner, whether it takes Inbound Trigger calls, and transferring it to another member.
+description: The per-Workspace form — its About this Workspace text, the memory Providers, the switch that hands MCP servers to the owner, whether it takes Inbound Trigger calls, and transferring it to another member.
 ---
 
 import { Callout } from "nextra/components";
@@ -10,134 +10,112 @@ import { Callout } from "nextra/components";
 Most of what makes a Workspace behave the way it does is one form:
 **Workspace Settings**, opened from **Workspace settings** at the foot of the
 rail down the left edge of any Workspace screen (on a phone, in the sheet the
-top bar's menu button opens): a **Name**, the **Context**, three Provider
-dropdowns and **Memory Summary Retention**, plus three switches only an Org
-Admin sees. Above it, **Organization ID** and **Workspace ID** each have a copy
-button.
+top bar's menu button opens): a **Name**, **About this Workspace**, two
+Provider dropdowns, plus an **Admin controls** group with two switches only an
+Org Admin sees. Above it, **Organization ID** and **Workspace ID** each have a
+copy button.
 
 ## Creating a Workspace
 
 **Add workspace**, from the Organization page or the Workspace switcher in the
 top bar of any Workspace screen. On a phone, open the top bar's menu button and
-it is at the top of the sheet. Only an Org Admin can create one. It takes three
+it is at the top of the sheet. Only an Org Admin can create one. It takes four
 steps, and **Back** keeps what you entered; nothing is created until **Save** on
 the last one.
 
 1. **Workspace**
    - **Name** — what to call it (3–30 characters).
    - **Owner** — the member who will own it. Defaults to you.
-   - **Context** — optional text about the Workspace.
-2. **Provider** — required, because a Workspace cannot run a Chat without one.
-   Either turn on one or more of the Organization's Shared Providers under
-   **Shared provider**, or switch to **New provider** and fill in one scoped to
-   this Workspace. The step opens on **Shared provider** when the Organization
-   has any, and on **New provider** when it has none.
-3. **Sandbox** — optional. Turn on **Configure a sandbox** to set one up now,
+   - **About this Workspace** — optional text about the Workspace.
+2. **Provider** — required, because a Workspace cannot run a Session without one.
+   Either turn on one or more of the Organization's existing Providers under
+   **Existing provider**, or switch to **New provider** and fill in one. A new
+   Provider is added to the Organization and attached to this Workspace in the
+   same save; admins can later attach it to other Workspaces. The step opens on
+   **Existing provider** when the Organization has any, and on **New provider**
+   when it has none. If the name is already used in the Organization, the save
+   fails with an error on **Name** and nothing is created.
+3. **Memory** — **Turn on Memory (Recommended)** is off by default, and **Next** works either
+   way. Turning it on extracts memories from conversations in the background
+   using the Provider you chose. With **New provider**, the switch is available
+   when that Provider has a **Memory extraction model**; if it does not, this
+   step offers a **Memory extraction model** dropdown of the models you added to
+   it. Picking one fills in that Provider's **Memory extraction model** and lets
+   you turn Memory on. With **Existing provider**, turning the switch on shows a
+   select of the chosen Providers that have a **Memory extraction
+   model**, with the first selected; if none has one, the switch is unavailable
+   and says why. Going back and changing the Provider so it can no longer serve
+   Memory turns the switch off. Turning Memory on also makes the Provider the
+   Workspace's **Memory embedding Provider** if it has an embedding model.
+4. **Sandbox** — optional. Turn on **Configure a sandbox (Recommended)** to set one up now,
    or leave it off and add one later from the Workspace's settings. The switch
    is unavailable when the deployment has no Sandbox backend installed.
 
 <Callout type="warning">
   **There is no owner field on the settings form afterwards.** Only the owner
-  can chat in a Workspace — an Org Admin or Super Admin can change its settings
-  but only read its Chats. To give it to someone else, use
+  can talk to Agents in a Workspace — an Org Admin or Super Admin can change its
+  settings but only read its Sessions. To give it to someone else, use
   [Transfer](#transferring-a-workspace), which switches off everything that ran
   as the old owner.
 </Callout>
 
-## The Context field
+## About this Workspace
 
-**Context** is text about the **Workspace**, included in every Chat, Trigger
-run and A2A conversation in the Workspace — up to 1,000 characters.
+**About this Workspace** is text about the **Workspace**, included in every
+Session, Trigger run and A2A conversation in the Workspace — up to 1,000
+characters.
 
 Use it for standing facts about the work: what this Workspace is for, what the
 service is called, which team owns it, house terminology.
 
-<Callout type="warning">
-  This is not the same thing as a user's own **Workspace Context** under **My
-  settings → Contexts**, even though both land in the prompt. This field is the
-  Workspace's and reaches everyone in it; theirs is private to them. Personal
-  preferences ("answer terse, no preamble") belong in theirs — putting them here
-  imposes them on every Chat in the Workspace. See [Memory &
-  context](/concepts/memory-and-context#three-different-things-are-called-context).
-</Callout>
+## The two Provider dropdowns
 
-## The three Provider dropdowns
+Each lists Providers attached to the Workspace.
 
-These only appear once the Workspace exists, and each lists Providers available to
-that Workspace.
-
-- **Task Model Provider** — the Provider used for background jobs, such as
-  naming a Chat and summarising a long conversation. **It goes away in 5.0:**
-  Chats are no longer titled by a model, and the Agent's own model writes
-  Transcript summaries, so an Agent on an expensive model pays that model's
-  price for them. Leave it as **None (use chat provider)** and each Chat uses
-  its own Provider. Point it at something cheap and fast if your chat models
-  are expensive.
-- **Memory Extraction Provider** — **this is the switch that turns Memory on.**
-  Leave it **Disabled** and nothing new is extracted. Summaries already written
-  stay in the prompt until they age out — see [Turning Memory
-  on](/concepts/memory-and-context#turning-memory-on).
-- **Memory Embedding Provider** — needed for semantic memory search. Without
-  one, an Agent with the **Memory** Tool set gets `memoryGet` but not
-  `memorySearch`. Separate from extraction; you can have one without the other.
+- **Memory extraction Provider** — **this is the switch that turns Memory on.**
+  Leave it **Disabled** and the next Turn gets no User facts or Session recaps,
+  and nothing new is extracted; stored facts and recaps stay. See [Turning
+  Memory on](/concepts/memory-and-context#turning-memory-on).
+- **Memory embedding Provider** — the Provider used to embed Session recaps so
+  Agents can search them by meaning. Without one, search uses keywords only.
+  Separate from extraction; you can have one without the other.
 
 <Callout type="warning">
   The two memory dropdowns only list Providers that have the relevant model
-  configured — a memory-extraction model, or an embedding model id. An empty
-  dropdown is not a Workspace problem: go and set that model on the Provider
-  first, then come back.
+  configured — a memory-extraction model, or an embedding model id. If a
+  Provider is missing, check that it is attached to this Workspace and has that
+  model set.
 </Callout>
 
-## Memory Summary Retention
+## The delegation switch
 
-<Callout type="warning">
-  **Memory Summary Retention goes away in 5.0.** Upgrading deletes every daily
-  memory summary and does not convert them; Memory is then built afresh from
-  recent conversations. Every Agent can recall its own past conversations
-  wherever Memory is on, so the **Memory** Tool set also goes away and there is
-  no Tool set to grant.
-</Callout>
+Under **Admin controls**, which only an Org Admin sees, **Owner-managed MCP
+servers** is **off** by default. Off means only Org Admins may configure MCP
+servers in this Workspace.
 
-How many daily memory summaries to keep for each member, from **7** to **365**,
-defaulting to **90**. The oldest past that number are deleted the next time
-Memory writes a summary for that member.
-
-<Callout type="warning">
-  Lowering it deletes nothing on its own. While **Memory Extraction Provider**
-  is **Disabled**, or for a member who hasn't chatted since, the old summaries
-  stay. It doesn't change what goes into the prompt either: older summaries
-  reach an Agent only through the **Memory** Tool set — see [Memory &
-  context](/concepts/memory-and-context).
-</Callout>
-
-## The two delegation switches
-
-Both are visible only to an Org Admin, and both are **off** by default. Off means
-only Org Admins may configure that resource in this Workspace.
-
-- **Owner-managed providers** — lets the Workspace Owner create and edit
-  Workspace-scoped Providers. Turn it on where the owner legitimately holds their
-  own vendor key.
 - **Owner-managed MCP servers** — lets the Workspace Owner register and authorize
   their own MCP servers. Turn it on for personal-credential integrations, where
   requiring an admin for every connection is friction with no safety benefit.
 
 <Callout type="warning">
-  These switches hand out real reach, per Workspace. An owner with
-  **Owner-managed MCP servers** on can point an Agent at any MCP server they can
-  reach, with credentials you never see, and you will not be asked. Turn it on
-  deliberately, for Workspaces whose owner you'd trust with that, and not as a
-  blanket default to stop people filing tickets.
+  This switch hands out real reach, per Workspace. An owner with **Owner-managed
+  MCP servers** on can point an Agent at any MCP server they can reach, with
+  credentials you never see, and you will not be asked. Turn it on deliberately,
+  for Workspaces whose owner you'd trust with that, and not as a blanket default
+  to stop people filing tickets.
 </Callout>
 
-The switches only cover **Workspace-scoped** resources. An owner can never edit a
-Shared one. On the Sandbox they can rename it and set their own environment
-variables; creating or deleting it, and its backend, configuration and
-credentials, stay admin-only whatever these say.
+The switch only covers **Workspace-scoped** MCP servers. An owner can never edit
+a Shared resource, and **Providers** always belong to the Organization — only an
+Org Admin can create, edit, test, delete, attach or detach one. On the Sandbox
+the Owner can rename it and set their own environment variables; creating or
+deleting it, and its backend, configuration and credentials, stay admin-only
+whatever the switch says.
 
 ## Allow Inbound Triggers
 
-Visible only to an Org Admin, and **off** by default. It lets this Workspace's
+Under **Admin controls**, visible only to an Org Admin, and **off** by default.
+It lets this Workspace's
 [Inbound Triggers](/building-with-platypus/triggers#inbound-triggers) take
 calls, and it only matters while the Organization's **Inbound Triggers** setting
 is **Selected workspaces** — see [Inbound Triggers](/administering#inbound-triggers).
@@ -147,58 +125,57 @@ Set that to **Selected workspaces** to see the same switch for every Workspace.
 
 ## Transferring a Workspace
 
-**Transfer**, beside **Delete**, makes another member of the Organization the
-Workspace's owner. Only an Org Admin or Super Admin sees it. The new owner must
-be a member and not banned. When nobody qualifies, **Transfer** is disabled and
-points you to inviting someone.
+**Transfer**, below **Save** and **Delete**, makes another member of the
+Organization the Workspace's owner. Only an Org Admin or Super Admin sees it.
+The new owner must be a member and not banned. When nobody qualifies,
+**Transfer** is disabled and points you to inviting someone.
 
 Pick the **New owner**, and whether to **Keep history** (on by default):
 
-- **Keep history** on — Chats stay, and the old owner's Memories in this
-  Workspace move to the new owner.
-- **Keep history** off — the Workspace's Chats, with their files and A2A tasks,
-  its Trigger runs, its Memories and its Notifications are deleted.
+- **Keep history** on — Sessions and their recaps stay.
+- **Keep history** off — the Workspace's Sessions, with their files, recaps and
+  A2A tasks, its Trigger runs and its Notifications are deleted.
 
-Either way, Boards, cards and Sandbox files are kept. **Next**
-shows what the transfer does before you confirm it.
+Either way, Boards, cards, Artifacts and Sandbox files are kept. **Next** shows
+what the transfer does before you confirm it.
 
 Every transfer, whichever you pick:
 
+- deletes every **User fact** in the Workspace, because they describe the
+  previous owner;
 - switches off every Trigger, and revokes every Inbound Trigger token and A2A
   token;
 - clears MCP sign-ins and bearer tokens on this Workspace's own MCP servers,
   and the environment the owner set on its Sandbox;
-- switches off **Owner-managed providers** and **Owner-managed MCP servers**;
-- stops any Chat, Trigger run or A2A task running in it, and cancels Inbound
+- switches off **Owner-managed MCP servers**;
+- leaves the Workspace's Provider attachments in place — Providers belong to the
+  Organization and only Org Admins manage them;
+- stops any Session, Trigger run or A2A task running in it, and cancels Inbound
   Trigger calls still waiting to run;
+- removes messages still waiting to be sent in its Sessions;
+- leaves the Workspace's webhooks as they are, still sending to the same
+  URLs;
 - takes the Workspace away from the old owner at once — an old owner who is an
   Org Admin keeps read-only access, as to any Workspace;
 - posts a Notification in the Workspace telling the new owner what happened.
 
 The new owner turns on the Triggers and issues the tokens they want, and
 authorizes the MCP servers again. Nothing starts running as them until they do.
+They should also check where the Workspace's webhooks send.
 
-<Callout type="warning">
-  **Workspace-scoped Provider keys stay.** Platypus cannot tell a key an Org
-  Admin entered from one the old owner entered, so it keeps them all rather than
-  stop every Agent. The confirm step lists the Workspace's own Providers:
-  replace any key that was the old owner's personal one.
-</Callout>
-
-Some things keep naming the old owner: their own Workspace Context for this
-Workspace stays theirs, and the new owner never sees it. Card authors,
-assignees and card history are left as they were.
+Some things keep naming the old owner: card authors, assignees and card
+history are left as they were.
 
 ## Deleting a Workspace
 
 **Delete**, available to the owner as well as an Org Admin, asks you to type
-`Delete workspace` to confirm, and takes everything scoped to the Workspace —
-including each member's own **Workspace Context** for it. Any Chat reply,
-Trigger run or A2A task still running in it is stopped first, and files it
-writes while stopping are removed too. Shared resources are
-only detached, not deleted. Its Sandbox is torn down too. With the Docker or
-Daytona backend that deletes the Sandbox and its storage, so any files an Agent
-left in the Sandbox are gone. With SSH the host is left alone.
+`Delete workspace` to confirm, and takes everything scoped to the Workspace.
+Any Session reply, Trigger run or A2A task still running in it is stopped first,
+and files it writes while stopping are removed too. Attached Shared resources
+and Providers are only detached, not deleted; the Organization's Providers stay.
+Its Sandbox is torn down too. With the Docker or Daytona backend that deletes
+the Sandbox and its storage, so any files an Agent left in the Sandbox are gone.
+With SSH the host is left alone.
 It is not recoverable from inside the product. Restoring it takes a backup of
 both the database and file storage, and a Docker or Daytona Sandbox's files are
 gone either way.
@@ -209,5 +186,5 @@ gone either way.
   Workspace you set up.
 - **[Memory & context](/concepts/memory-and-context)** — what the memory
   Providers above actually do.
-- **[Sandbox infrastructure](/self-hosting/sandbox)** — the one reach-bearing
-  resource that never delegates.
+- **[Sandbox infrastructure](/self-hosting/sandbox)** — who can configure a
+  Sandbox, and how.

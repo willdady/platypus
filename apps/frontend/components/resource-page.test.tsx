@@ -46,21 +46,6 @@ describe("ResourcePage", () => {
     expect(heading).toHaveClass("mb-4");
   });
 
-  it("applies the stacked variant's spacing without a title mb-4", () => {
-    render(
-      <ResourcePage
-        backFallbackHref="/somewhere"
-        title="Settings"
-        variant="stacked"
-      >
-        <div>content</div>
-      </ResourcePage>,
-    );
-
-    const heading = screen.getByRole("heading", { name: "Settings" });
-    expect(heading).not.toHaveClass("mb-4");
-  });
-
   it("applies the wide variant's w-lg column", () => {
     render(
       <ResourcePage backFallbackHref="/somewhere" title="Title" variant="wide">

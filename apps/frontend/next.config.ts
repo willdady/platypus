@@ -15,6 +15,20 @@ const nextConfig: NextConfig = {
     APP_VERSION: rootPackage.version,
   },
   poweredByHeader: false,
+  redirects() {
+    return Promise.resolve([
+      {
+        source: "/:orgId/workspace/:workspaceId/chat/:agentSessionId",
+        destination: "/:orgId/workspace/:workspaceId/sessions/:agentSessionId",
+        permanent: true,
+      },
+      {
+        source: "/:orgId/workspace/:workspaceId/chat",
+        destination: "/:orgId/workspace/:workspaceId/sessions",
+        permanent: true,
+      },
+    ]);
+  },
   headers() {
     return Promise.resolve([
       {
@@ -32,6 +46,15 @@ const nextConfig: NextConfig = {
     ]);
   },
   output: "standalone",
+  // why: no page uses next/image, so its optimizer (sharp) is not shipped
+  images: { unoptimized: true },
+  outputFileTracingExcludes: {
+    "**/*": [
+      "../../node_modules/.pnpm/{sharp@*,@img+*}/**",
+      // why: 4 MB that only `next build` reads
+      "../../node_modules/.pnpm/next@*/node_modules/next/dist/server/{font-utils.js,capsize-font-metrics.json}",
+    ],
+  },
   outputFileTracingIncludes: {
     "**/*": [
       "../../node_modules/.pnpm/@swc+helpers@*/node_modules/@swc/helpers/esm/**",

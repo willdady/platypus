@@ -30,7 +30,7 @@ function Command({
 }
 
 function CommandDialog({
-  title = "Command Palette",
+  title = "Command palette",
   description = "Search for a command to run...",
   children,
   className,
@@ -42,6 +42,7 @@ function CommandDialog({
   className?: string;
   showCloseButton?: boolean;
 }) {
+  const openedFrom = React.useRef<Element | null>(null);
   return (
     <Dialog {...props}>
       <DialogHeader className="sr-only">
@@ -51,8 +52,24 @@ function CommandDialog({
       <DialogContent
         className={cn("overflow-hidden p-0", className)}
         showCloseButton={showCloseButton}
+        onOpenAutoFocus={() => {
+          openedFrom.current = document.activeElement;
+        }}
+        // why: opened by a shortcut, so there is no trigger for Radix to hand focus back to
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (
+            document.activeElement === document.body &&
+            openedFrom.current instanceof HTMLElement
+          ) {
+            openedFrom.current.focus();
+          }
+        }}
       >
-        <Command className="[&_[cmdk-group-heading]]:text-muted-foreground **:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:size-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-1.5 [&_[cmdk-item]_svg]:size-5">
+        <Command
+          label={title}
+          className="[&_[cmdk-group-heading]]:text-muted-foreground **:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group]]:px-2 [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:size-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-1.5 [&_[cmdk-item]_svg]:size-5"
+        >
           {children}
         </Command>
       </DialogContent>

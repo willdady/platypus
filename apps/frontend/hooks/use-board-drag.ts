@@ -244,16 +244,25 @@ export function useBoardDrag({
     [setLocalColumns],
   );
 
+  const clearActive = useCallback(() => {
+    setActiveId(null);
+    setActiveType(null);
+    activeTypeRef.current = null;
+    if (dragOverFrameRef.current !== null) {
+      cancelAnimationFrame(dragOverFrameRef.current);
+      dragOverFrameRef.current = null;
+    }
+  }, []);
+
+  const handleDragCancel = useCallback(() => {
+    clearActive();
+    setLocalColumns(null);
+  }, [clearActive, setLocalColumns]);
+
   const handleDragEnd = useCallback(
     async (event: DragEndEvent) => {
       const { active, over } = event;
-      setActiveId(null);
-      setActiveType(null);
-      activeTypeRef.current = null;
-      if (dragOverFrameRef.current !== null) {
-        cancelAnimationFrame(dragOverFrameRef.current);
-        dragOverFrameRef.current = null;
-      }
+      clearActive();
 
       // why: drag-over and drag-end batch in one frame, so the closure's copy may be stale
       const cols = localColumnsRef.current;
@@ -321,7 +330,7 @@ export function useBoardDrag({
         toast.error(result.message);
       }
     },
-    [boardUrl, sync, setLocalColumns],
+    [boardUrl, sync, clearActive, setLocalColumns],
   );
 
   const moveColumn = useCallback(
@@ -367,6 +376,7 @@ export function useBoardDrag({
     onDragStart: handleDragStart,
     onDragOver: handleDragOver,
     onDragEnd: handleDragEnd,
+    onDragCancel: handleDragCancel,
     moveColumn,
   };
 }

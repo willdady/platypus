@@ -144,6 +144,15 @@ const offeredReasoningSet = (
   );
 };
 
+export const thinkingOffCallSettings = (
+  provider: ReasoningProvider,
+  modelId: ConcreteModelId,
+  choice: ReasoningChoice,
+): ReasoningCallSettings =>
+  choice.reasoningThinking === false
+    ? reasoningCallSettings(provider, modelId, { reasoningThinking: false }, {})
+    : {};
+
 export const jobMaxOutputTokens = (
   provider: ReasoningProvider,
   modelId: ConcreteModelId,

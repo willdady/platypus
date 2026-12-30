@@ -9,7 +9,7 @@ import { db, type Executor } from "../index.ts";
 import {
   a2aPushConfig as a2aPushConfigTable,
   a2aTask as a2aTaskTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
   outbox as outboxTable,
   trigger as triggerTable,
   webhook as webhookTable,
@@ -18,7 +18,11 @@ import {
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { env } from "../env.ts";
-import { afterCommit } from "../db/executor-context.ts";
+import {
+  afterCommit,
+  transactionWithFollowUp,
+  type FollowUpTx,
+} from "../db/transaction.ts";
 import { A2A_CONTENT_TYPE, StreamResponse } from "@a2a-js/sdk";
 import { postWithRetries, deliverWebhook } from "./webhook-delivery.ts";
 import { fireTrigger, type EventContext } from "./trigger-firing.ts";
@@ -163,17 +167,17 @@ export const retryDelayMs = (attempts: number): number =>
   Math.min(60 * 60 * 1000, 1000 * 2 ** Math.max(0, attempts - 1));
 
 const enqueueRows = async (
-  database: Executor,
+  transaction: FollowUpTx,
   rows: OutboxInsert[],
 ): Promise<OutboxRow[]> => {
   if (rows.length === 0) return [];
-  const inserted = await database
+  const inserted = await transaction
     .insert(outboxTable)
     .values(rows)
     .onConflictDoNothing()
     .returning();
   for (const row of inserted) {
-    afterCommit(() => scheduleOutboxAttempt(row.id, 0));
+    afterCommit(transaction, () => scheduleOutboxAttempt(row.id, 0));
   }
   return inserted;
 };
@@ -192,7 +196,7 @@ export const webhookEventKey = (payload: WebhookEventPayload): string => {
 };
 
 export const enqueueWebhookEvents = async (
-  database: Executor,
+  transaction: FollowUpTx,
   input: {
     orgId: string;
     workspaceId: string;
@@ -202,7 +206,7 @@ export const enqueueWebhookEvents = async (
 ): Promise<number> => {
   const { orgId, workspaceId, payload, timestamp } = input;
   const { event, data } = payload;
-  const webhooks = await database
+  const webhooks = await transaction
     .select()
     .from(webhookTable)
     .where(eq(webhookTable.workspaceId, workspaceId));
@@ -233,21 +237,21 @@ export const enqueueWebhookEvents = async (
       createdAt: now,
     });
   }
-  const inserted = await enqueueRows(database, rows);
+  const inserted = await enqueueRows(transaction, rows);
   return inserted.length;
 };
 
 export const enqueueA2aPushes = async (
-  database: Executor,
-  task: { id: string; chatId: string },
+  transaction: FollowUpTx,
+  task: { id: string; agentSessionId: string },
 ): Promise<OutboxRow[]> => {
-  const [chat] = await database
-    .select({ workspaceId: chatTable.workspaceId })
-    .from(chatTable)
-    .where(eq(chatTable.id, task.chatId))
+  const [agentSession] = await transaction
+    .select({ workspaceId: agentSessionTable.workspaceId })
+    .from(agentSessionTable)
+    .where(eq(agentSessionTable.id, task.agentSessionId))
     .limit(1);
-  if (!chat) return [];
-  const configs = await database
+  if (!agentSession) return [];
+  const configs = await transaction
     .select({
       id: a2aPushConfigTable.id,
       url: a2aPushConfigTable.url,
@@ -267,7 +271,7 @@ export const enqueueA2aPushes = async (
     id: nanoid(),
     kind: "a2a_push",
     key: a2aPushOutboxKey(task.id, config.id),
-    workspaceId: chat.workspaceId,
+    workspaceId: agentSession.workspaceId,
     payload: {
       taskId: task.id,
       configId: config.id,
@@ -281,7 +285,7 @@ export const enqueueA2aPushes = async (
   if (allRows.length === 0) return [];
   const activeKeys = new Set(
     (
-      await database
+      await transaction
         .select({ key: outboxTable.key })
         .from(outboxTable)
         .where(
@@ -297,7 +301,7 @@ export const enqueueA2aPushes = async (
     ).map(({ key }) => key),
   );
   const rows = allRows.filter((row) => !activeKeys.has(row.key));
-  return enqueueRows(database, rows);
+  return enqueueRows(transaction, rows);
 };
 
 const taskRowNow = async (taskId: string): Promise<TaskRow | undefined> => {
@@ -313,7 +317,9 @@ export const pushRecordedEnd = async (row: TaskRow): Promise<void> => {
   try {
     const recorded = row.state ? row : await taskRowNow(row.id);
     if (!recorded?.state) return;
-    await enqueueA2aPushes(db, recorded);
+    await transactionWithFollowUp(db, (transaction) =>
+      enqueueA2aPushes(transaction, recorded),
+    );
   } catch (error) {
     logger.error({ error, taskId: row.id }, "A2A push notification failed");
   }

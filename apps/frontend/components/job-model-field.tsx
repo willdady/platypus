@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Settings2, TriangleAlert } from "lucide-react";
+import { useUnsavedChangesGuard } from "@/components/unsaved-changes-guard";
+import { deepEqual } from "@/lib/deep-equal";
 import {
   jobSettingsSchema,
   type JobSettings,
@@ -58,7 +60,6 @@ export function JobModelField({
   label,
   name,
   description,
-  notice,
   value,
   settings,
   models,
@@ -67,12 +68,10 @@ export function JobModelField({
   onSettingsChange,
   error,
   disabled,
-  readOnly,
 }: {
   label: string;
   name: string;
   description: string;
-  notice?: ReactNode;
   value: string;
   settings: JobSettings | null;
   models: ModelConfigView[];
@@ -81,7 +80,6 @@ export function JobModelField({
   onSettingsChange: (settings: JobSettings | null) => void;
   error?: string | null;
   disabled?: boolean;
-  readOnly?: boolean;
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const entry = models.find((model) => model.id === value);
@@ -98,7 +96,7 @@ export function JobModelField({
         <Select
           value={value || NO_MODEL}
           onValueChange={(next) => onChange(next === NO_MODEL ? "" : next)}
-          disabled={disabled || readOnly}
+          disabled={disabled}
         >
           <SelectTrigger
             id={name}
@@ -126,7 +124,7 @@ export function JobModelField({
           type="button"
           variant="outline"
           onClick={() => setSettingsOpen(true)}
-          disabled={value === "" || (disabled && !readOnly)}
+          disabled={value === "" || disabled}
           aria-label={`${label} settings`}
         >
           <Settings2 />
@@ -136,17 +134,14 @@ export function JobModelField({
       <FieldDescription id={ids.descriptionId}>
         {stale && <TriangleAlert className="mr-1 inline size-3.5" />}
         {help}
-        {notice && <> {notice}</>}
       </FieldDescription>
       {error && <FieldError id={ids.errorId}>{error}</FieldError>}
       {settingsOpen && (
         <JobSettingsDialog
           title={`${label} settings`}
           modelId={value}
-          notice={notice}
           map={reasoningControlsFor(provider, entry)}
           settings={settings}
-          readOnly={readOnly}
           onSubmit={(next) => {
             onSettingsChange(next);
             setSettingsOpen(false);
@@ -161,24 +156,23 @@ export function JobModelField({
 function JobSettingsDialog({
   title,
   modelId,
-  notice,
   map,
   settings,
-  readOnly,
   onSubmit,
   onClose,
 }: {
   title: string;
   modelId: string;
-  notice?: ReactNode;
   map: ReturnType<typeof reasoningControlsFor>;
   settings: JobSettings | null;
-  readOnly?: boolean;
   onSubmit: (settings: JobSettings | null) => void;
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState(() => toDraft(settings));
   const [errors, setErrors] = useState<FormErrors>({});
+  const [initialDraft] = useState(() => toDraft(settings));
+  const isDirty = !deepEqual(toDraft(draft), initialDraft);
+  const confirmDiscard = useUnsavedChangesGuard(isDirty);
 
   const patch = (next: JobSettingsDraft) => {
     setDraft((prev) => ({ ...prev, ...next }));
@@ -199,13 +193,17 @@ function JobSettingsDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) confirmDiscard(onClose);
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             For {modelId}. Nothing is stored until you save the provider.
-            {notice && <> {notice}</>}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -224,25 +222,23 @@ function JobSettingsDialog({
                 map={map}
                 value={draft}
                 onChange={patch}
-                disabled={readOnly}
                 budgetError={errors.thinkingBudget}
               />
             </FieldSet>
           )}
           <FieldSet>
             <FieldLegend variant="label">Sampling</FieldLegend>
-            <SamplingControls
-              value={draft}
-              onChange={patch}
-              errors={errors}
-              disabled={readOnly}
-            />
+            <SamplingControls value={draft} onChange={patch} errors={errors} />
           </FieldSet>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {readOnly ? "Close" : "Cancel"}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => confirmDiscard(onClose)}
+            >
+              Cancel
             </Button>
-            {!readOnly && <Button type="submit">Save</Button>}
+            <Button type="submit">Save</Button>
           </DialogFooter>
         </form>
       </DialogContent>

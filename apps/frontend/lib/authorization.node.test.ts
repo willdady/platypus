@@ -3,6 +3,7 @@ import {
   type Actor,
   canAccessOrganization,
   canAccessWorkspace,
+  canChangeWorkspaceMemory,
   canConfigureSandbox,
   canConfigureWorkspaceResource,
   canCreateWorkspace,
@@ -10,7 +11,7 @@ import {
   canManageSharedResource,
   canManageWorkspaceDelegation,
   canOpenOrgSettings,
-  canSendChatMessages,
+  canSendAgentSessionMessages,
   isOperator,
   resolveActor,
 } from "./authorization";
@@ -70,7 +71,7 @@ describe("canManageSharedResource — attach/detach/Promote (ADR-0007)", () => {
 });
 
 describe("canConfigureWorkspaceResource — credential delegation (ADR-0006)", () => {
-  for (const type of ["provider", "mcp"] as const) {
+  for (const type of ["mcp"] as const) {
     it(`Operator always may configure a ${type}`, () => {
       expect(canConfigureWorkspaceResource("operator", type, false)).toBe(true);
     });
@@ -103,6 +104,13 @@ describe("canConfigureWorkspaceResource — credential delegation (ADR-0006)", (
   it("a Sandbox is never delegatable, even to its Workspace Owner", () => {
     expect(
       canConfigureWorkspaceResource("workspace-owner", "sandbox", true),
+    ).toBe(false);
+  });
+
+  it("only admits the MCP resource type (Providers are Organization-only)", () => {
+    expect(
+      // @ts-expect-error Providers are no longer a delegatable resource type.
+      canConfigureWorkspaceResource("workspace-owner", "provider", true),
     ).toBe(false);
   });
 
@@ -140,13 +148,24 @@ describe.each([
   });
 });
 
-describe("canSendChatMessages", () => {
+describe("canChangeWorkspaceMemory", () => {
+  it.each([
+    ["operator", true],
+    ["org-admin", true],
+    ["workspace-owner", true],
+    ["org-member", false],
+  ] as const)("%s: allowed=%s", (actor, allowed) => {
+    expect(canChangeWorkspaceMemory(actor)).toBe(allowed);
+  });
+});
+
+describe("canSendAgentSessionMessages", () => {
   it("the literal Workspace owner is allowed", () => {
-    expect(canSendChatMessages(true)).toBe(true);
+    expect(canSendAgentSessionMessages(true)).toBe(true);
   });
 
   it("a non-owner is refused, regardless of admin tier", () => {
-    expect(canSendChatMessages(false)).toBe(false);
+    expect(canSendAgentSessionMessages(false)).toBe(false);
   });
 });
 

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
+  Archive,
   Copy,
   EllipsisVertical,
   Pause,
@@ -60,20 +61,29 @@ export function RowActionsMenu({
   edit,
   actions = [],
   clone,
+  archive,
   toggle,
   remove,
   stopTriggerClick = false,
+  size = "icon",
 }: {
   name: string;
+  size?: "icon" | "icon-sm" | "icon-xs";
   shared?: boolean;
   edit?: LinkOrHandler;
   actions?: readonly RowAction[];
   clone?: { onSelect: () => void };
+  archive?: { onSelect: () => void; disabled?: boolean };
   toggle?: { enabled: boolean; onSelect: () => void; disabled?: boolean };
   remove?: { onSelect: () => void; label?: string; disabled?: boolean };
   stopTriggerClick?: boolean;
 }) {
-  if (!edit && !actions.length && !clone && !toggle && !remove) return null;
+  if (!edit && !actions.length && !clone && !archive && !toggle && !remove)
+    return null;
+  const beforeArchive = Boolean(edit || actions.length > 0 || clone);
+  const beforeRemove = Boolean(
+    edit || actions.length > 0 || clone || archive || toggle,
+  );
 
   return (
     <DropdownMenu>
@@ -81,7 +91,7 @@ export function RowActionsMenu({
         <Button
           className="text-muted-foreground"
           variant="ghost"
-          size="icon"
+          size={size}
           aria-label={`Actions for ${name}`}
           onClick={(e) => {
             e.preventDefault();
@@ -111,6 +121,17 @@ export function RowActionsMenu({
             <Copy /> Clone
           </DropdownMenuItem>
         )}
+        {archive && (
+          <>
+            {beforeArchive && <DropdownMenuSeparator />}
+            <DropdownMenuItem
+              disabled={archive.disabled}
+              onSelect={archive.onSelect}
+            >
+              <Archive /> Archive
+            </DropdownMenuItem>
+          </>
+        )}
         {toggle && (
           <DropdownMenuItem
             onSelect={toggle.onSelect}
@@ -129,9 +150,7 @@ export function RowActionsMenu({
         )}
         {remove && (
           <>
-            {(edit || actions.length > 0 || clone || toggle) && (
-              <DropdownMenuSeparator />
-            )}
+            {beforeRemove && <DropdownMenuSeparator />}
             <DropdownMenuItem
               variant={shared ? "default" : "destructive"}
               disabled={remove.disabled}

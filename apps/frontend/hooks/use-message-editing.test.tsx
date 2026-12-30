@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { FileUIPart, UIMessage } from "ai";
 import { useMessageEditing } from "./use-message-editing";
-import type { TurnMessage } from "./use-chat-turn";
-import { reportPdf, screenshotPng } from "@/test/chat-test-fixtures";
+import type { TurnMessage } from "./use-turn";
+import { reportPdf, screenshotPng } from "@/test/agent-session-test-fixtures";
 
 const transcript: UIMessage[] = [
   {
@@ -47,6 +47,24 @@ describe("useMessageEditing opening an edit", () => {
       messageId: "u1",
       text: "What does this say?",
       attachments: [reportPdf, screenshotPng],
+    });
+  });
+
+  it("opens an attachment-only message with no synthetic text", () => {
+    const { result } = harness([
+      {
+        id: "u1",
+        role: "user",
+        parts: [reportPdf, { type: "text", text: "Sent with attachments" }],
+      },
+    ]);
+
+    act(() => result.current.handleMessageEditStart("u1"));
+
+    expect(result.current.editing).toEqual({
+      messageId: "u1",
+      text: "",
+      attachments: [reportPdf],
     });
   });
 

@@ -65,16 +65,9 @@ describe("Organization Agent Routes", () => {
           modelIds: [{ id: "m1", passthroughFileTypes: [] }],
         },
         {
-          id: "ws-p",
-          name: "WS Provider",
-          organizationId: null,
-          workspaceId: "ws-1",
-        },
-        {
           id: "foreign-p",
           name: "Foreign Provider",
-          organizationId: null,
-          workspaceId: "ws-9",
+          organizationId: "org-2",
         },
       ],
       ...rows,
@@ -161,30 +154,55 @@ describe("Organization Agent Routes", () => {
       });
     });
 
-    it("blocks an update that references a workspace-private resource", async () => {
+    it("lets an Org Admin set Web search on a Shared Agent", async () => {
       mockSession();
       fake = world();
 
-      const res = await put("agent-1", { providerId: "ws-p" });
+      const res = await put("agent-1", { search: true });
 
-      expect(res.status).toBe(404);
-      expect(await res.json()).toEqual({
-        error:
-          "A shared agent may only reference other shared (organization-scoped) resources: WS Provider (provider)",
-      });
-      expect(find("agent-1")).toMatchObject({ name: "Shared Agent" });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ search: true });
+      expect(find("agent-1")).toMatchObject({ search: true });
     });
 
     it.each(["foreign-p", "no-such-provider"])(
-      "names %s only by id, so another org's Provider name does not leak",
+      "rejects a Shared Agent update that names unavailable Provider %s",
       async (providerId) => {
         mockSession();
         fake = world();
 
         const res = await put("agent-1", { providerId });
 
+        expect(res.status).toBe(400);
         expect(await res.json()).toEqual({
-          error: `A shared agent may only reference other shared (organization-scoped) resources: ${providerId} (provider)`,
+          error: "The Agent's Provider is not available in this Agent's scope.",
+        });
+        expect(find("agent-1")).toMatchObject({
+          name: "Shared Agent",
+          providerId: "p1",
+        });
+      },
+    );
+
+    it.each(["foreign-p", "no-such-provider"])(
+      "rejects a Shared Agent update that names unavailable Fallback Provider %s",
+      async (providerId) => {
+        mockSession();
+        fake = world();
+
+        const res = await put("agent-1", {
+          fallbackProviderId: providerId,
+          fallbackModelId: "m1",
+        });
+
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error:
+            "The Fallback model's Provider is not available in this Agent's scope.",
+        });
+        expect(find("agent-1")).toMatchObject({
+          name: "Shared Agent",
+          providerId: "p1",
         });
       },
     );
@@ -238,88 +256,6 @@ describe("Organization Agent Routes", () => {
 
       expect(res.status).toBe(403);
       expect(find("agent-1")).toMatchObject({ name: "Shared Agent" });
-    });
-  });
-
-  describe("DELETE /:agentId", () => {
-    const del = (id: string) =>
-      app.request(`${baseUrl}/${id}`, { method: "DELETE" });
-
-    it("deletes an unattached org agent, scrubs references and removes its avatar", async () => {
-      mockSession();
-      fake = world({
-        rows: {
-          agent: [
-            agentRow("agent-1", { avatarKey: "agents/agent-1/avatar-x.webp" }),
-            agentRow("parent", { subAgentIds: ["agent-1", "other"] }),
-          ],
-        },
-      });
-
-      const res = await del("agent-1");
-
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ message: "Agent deleted" });
-      expect(find("agent-1")).toBeUndefined();
-      expect(find("parent")?.subAgentIds).toEqual(["other"]);
-      expect(deleteAvatar).toHaveBeenCalledWith("agents/agent-1/avatar-x.webp");
-    });
-
-    it.each(["foreign", "ws-agent"])(
-      "returns 404 and keeps %s, which is not a Shared agent here",
-      async (id) => {
-        mockSession();
-        fake = world();
-
-        const res = await del(id);
-
-        expect(res.status).toBe(404);
-        expect(find(id)).toBeDefined();
-      },
-    );
-
-    it("returns 409 when the agent is attached to a workspace", async () => {
-      mockSession();
-      fake = world({
-        rows: {
-          attachment: [
-            {
-              id: "att-1",
-              workspaceId: "ws-1",
-              resourceType: "agent",
-              resourceId: "agent-1",
-            },
-          ],
-        },
-      });
-
-      const res = await del("agent-1");
-      expect(res.status).toBe(409);
-      expect(find("agent-1")).toBeDefined();
-    });
-
-    it("returns 409 when the agent is listed in a blueprint", async () => {
-      mockSession();
-      fake = world({
-        rows: {
-          blueprint_item: [
-            { id: "bpi-1", resourceType: "agent", resourceId: "agent-1" },
-          ],
-        },
-      });
-
-      const res = await del("agent-1");
-      expect(res.status).toBe(409);
-      expect(find("agent-1")).toBeDefined();
-    });
-
-    it("returns 403 for a non-admin", async () => {
-      mockSession();
-      fake = world({ role: "member" });
-
-      const res = await del("agent-1");
-      expect(res.status).toBe(403);
-      expect(find("agent-1")).toBeDefined();
     });
   });
 

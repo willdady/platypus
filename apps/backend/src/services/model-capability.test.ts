@@ -20,13 +20,11 @@ const provider = (over: Partial<ProviderRow>): ProviderRow =>
   makeProviderRow({
     id: "p1",
     name: "Test",
-    workspaceId: "ws-1",
     providerType: "OpenAI",
     apiKey: "sk",
     apiMode: "chat",
     searchSource: "native",
     modelIds: [{ id: "m", passthroughFileTypes: [] }],
-    taskModelId: "m",
     memoryExtractionModelId: "m",
     ...over,
   });

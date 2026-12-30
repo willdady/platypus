@@ -9,7 +9,7 @@ type MenuWidth = "narrow" | "wide";
 
 const columnWidthClass: Record<ColumnWidth, string> = {
   narrow: "lg:w-4/5 max-w-3xl",
-  wide: "lg:w-4/5 max-w-5xl",
+  wide: "lg:w-4/5 max-w-6xl",
 };
 
 const menuWidthClass: Record<MenuWidth, { width: string; offset: string }> = {

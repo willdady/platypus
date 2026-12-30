@@ -1,14 +1,8 @@
 ---
-status: accepted-pending-implementation
-implemented-by: "#2460"
+status: accepted
 ---
 
 # Follow-up work runs only after the outermost commit
-
-> **Not built yet.** Today `afterCommit` runs after commit only inside
-> `transactionWithExecutor`. Inside a nested `withExecutor` it runs before the
-> outer commit, and inside a plain `db.transaction` it runs at once. #2460
-> implements this decision.
 
 Webhook deliveries, A2A pushes and event Trigger firings are written to the
 outbox in the transaction that causes them, then attempted straight after

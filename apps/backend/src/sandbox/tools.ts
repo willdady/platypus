@@ -7,10 +7,8 @@ import { raceCancellation } from "./transport.ts";
 import { findEntry, TRANSFER_BOUND } from "./find-entry.ts";
 import { classifyFilePart } from "../services/file-classification.ts";
 import { fileTextForModel } from "../services/file-gate.ts";
-import {
-  reduceImageForModel,
-  imageRefusalSentence,
-} from "../services/image-reduction.ts";
+import { reduceImageForModel } from "../services/image-reduction.ts";
+import { imageRefusalSentence } from "../file-validation-error.ts";
 import {
   relativePathSchema,
   fsEditInputSchema,
@@ -60,7 +58,7 @@ export const createFsDownloadTool = (
   ctx: SandboxContext,
 ) =>
   tool({
-    description: `Offer a file from the sandbox to the user as a download button in the chat. This does not return the file's contents — use it for binary or large files the user wants to keep, up to ${TRANSFER_BOUND}. Returns the path and its size in bytes. ${WORKSPACE_PATH_RULE}`,
+    description: `Offer a file from the sandbox to the user as a download button in the session. This does not return the file's contents — use it for binary or large files the user wants to keep, up to ${TRANSFER_BOUND}. Returns the path and its size in bytes. ${WORKSPACE_PATH_RULE}`,
     inputSchema: z.object({
       path: relativePathSchema.describe(
         "Path of the file to offer, relative to the workspace root",
@@ -208,7 +206,7 @@ export const createSandboxTools = (
   fileReading: () => Promise<ModelFileReading>,
 ): Record<string, Tool> => ({
   shellExec: tool({
-    description: `Run a shell command in the sandbox. Each call starts a fresh shell — there is no persistent shell state between calls. Pass \`cwd\` (relative to the workspace root) to choose the working directory. \`timeoutMs\` ${SHELL_TIMEOUT_RULE}. Output is capped; check the \`truncated\` flag. ${WORKSPACE_PATH_RULE}`,
+    description: `Run a shell command in the sandbox. Commands may run in a plain POSIX \`sh\` rather than bash, where bash-only features such as \`$RANDOM\`, arrays and \`[[ ]]\` can fail or silently give wrong results. Run those with \`bash -c '…'\` if bash is installed. Each call starts a fresh shell — there is no persistent shell state between calls. Pass \`cwd\` (relative to the workspace root) to choose the working directory. \`timeoutMs\` ${SHELL_TIMEOUT_RULE}. Output is capped; check the \`truncated\` flag. ${WORKSPACE_PATH_RULE}`,
     inputSchema: shellExecInputSchema,
     execute: (input, options) =>
       underSignal(options, (callOptions) => {

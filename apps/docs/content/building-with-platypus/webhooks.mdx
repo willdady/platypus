@@ -20,8 +20,7 @@ Trigger run ending.
 
 You'll find Webhooks under **Workspace settings → Webhooks**. The Workspace
 Owner, an Org Admin or a Super Admin can create, edit and delete Webhooks and
-read or regenerate their signing secret. Boards and A2A endpoints are
-Owner-only.
+read or regenerate their signing secret.
 
 ## Subscribable events
 
@@ -30,7 +29,7 @@ A Webhook subscribes to one or more events. The available events are:
 | Event                    | Fires when                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `card.created`           | A card is added to a [Board](/building-with-platypus/boards).                                                |
-| `card.updated`           | A card's fields, column, or position change.                                                                 |
+| `card.updated`           | A card is saved or reordered, even if nothing changed. Not sent when a label is removed from the Board.      |
 | `card.moved`             | A card's column changes — fires alongside `card.updated`.                                                    |
 | `card.deleted`           | A card is deleted; not sent when its column or board is.                                                     |
 | `notification.created`   | An Agent posts a notification.                                                                               |
@@ -42,9 +41,10 @@ A Webhook subscribes to one or more events. The available events are:
 | `trigger_run.cancelled`  | A Trigger run ends `cancelled` — someone stopped it, the server shut down, or the Workspace was transferred. |
 | `trigger_run.suppressed` | The run-rate breaker drops a firing, so no Agent ran.                                                        |
 
-The form groups them under **Notifications**, **Cards** and **Trigger runs**.
-Every event starts selected on a new Webhook; turn off the ones you don't want.
-A Webhook needs at least one, so the last switch won't turn off.
+The form groups them under **Notifications**, **Cards** and **Trigger runs**,
+and shows each in plain words: `card.created` is **Card created**. Every event
+starts selected on a new Webhook; turn off the ones you don't want. A Webhook
+needs at least one, so the last switch won't turn off.
 
 Only two Notifications Platypus posts itself are silent: a Workspace transfer
 notice and a failed Trigger run's. Neither sends `notification.created`, so no
@@ -71,19 +71,20 @@ Go to **Workspace settings → Webhooks** and click **Add webhook**.
   so does a hostname that doesn't resolve yet.
 - **Enabled** — leave on to start delivering immediately.
 - **Events** — which events to subscribe to (all start selected).
-- **Custom Headers** — optional headers sent with every delivery (e.g. an
+- **Custom headers** — optional headers sent with every delivery (e.g. an
   `Authorization` header your endpoint expects). Click **Add header** for each
   one.
 
-### Save, then reopen to get the signing secret
+### Save and get the signing secret
 
-On save, Platypus generates a **signing secret** for the Webhook. Every delivery
-is signed with it so you can verify the request really came from Platypus — see
+On save, Platypus generates a **signing secret** for the Webhook and opens the
+new Webhook's page with the **Signing secret** field in view. Every delivery is
+signed with it so you can verify the request really came from Platypus — see
 [Verifying the signature](#verifying-the-signature).
 
-The create form does **not** show it. Saving returns you to the Webhooks list;
-open the Webhook again and the **Signing Secret** field appears, with buttons to
-reveal, copy, and **Regenerate** it.
+The secret starts masked. Use the field's buttons to reveal or copy it, or
+**Regenerate** it. The field stays on the Webhook's page, so you can come back
+to it whenever you need.
 
 **Regenerate** invalidates the current secret immediately, so a receiver still
 verifying with the old one rejects every delivery until you update it.
@@ -164,10 +165,10 @@ the full notification record:
 }
 ```
 
-`source` says where the Agent posted it from: `{ "kind": "chat", "chatId": … }`
-for a Chat, `{ "kind": "triggerRun", "triggerRunId": … }` for a Trigger run, or
+`source` says where the Agent posted it from: `{ "kind": "session", "agentSessionId": … }`
+for a Session, `{ "kind": "triggerRun", "triggerRunId": … }` for a Trigger run, or
 `null`. It is `null` for a notification posted outside either, such as a token
-expiry notice, and for one whose Chat has since been deleted or whose run has
+expiry notice, and for one whose Session has since been deleted or whose run has
 been pruned. Editing a notification never changes it.
 
 `notification.updated` carries the same record, as it stands after the edit:
@@ -231,8 +232,8 @@ actually changed, e.g. `["body"]` for a body edit or `["columnId"]` for a
 cross-column move. It's a value comparison, not a report of which fields the
 update submitted: resending a field with the same value (an Agent that echoes
 the whole card back) doesn't add it to `changedFields`, and re-ordering
-`labelIds` or `assignees` without changing the set doesn't either. A pure
-reorder within a column emits `card.updated` with `changedFields: []`.
+`labelIds` or `assignees` without changing the set doesn't either. A reorder
+within a column, or a save that changed nothing, sends `changedFields: []`.
 
 ```json
 {
@@ -357,7 +358,7 @@ use:
     "status": "failed",
     "startedAt": "2026-06-26T09:30:00.000Z",
     "completedAt": "2026-06-26T09:41:00.000Z",
-    "errorMessage": "Run 'Qm7tR2xLp9wN4vB8dYsK1' exceeded per-step timeout of 600000ms",
+    "errorMessage": "Run exceeded per-step timeout of 600000ms",
     "triggerId": "Tz4nW8sVdB1kx6Ym2Qp9L",
     "triggerName": "Triage new cards",
     "triggerType": "event",
@@ -483,7 +484,7 @@ When the server is stopped cleanly, it cancels the runs it is holding, so they
 end `cancelled`. A `trigger_run.cancelled` event that isn't delivered before the
 process exits is sent once the server is back. A run that was still going when
 the server crashed is failed by the
-recovery sweep — within about two minutes when its linked Chat stops
+recovery sweep — within about two minutes when its linked Session stops
 sending its heartbeat, otherwise once it is a little older than the run timeout — with an
 `errorMessage` saying the server restarted, and sends `trigger_run.failed` then — not
 when the server comes back up. A run whose Trigger is deleted while it is
@@ -494,9 +495,9 @@ running sends nothing.
   transaction, so a server restart doesn't lose it or the failed-run
   Notification: the recovery sweep delivers anything still owed once the server
   is back. Delivery is retried with backoff for up to 24 hours; after that it is
-  recorded as dropped and never sent. An Inbound caller can still [poll the
-  run](/building-with-platypus/triggers#check-on-a-run) with its token until it
-  is pruned from run history.
+  dropped, with a line in the server log, and never sent. An Inbound caller can
+  still [poll the run](/building-with-platypus/triggers#check-on-a-run) with its
+  token until it is pruned from run history.
 </Callout>
 
 ## Headers
@@ -509,7 +510,7 @@ Every delivery includes:
 | `X-Webhook-Signature` | HMAC-SHA256 of the raw request body, hex-encoded.        |
 | `X-Webhook-Timestamp` | ISO 8601 timestamp, identical to the body's `timestamp`. |
 
-Any **Custom Headers** you configured on the Webhook are sent alongside these.
+Any **Custom headers** you configured on the Webhook are sent alongside these.
 Don't add a custom header named `Content-Type`, `X-Webhook-Signature` or
 `X-Webhook-Timestamp`, in any capitalisation: it replaces or corrupts the value
 Platypus sends, and signature checks fail.
@@ -557,7 +558,7 @@ const ok = verify(rawBody, req.headers["x-webhook-signature"], signingSecret);
   after **10 seconds**.
 - On failure (non-2xx, timeout, or connection error) Platypus retries with
   exponential backoff. A delivery has a **maximum age of 24 hours**; once it
-  passes that age it is marked dropped and logged, and never sent.
+  passes that age it is dropped, with a line in the server log, and never sent.
 - Every attempt sends the same **body, `timestamp` and signature**, so receivers
   can deduplicate retries.
 - Delivery always uses the Webhook's **current** URL, signing secret and custom

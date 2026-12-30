@@ -32,7 +32,6 @@ function artifact(over: Record<string, unknown> = {}) {
   return {
     id: "a1",
     workspaceId: "ws1",
-    sourceChatId: "chat-1",
     title: "Release notes",
     type: "markdown",
     language: null,
@@ -72,37 +71,27 @@ describe("ArtifactsList", () => {
     );
   });
 
-  it("shows Created by linking to the available Agent", () => {
+  it("names the creating Agent as plain text", () => {
     mockScopedSWR(
       {
-        "/artifacts": list([artifact({ createdByAgentId: "agent-1" })]),
-        "/agents": [{ id: "agent-1", name: "Helper" }],
+        "/artifacts": list([
+          artifact({
+            createdByAgentId: "agent-1",
+            createdByAgentName: "Helper",
+          }),
+        ]),
       },
       { strict: true },
     );
     renderArtifacts();
 
-    expect(screen.getByText(/Created by/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Helper" })).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/agents/agent-1",
-    );
+    expect(screen.getByText("Created by Helper")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Helper/ }),
+    ).not.toBeInTheDocument();
   });
 
-  it("shows no Created by when the Agent is unavailable in this Workspace", () => {
-    mockScopedSWR(
-      {
-        "/artifacts": list([artifact({ createdByAgentId: "agent-gone" })]),
-        "/agents": [],
-      },
-      { strict: true },
-    );
-    renderArtifacts();
-
-    expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
-  });
-
-  it("shows no Created by when the Artifact has no creator", () => {
+  it("shows no Created by when the Artifact has no creator, keeping its line box", () => {
     mockScopedSWR(
       { "/artifacts": list([artifact({ createdByAgentId: null })]) },
       { strict: true },
@@ -110,6 +99,24 @@ describe("ArtifactsList", () => {
     renderArtifacts();
 
     expect(screen.queryByText(/Created by/)).not.toBeInTheDocument();
+    /* eslint-disable testing-library/no-node-access */
+    expect(
+      screen
+        .getByRole("group", { name: "Release notes" })
+        .querySelector(".mt-1.h-4"),
+    ).not.toBeNull();
+    /* eslint-enable testing-library/no-node-access */
+  });
+
+  it("reserves the creator line in the loading skeleton", () => {
+    mockScopedSWR({ "/artifacts": { isLoading: true } }, { strict: true });
+    renderArtifacts();
+
+    const loading = screen.getByRole("status", { name: "Loading artifacts" });
+    /* eslint-disable testing-library/no-node-access */
+    expect(loading.querySelectorAll(".mt-1.h-4")).toHaveLength(4);
+    expect(loading.querySelectorAll(".h-badge.rounded-full")).toHaveLength(4);
+    /* eslint-enable testing-library/no-node-access */
   });
 
   it("explains how Artifacts get made when there are none", () => {
@@ -144,6 +151,22 @@ describe("ArtifactsList", () => {
 
     expect(
       screen.queryByRole("button", { name: "Upload" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("explains the read-only empty state without pointing at Upload", () => {
+    authState.ownsWorkspace = false;
+    mockScopedSWR({ "/artifacts": list([]) }, { strict: true });
+    renderArtifacts();
+
+    expect(
+      screen.queryByRole("button", { name: "Upload" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/only the Workspace Owner can upload one/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/use Upload to bring in a text file/),
     ).not.toBeInTheDocument();
   });
 
@@ -208,8 +231,8 @@ describe("ArtifactsList", () => {
   it("pages through the route and keeps the page in the URL", async () => {
     mockScopedSWR(
       {
-        "offset=20": list([artifact({ id: "a21", title: "Second page" })], 21),
-        "/artifacts": list([artifact()], 21),
+        "offset=12": list([artifact({ id: "a13", title: "Second page" })], 13),
+        "/artifacts": list([artifact()], 13),
       },
       { strict: true },
     );
@@ -225,8 +248,8 @@ describe("ArtifactsList", () => {
     window.history.replaceState(null, "", "?artifactsPage=9");
     mockScopedSWR(
       {
-        "offset=20": list([artifact({ id: "a21", title: "Second page" })], 21),
-        "/artifacts": list([artifact()], 21),
+        "offset=12": list([artifact({ id: "a13", title: "Second page" })], 13),
+        "/artifacts": list([artifact()], 13),
       },
       { strict: true },
     );
@@ -234,6 +257,21 @@ describe("ArtifactsList", () => {
 
     expect(await screen.findByText("Second page")).toBeInTheDocument();
     expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+  });
+
+  it("falls back a page when the last one empties while the page before still caches the old total", async () => {
+    window.history.replaceState(null, "", "?artifactsPage=2");
+    mockScopedSWR(
+      {
+        "offset=12": list([], 12),
+        "offset=0": list([artifact()], 13),
+      },
+      { strict: true },
+    );
+    renderArtifacts();
+
+    expect(await screen.findByText("Release notes")).toBeInTheDocument();
+    expect(window.location.search).toBe("");
   });
 
   it("offers no Rename or Delete to a member who does not own the workspace", async () => {
@@ -254,9 +292,14 @@ describe("ArtifactsList", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers the source Chat only while that Chat still exists", async () => {
+  it("links to the source Session from the menu, for a member too", async () => {
+    authState.ownsWorkspace = false;
     mockScopedSWR(
-      { "/artifacts": list([artifact({ sourceChatId: null })]) },
+      {
+        "/artifacts": list([
+          artifact({ sourceAgentSessionId: "agent-session-1" }),
+        ]),
+      },
       { strict: true },
     );
     renderArtifacts();
@@ -264,19 +307,22 @@ describe("ArtifactsList", () => {
     await openRowMenu("Release notes");
 
     expect(
-      screen.queryByRole("menuitem", { name: "Open source Chat" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("menuitem", { name: "Open session" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/sessions/agent-session-1");
   });
 
-  it("opens the source Chat from the menu", async () => {
-    mockScopedSWR({ "/artifacts": list([artifact()]) }, { strict: true });
+  it("offers no Open session for an Artifact with no source Session", async () => {
+    mockScopedSWR(
+      { "/artifacts": list([artifact({ sourceAgentSessionId: null })]) },
+      { strict: true },
+    );
     renderArtifacts();
 
     await openRowMenu("Release notes");
 
     expect(
-      screen.getByRole("menuitem", { name: "Open source Chat" }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1/chat/chat-1");
+      screen.queryByRole("menuitem", { name: "Open session" }),
+    ).not.toBeInTheDocument();
   });
 
   it("renames through a dialog that saves the new title", async () => {

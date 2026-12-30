@@ -3,7 +3,6 @@ import { render, screen } from "@testing-library/react";
 import { Header } from "@/components/header";
 
 vi.mock("@/components/user-menu", () => ({ UserMenu: () => null }));
-vi.mock("@/components/mode-toggle", () => ({ ModeToggle: () => null }));
 vi.mock("@/components/notifications-dropdown", () => ({
   NotificationsDropdown: () => null,
 }));

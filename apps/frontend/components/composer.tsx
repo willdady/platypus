@@ -1,16 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import type {
   AriaAttributes,
   ChangeEvent,
-  ComponentProps,
   KeyboardEvent,
   ReactNode,
   RefObject,
 } from "react";
 import type { FileUIPart, ChatStatus } from "ai";
-import type { Agent, Provider } from "@platypus/schemas";
 import {
   PromptInput,
   PromptInputActionAddAttachments,
@@ -25,8 +22,8 @@ import {
   PromptInputSpeechButton,
   PromptInputTextarea,
   PromptInputTools,
-  usePromptInputAttachments,
   type PromptInputMessage,
+  type PromptInputRestore,
 } from "./ai-elements/prompt-input";
 import {
   Tooltip,
@@ -34,23 +31,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { FileCompatibilityWarning } from "./file-compatibility-warning";
-import { SelectionSubstitutedNotice } from "./selection-substituted-notice";
-import type { SelectionSubstitution } from "@/lib/restore-selection";
-import { ModelSelectorDialog } from "./model-selector-dialog";
-import type { Serialized } from "@/lib/api-write";
-
-// why: bundled to reach ModelSelectorDialog, not threaded through every surface
-export type ModelPickerConfig = {
-  agents: Serialized<Agent>[];
-  providers: Serialized<Provider>[];
-  agentId: string;
-  modelId: string;
-  providerId: string;
-  isResolved: boolean;
-  onModelChange: (value: string) => void;
-  maxOutputTokens?: number;
-  substitution?: SelectionSubstitution;
-};
 
 // why: ARIA travels as one bag, so the picker's set can't drift from a list here
 export type ComposerTextareaProps = {
@@ -60,6 +40,7 @@ export type ComposerTextareaProps = {
   onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
   placeholder?: string;
   status?: ChatStatus;
+  replyInFlight?: boolean;
   disabled?: boolean;
   className?: string;
   autoFocus?: boolean;
@@ -69,11 +50,15 @@ export type ComposerTextareaProps = {
 type ComposerProps = {
   // why: a rejected promise keeps the attachments, so the user can retry
   onSubmit: (message: PromptInputMessage) => void | Promise<void>;
+  onQueue?: (message: PromptInputMessage) => void | Promise<void>;
+  onSteer?: (message: PromptInputMessage) => void | Promise<void>;
+  incomingRestore?: PromptInputRestore | null;
+  onAttachmentsChange?: (count: number) => void;
   canUploadToSandbox?: boolean;
   passthroughFileTypes: string[];
   maxExtractedTextChars?: number;
-  modelSelection: ModelPickerConfig;
   textarea: ComposerTextareaProps;
+  label?: string;
   onTranscriptionChange: (text: string) => void;
   className?: string;
   initialAttachments?: FileUIPart[];
@@ -81,16 +66,22 @@ type ComposerProps = {
   tools?: ReactNode;
   notice?: ReactNode;
   footerContent?: ReactNode;
+  queue?: ReactNode;
+  steer?: ReactNode;
   submit: ReactNode;
 };
 
 export function Composer({
   onSubmit,
+  onQueue,
+  onSteer,
+  incomingRestore,
+  onAttachmentsChange,
   canUploadToSandbox,
   passthroughFileTypes,
   maxExtractedTextChars,
-  modelSelection,
   textarea,
+  label = "Message",
   onTranscriptionChange,
   className,
   initialAttachments,
@@ -98,23 +89,26 @@ export function Composer({
   tools,
   notice,
   footerContent,
+  queue,
+  steer,
   submit,
 }: ComposerProps) {
-  // why: one open state per surface, or both dialogs open at once
-  const [isModelSelectorOpen, setIsModelSelectorOpen] = useState(false);
   const { ref: textareaRef, ...textareaProps } = textarea;
 
   return (
     <PromptInput
       className={className}
       onSubmit={onSubmit}
+      onQueue={onQueue}
+      onSteer={onSteer}
+      incomingRestore={incomingRestore}
+      onAttachmentsChange={onAttachmentsChange}
       initialAttachments={initialAttachments}
       globalDrop={globalDrop}
     >
       <PromptInputAttachments className="w-full">
         {(attachment) => <PromptInputAttachment data={attachment} />}
       </PromptInputAttachments>
-      <SelectionSubstitutedNotice substitution={modelSelection.substitution} />
       <FileCompatibilityWarning
         passthroughFileTypes={passthroughFileTypes}
         canUploadToSandbox={canUploadToSandbox}
@@ -126,7 +120,7 @@ export function Composer({
           ref={textareaRef}
           {...textareaProps}
           // why: after the spread, so a surface can't take the name
-          aria-label="Message"
+          aria-label={label}
         />
       </PromptInputBody>
       <PromptInputFooter className="flex-wrap">
@@ -153,45 +147,15 @@ export function Composer({
             </TooltipTrigger>
             <TooltipContent>Microphone</TooltipContent>
           </Tooltip>
-          <ComposerModelSelector
-            agents={modelSelection.agents}
-            providers={modelSelection.providers}
-            agentId={modelSelection.agentId}
-            modelId={modelSelection.modelId}
-            providerId={modelSelection.providerId}
-            isResolved={modelSelection.isResolved}
-            isOpen={isModelSelectorOpen}
-            onOpenChange={setIsModelSelectorOpen}
-            // why: take the close focus, or mobile flaps the keyboard twice
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              textareaRef.current?.focus();
-            }}
-            onModelChange={modelSelection.onModelChange}
-            maxOutputTokens={modelSelection.maxOutputTokens}
-          />
           {tools}
         </PromptInputTools>
         {footerContent}
-        {submit}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {steer}
+          {queue}
+          {submit}
+        </div>
       </PromptInputFooter>
     </PromptInput>
-  );
-}
-
-// why: lock the picker while a Sandbox upload is held; another Agent may not allow it
-function ComposerModelSelector(
-  props: Omit<ComponentProps<typeof ModelSelectorDialog>, "lockedReason">,
-) {
-  const { sandboxFiles } = usePromptInputAttachments();
-  return (
-    <ModelSelectorDialog
-      {...props}
-      lockedReason={
-        sandboxFiles.length > 0
-          ? "Remove Sandbox uploads to switch Agent"
-          : undefined
-      }
-    />
   );
 }

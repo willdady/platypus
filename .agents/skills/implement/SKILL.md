@@ -12,4 +12,4 @@ Run typechecking regularly, single test files regularly, and the full test suite
 
 Once done, commit your work to the current branch, staging each path by name. Scratch files go in `$TMPDIR`, never the repo.
 
-Then call the Skill tool with "code-review", fixed point `$(git merge-base origin/main HEAD)`. Commit its fixes as follow-up commits.
+Then call the Skill tool with "code-review", fixed point `$(git merge-base origin/<target> HEAD)`, where `<target>` is the branch this work will merge into: the open PR's base, else the integration branch you started from, else `main`. Commit its fixes as follow-up commits.

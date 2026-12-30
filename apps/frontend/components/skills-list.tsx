@@ -30,11 +30,7 @@ import {
 } from "@/components/list-pagination";
 import { ListToolbar } from "@/components/list-toolbar";
 import { RowActionsMenu } from "@/components/row-actions-menu";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { CountTooltip } from "@/components/count-tooltip";
 import {
   ArrowUpFromLine,
   Bot,
@@ -109,30 +105,19 @@ function SkillAgentsIndicator({
   return (
     <div className="mt-1 flex h-4 items-center text-xs text-muted-foreground">
       {unavailable ? null : agents.length > 0 ? (
-        <Tooltip>
-          <TooltipTrigger
-            className="flex items-center gap-1 cursor-default whitespace-nowrap"
-            onClick={(e) => e.preventDefault()}
-          >
-            <Bot className="size-3" />
-            {agents.length} agent{agents.length !== 1 && "s"}
-          </TooltipTrigger>
-          <TooltipContent>
-            <ul className="text-left">
-              {agents.map((agent) => (
-                <li key={agent.id}>{agent.name}</li>
-              ))}
-            </ul>
-          </TooltipContent>
-        </Tooltip>
+        <CountTooltip
+          icon={<Bot className="size-3" />}
+          noun="agent"
+          names={agents.map((agent) => agent.name)}
+        />
       ) : (
         <span
           className="flex min-w-0 items-center gap-1 cursor-default text-warning-foreground"
-          title="WARNING: Skill not associated with any agents."
+          title="Warning: Skill not associated with any agents."
         >
           <TriangleAlert className="size-3 shrink-0" />
           <span className="truncate">
-            <strong>WARNING:</strong> Skill not associated with any agents.
+            <strong>Warning:</strong> Skill not associated with any agents.
           </span>
         </span>
       )}
@@ -156,12 +141,9 @@ export function SkillCardsSkeleton({
       cards={cards}
       singleColumn={singleColumn}
       extra={
-        <>
-          {(agentLine || sharingLines) && (
-            <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-24" />
-          )}
-          {sharingLines && <div className="mt-1 h-4" />}
-        </>
+        (agentLine || sharingLines) && (
+          <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-24" />
+        )
       }
     />
   );
@@ -476,7 +458,12 @@ export function SkillsList({
         menu={renderMenu}
         wrap={(skill, card) =>
           isSharedInWorkspace(skill) ? (
-            card()
+            card({
+              className:
+                !agentsUnavailable && getAgentsForSkill(skill.id).length === 0
+                  ? "border-warning"
+                  : undefined,
+            })
           ) : (
             <AttachmentCount
               orgId={!workspaceId && canManageOrg ? orgId : null}

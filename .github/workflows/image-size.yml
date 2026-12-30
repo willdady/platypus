@@ -1,0 +1,50 @@
+name: Image size
+
+# Builds both Docker images and fails if one outgrows the limit in
+# scripts/check-image-size.sh. The images have twice doubled in size unnoticed.
+# Runs when something that decides what ships changes, and before every release.
+on:
+  pull_request:
+    branches: [main, feature/v5.0]
+    paths: &paths
+      - "**/Dockerfile"
+      - "**/.dockerignore"
+      - "**/package.json"
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .npmrc
+      - patches/**
+      - turbo.json
+      - apps/frontend/next.config.ts
+      - apps/backend/docker-entrypoint.sh
+      - apps/backend/scripts/trace-runtime.ts
+      - scripts/check-image-size.sh
+      - .github/workflows/image-size.yml
+  push:
+    branches: [main, feature/v5.0]
+    paths: *paths
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    name: ${{ matrix.image }} (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [frontend, backend]
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Build the image and check its size
+        run: scripts/check-image-size.sh ${{ matrix.image }}

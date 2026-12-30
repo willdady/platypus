@@ -180,7 +180,7 @@ export const ReasoningContent = memo(
     return (
       <CollapsibleContent
         className={cn(
-          // why: pl-8 lines the body up with the chat text past the 24px icon slot
+          // why: pl-8 lines the body up with the message text past the 24px icon slot
           "mt-4 pl-8 text-sm",
           "data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2 text-muted-foreground outline-none data-[state=closed]:animate-out data-[state=open]:animate-in",
           className,

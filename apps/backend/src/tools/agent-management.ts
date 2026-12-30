@@ -8,13 +8,19 @@ import {
   agentBaseSchema,
 } from "@platypus/schemas";
 import {
+  archiveAgent as archiveAgentRow,
   createAgent as createAgentRow,
   updateAgent as updateAgentRow,
-  deleteAgent as deleteAgentRow,
 } from "../services/agent.ts";
 import type { ScopeContext } from "../scope.ts";
 import { buildResourceUrl } from "../utils/resource-url.ts";
 import { asToolResult } from "./tool-result.ts";
+import {
+  createGetAgentTool,
+  createListAgentsTool,
+  createListModelProvidersTool,
+  createListToolSetsTool,
+} from "./agent-discovery.ts";
 
 const agentFields = agentBaseSchema.shape;
 
@@ -32,6 +38,9 @@ const DESCRIPTION_DESCRIPTION =
   "What the agent does, what input it expects, and what it returns.";
 
 const DESCRIPTION_LIMIT = `${AGENT_DESCRIPTION_MIN_LENGTH} to ${AGENT_DESCRIPTION_MAX_LENGTH} characters`;
+
+const SEARCH_DESCRIPTION =
+  "Whether the agent can search the web, using the Provider's Web search setting. Off by default.";
 
 export function createAgentManagementTools(
   workspaceId: string,
@@ -70,12 +79,10 @@ export function createAgentManagementTools(
       thinkingBudget: agentFields.thinkingBudget.describe(
         "Most reasoning tokens per reply, where the model's Reasoning map names a budget field; null to clear",
       ),
+      search: agentFields.search.describe(SEARCH_DESCRIPTION),
       toolSetIds: agentFields.toolSetIds.describe("Tool set IDs to assign"),
       skillIds: agentFields.skillIds.describe("Skill IDs to assign"),
       subAgentIds: agentFields.subAgentIds.describe("Sub-agent IDs to assign"),
-      inputPlaceholder: agentFields.inputPlaceholder.describe(
-        "Placeholder text for chat input",
-      ),
     }),
     execute: async (data) => {
       const result = await createAgentRow(ctx, data);
@@ -126,12 +133,13 @@ export function createAgentManagementTools(
       thinkingBudget: agentFields.thinkingBudget.describe(
         "Most reasoning tokens per reply, where the model's Reasoning map names a budget field; null to clear",
       ),
+      search: agentFields.search
+        .unwrap()
+        .optional()
+        .describe(SEARCH_DESCRIPTION),
       toolSetIds: agentFields.toolSetIds.describe("Tool set IDs to assign"),
       skillIds: agentFields.skillIds.describe("Skill IDs to assign"),
       subAgentIds: agentFields.subAgentIds.describe("Sub-agent IDs to assign"),
-      inputPlaceholder: agentFields.inputPlaceholder.describe(
-        "Placeholder text for chat input",
-      ),
     }),
     execute: async ({ agentId, label: _label, ...data }) =>
       asToolResult(async () => {
@@ -149,22 +157,27 @@ export function createAgentManagementTools(
       }),
   });
 
-  const deleteAgent = tool({
-    description: "Delete an agent by ID. Also cleans up the agent's avatar.",
+  const archiveAgent = tool({
+    description:
+      "Archive an agent by ID. Its Sessions are kept, and the Workspace Owner can restore it later.",
     inputSchema: z.object({
-      agentId: z.string().describe("The ID of the agent to delete"),
+      agentId: z.string().describe("The ID of the agent to archive"),
       label: z.string().describe("The agent name (for display purposes)"),
     }),
     execute: async ({ agentId }) =>
       asToolResult(async () => {
-        await deleteAgentRow(scope, agentId);
+        await archiveAgentRow(scope, agentId);
         return { success: true };
       }),
   });
 
   return {
+    listToolSets: createListToolSetsTool(ctx),
+    listModelProviders: createListModelProvidersTool(ctx),
+    listAgents: createListAgentsTool(ctx),
+    getAgent: createGetAgentTool(ctx, frontendUrl),
     createAgent,
     updateAgent,
-    deleteAgent,
+    archiveAgent,
   };
 }

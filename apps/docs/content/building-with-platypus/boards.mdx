@@ -105,7 +105,10 @@ Click a card, or press Enter on it, to open its detail dialog, where you can edi
   description supports Markdown.
 - **Column** (shown when the Board has more than one), **Labels** (shown when
   the Board has labels), and **Priority** (None, Low, Medium, High, Urgent).
-- **Due Date** and a single **Assignee** — yourself or an Agent.
+- **Due date** and a single **Assignee** — yourself or an Agent. An assignee who
+  has since left the Organization, or an Agent since archived or detached, stays
+  assigned until you pick someone else; one that has been deleted shows as
+  **Unknown**.
 - **Comments** — a discussion on the card (also Markdown).
 
 Changes to the card's fields apply only when you click **Save**; comments post
@@ -120,9 +123,8 @@ from a card someone else moved, which stays where they put it unless you pick a
 The dialog also offers **Copy link to card** and **Copy card as Markdown**.
 
 You can edit or delete only your own comments, unless you are an Org Admin or a
-Super Admin.
-That includes comments an Agent wrote: the **Delete** button is there, but the
-request is refused.
+Super Admin. That includes comments an Agent wrote: the **Edit** and **Delete**
+buttons are there, but the request is refused.
 
 Below the comments, **History** lists how the card got here — newest first. It
 starts collapsed; click it to open. On a phone, **Details**, **Comments** and
@@ -137,38 +139,39 @@ starts collapsed; click it to open. On a phone, **Details**, **Comments** and
 ## Agents and Boards
 
 Grant an Agent the **Kanban Cards** tool set (in the [Agent form](/building-with-platypus/agents)'s
-**Tools** card, under _Kanban_) and it can operate Boards directly. The tool
+**Tools** card, in the Add tools dialog under _Kanban_) and it can operate Boards directly. The tool
 set lets an Agent:
 
 - **list Boards** and **read a Board's state** (columns and card summaries),
 - **list Agents** it can assign cards to,
 - **read, create, and update cards** — title, description, labels, priority, due
   date, and assignee,
-- **move cards** between and within columns, **copy** and **delete** cards, and
-  **bulk-edit** up to 30 cards at once,
+- **move cards** between and within columns and **copy** them,
+- **delete** or **bulk-edit** up to 30 cards at once,
 - **read, add, edit, and delete comments** on a card.
 
 <Callout type="info">
   An Agent is held to the same rules as a person editing the card. It can only
-  assign someone who can work in this Workspace: a member of the Organization,
-  or an Agent available here. A due date must be an ISO 8601 date (`2026-12-10`)
-  or datetime (`2026-12-10T09:00:00.000Z`); `null` clears it. A card created or
-  edited with a label the Board doesn't have is refused, and one unknown label
-  fails a whole bulk edit. Tell the Agent to read the Board's labels first and
-  use their ids, rather than inventing one. Comments are the exception the other
-  way: you can edit or delete only your own comments, but an Agent can edit or
-  delete any comment on a card, yours included.
+  assign a member of the Organization, a Super Admin, or an Agent available
+  here. A due date must be an ISO 8601 date (`2026-12-10`) or datetime
+  (`2026-12-10T09:00:00.000Z`); `null` clears it. A card created or edited with
+  a label the Board doesn't have is refused, and one unknown label fails a whole
+  bulk edit. Tell the Agent to read the Board's labels first and use their ids,
+  rather than inventing one. Comments are the exception the other way: you can
+  edit or delete only your own comments, but an Agent can edit or delete any
+  comment on a card, yours included.
 </Callout>
 
 The Board's own structure is a separate grant. **Kanban Boards**, in the same
 _Kanban_ category, lets an Agent **create, rename, relabel and delete Boards**,
-and **add, rename, reorder and delete columns**. Grant it only to an Agent whose
-job is to set Boards up: deleting a Board or a column deletes every card in it.
+and **add, rename, reorder and delete columns** — reordering takes every column
+on the Board, in its new order. Grant it only to an Agent whose job is to set
+Boards up: deleting a Board or a column deletes every card in it.
 The Agent has to name the Board exactly to delete it, which stops a misread id,
 not a model that decided the Board should go.
 
 This is what makes Boards a two-way surface: you arrange the work, and an Agent
-— in a Chat or on a schedule via a [Trigger](/building-with-platypus/triggers) —
+— in a Session or on a schedule via a [Trigger](/building-with-platypus/triggers) —
 can keep it moving. Board activity (cards created, moved, updated, or deleted)
 can in turn fire **Event** Triggers, so a change on a Board can kick off another
 Agent run. Deleting a whole Board is not card activity: its cards fire

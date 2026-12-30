@@ -4,6 +4,7 @@ import {
   jobCallSettings,
   jobMaxOutputTokens,
   resolveReasoning,
+  thinkingOffCallSettings,
 } from "./reasoning.ts";
 import { makeProviderRow } from "./provider-row.test-fixtures.ts";
 import type { ProviderRow } from "./provider-write.ts";
@@ -385,5 +386,66 @@ describe("jobMaxOutputTokens", () => {
     ],
   ] as const)("keeps the cap for %s", (_, provider, settings) => {
     expect(jobMaxOutputTokens(provider, qwen, settings, 2048)).toBe(2048);
+  });
+});
+
+describe("thinkingOffCallSettings", () => {
+  const qwen = "qwen3" as ConcreteModelId;
+  const compat = makeProviderRow({
+    name: "local",
+    modelIds: [{ id: qwen, passthroughFileTypes: [], reasoning: QWEN }],
+  });
+
+  const withSampling = (reasoningThinking: boolean | null | undefined) => ({
+    reasoningThinking,
+    reasoningEffort: "high" as const,
+    thinkingBudget: 512,
+    temperature: 0.9,
+  });
+
+  it.each([undefined, null, true])(
+    "sends nothing when the Agent's Thinking is %s",
+    (reasoningThinking) => {
+      expect(
+        thinkingOffCallSettings(compat, qwen, withSampling(reasoningThinking)),
+      ).toEqual({});
+    },
+  );
+
+  it("sends only the map's Thinking-off fragment, dropping effort, budget and sampling", () => {
+    expect(thinkingOffCallSettings(compat, qwen, withSampling(false))).toEqual({
+      providerOptions: {
+        local: {
+          chat_template_kwargs: {
+            preserve_thinking: true,
+            enable_thinking: false,
+          },
+        },
+      },
+    });
+  });
+
+  it("sends the SDK's reasoning off for a native Provider", () => {
+    const native = makeProviderRow({
+      name: "OpenAI",
+      providerType: "OpenAI",
+      apiMode: "responses",
+    });
+    expect(
+      thinkingOffCallSettings(native, qwen, { reasoningThinking: false }),
+    ).toEqual({ reasoning: "none" });
+  });
+
+  it("sends OpenRouter reasoning off as its reasoning effort", () => {
+    const openrouter = makeProviderRow({
+      name: "OpenRouter",
+      providerType: "OpenRouter",
+      apiMode: "responses",
+    });
+    expect(
+      thinkingOffCallSettings(openrouter, qwen, { reasoningThinking: false }),
+    ).toEqual({
+      providerOptions: { openrouter: { reasoning: { effort: "none" } } },
+    });
   });
 });

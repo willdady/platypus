@@ -3,24 +3,26 @@ import { db, type Tx } from "../index.ts";
 import {
   a2aEndpoint as a2aEndpointTable,
   a2aToken as a2aTokenTable,
-  chat as chatTable,
+  agentSession as agentSessionTable,
+  agentSessionMessage as agentSessionMessageTable,
   mcp as mcpTable,
   mcpOauthState as mcpOauthStateTable,
-  memoryDailySummary as memoryTable,
   notification as notificationTable,
   organizationMember,
   sandbox as sandboxTable,
   trigger as triggerTable,
   triggerRun as triggerRunTable,
   user as userTable,
+  userFact as userFactTable,
   workspace as workspaceTable,
 } from "../db/schema.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { logger } from "../logger.ts";
 import { cancelRun } from "../runs/run-cancel.ts";
-import { chatStorageKeyPrefix } from "../storage/keys.ts";
+import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { deleteStoredPrefix } from "../storage/utils.ts";
 import { errorMessage } from "../utils/error-message.ts";
+import { endTransferredTaskRuns } from "./agent-session-run-lifecycle.ts";
 import { stopRevokedA2aWork } from "./a2a-cancel.ts";
 import { revokedTokenFields } from "./bearer-token.ts";
 import { OAUTH_TOKEN_CLEAR_FIELDS } from "./mcp-oauth-provider.ts";
@@ -28,11 +30,10 @@ import { createPlatypusNotification } from "./notification.ts";
 import { isBanned } from "./owner-membership.ts";
 import {
   cancelPendingTriggerRuns,
-  pruneEndedTriggerRuns,
-  queueEndedTriggerRuns,
-  type EndedTriggerRun,
+  triggerRunsEnded,
 } from "./trigger-run-lifecycle.ts";
-import { transactionWithExecutor } from "../db/executor-context.ts";
+import { transactionWithFollowUp, type FollowUpTx } from "../db/transaction.ts";
+import { removeInboxForTransfer } from "./agent-session-inbox.ts";
 
 export type WorkspaceTransferInput = {
   orgId: string;
@@ -46,9 +47,8 @@ export type TransferAftermath = {
   orgId: string;
   workspaceId: string;
   runIds: string[];
-  endedTriggerRuns: EndedTriggerRun[];
   endpointIds: string[];
-  clearedChatIds: string[];
+  clearedAgentSessionIds: string[];
 };
 
 const requireRecipient = async (
@@ -85,14 +85,15 @@ const noticeBody = ({ transferredBy, keepHistory }: WorkspaceTransferInput) =>
   [
     `${transferredBy} transferred this Workspace to you.`,
     keepHistory
-      ? "Its Chats and Memories came with it."
-      : "Its Chats, Memories and Notifications were cleared.",
+      ? "Its Sessions and their recaps came with it."
+      : "Its Sessions, their recaps and its Notifications were cleared.",
+    "Its User facts were deleted.",
     "Every Trigger is switched off, and every Inbound Trigger and A2A token was revoked: turn on and issue the ones you want.",
     "MCP servers that sign in need authorizing again.",
   ].join("\n\n");
 
 export const applyWorkspaceTransfer = async (
-  tx: Tx,
+  tx: FollowUpTx,
   input: WorkspaceTransferInput,
 ): Promise<TransferAftermath> => {
   const { orgId, workspaceId, newOwnerId, keepHistory } = input;
@@ -120,13 +121,13 @@ export const applyWorkspaceTransfer = async (
     .from(mcpTable)
     .where(eq(mcpTable.workspaceId, workspaceId));
 
-  const runningChats = await tx
-    .select({ id: chatTable.id })
-    .from(chatTable)
+  const runningAgentSessions = await tx
+    .select({ id: agentSessionTable.id })
+    .from(agentSessionTable)
     .where(
       and(
-        eq(chatTable.workspaceId, workspaceId),
-        eq(chatTable.status, "running"),
+        eq(agentSessionTable.workspaceId, workspaceId),
+        eq(agentSessionTable.status, "running"),
       ),
     );
   const runningRuns = await tx
@@ -147,11 +148,13 @@ export const applyWorkspaceTransfer = async (
     .update(workspaceTable)
     .set({
       ownerId: newOwnerId,
-      providerSelfManagement: false,
       mcpSelfManagement: false,
+      memoryNoteDismissed: false,
       updatedAt: now,
     })
     .where(eq(workspaceTable.id, workspaceId));
+
+  await endTransferredTaskRuns(tx, workspaceId, now);
 
   await tx
     .update(triggerTable)
@@ -183,30 +186,40 @@ export const applyWorkspaceTransfer = async (
     .set({ userEnv: {}, updatedAt: now })
     .where(eq(sandboxTable.workspaceId, workspaceId));
 
-  let clearedChatIds: string[] = [];
+  await tx
+    .delete(userFactTable)
+    .where(eq(userFactTable.workspaceId, workspaceId));
+
+  await removeInboxForTransfer(tx, { orgId, workspaceId });
+
+  let clearedAgentSessionIds: string[] = [];
   if (keepHistory) {
     await tx
-      .update(memoryTable)
-      .set({ userId: newOwnerId, updatedAt: now })
+      .update(agentSessionTable)
+      .set({ memorySnapshot: null })
+      .where(eq(agentSessionTable.workspaceId, workspaceId));
+    await tx
+      .update(agentSessionMessageTable)
+      .set({ memoryFactsReadAt: now })
       .where(
-        and(
-          eq(memoryTable.workspaceId, workspaceId),
-          eq(memoryTable.userId, workspace.ownerId),
+        inArray(
+          agentSessionMessageTable.agentSessionId,
+          tx
+            .select({ id: agentSessionTable.id })
+            .from(agentSessionTable)
+            .where(eq(agentSessionTable.workspaceId, workspaceId)),
         ),
       );
   } else {
-    clearedChatIds = (
+    clearedAgentSessionIds = (
       await tx
-        .delete(chatTable)
-        .where(eq(chatTable.workspaceId, workspaceId))
-        .returning({ id: chatTable.id })
+        .delete(agentSessionTable)
+        .where(eq(agentSessionTable.workspaceId, workspaceId))
+        .returning({ id: agentSessionTable.id })
     ).map(({ id }) => id);
     await tx
       .delete(triggerRunTable)
       .where(inArray(triggerRunTable.triggerId, triggerIds));
-    await tx
-      .delete(memoryTable)
-      .where(eq(memoryTable.workspaceId, workspaceId));
     await tx
       .delete(notificationTable)
       .where(eq(notificationTable.workspaceId, workspaceId));
@@ -217,15 +230,14 @@ export const applyWorkspaceTransfer = async (
     title: "This Workspace is now yours",
     body: noticeBody(input),
   });
-  await queueEndedTriggerRuns(endedTriggerRuns);
+  await triggerRunsEnded(tx, endedTriggerRuns);
 
   return {
     orgId,
     workspaceId,
-    runIds: [...runningChats, ...runningRuns].map(({ id }) => id),
-    endedTriggerRuns,
+    runIds: [...runningAgentSessions, ...runningRuns].map(({ id }) => id),
     endpointIds: endpoints.map(({ id }) => id),
-    clearedChatIds,
+    clearedAgentSessionIds,
   };
 };
 
@@ -233,13 +245,12 @@ export const finishTransfer = async ({
   orgId,
   workspaceId,
   runIds,
-  endedTriggerRuns,
   endpointIds,
-  clearedChatIds,
+  clearedAgentSessionIds,
 }: TransferAftermath): Promise<void> => {
   await Promise.all(
     runIds.map((runId) =>
-      cancelRun(runId).catch((error: unknown) =>
+      cancelRun(runId, { workspaceId }).catch((error: unknown) =>
         logger.error(
           { runId, error: errorMessage(error) },
           "Failed to cancel a run in a transferred Workspace",
@@ -247,11 +258,12 @@ export const finishTransfer = async ({
       ),
     ),
   );
-  await pruneEndedTriggerRuns(endedTriggerRuns);
   await stopRevokedA2aWork(endpointIds);
   await Promise.all(
-    clearedChatIds.map((chatId) =>
-      deleteStoredPrefix(chatStorageKeyPrefix({ orgId, workspaceId, chatId })),
+    clearedAgentSessionIds.map((agentSessionId) =>
+      deleteStoredPrefix(
+        agentSessionStorageKeyPrefix({ orgId, workspaceId, agentSessionId }),
+      ),
     ),
   );
 };
@@ -260,7 +272,7 @@ export const transferWorkspace = async (
   input: WorkspaceTransferInput,
 ): Promise<void> => {
   await finishTransfer(
-    await transactionWithExecutor(db, (tx) =>
+    await transactionWithFollowUp(db, (tx) =>
       applyWorkspaceTransfer(tx, input),
     ),
   );

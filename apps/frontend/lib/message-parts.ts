@@ -1,15 +1,15 @@
 import type { FileUIPart, TextUIPart } from "ai";
-import type { SandboxUpload } from "@platypus/schemas";
+import { ATTACHMENTS_ONLY_TEXT, type SandboxUpload } from "@platypus/schemas";
 import {
   extensionOf,
   fileKindOfExtension,
   type FileKind,
 } from "@/lib/file-kind";
 
-// why: not UIMessage["parts"] — that union is generic over a Chat's tools and data parts
-type UnknownPart = { type: string; [key: string]: unknown };
+export { ATTACHMENTS_ONLY_TEXT };
 
-export const ATTACHMENTS_ONLY_TEXT = "Sent with attachments";
+// why: not UIMessage["parts"] — that union is generic over a Session's tools and data parts
+type UnknownPart = { type: string; [key: string]: unknown };
 
 export function isImageAttachment(
   part: Pick<FileUIPart, "mediaType" | "url">,
@@ -103,6 +103,37 @@ export function messageSandboxUploads(
     .map((part) => part.data as SandboxUpload);
 }
 
+export function isAttachmentsOnlyMessage(
+  parts: readonly UnknownPart[] | undefined,
+  role: string = "user",
+): boolean {
+  return (
+    role === "user" &&
+    messageHasAttachments(parts) &&
+    messageText(parts) === ATTACHMENTS_ONLY_TEXT
+  );
+}
+
+export function messageDisplayText(
+  parts: readonly UnknownPart[] | undefined,
+  role: string = "user",
+): string {
+  return isAttachmentsOnlyMessage(parts, role) ? "" : messageText(parts);
+}
+
+export function messageHasAttachments(
+  parts: readonly UnknownPart[] | undefined,
+): boolean {
+  return (
+    messageAttachments(parts).length > 0 ||
+    messageSandboxUploads(parts).length > 0
+  );
+}
+
+export function isToolPendingState(state: string): boolean {
+  return state === "input-streaming" || state === "input-available";
+}
+
 export function toolErrorText(part: {
   state: string;
   errorText?: string;
@@ -112,4 +143,42 @@ export function toolErrorText(part: {
     part.errorText ??
     (part.state === "output-denied" ? part.approval?.reason : undefined)
   );
+}
+
+type ToolFailurePart = {
+  state: string;
+  errorText?: string;
+  approval?: { approved?: boolean; reason?: string };
+  output?: unknown;
+};
+
+export type ToolFailure = {
+  status: "output-denied" | "output-error";
+  errorText?: string;
+};
+
+function outputErrorText(output: unknown): string | undefined {
+  if (typeof output !== "object" || output === null || !("error" in output)) {
+    return undefined;
+  }
+  const error = (output as { error?: unknown }).error;
+  return typeof error === "string" ? error : undefined;
+}
+
+// why: one answer for errorText, backend output.error and denied calls
+export function toolFailure(part: ToolFailurePart): ToolFailure | null {
+  const approvalDenied =
+    part.state === "approval-responded" && part.approval?.approved === false;
+  const denied = part.state === "output-denied" || approvalDenied;
+  const errorText =
+    toolErrorText(part) ??
+    (approvalDenied ? part.approval?.reason : undefined) ??
+    outputErrorText(part.output);
+  if (part.state !== "output-error" && !denied && errorText === undefined) {
+    return null;
+  }
+  return {
+    status: denied ? "output-denied" : "output-error",
+    ...(errorText === undefined ? {} : { errorText }),
+  };
 }

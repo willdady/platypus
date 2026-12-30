@@ -1,21 +1,16 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   COMPOSER_NOTICE_SLOT,
   ComposerNotice,
 } from "@/components/composer-notice";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { formatTokens } from "@/lib/context-window";
 import { cn } from "@/lib/utils";
 
-// why: the collapsed height and its negative margin must cancel
-const FOOTER_BLEED = "0.75rem";
-
-// why: the bleed stays on the clipping box; on content it would cut the band
+// why: on a phone the meter arrives as a band that would jolt the composer; one there from the start stays still
 export function ContextMeterEntrance({
   children,
   className,
@@ -23,28 +18,35 @@ export function ContextMeterEntrance({
   children: ReactNode;
   className?: string;
 }) {
-  const isMobile = useIsMobile();
-  const prefersReducedMotion = useReducedMotion();
-  const shouldAnimate = isMobile && !prefersReducedMotion;
-  const visible = { height: "auto", opacity: 1 } as const;
+  const [wasEmpty, setWasEmpty] = useState(!children);
+  if (!children) {
+    if (!wasEmpty) setWasEmpty(true);
+    return null;
+  }
 
   return (
-    <motion.div
-      initial={shouldAnimate ? { height: FOOTER_BLEED, opacity: 0 } : visible}
-      animate={visible}
-      transition={{ duration: shouldAnimate ? 0.5 : 0, ease: "easeOut" }}
-      className={cn("shrink-0 overflow-hidden -mb-3 sm:mb-0", className)}
+    <div
+      className={cn(
+        "grid shrink-0 grid-rows-[1fr] -mb-3 sm:mb-0",
+        wasEmpty && "max-md:animate-[context-meter-in_0.5s_ease-out]",
+        className,
+      )}
       data-testid="context-meter-entrance"
     >
-      {children}
-    </motion.div>
+      <div
+        // why: the collapsed height and the negative margin above must cancel
+        className="min-h-3 min-w-0 overflow-hidden"
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
 export function ContextWindowHint({ href }: { href?: string }) {
   return (
     <ComposerNotice tone="info" className={COMPOSER_NOTICE_SLOT}>
-      No Context window set. Long Chats use a text budget instead of a token
+      No Context window set. Long Sessions use a text budget instead of a token
       meter.{" "}
       {href ? (
         <Link

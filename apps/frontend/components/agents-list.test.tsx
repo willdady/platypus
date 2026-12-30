@@ -1,11 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   agentCreateSchema,
   AGENT_NAME_MAX_LENGTH,
   type Agent,
 } from "@platypus/schemas";
 import {
+  chooseRowMenuAction,
   authMock,
   swrMock,
   mockScopedSWR,
@@ -18,8 +25,8 @@ import {
   jsonResponse,
   push,
   mutate,
+  swrConfigs,
   toastError,
-  toastInfo,
   menuItemLabels,
   setupUser,
 } from "@/test/list-test-harness";
@@ -33,6 +40,10 @@ import {
   openDropdownMenu,
   stubPendingSave,
 } from "@/test/test-utils";
+import {
+  AGENT_LIST_IDLE_POLL_INTERVAL_MS,
+  AGENT_LIST_POLL_INTERVAL_MS,
+} from "@/lib/agent-sidebar";
 import { AgentsList } from "./agents-list";
 
 type AgentWithScope = Agent & { scope?: "organization" | "workspace" };
@@ -68,10 +79,33 @@ function renderAgents(agents: AgentWithScope[], menuItem?: string) {
 
 beforeEach(resetListHarness);
 
+describe("AgentsList replying", () => {
+  it("shows a spinner on a replying Agent's card only and polls faster while it runs", async () => {
+    const replying = { ...workspaceAgent, isRunning: true } as AgentWithScope;
+    await renderAgents([orgAgent, replying]);
+
+    const card = screen.getByRole("group", { name: "Workspace Agent" });
+    expect(
+      within(card).getByRole("img", { name: "Replying" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "Replying" })).toHaveLength(1);
+
+    const refreshInterval = swrConfigs.get(
+      "http://test/organizations/org1/workspaces/ws1/agents",
+    )?.refreshInterval as (latest: unknown) => number;
+    expect(refreshInterval({ results: [replying] })).toBe(
+      AGENT_LIST_POLL_INTERVAL_MS,
+    );
+    expect(refreshInterval({ results: [orgAgent] })).toBe(
+      AGENT_LIST_IDLE_POLL_INTERVAL_MS,
+    );
+  });
+});
+
 describe("AgentsList detach", () => {
   it("surfaces the backend's reason and keeps the row when detach is refused", async () => {
     const fetchMock = stubRejectedSave(
-      "This agent is a sub-agent elsewhere",
+      "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it",
       409,
     );
 
@@ -79,7 +113,9 @@ describe("AgentsList detach", () => {
     await confirmDialog(/Detach/);
 
     expect(
-      await screen.findByText("This agent is a sub-agent elsewhere"),
+      await screen.findByText(
+        "This Agent is replying in this Workspace. Stop it or wait until it finishes, then detach it",
+      ),
     ).toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getByText("Detach shared agent")).toBeInTheDocument();
@@ -87,6 +123,38 @@ describe("AgentsList detach", () => {
       "http://test/organizations/org1/workspaces/ws1/attachments/agent/a1",
       expect.objectContaining({ method: "DELETE" }),
     );
+  });
+
+  it("says the Agent's Sessions here are kept and become read-only", async () => {
+    await renderAgents([orgAgent], "Detach");
+
+    expect(
+      screen.getByText(/Its sessions here are kept and become read-only\./),
+    ).toBeInTheDocument();
+  });
+
+  it("refreshes the scope's Agents and Session keys after detaching", async () => {
+    stubAcceptedSave();
+
+    await renderAgents([orgAgent], "Detach");
+    await confirmDialog(/Detach/);
+
+    await waitFor(() =>
+      expect(mutate.mock.calls.some(([key]) => typeof key === "function")).toBe(
+        true,
+      ),
+    );
+    const predicate = mutate.mock.calls.find(
+      ([key]) => typeof key === "function",
+    )![0] as (key: unknown) => boolean;
+    expect(
+      predicate(
+        "http://test/organizations/org1/workspaces/ws1/sessions/chat-1",
+      ),
+    ).toBe(true);
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/agents/a1"),
+    ).toBe(true);
   });
 
   it("points the detach dialog's Org settings link at that agent's organization page", async () => {
@@ -125,44 +193,119 @@ describe("AgentsList detach", () => {
   });
 });
 
-describe("AgentsList delete", () => {
-  it("deletes the workspace-scoped agent through the request module", async () => {
+describe("AgentsList archive", () => {
+  it("archives the workspace-scoped agent through the request module", async () => {
+    authState.ownsWorkspace = true;
     const fetchMock = stubAcceptedSave();
 
-    await renderAgents([workspaceAgent], "Delete");
-    await confirmDialog("Delete");
+    await renderAgents([workspaceAgent], "Archive");
+    await confirmDialog("Archive");
 
     await waitFor(() => expect(mutate).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledWith(
-      "http://test/organizations/org1/workspaces/ws1/agents/a2",
-      expect.objectContaining({ method: "DELETE" }),
+      "http://test/organizations/org1/workspaces/ws1/agents/a2/archive",
+      expect.objectContaining({ method: "PUT" }),
     );
   });
 
-  it("shows the backend's guidance, not an error, when delete is refused because the agent is Shared", async () => {
-    stubRejectedSave("This agent is managed at the organization level", 403);
+  it("names the Agent in the confirmation and lists its A2A endpoints", async () => {
+    authState.ownsWorkspace = true;
+    mockScopedSWR({
+      "/agents": [workspaceAgent],
+      "/a2a-endpoints": [
+        {
+          id: "ep1",
+          agentId: "a2",
+          name: "Support endpoint",
+          enabled: true,
+          liveTokenCount: 1,
+        },
+      ],
+    });
+    render(<AgentsList orgId="org1" workspaceId="ws1" />);
+    await openDropdownMenu();
+    await setupUser().click(screen.getByRole("menuitem", { name: /Archive/ }));
 
-    await renderAgents([workspaceAgent], "Delete");
-    await confirmDialog("Delete");
+    expect(
+      await screen.findByText("Archive Workspace Agent?"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /It leaves the sidebar and can't be used until you restore it/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/These A2A endpoints stop answering until then:/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Support endpoint/)).toBeInTheDocument();
+  });
+
+  it("says so when the A2A endpoints couldn't be loaded", async () => {
+    authState.ownsWorkspace = true;
+    mockScopedSWR({
+      "/agents": [workspaceAgent],
+      "/a2a-endpoints": { error: { status: 500, message: "Server error" } },
+    });
+    render(<AgentsList orgId="org1" workspaceId="ws1" />);
+    await openDropdownMenu();
+    await setupUser().click(screen.getByRole("menuitem", { name: /Archive/ }));
+
+    expect(
+      await screen.findByText(/A2A endpoints couldn't be loaded/),
+    ).toBeInTheDocument();
+  });
+
+  it("refreshes the scope's Session keys after archiving", async () => {
+    authState.ownsWorkspace = true;
+    stubAcceptedSave();
+
+    await renderAgents([workspaceAgent], "Archive");
+    await confirmDialog("Archive");
 
     await waitFor(() =>
-      expect(toastInfo).toHaveBeenCalledWith(
-        "This agent is managed at the organization level",
+      expect(mutate.mock.calls.some(([key]) => typeof key === "function")).toBe(
+        true,
       ),
     );
-    expect(toastError).not.toHaveBeenCalled();
-    expect(mutate).not.toHaveBeenCalled();
-    expect(screen.queryByText("Delete agent")).not.toBeInTheDocument();
+    const predicate = mutate.mock.calls.find(
+      ([key]) => typeof key === "function",
+    )![0] as (key: unknown) => boolean;
+    expect(
+      predicate(
+        "http://test/organizations/org1/workspaces/ws1/sessions/chat-1",
+      ),
+    ).toBe(true);
+    expect(
+      predicate("http://test/organizations/org1/workspaces/ws1/agents/a2"),
+    ).toBe(true);
   });
 
-  it("surfaces the backend's reason inline when delete fails for another reason", async () => {
-    stubRejectedSave("Agent is in use", 409);
+  it("shows the API's refusal in the dialog and keeps the Agent", async () => {
+    authState.ownsWorkspace = true;
+    stubRejectedSave(
+      "This Agent is replying. Stop it or wait until it finishes, then archive it",
+      409,
+    );
 
-    await renderAgents([workspaceAgent], "Delete");
-    await confirmDialog("Delete");
+    await renderAgents([workspaceAgent], "Archive");
+    await confirmDialog("Archive");
 
-    expect(await screen.findByText("Agent is in use")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "This Agent is replying. Stop it or wait until it finishes, then archive it",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Archive Workspace Agent?")).toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("offers no Archive to someone who is not the Workspace Owner", async () => {
+    authState.ownsWorkspace = false;
+    await renderAgents([workspaceAgent]);
+    await openDropdownMenu();
+    expect(
+      screen.queryByRole("menuitem", { name: "Archive" }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -392,13 +535,8 @@ describe("AgentsList empty state", () => {
     authState.ownsWorkspace = undefined;
   });
 
-  const provider = {
-    id: "p1",
-    name: "OpenAI",
-    modelIds: [{ id: "gpt-4o", passthroughFileTypes: [] }],
-  };
-
   it("shows the empty state when the workspace has no agents", async () => {
+    authState.ownsWorkspace = true;
     await renderAgents([]);
 
     expect(screen.getByText("No agents yet")).toBeInTheDocument();
@@ -408,71 +546,22 @@ describe("AgentsList empty state", () => {
     );
   });
 
-  it("offers the first-Agent form when a Provider exists and the Workspace Owner has no Agents", async () => {
-    authState.ownsWorkspace = true;
-    mockScopedSWR({ "/agents": [], "/providers": [provider] });
-
-    await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
-
-    expect(screen.getByText("Create your first agent")).toBeInTheDocument();
-    expect(screen.getByLabelText("Name")).toHaveValue("My Assistant");
-    expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
-  });
-
-  it("does not show the form when a Shared Agent is attached", async () => {
-    authState.ownsWorkspace = true;
-    mockScopedSWR({
-      "/agents": [orgAgent],
-      "/providers": [provider],
-    });
-
-    await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
-
-    expect(screen.getByText("Shared Agent")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Create your first agent"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("does not show the form while Agents are loading", async () => {
-    authState.ownsWorkspace = true;
-    mockScopedSWR({
-      "/agents": { isLoading: true },
-      "/providers": [provider],
-    });
-
-    await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
-
-    expect(
-      screen.getByRole("status", { name: "Loading agents" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText("Create your first agent"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("does not show the form to a User who cannot create Agents", async () => {
+  it("keeps the empty card but adjusts its copy when archived agents exist", async () => {
     authState.ownsWorkspace = false;
-    mockScopedSWR({ "/agents": [], "/providers": [provider] });
+    mockScopedSWR({
+      "/agents?archived=true": [
+        { id: "old-agent", name: "Old Agent", reason: "archived" },
+      ],
+      "/agents": [],
+      "/providers": [],
+    });
 
     await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
 
-    expect(screen.getByText("No agents yet")).toBeInTheDocument();
+    expect(screen.getByText("No active agents")).toBeInTheDocument();
     expect(
-      screen.queryByText("Create your first agent"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("does not show the form when the workspace has no Provider", async () => {
-    authState.ownsWorkspace = true;
-    mockScopedSWR({ "/agents": [], "/providers": [] });
-
-    await renderList(<AgentsList orgId="org1" workspaceId="ws1" />);
-
-    expect(screen.getByText("No agents yet")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Create your first agent"),
-    ).not.toBeInTheDocument();
+      screen.getByText(/Archived agents appear in the Archived section/),
+    ).toBeInTheDocument();
   });
 });
 
@@ -495,20 +584,149 @@ describe("AgentsList reference counts", () => {
     await userEvent.hover(screen.getByText("2 tool sets"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Search");
   });
+
+  it("suppresses only the loading tool-set and skill counts, keeping the meta line", async () => {
+    mockScopedSWR({
+      "/tools": { isLoading: true },
+      "/skills": { isLoading: true },
+    });
+    await renderAgents([workspaceAgent]);
+
+    expect(screen.queryByText("0 tool sets")).not.toBeInTheDocument();
+    expect(screen.queryByText("0 skills")).not.toBeInTheDocument();
+    expect(screen.getByText("0 sub-agents")).toBeInTheDocument();
+  });
+
+  it("shows failed tool-set and skill reads above the list and suppresses their counts", async () => {
+    mockScopedSWR({
+      "/tools": { error: new Error("500") },
+      "/skills": { error: new Error("500") },
+    });
+    await renderAgents([workspaceAgent]);
+
+    expect(screen.getByText(/Failed to load tool sets/)).toBeInTheDocument();
+    expect(screen.getByText(/Failed to load skills/)).toBeInTheDocument();
+    expect(screen.queryByText("0 tool sets")).not.toBeInTheDocument();
+    expect(screen.queryByText("0 skills")).not.toBeInTheDocument();
+    expect(screen.getByText("0 sub-agents")).toBeInTheDocument();
+  });
 });
 
 describe("AgentsList card actions", () => {
-  it("renders each card's New chat and menu once", async () => {
+  it("renders each card's Open and menu once", async () => {
     await renderAgents([workspaceAgent, orgAgent]);
 
     for (const item of screen.getAllByRole("listitem")) {
-      expect(
-        within(item).getAllByRole("link", { name: /New chat/ }),
-      ).toHaveLength(1);
+      expect(within(item).getAllByRole("link", { name: "Open" })).toHaveLength(
+        1,
+      );
       expect(
         within(item).getAllByRole("button", { name: /^Actions for/ }),
       ).toHaveLength(1);
     }
+  });
+
+  it("opens the Agent's Sessions screen from Open", async () => {
+    await renderAgents([workspaceAgent]);
+
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      `/org1/workspace/ws1/agents/${workspaceAgent.id}/sessions`,
+    );
+  });
+
+  describe("search", () => {
+    it("filters pinned and other Agents by name", async () => {
+      await renderAgents([
+        { ...workspaceAgent, id: "a1", name: "Mia", isPinned: true },
+        { ...workspaceAgent, id: "a2", name: "Bob" },
+        { ...workspaceAgent, id: "a3", name: "Miles" },
+      ] as AgentWithScope[]);
+
+      const search = screen.getByRole("searchbox", { name: "Search agents" });
+      await userEvent.type(search, "mi");
+      expect(screen.getByText("Mia")).toBeInTheDocument();
+      expect(screen.getByText("Miles")).toBeInTheDocument();
+      expect(screen.queryByText("Bob")).not.toBeInTheDocument();
+
+      await userEvent.type(search, "xx");
+      expect(
+        screen.getByText("No agents match your search."),
+      ).toBeInTheDocument();
+    });
+
+    it("is left out while the Workspace has no Agents", async () => {
+      await renderAgents([]);
+      expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Archived section", () => {
+    const renderArchived = async () => {
+      mockScopedSWR({
+        "/agents?archived=true": [
+          { id: "old1", name: "Old Bot", reason: "archived" },
+          { id: "det1", name: "Shared Bot", reason: "detached" },
+        ],
+      });
+      await renderAgents([]);
+      const toggle = screen.getByRole("button", { name: "Archived" });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await userEvent.click(toggle);
+      return screen.getByRole("list", { name: "Archived" });
+    };
+
+    afterEach(() => {
+      delete authState.ownsWorkspace;
+    });
+
+    it("links each Agent to its Sessions tray and badges a detached one", async () => {
+      const list = await renderArchived();
+
+      expect(
+        within(list).getByRole("link", { name: "Old Bot" }),
+      ).toHaveAttribute(
+        "href",
+        "/org1/workspace/ws1/agents/old1/sessions?sessions=old1",
+      );
+      expect(within(list).getByText("Detached")).toBeInTheDocument();
+    });
+
+    it("lets the Owner restore an archived Agent, never a detached one", async () => {
+      authState.ownsWorkspace = true;
+      const fetchMock = stubAcceptedSave();
+      await renderArchived();
+
+      expect(
+        screen.queryByRole("button", { name: "Actions for Shared Bot" }),
+      ).not.toBeInTheDocument();
+      await chooseRowMenuAction("Old Bot", "Restore");
+      await waitFor(() => expect(mutate).toHaveBeenCalled());
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://test/organizations/org1/workspaces/ws1/agents/old1/archive",
+        expect.objectContaining({ method: "DELETE" }),
+      );
+      const refreshes = mutate.mock.calls
+        .map(([key]) => key as unknown)
+        .filter((key) => typeof key === "function");
+      expect(
+        refreshes.some((matches) =>
+          (matches as (key: string) => boolean)(
+            "http://test/organizations/org1/workspaces/ws1/sessions?agentId=old1",
+          ),
+        ),
+      ).toBe(true);
+    });
+
+    it("offers no Restore to someone who is not the Workspace Owner", async () => {
+      authState.ownsWorkspace = false;
+      const list = await renderArchived();
+
+      expect(within(list).getByText("Old Bot")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Actions for Old Bot" }),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("draws each skeleton card's actions once", async () => {
@@ -532,7 +750,7 @@ describe("AgentsList menu", () => {
     authState.ownsWorkspace = undefined;
   });
 
-  it("orders an agent's menu Edit, its own items, Clone, then Delete", async () => {
+  it("orders an agent's menu Edit, its own items, Clone, then Archive", async () => {
     authState.ownsWorkspace = true;
 
     await renderAgents([workspaceAgent]);
@@ -543,7 +761,7 @@ describe("AgentsList menu", () => {
       "Pin",
       "Promote to organization",
       "Clone",
-      "Delete",
+      "Archive",
     ]);
   });
 
@@ -689,10 +907,13 @@ describe("AgentsList clone of a shared agent", () => {
 
       await renderAgents([orgAgent], "Clone");
 
+      const dialog = screen.getByRole("dialog");
       expect(
-        screen.getByText(new RegExp(`Failed to load ${subject}`)),
+        within(dialog).getByText(new RegExp(`Failed to load ${subject}`)),
       ).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+      expect(
+        within(dialog).getByRole("button", { name: "Retry" }),
+      ).toBeInTheDocument();
       expect(screen.queryByText(/Not included/)).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Clone" })).toBeDisabled();
       fireEvent.click(screen.getByRole("button", { name: "Clone" }));

@@ -6,7 +6,7 @@ import {
 } from "../db/schema.ts";
 import { logger } from "../logger.ts";
 import { errorMessage } from "../utils/error-message.ts";
-import { chatStorageKeyPrefix } from "../storage/keys.ts";
+import { agentSessionStorageKeyPrefix } from "../storage/keys.ts";
 import { deleteStoredPrefix } from "../storage/utils.ts";
 
 export type TriggerRunScope = { orgId: string; workspaceId: string };
@@ -16,12 +16,12 @@ export const deleteTriggerRunFiles = async (
   runIds: readonly string[],
 ): Promise<void> => {
   await Promise.all(
-    runIds.map((chatId) =>
+    runIds.map((agentSessionId) =>
       deleteStoredPrefix(
-        chatStorageKeyPrefix({
+        agentSessionStorageKeyPrefix({
           orgId: scope.orgId,
           workspaceId: scope.workspaceId,
-          chatId,
+          agentSessionId,
         }),
       ),
     ),

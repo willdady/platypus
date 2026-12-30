@@ -254,7 +254,6 @@ describe("User Invitation Routes", () => {
           {
             id: "bp-1",
             organizationId: "org-1",
-            taskModelProviderId: "prov-A",
             memoryExtractionProviderId: null,
             memoryEmbeddingProviderId: null,
             context: "ctx-1",
@@ -262,7 +261,6 @@ describe("User Invitation Routes", () => {
           {
             id: "bp-2",
             organizationId: "org-1",
-            taskModelProviderId: "prov-B",
             memoryExtractionProviderId: null,
             memoryEmbeddingProviderId: null,
             context: null,
@@ -307,7 +305,6 @@ describe("User Invitation Routes", () => {
       ]);
 
       expect(provisioned).toMatchObject({
-        taskModelProviderId: "prov-B",
         context: "ctx-1",
       });
     });
@@ -377,6 +374,24 @@ describe("User Invitation Routes", () => {
       expect(fake.tables.invitation.find((i) => i.id === id)?.status).toBe(
         status,
       );
+    });
+
+    it("returns 404 for an expired invitation and leaves it as it was", async () => {
+      mockSession(invitee);
+      const fake = seedInvitations();
+      const before = {
+        ...fake.tables.invitation.find((i) => i.id === "inv-expired"),
+      };
+
+      const res = await decline("inv-expired");
+
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({
+        error: "Invitation not found or already processed",
+      });
+      expect(
+        fake.tables.invitation.find((i) => i.id === "inv-expired"),
+      ).toEqual(before);
     });
   });
 

@@ -11,7 +11,7 @@ schedules and events, and connect to your data through the Model Context
 Protocol. This guide takes you from nothing to your first streamed reply.
 
 The fastest path is the Docker quick start below, then a five-step loop:
-**create a Workspace → configure a Provider → create an Agent → start a Chat →
+**create a Workspace → configure a Provider → create an Agent → start a Session →
 send a message**.
 
 ## Before you start
@@ -73,11 +73,11 @@ and configuration hardening — see
 The three failures that account for almost all of them, and what each looks
 like. Run the commands from the `platypus` directory the installer created.
 
-| Symptom                                                                   | Cause                                                                                                                                                                     | Fix                                                                                                                                                                                               |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `docker compose ps` shows `backend` as **exited**                         | A required variable is unset or malformed, a plugin failed to load, first-boot seeding failed, or the backend gave up reaching Postgres after about 30 seconds of retries | `docker compose logs backend` — the last line names what failed. Fix it and `docker compose up -d` again.                                                                                         |
-| `docker compose up` reports **dependency failed to start** for `database` | Postgres never became healthy, so the backend was not started                                                                                                             | `docker compose logs database`.                                                                                                                                                                   |
-| Port already allocated on `3000` or `4000`                                | Something else on the host holds the port                                                                                                                                 | Stop the other process, or remap the host side in a `compose.override.yaml`. Remapping `3000` means updating `ALLOWED_ORIGINS` and `FRONTEND_URL`; remapping `4000` means updating `BACKEND_URL`. |
+| Symptom                                                                   | Cause                                                                                                                                                                     | Fix                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docker compose ps` shows `backend` as **exited**                         | A required variable is unset or malformed, a plugin failed to load, first-boot seeding failed, or the backend gave up reaching Postgres after about 30 seconds of retries | `docker compose logs backend` — the last line names what failed. Fix it and `docker compose up -d` again.                                                                                                                  |
+| `docker compose up` reports **dependency failed to start** for `database` | Postgres never became healthy, so the backend was not started                                                                                                             | `docker compose logs database`.                                                                                                                                                                                            |
+| Port already allocated on `3000` or `4000`                                | Something else on the host holds the port                                                                                                                                 | Stop the other process, or remap the host side in a `compose.override.yaml`. Remapping `3000` means updating `FRONTEND_URL` (and `ALLOWED_ORIGINS` if your `.env` sets it); remapping `4000` means updating `BACKEND_URL`. |
 
 You sign in successfully and are immediately signed out again? That is the URL
 variables disagreeing, not a password problem — see
@@ -119,24 +119,30 @@ After signing in you land on the **Default Organization**, which has no
 Workspaces yet. Click **Add workspace**, give it a **Name**, leave yourself as
 the **Owner**, and click **Next**.
 
-> A **Workspace** is your scoped environment — it holds your Chats, Agents,
-> Skills, MCP servers, and Providers. See [Concepts](/concepts) for how
-> Organizations, Workspaces, and Agents fit together.
+> A **Workspace** is your scoped environment — it holds your Sessions, Agents,
+> Skills, and MCP servers, and sees the Providers attached to it.
+> See [Concepts](/concepts) for how Organizations, Workspaces, and Agents fit
+> together.
 
 ### Configure a Provider
 
 A Workspace can't run an agent until it can reach a model, so the next step asks
-for a Provider. Stay on **New provider** and fill in the form:
+for a Provider. Stay on **New provider** and fill in the form — it is added to
+your Organization and attached to the new Workspace, and admins can attach it to
+other Workspaces later:
 
-- **Provider Type** — your AI vendor. Running Ollama or vLLM? Pick
+- **Provider type** — your AI vendor. Running Ollama or vLLM? Pick
   **OpenAI** and set **Base URL** — see
   [Supported vendors](/self-hosting/providers-and-auth#supported-vendors).
   Running that model server on this machine while Platypus runs in Docker? See
   [Reaching a model server on the host
   machine](/self-hosting/providers-and-auth#reaching-a-model-server-on-the-host-machine)
   for what **Base URL** takes.
+- **API mode** — appears below **Base URL** once you fill it in. Leave
+  **Responses** for OpenAI; choose **Chat Completions** for Ollama, vLLM or
+  another OpenAI-compatible server. The default is **Responses**.
 - **Name** — a label for this connection.
-- **API Key** — your credential from that vendor. For Bedrock, enter your key
+- **API key** — your credential from that vendor. For Bedrock, enter your key
   unless the Operator has enabled `BEDROCK_ALLOW_AMBIENT_CREDENTIALS`; with it
   on you can leave it blank to use the backend's AWS credentials. For an
   OpenAI-compatible server with no key, such as Ollama, enter any placeholder
@@ -144,50 +150,64 @@ for a Provider. Stay on **New provider** and fill in the form:
 - **Region** _(Bedrock only)_ — the AWS region, e.g. `us-east-1`. Required for
   Bedrock.
 - **Models** — a list, not a text box. Click **Add model** for each one, type
-  its id into the **Model ID** field (e.g. `gpt-4o`) and click **Add**. Leave
-  the other fields empty and **Context window** on **Not set** for now — every
-  one of them is optional, and a model's pencil icon brings them back.
-- **Task Model** — one of the model ids you just added. Platypus uses it to
-  name your Chats and to summarise long conversations; left on **None**, every
-  Chat stays _Untitled_. The Task Model and its Job settings go away in 5.0.
+  its id into the **Model ID** field (e.g. `gpt-4o`), pick its **Context
+  window** from the size on the vendor's model page, and click **Add**. Choose
+  **Not sure** if you can't find the size. Leave the other fields empty for now;
+  a model's pencil icon brings them back.
 
-Leave the remaining fields empty for now.
+Leave the remaining fields empty for now. If another Provider in the Organization
+already uses that **Name**, the save shows the error on **Name** and creates
+neither the Provider nor the Workspace.
 
-Click **Next**. The last step offers a Sandbox; leave **Configure a sandbox**
-off for now and click **Save**. Nothing is created until you do — the Workspace
-and its Provider are saved together, and you land on the Workspace home.
+Click **Next**.
+
+### Choose Memory (optional)
+
+**Turn on Memory (Recommended)** is off by default, and **Next** works either way.
+
+If the Provider you just added has no **Memory extraction model**, the Memory
+step offers a dropdown of the models you added to it. Pick one to fill in that
+Provider's **Memory extraction model** and enable **Turn on Memory (Recommended)**. With an
+existing Provider, the switch is available when one of the chosen Providers has a
+**Memory extraction model**. You can also leave Memory off for now and turn it
+on later in **Workspace settings**.
+
+Click **Next** again. The last step offers a Sandbox; leave **Configure a
+sandbox** off for now and click **Save**. Nothing is created until you do — the
+Workspace and its Provider are saved together, and you land on the Workspace
+home.
 
 <Callout type="info">
   Don't have a key yet? [OpenRouter](https://openrouter.ai) gives you a single
   key that reaches many vendors and is a quick way to try Platypus.
 </Callout>
 
-### Create an Agent and open a Chat
+### Create an Agent and open a Session
 
 With your Provider configured and no Agents yet, the Workspace home's **Agents**
-section shows a short first-Agent form instead of an empty list. **Name** is
-already filled in and **Model** is already selected. Change either if you like,
-then click **Create agent**. Platypus creates an ordinary Agent with default
-settings and opens a new Chat with it selected, ready for your first message.
+section reads **No agents yet**. Click **Create agent**, then:
 
-To set Instructions, Tools or Skills from the start, click **Open the full agent
-form** instead.
+- **Name** — what to call the Agent, e.g. `My Assistant`.
+- **Description** — a line on what it does.
+- **Model** — already selected; change it if you like.
 
-The new Chat page offers the same form while the Workspace has no Agents. Click
-**Chat directly with a model** there to skip it and pick a Provider and model by
-hand. An **Agent** pins a Provider, model, and Instructions (and, later, Tools,
-Skills, and Sub-Agents) into a reusable preset.
+Leave the rest for now and click **Save**. You land back on the Workspace home.
+On the new Agent's card, click **Open** to start an empty Session.
 
-### Start a Chat and send a message
+Beside a Session, the sidebar lists your Workspace's Agents. Pick one to open its latest Session,
+or a fresh one if it has none yet; **New session** in a Session's header starts
+another with the same Agent. An **Agent** pins a Provider, model, and
+Instructions (and, later, Tools, Skills, and Sub-Agents) into a reusable preset.
 
-Type a message in the Chat that just opened and press **Enter**. The assistant's
-reply streams back token by token — that's a **Chat turn** running end to end:
+### Start a Session and send a message
+
+Type a message in the Session that just opened and press **Enter**. The assistant's
+reply streams back token by token — that's a **Turn** running end to end:
 resolving your Agent's Provider and model, rendering its system prompt, and
 streaming the model's response.
 
-On an Agent's card, click **New chat** to open another Chat with it. (From any
-other Chat, pick the Agent in the model selector, or pick a Provider + model
-directly.)
+On an Agent's card, click **Open** to go to its Sessions screen. From the sidebar,
+pick any other Agent to open it.
 
 </Steps>
 
@@ -197,7 +217,7 @@ That's the full loop.
 
 - **[Concepts](/concepts)** — what an Agent, a Skill, a Tool set and a Sandbox
   actually are. Read this next; it is the shortest route to using the rest.
-- **[Chat](/building-with-platypus/chat)** — the screen you used a moment ago, and the
+- **[Sessions](/building-with-platypus/sessions)** — the screen you used a moment ago, and the
   parts of it that aren't obvious.
 - **[Self-Hosting](/self-hosting)** — when you're ready to run this somewhere
   other than a laptop.

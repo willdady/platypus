@@ -1,4 +1,14 @@
-import { and, count, desc, eq, inArray, max, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  exists,
+  inArray,
+  max,
+  or,
+  sql,
+} from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   ARTIFACT_CONTENT_TOO_LARGE_MESSAGE,
@@ -11,6 +21,8 @@ import {
   type ArtifactType,
 } from "@platypus/schemas";
 import {
+  agent as agentTable,
+  agentSession as agentSessionTable,
   artifact as artifactTable,
   artifactVersion as artifactVersionTable,
 } from "../db/schema.ts";
@@ -22,6 +34,43 @@ export type ArtifactDatabase = typeof db;
 type ArtifactExecutor = ArtifactDatabase | Tx;
 
 export type ArtifactScope = { workspaceId: string };
+
+type ArtifactRow = typeof artifactTable.$inferSelect;
+type PublicArtifact = ArtifactRow & {
+  createdByAgentName: string | null;
+};
+
+const creatorNames = async (
+  database: ArtifactExecutor,
+  ids: (string | null | undefined)[],
+): Promise<Map<string, string>> => {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+  if (wanted.length === 0) return new Map();
+  const rows = await database
+    .select({ id: agentTable.id, name: agentTable.name })
+    .from(agentTable)
+    .where(inArray(agentTable.id, wanted));
+  return new Map(rows.map((row) => [row.id, row.name]));
+};
+
+const toPublicArtifact = (
+  artifact: ArtifactRow,
+  names: Map<string, string>,
+): PublicArtifact => ({
+  ...artifact,
+  createdByAgentName: artifact.createdByAgentId
+    ? (names.get(artifact.createdByAgentId) ?? null)
+    : null,
+});
+
+const loadPublicArtifact = async (
+  database: ArtifactExecutor,
+  artifact: ArtifactRow,
+): Promise<PublicArtifact> =>
+  toPublicArtifact(
+    artifact,
+    await creatorNames(database, [artifact.createdByAgentId]),
+  );
 
 export const scopedArtifact = (artifactId: string, scope: ArtifactScope) =>
   and(
@@ -37,14 +86,14 @@ export type CreateArtifactInput = {
   type: ArtifactType;
   language?: string;
   content: string;
-  sourceChatId?: string | null;
+  sourceAgentSessionId?: string | null;
   createdByAgentId?: string | null;
   author: ArtifactAuthor;
 };
 
 export type RewriteArtifactInput = Omit<
   CreateArtifactInput,
-  "sourceChatId" | "createdByAgentId"
+  "sourceAgentSessionId" | "createdByAgentId"
 >;
 
 export function assertArtifactTitle(title: string): void {
@@ -83,7 +132,7 @@ export async function createArtifact(
         .values({
           id: nanoid(),
           workspaceId: scope.workspaceId,
-          sourceChatId: input.sourceChatId ?? null,
+          sourceAgentSessionId: input.sourceAgentSessionId ?? null,
           createdByAgentId: input.createdByAgentId ?? null,
           title: input.title,
           type: input.type,
@@ -108,7 +157,10 @@ export async function createArtifact(
         .returning(),
     );
 
-    return { artifact, version };
+    return {
+      artifact: await loadPublicArtifact(tx, artifact),
+      version,
+    };
   });
 }
 
@@ -128,7 +180,7 @@ export async function createUploadedArtifact(
   return await createArtifact(database, scope, {
     ...input,
     author: "user",
-    sourceChatId: null,
+    sourceAgentSessionId: null,
     createdByAgentId: null,
   });
 }
@@ -151,7 +203,7 @@ async function findArtifact(
     : await runner.select().from(artifactTable).where(scoped).limit(1);
 
   if (!artifact) throw new NotFoundError("Artifact not found");
-  return artifact;
+  return await loadPublicArtifact(runner, artifact);
 }
 
 async function latestVersion(tx: Tx, artifactId: string) {
@@ -165,13 +217,12 @@ async function latestVersion(tx: Tx, artifactId: string) {
   return version;
 }
 
-type ArtifactRow = typeof artifactTable.$inferSelect;
 type ArtifactVersionRow = typeof artifactVersionTable.$inferSelect;
 type ArtifactPatch = Partial<{ title: string; language: string | null }>;
 
 async function appendVersion(
   tx: Tx,
-  artifact: ArtifactRow,
+  artifact: PublicArtifact,
   latest: ArtifactVersionRow,
   content: string,
   author: ArtifactAuthor,
@@ -200,7 +251,10 @@ async function appendVersion(
       .returning(),
   );
 
-  return { artifact: updated, version };
+  return {
+    artifact: await loadPublicArtifact(tx, updated),
+    version,
+  };
 }
 
 export async function rewriteArtifact(
@@ -354,7 +408,7 @@ export type ListArtifactsQuery = {
   offset: number;
   search?: string;
   type?: ArtifactType;
-  sourceChatId?: string;
+  sourceAgentSessionId?: string;
 };
 
 export async function listArtifacts(
@@ -367,8 +421,25 @@ export async function listArtifacts(
     eq(artifactTable.workspaceId, scope.workspaceId),
     term ? sql`${artifactTable.title} ILIKE ${`%${term}%`}` : undefined,
     query.type ? eq(artifactTable.type, query.type) : undefined,
-    query.sourceChatId
-      ? eq(artifactTable.sourceChatId, query.sourceChatId)
+    query.sourceAgentSessionId
+      ? or(
+          eq(artifactTable.sourceAgentSessionId, query.sourceAgentSessionId),
+          exists(
+            database
+              .select({ id: agentSessionTable.id })
+              .from(agentSessionTable)
+              .where(
+                and(
+                  eq(agentSessionTable.id, artifactTable.sourceAgentSessionId),
+                  eq(
+                    agentSessionTable.parentAgentSessionId,
+                    query.sourceAgentSessionId,
+                  ),
+                  eq(agentSessionTable.workspaceId, scope.workspaceId),
+                ),
+              ),
+          ),
+        )
       : undefined,
   );
 
@@ -398,12 +469,16 @@ export async function listArtifacts(
   const latestByArtifact = new Map(
     versions.map((version) => [version.artifactId, version.latestVersion]),
   );
+  const names = await creatorNames(
+    database,
+    artifacts.map((artifact) => artifact.createdByAgentId),
+  );
   const results = artifacts.map((artifact) => {
     const latestVersion = latestByArtifact.get(artifact.id);
     if (latestVersion === undefined) {
       throw new Error(`Artifact ${artifact.id} has no versions`);
     }
-    return { ...artifact, latestVersion };
+    return { ...toPublicArtifact(artifact, names), latestVersion };
   });
 
   const { totalCount } = oneRow(
@@ -431,7 +506,7 @@ export async function renameArtifact(
     .returning();
 
   if (!artifact) throw new NotFoundError("Artifact not found");
-  return artifact;
+  return await loadPublicArtifact(database, artifact);
 }
 
 export async function deleteArtifact(

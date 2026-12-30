@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { ItemActions } from "@/components/ui/item";
 import { Button } from "@/components/ui/button";
+import { ArchivedAgentsSection } from "@/components/archived-agents-section";
 import { AgentAvatar } from "@/components/agent-avatar";
+import { ArchiveAgentDialog } from "@/components/archive-agent-dialog";
 import { CloneDialog } from "@/components/clone-dialog";
-import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { EmptyCard } from "@/components/empty-card";
 import { EntityCardList } from "@/components/entity-card-list";
 import {
@@ -20,7 +21,7 @@ import { CountTooltip } from "@/components/count-tooltip";
 import {
   ArrowUpFromLine,
   Bot,
-  BotMessageSquare,
+  Loader2,
   Pin,
   PinOff,
   Plus,
@@ -32,20 +33,23 @@ import {
   AGENT_NAME_MAX_LENGTH,
   type Agent,
   type AgentResponse,
-  type Provider,
+  type ArchivedAgent,
   type ToolSet,
   type Skill,
 } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
 import { useAuth, useBackendUrl } from "@/components/auth-provider";
 import {
   canCreateAgent,
   canManageSharedResource,
   canPinAgent,
 } from "@/lib/authorization";
-import { ListError } from "@/components/list-state";
+import { ListError, ListState } from "@/components/list-state";
+import { ListToolbar } from "@/components/list-toolbar";
+import { SearchInput } from "@/components/search-input";
 import {
   AttachSharedAction,
   DetachSharedDialog,
@@ -56,17 +60,19 @@ import { pinAgent } from "@/lib/pin";
 import { parseCloneBody } from "@/lib/parse-write-body";
 import { splitPinned } from "@/lib/pinned-agents";
 import { pickKeys, sortByName } from "@/lib/utils";
-import { FirstAgentForm } from "@/components/first-agent-form";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
-import { shouldOfferFirstAgent } from "@/lib/first-agent";
+import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
+import {
+  agentListPollIntervalMs,
+  filterAgentsByName,
+} from "@/lib/agent-sidebar";
 import {
   usePromoteShared,
   useSharedDetach,
 } from "@/hooks/use-shared-resource-actions";
-import { useDeleteFlow } from "@/hooks/use-delete-flow";
-import { useListParams } from "@/hooks/use-list-params";
+import { useListParams, useSearchParamInput } from "@/hooks/use-list-params";
 import { useOptimisticRows } from "@/hooks/use-optimistic-rows";
-import { orgRoutes, workspaceRoutes } from "@/lib/routes";
+import { orgRoutes, withSessionsTray, workspaceRoutes } from "@/lib/routes";
 
 type SerializedAgent = Serialized<AgentResponse>;
 
@@ -118,10 +124,16 @@ export function AgentsList({
   const [agentToClone, setAgentToClone] = useState<SerializedAgent | null>(
     null,
   );
+  const [agentToArchive, setAgentToArchive] = useState<SerializedAgent | null>(
+    null,
+  );
   const { page: pageItems } = useListParams("agentsPage");
+  const { value: nameFilter, onValueChange: setNameFilter } =
+    useSearchParamInput("agentQuery", "agentsPage");
 
   const scope: Scope = { orgId, workspaceId };
   const routes = workspaceRoutes(orgId, workspaceId);
+  const opener = useWorkspaceOpenAgent();
 
   const {
     data: agentsData,
@@ -129,26 +141,27 @@ export function AgentsList({
     error: agentsError,
     isLoading,
     mutate,
-  } = useScopedList<SerializedAgent>("agents", scope);
+  } = useScopedList<SerializedAgent>("agents", scope, {
+    refreshInterval: (latest) => agentListPollIntervalMs(latest?.results ?? []),
+  });
 
   const {
+    data: toolSetsData,
     results: toolSets,
     error: toolSetsError,
     isLoading: isLoadingToolSets,
     mutate: mutateToolSets,
   } = useScopedList<ToolSet>("tools", scope);
-
-  const { results: providers, data: providersData } = useScopedList<Provider>(
-    "providers",
-    scope,
-  );
+  const toolSetsFailed = Boolean(toolSetsError && !toolSetsData);
 
   const {
+    data: skillsData,
     results: skills,
     error: skillsError,
     isLoading: isLoadingSkills,
     mutate: mutateSkills,
   } = useScopedList<Skill>("skills", scope);
+  const skillsFailed = Boolean(skillsError && !skillsData);
 
   const orgAgentDetach = useSharedDetach<SerializedAgent>({
     resourceType: "agent",
@@ -174,24 +187,22 @@ export function AgentsList({
     );
   };
 
+  const { results: archivedAgents } = useScopedList<ArchivedAgent>(
+    ARCHIVED_AGENTS_ENTITY,
+    scope,
+  );
+  const hasArchived = archivedAgents.length > 0;
+
   const agents = sortByName(pins.apply(allAgents));
-  const { pinned: pinnedAgents, unpinned: unpinnedAgents } =
-    splitPinned(agents);
+  const { pinned: pinnedAgents, unpinned: unpinnedAgents } = splitPinned(
+    filterAgentsByName(agents, nameFilter),
+  );
   const page = pageItems(unpinnedAgents, AGENTS_PAGE_SIZE);
 
   const canManageShared = canManageSharedResource(actor, workspaceId);
   const canPin = canPinAgent(ownsWorkspace);
   const canCreate = canCreateAgent(ownsWorkspace);
   const canClone = canCreate;
-  const offerFirstAgent = shouldOfferFirstAgent({
-    canCreate,
-    isLoading,
-    agentsData,
-    agents: allAgents,
-    agentsError,
-    providersData,
-    providers,
-  });
 
   const getToolSetNames = (toolSetIds: string[]) => {
     if (toolSetIds.length === 0) return [];
@@ -212,16 +223,6 @@ export function AgentsList({
     return subAgentIds
       .map((id) => agents.find((a) => a.id === id)?.name)
       .filter(Boolean) as string[];
-  };
-
-  const deleteFlow = useDeleteFlow<SerializedAgent>({
-    mutate,
-    guidanceOnForbidden: true,
-    delete: (agent, url) => writeEntity(url, "agents", scope, { id: agent.id }),
-  });
-
-  const handleDeleteClick = (agent: SerializedAgent) => {
-    deleteFlow.request(agent);
   };
 
   const cloneReferences = (agent: SerializedAgent) => {
@@ -276,6 +277,8 @@ export function AgentsList({
 
   const referencesReady =
     !isLoadingToolSets && !isLoadingSkills && !toolSetsError && !skillsError;
+  const toolSetsUnavailable = isLoadingToolSets || toolSetsFailed;
+  const skillsUnavailable = isLoadingSkills || skillsFailed;
 
   const renderMenu = (agent: SerializedAgent) => {
     const isOrgScoped = agent.scope === "organization";
@@ -330,7 +333,11 @@ export function AgentsList({
             : []),
         ]}
         clone={{ onSelect: () => setAgentToClone(agent) }}
-        remove={{ onSelect: () => handleDeleteClick(agent) }}
+        archive={
+          ownsWorkspace
+            ? { onSelect: () => setAgentToArchive(agent) }
+            : undefined
+        }
       />
     );
   };
@@ -341,17 +348,21 @@ export function AgentsList({
     const skillNames = getSkillNames(agent.skillIds);
     const subAgentNames = getSubAgentNames(agent.subAgentIds);
     return (
-      <div className="flex gap-3 mt-auto overflow-hidden text-xs text-muted-foreground">
-        <CountTooltip
-          icon={<Wrench className="size-3" />}
-          noun="tool set"
-          names={toolSetNames}
-        />
-        <CountTooltip
-          icon={<Sparkles className="size-3" />}
-          noun="skill"
-          names={skillNames}
-        />
+      <div className="flex h-4 items-center gap-3 mt-auto overflow-hidden text-xs text-muted-foreground">
+        {!toolSetsUnavailable && (
+          <CountTooltip
+            icon={<Wrench className="size-3" />}
+            noun="tool set"
+            names={toolSetNames}
+          />
+        )}
+        {!skillsUnavailable && (
+          <CountTooltip
+            icon={<Sparkles className="size-3" />}
+            noun="skill"
+            names={skillNames}
+          />
+        )}
         <CountTooltip
           icon={<Bot className="size-3" />}
           noun="sub-agent"
@@ -385,6 +396,35 @@ export function AgentsList({
 
   return (
     <>
+      {(isLoading || agents.length > 0) && (
+        <ListToolbar>
+          <SearchInput
+            placeholder="Search agents..."
+            aria-label="Search agents"
+            value={nameFilter}
+            onValueChange={setNameFilter}
+            className="w-full sm:w-64"
+          />
+        </ListToolbar>
+      )}
+      {(toolSetsFailed || skillsFailed) && (
+        <div className="mb-4 flex flex-col gap-2">
+          {toolSetsFailed && (
+            <ListError
+              error={toolSetsError}
+              subject="tool sets"
+              onRetry={() => void mutateToolSets()}
+            />
+          )}
+          {skillsFailed && (
+            <ListError
+              error={skillsError}
+              subject="skills"
+              onRetry={() => void mutateSkills()}
+            />
+          )}
+        </div>
+      )}
       <EntityCardList
         items={page.items}
         groups={
@@ -419,17 +459,17 @@ export function AgentsList({
           </>
         }
         empty={
-          offerFirstAgent ? (
-            <FirstAgentForm
-              orgId={orgId}
-              workspaceId={workspaceId}
-              providers={providers}
-            />
+          agents.length > 0 ? (
+            <ListState variant="empty">No agents match your search.</ListState>
           ) : (
             <EmptyCard
               icon={<Bot />}
-              title="No agents yet"
-              description="Create an agent to start chatting with it in this workspace."
+              title={hasArchived ? "No active agents" : "No agents yet"}
+              description={
+                hasArchived
+                  ? "Archived agents appear in the Archived section below. Create an agent to start talking to it in this workspace."
+                  : "Create an agent to start talking to it in this workspace."
+              }
               action={actions}
             />
           )
@@ -437,14 +477,31 @@ export function AgentsList({
         aria-label="Agents"
         wrap={(agent, card) => card({ className: "items-stretch" })}
         media={(agent) => (
-          <AgentAvatar agent={agent} className="size-12 self-start" />
+          <AgentAvatar
+            agent={agent}
+            className="size-12 self-start"
+            decorative
+            replying={agent.isRunning}
+          />
         )}
         isShared={(agent) => agent.scope === "organization"}
         meta={renderMeta}
         actions={(agent) => (
           <Button size="sm" asChild>
-            <Link href={routes.chat.forAgent(agent.id)}>
-              <BotMessageSquare /> New chat
+            <Link
+              href={routes.agents.sessions(agent.id)}
+              // why: a click goes straight to the latest Session, so this route is rarely needed
+              prefetch={false}
+              onNavigate={(event) => {
+                if (!opener) return;
+                event.preventDefault();
+                void opener.openAgent(agent.id);
+              }}
+            >
+              {opener?.openingAgentId === agent.id && (
+                <Loader2 aria-hidden className="animate-spin" />
+              )}
+              Open
             </Link>
           </Button>
         )}
@@ -466,10 +523,20 @@ export function AgentsList({
         </ListFooter>
       )}
 
+      <ArchivedAgentsSection
+        scope={scope}
+        canRestore={ownsWorkspace}
+        hrefOf={(agentId) =>
+          withSessionsTray(routes.agents.sessions(agentId), agentId)
+        }
+        onRestored={() => mutate()}
+      />
+
       <DetachSharedDialog
         detach={orgAgentDetach}
         noun="agent"
         canDetach={canManageShared}
+        keepsSessions
         orgSettingsHref={(selected) =>
           orgRoutes(orgId).settings.agentDetail(selected.id)
         }
@@ -507,7 +574,7 @@ export function AgentsList({
               </div>
             ) : !referencesReady ? (
               <p className="text-sm text-muted-foreground">
-                Loading references…
+                Loading references...
               </p>
             ) : (
               cloneRefs.dropped.length > 0 && (
@@ -525,10 +592,14 @@ export function AgentsList({
         />
       )}
 
-      <DeleteConfirmDialog
-        noun="agent"
-        name={deleteFlow.target?.name}
-        {...deleteFlow.dialogProps}
+      <ArchiveAgentDialog
+        agent={agentToArchive}
+        orgId={orgId}
+        workspaceId={workspaceId}
+        onClose={() => setAgentToArchive(null)}
+        onArchived={async () => {
+          await mutate();
+        }}
       />
     </>
   );

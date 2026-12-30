@@ -54,8 +54,8 @@ export const oversizedOrientedJpeg = (): Promise<Buffer> =>
 
 export const bigPng = (): Promise<Buffer> =>
   once("big-png", () =>
-    sharp(noise(1600, 1600, 3), {
-      raw: { width: 1600, height: 1600, channels: 3 },
+    sharp(noise(1200, 1200, 3), {
+      raw: { width: 1200, height: 1200, channels: 3 },
     })
       .png()
       .toBuffer(),
@@ -72,15 +72,17 @@ export const transparentPng = (): Promise<Buffer> =>
   });
 
 export const oversizedAnimatedGif = (): Promise<Buffer> =>
-  once("oversized-animated-gif", () => {
-    const frame = (seed: number): Buffer =>
-      Buffer.from(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600">` +
-          `<filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" seed="${seed}"/></filter>` +
-          `<rect width="1600" height="1600" filter="url(#n)"/></svg>`,
-      );
-    return sharp([frame(1), frame(2)], { join: { animated: true } })
-      .gif({ delay: [100, 100], loop: 0 })
+  once("oversized-animated-gif", async () => {
+    // why: raw noise is far quicker to encode than two SVG turbulence renders and still clears the byte cap
+    const frame = (): Promise<Buffer> =>
+      sharp(noise(1200, 1200, 3), {
+        raw: { width: 1200, height: 1200, channels: 3 },
+      })
+        .png({ compressionLevel: 0 })
+        .toBuffer();
+    const frames = await Promise.all([frame(), frame()]);
+    return sharp(frames, { join: { animated: true } })
+      .gif({ delay: [100, 100], loop: 0, effort: 1 })
       .toBuffer();
   });
 

@@ -1,6 +1,6 @@
 # Custom Tool UI
 
-A tool's part renders as JSON unless a component claims it: in the chat message component, a **predicate** recognising the part plus a renderer entry pairing it with your component. Match one tool by its exact part type, or a family by prefix (the way sub-agent delegation claims every delegate call).
+A tool's part renders as JSON unless a component claims it: in the session message component, a **predicate** recognising the part plus a renderer entry pairing it with your component. Match one tool by its exact part type, or a family by prefix (the way sub-agent delegation claims every delegate call).
 
 ## The double-render trap
 

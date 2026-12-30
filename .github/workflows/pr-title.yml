@@ -7,7 +7,7 @@ name: PR Title
 # whole gate on every title or body edit.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/v5.0]
     types: [opened, edited, synchronize, reopened]
 
 permissions:

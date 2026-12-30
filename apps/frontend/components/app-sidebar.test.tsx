@@ -1,86 +1,112 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
-  act,
-  fireEvent,
   render,
   screen,
-  waitFor,
   within,
+  fireEvent,
+  waitFor,
 } from "@testing-library/react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { chatUpdateSchema } from "@platypus/schemas";
-import { expectSentBodyToMatchSchema, jsonResponse } from "@/test/test-utils";
-import type { Actor } from "@/lib/authorization";
+import { setupUser } from "@/test/test-utils";
 
-const { params, reads, auth, swrMutate } = vi.hoisted(() => ({
-  swrMutate: vi.fn(),
+const state = vi.hoisted(() => ({
   params: { orgId: "org1", workspaceId: "ws1" },
+  pathname: "/org1/workspace/ws1",
+  search: "",
   auth: {
-    actor: "org-admin",
+    actor: "workspace-owner",
     ownsWorkspace: true,
-    workspaceDelegation: null as { providerSelfManagement: boolean } | null,
+    workspaceDelegation: null as { mcpSelfManagement: boolean } | null,
   },
-  // why: handed back by reference, as SWR does, so a read's data identity stays stable
   reads: new Map<
     string,
     { data: unknown; isLoading: boolean; error?: unknown }
   >(),
+  configs: new Map<string, Record<string, unknown>>(),
+  mutateAgents: vi.fn(),
+  mutateOther: vi.fn(),
+  swrMutate: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
-  useParams: () => params,
-  usePathname: () => `/${params.orgId}/workspace/${params.workspaceId}`,
-  useRouter: () => ({ push: vi.fn() }),
+  useParams: () => state.params,
+  usePathname: () => state.pathname,
+  useSearchParams: () => new URLSearchParams(state.search),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 vi.mock("@/components/auth-provider", () => ({
   useBackendUrl: () => "http://test",
-  useAuth: () => auth,
+  useAuth: () => state.auth,
 }));
 
 vi.mock("swr", () => ({
-  useSWRConfig: () => ({ mutate: swrMutate }),
+  useSWRConfig: () => ({ mutate: state.swrMutate }),
+}));
+
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
 }));
 
 const LOADING = { data: undefined, isLoading: true };
 
 vi.mock("@/hooks/use-scoped-swr", () => ({
-  useScopedSWR: (entity: string, scope: { workspaceId?: string } | null) =>
-    reads.get(`${scope?.workspaceId ?? ""}|${entity}`) ?? LOADING,
+  useScopedSWR: (
+    entity: string,
+    scope: { workspaceId?: string } | null,
+    config?: Record<string, unknown>,
+  ) => {
+    const key = `${scope?.workspaceId ?? ""}|${entity}`;
+    if (config) state.configs.set(key, config);
+    const read = state.reads.get(key) ?? LOADING;
+    return {
+      ...read,
+      mutate: key === "ws1|agents" ? state.mutateAgents : state.mutateOther,
+    };
+  },
 }));
 
 import { AppSidebar } from "./app-sidebar";
-import { chatListEntity, scopedUrl } from "@/lib/api-write";
+import {
+  AGENT_LIST_IDLE_POLL_INTERVAL_MS,
+  AGENT_LIST_POLL_INTERVAL_MS,
+} from "@/lib/agent-sidebar";
 
-const CHAT_LIST = "chat?limit=100";
+type SidebarAgent = {
+  id: string;
+  name: string;
+  scope?: string;
+  avatarUrl?: string;
+  isPinned?: boolean;
+  isHidden?: boolean;
+  lastActiveAt?: string | null;
+  isRunning?: boolean;
+};
 
-function setRead(
-  workspaceId: string,
-  entity: string,
-  data: unknown,
-  error?: unknown,
-) {
-  reads.set(`${workspaceId}|${entity}`, { data, isLoading: false, error });
-}
-
-function chat(id: string, title: string) {
+function agent(id: string, name: string, over: Partial<SidebarAgent> = {}) {
   return {
     id,
-    title,
-    status: "idle",
+    name,
+    scope: "workspace",
     isPinned: false,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    lastActiveAt: null,
+    isRunning: false,
+    toolSetIds: [],
+    skillIds: [],
+    subAgentIds: [],
+    ...over,
   };
 }
 
-function seedHeader() {
-  setRead("", "organizations/org1", { id: "org1", name: "Acme" });
-  setRead("", "workspaces", {
-    results: [
-      { id: "ws1", name: "Alpha", organizationId: "org1" },
-      { id: "ws2", name: "Beta", organizationId: "org1" },
-    ],
+function setRead(
+  entity: string,
+  data: unknown,
+  options: { error?: unknown; isLoading?: boolean } = {},
+) {
+  state.reads.set(`ws1|${entity}`, {
+    data,
+    isLoading: options.isLoading ?? false,
+    error: options.error,
   });
 }
 
@@ -93,7 +119,15 @@ function renderSidebar() {
   );
 }
 
-// why: useIsMobile and the sidebar both read the 768px breakpoint from here
+function sidebarView() {
+  return (
+    <SidebarProvider>
+      <SidebarTrigger />
+      <AppSidebar />
+    </SidebarProvider>
+  );
+}
+
 function setViewport(mobile: boolean) {
   window.matchMedia = vi.fn((query: string) => ({
     matches: mobile && query === "(max-width: 767px)",
@@ -107,642 +141,773 @@ function setViewport(mobile: boolean) {
   }));
 }
 
-function search(value: string) {
-  fireEvent.change(screen.getByRole("searchbox", { name: "Search chats" }), {
-    target: { value },
+function openAgentMenu(name: string) {
+  const trigger = screen.getByRole("button", {
+    name: `Actions for ${name}`,
   });
-  act(() => {
-    vi.advanceTimersByTime(300);
-  });
+  fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 });
+  fireEvent.pointerUp(trigger, { button: 0, pointerId: 1 });
+  fireEvent.click(trigger, { button: 0 });
+  return screen.getByRole("menu");
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   setViewport(false);
-  reads.clear();
-  swrMutate.mockClear();
-  params.workspaceId = "ws1";
-  auth.actor = "org-admin";
-  auth.ownsWorkspace = true;
-  auth.workspaceDelegation = null;
+  state.reads.clear();
+  state.configs.clear();
+  state.mutateAgents.mockReset();
+  state.mutateAgents.mockResolvedValue(undefined);
+  state.mutateOther.mockReset();
+  state.swrMutate.mockReset();
+  state.params = { orgId: "org1", workspaceId: "ws1" };
+  state.pathname = "/org1/workspace/ws1";
+  state.search = "";
+  state.auth = {
+    actor: "workspace-owner",
+    ownsWorkspace: true,
+    workspaceDelegation: null,
+  };
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
-describe("AppSidebar New chat", () => {
-  it("disables New chat once the workspace is known to have no providers", () => {
-    setRead("ws1", "providers", { results: [] });
-    renderSidebar();
-
-    expect(
-      screen.queryByRole("link", { name: "New chat" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "New chat" })).toBeDisabled();
-  });
-
-  describe("hint", () => {
-    beforeEach(() => {
-      // why: Radix opens the tooltip on real timers and measures it
-      vi.useRealTimers();
-    });
-
-    it.each<[string, Actor, boolean, string]>([
-      ["an org admin", "org-admin", false, "Add a provider to start a chat"],
-      [
-        "a Workspace Owner the providers are delegated to",
-        "workspace-owner",
-        true,
-        "Add a provider to start a chat",
-      ],
-      [
-        "a Workspace Owner without the provider delegation",
-        "workspace-owner",
-        false,
-        "Ask an organization admin to add a provider",
-      ],
-    ])("tells %s why", async (_, actor, delegated, hint) => {
-      auth.actor = actor;
-      auth.workspaceDelegation = { providerSelfManagement: delegated };
-      setRead("ws1", "providers", { results: [] });
-      renderSidebar();
-
-      act(() => {
-        screen.getByTestId("new-chat-hint").focus();
-      });
-
-      expect(await screen.findByRole("tooltip")).toHaveTextContent(hint);
-    });
-  });
-
-  it.each([
-    ["loading", LOADING],
-    ["errored", { data: undefined, isLoading: false, error: new Error("500") }],
-    ["has providers", { data: { results: [{ id: "p1" }] }, isLoading: false }],
-  ])("links to the chat page while the providers read is %s", (_, read) => {
-    reads.set("ws1|providers", read);
-    renderSidebar();
-
-    expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/chat",
-    );
-    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
-  });
-});
-
-describe("AppSidebar chat history", () => {
-  it("shows a skeleton group until the list first loads", () => {
-    seedHeader();
-    const { rerender } = renderSidebar();
-
-    expect(
-      screen.getByRole("status", { name: "Loading chats" }),
-    ).toBeInTheDocument();
-
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
-    rerender(
-      <SidebarProvider>
-        <AppSidebar />
-      </SidebarProvider>,
-    );
-
-    expect(
-      screen.queryByRole("status", { name: "Loading chats" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("First chat")).toBeInTheDocument();
-  });
-
-  it("shows ListError with a retry when the first load fails", () => {
-    seedHeader();
-    setRead("ws1", CHAT_LIST, undefined, new Error("500"));
-    renderSidebar();
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Failed to load chats. 500",
-    );
-    expect(
-      screen.queryByRole("status", { name: "Loading chats" }),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-
-    expect(swrMutate).toHaveBeenCalledOnce();
-    const [matchesKey] = swrMutate.mock.calls[0] as [(key: unknown) => boolean];
-    const scope = { orgId: "org1", workspaceId: "ws1" };
-    const chatListUrl = (search?: string) =>
-      scopedUrl("http://test", chatListEntity({ limit: 100, search }), scope);
-    expect(matchesKey(chatListUrl())).toBe(true);
-    expect(matchesKey(chatListUrl("zzz"))).toBe(true);
-    expect(matchesKey(scopedUrl("http://test", "providers", scope))).toBe(
-      false,
-    );
-  });
-
-  it("shows the error, not the previous query's chats, when a search fails", () => {
-    seedHeader();
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
-    setRead("ws1", `${CHAT_LIST}&search=zzz`, undefined, new Error("500"));
-    renderSidebar();
-
-    search("zzz");
-
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Failed to load chats. 500",
-    );
-    expect(screen.queryByText("First chat")).not.toBeInTheDocument();
-    expect(screen.queryByText(/No chats match/)).not.toBeInTheDocument();
-  });
-
-  it("keeps the chats when a revalidation fails but data is already shown", () => {
-    seedHeader();
-    const data = { results: [chat("c1", "First chat")] };
-    setRead("ws1", CHAT_LIST, data);
-    const { rerender } = renderSidebar();
-    expect(screen.getByText("First chat")).toBeInTheDocument();
-
-    setRead("ws1", CHAT_LIST, data, new Error("500"));
-    rerender(
-      <SidebarProvider>
-        <AppSidebar />
-      </SidebarProvider>,
-    );
-
-    expect(screen.getByText("First chat")).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
-  it("marks an A2A Chat with an icon naming its client", () => {
-    seedHeader();
-    setRead("ws1", CHAT_LIST, {
+describe("AppSidebar Agents list", () => {
+  it("labels its nav Agents and links each row with the Agent's avatar and name", () => {
+    setRead("agents", {
       results: [
-        {
-          ...chat("c1", "Order question"),
-          a2aClientName: "Telegram via Hermes",
-        },
+        agent("a1", "Research"),
+        agent("a2", "Writer", { avatarUrl: "https://example.test/a.png" }),
       ],
     });
     renderSidebar();
 
+    const nav = screen.getByRole("navigation", { name: "Agents" });
     expect(
-      screen.getByRole("img", { name: "Over A2A from Telegram via Hermes" }),
+      screen.queryByRole("navigation", { name: "Sessions" }),
+    ).not.toBeInTheDocument();
+    const research = within(nav).getByRole("link", { name: "Research" });
+    expect(research).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/a1/sessions",
+    );
+    expect(within(nav).getByRole("link", { name: "Writer" })).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/a2/sessions",
+    );
+    expect(within(nav).queryByText("Agents")).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("separator")).not.toBeInTheDocument();
+  });
+
+  it("orders Pinned Agents by name, active ones newest first, then the rest by name", () => {
+    setRead("agents", {
+      results: [
+        agent("r1", "Rest B"),
+        agent("a1", "Active Old", {
+          lastActiveAt: "2026-03-01T00:00:00.000Z",
+        }),
+        agent("p1", "Pinned Z", { isPinned: true }),
+        agent("r2", "Rest A"),
+        agent("a2", "Active New", {
+          lastActiveAt: "2026-05-01T00:00:00.000Z",
+        }),
+        agent("p2", "Pinned A", {
+          isPinned: true,
+          lastActiveAt: "2026-06-01T00:00:00.000Z",
+        }),
+      ],
+    });
+    renderSidebar();
+
+    const nav = screen.getByRole("navigation", { name: "Agents" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent?.trim()),
+    ).toEqual([
+      "Pinned A",
+      "Pinned Z",
+      "Active New",
+      "Active Old",
+      "Rest A",
+      "Rest B",
+    ]);
+    const pinnedGroup = within(nav).getByRole("group", { name: "Pinned" });
+    const pinnedLabel = within(pinnedGroup).getByText("Pinned");
+    // why: the icon is decorative, so no accessible query sees it
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(pinnedLabel.querySelector("svg")).toHaveClass("lucide-pin");
+    expect(within(nav).queryByText("Agents")).not.toBeInTheDocument();
+    const separator = within(nav).getByRole("separator");
+    expect(
+      pinnedGroup.compareDocumentPosition(separator) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const restGroup = within(nav).getByRole("group", { name: "Agents" });
+    expect(
+      separator.compareDocumentPosition(restGroup) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("leaves out a heading with nothing under it", () => {
+    setRead("agents", {
+      results: [agent("p1", "Pinned Only", { isPinned: true })],
+    });
+    renderSidebar();
+
+    expect(screen.getByRole("group", { name: "Pinned" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Agents" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+
+  it("marks the Agent on screen active for an open Session, an empty new one, or one being looked up", () => {
+    setRead("agents", {
+      results: [agent("a1", "Research"), agent("a2", "Writer")],
+    });
+
+    state.pathname = "/org1/workspace/ws1/agents/a1/sessions";
+    const { rerender } = renderSidebar();
+    expect(screen.getByRole("link", { name: "Research" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    state.pathname = "/org1/workspace/ws1/sessions/c1";
+    state.reads.set("ws1|sessions/c1", {
+      data: { id: "c1", agentId: "a2" },
+      isLoading: false,
+    });
+    rerender(sidebarView());
+    expect(screen.getByRole("link", { name: "Writer" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Research" })).not.toHaveAttribute(
+      "aria-current",
+    );
+
+    state.pathname = "/org1/workspace/ws1/sessions/new-id";
+    state.search = "agentId=a1";
+    state.reads.set("ws1|sessions/new-id", {
+      data: null,
+      isLoading: false,
+    });
+    rerender(sidebarView());
+    expect(screen.getByRole("link", { name: "Research" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    state.pathname = "/org1/workspace/ws1/agents/a2/sessions";
+    state.search = "";
+    rerender(sidebarView());
+    expect(screen.getByRole("link", { name: "Writer" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("filters by any part of the name, ignoring case, keeping the order", () => {
+    setRead("agents", {
+      results: [
+        agent("a1", "Research"),
+        agent("a2", "Writer"),
+        agent("a3", "SEARCH helper"),
+      ],
+    });
+    renderSidebar();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter agents" }), {
+      target: { value: "sear" },
+    });
+    const nav = screen.getByRole("navigation", { name: "Agents" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent?.trim()),
+    ).toEqual(["Research", "SEARCH helper"]);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter agents" }), {
+      target: { value: "zzz" },
+    });
+    expect(screen.getByText("No agents match.")).toBeInTheDocument();
+  });
+
+  it("shows the replying ring and polls every 3 seconds while an Agent runs, else every 30 seconds", () => {
+    setRead("agents", {
+      results: [agent("a1", "Research", { isRunning: true })],
+    });
+    const { rerender } = renderSidebar();
+
+    expect(screen.getByRole("img", { name: "Replying" })).toBeInTheDocument();
+    const refreshInterval = state.configs.get("ws1|agents")
+      ?.refreshInterval as (latest: unknown) => number;
+    expect(refreshInterval({ results: [{ isRunning: true }] })).toBe(
+      AGENT_LIST_POLL_INTERVAL_MS,
+    );
+
+    setRead("agents", {
+      results: [agent("a1", "Research", { isRunning: false })],
+    });
+    rerender(sidebarView());
+    expect(
+      screen.queryByRole("img", { name: "Replying" }),
+    ).not.toBeInTheDocument();
+    expect(refreshInterval({ results: [{ isRunning: false }] })).toBe(
+      AGENT_LIST_IDLE_POLL_INTERVAL_MS,
+    );
+  });
+
+  it("asks an Org Admin to add a Provider when there is none", () => {
+    state.auth = {
+      actor: "org-admin",
+      ownsWorkspace: false,
+      workspaceDelegation: null,
+    };
+    setRead("providers", { results: [] });
+    setRead("agents", { results: [] });
+    renderSidebar();
+
+    expect(
+      screen.getByText("Add a provider to start a session."),
     ).toBeInTheDocument();
+    expect(screen.queryByText("No agents yet.")).not.toBeInTheDocument();
+  });
+
+  it("tells a Workspace Owner to ask an Org Admin for a Provider", () => {
+    state.auth = {
+      actor: "workspace-owner",
+      ownsWorkspace: true,
+      workspaceDelegation: { mcpSelfManagement: true },
+    };
+    setRead("providers", { results: [] });
+    renderSidebar();
+
     expect(
-      screen.getByRole("link", {
-        name: "Over A2A from Telegram via Hermes Order question",
+      screen.getByText("Ask an organization admin to add a provider."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows No agents yet with a Create your first agent link for the Owner", () => {
+    setRead("providers", { results: [{ id: "p1" }] });
+    setRead("agents", { results: [] });
+    renderSidebar();
+
+    expect(screen.getByText("No agents yet.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Create your first agent" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/agents/create");
+  });
+
+  it("shows the list to an Org Admin who does not own the Workspace, with no Create link and only Settings in a row menu", () => {
+    state.auth = {
+      actor: "org-admin",
+      ownsWorkspace: false,
+      workspaceDelegation: null,
+    };
+    setRead("providers", { results: [{ id: "p1" }] });
+    setRead("agents", {
+      results: [agent("a1", "Research")],
+    });
+    const { rerender } = renderSidebar();
+
+    expect(screen.getByRole("link", { name: "Research" })).toBeInTheDocument();
+    const menu = openAgentMenu("Research");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Settings"]);
+    fireEvent.keyDown(menu, { key: "Escape" });
+
+    setRead("agents", { results: [] });
+    rerender(sidebarView());
+    expect(screen.getByText("No agents yet.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Create your first agent" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the loading skeleton then the list, and a retry when the first read fails", () => {
+    const { rerender } = renderSidebar();
+    expect(
+      screen.getByRole("status", { name: "Loading agents" }),
+    ).toBeInTheDocument();
+
+    state.reads.set("ws1|agents", {
+      data: undefined,
+      isLoading: false,
+      error: new Error("500"),
+    });
+    rerender(sidebarView());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Failed to load agents. 500",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(state.mutateAgents).toHaveBeenCalledOnce();
+  });
+});
+
+describe("AppSidebar pinning", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("lets the Owner pin an Agent optimistically and revalidates the list", async () => {
+    let resolveFetch!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", {
+      results: [agent("a1", "Beta"), agent("a2", "Alpha")],
+    });
+    renderSidebar();
+
+    const menu = openAgentMenu("Beta");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Pin" }));
+
+    expect(screen.getByRole("group", { name: "Pinned" })).toHaveTextContent(
+      "Beta",
+    );
+    expect(screen.getByRole("link", { name: "Beta" })).toBeInTheDocument();
+    resolveFetch(new Response(JSON.stringify({}), { status: 200 }));
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/a1/pin",
+      expect.objectContaining({ method: "PUT" }),
+    );
+  });
+
+  it("offers Unpin for a pinned Agent and sends DELETE", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({}), { status: 200 })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", {
+      results: [agent("a1", "Pinned", { isPinned: true })],
+    });
+    renderSidebar();
+
+    const menu = openAgentMenu("Pinned");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Unpin" }));
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/a1/pin",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+});
+
+describe("AppSidebar hidden Agents", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  const hiddenButton = (group: HTMLElement) =>
+    within(group).getByRole("button", { name: "Hidden" });
+
+  it("keeps the Hidden section last and collapsed on load, then expands and announces it", () => {
+    setRead("agents", {
+      results: [
+        agent("a1", "Alpha"),
+        agent("h2", "Zeta", { isHidden: true }),
+        agent("h1", "Beta", { isHidden: true }),
+      ],
+    });
+    renderSidebar();
+
+    const agentsGroup = screen.getByRole("group", { name: "Agents" });
+    const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
+    expect(
+      agentsGroup.compareDocumentPosition(hiddenGroup) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const toggle = hiddenButton(hiddenGroup);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("link", { name: "Beta" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(hiddenGroup)
+        .getAllByRole("link")
+        .map((link) => link.textContent?.trim()),
+    ).toEqual(["Beta", "Zeta"]);
+  });
+
+  it("starts collapsed even when the open Agent is hidden", () => {
+    state.pathname = "/org1/workspace/ws1/agents/h1/sessions";
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
+    expect(hiddenButton(hiddenGroup)).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("link", { name: "Beta" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves out the Hidden section when no Agent is hidden", () => {
+    setRead("agents", {
+      results: [agent("a1", "Alpha")],
+    });
+    renderSidebar();
+
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("expands the Hidden section with its matches while filtering, and collapses it again when cleared", () => {
+    setRead("agents", {
+      results: [
+        agent("a1", "Alpha"),
+        agent("h1", "Beta", { isHidden: true }),
+        agent("h2", "Gamma", { isHidden: true }),
+      ],
+    });
+    renderSidebar();
+
+    const input = screen.getByRole("searchbox", { name: "Filter agents" });
+    fireEvent.change(input, { target: { value: "bet" } });
+
+    const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
+    expect(hiddenButton(hiddenGroup)).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(hiddenGroup).getByRole("link", { name: "Beta" }),
+    ).toBeInTheDocument();
+    expect(within(hiddenGroup).queryByText("Gamma")).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "" } });
+
+    const collapsed = screen.getByRole("group", { name: "Hidden" });
+    expect(hiddenButton(collapsed)).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("link", { name: "Beta" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves out a Hidden section with no matches while another list matches", () => {
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter agents" }), {
+      target: { value: "alp" },
+    });
+
+    expect(screen.getByRole("link", { name: "Alpha" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows No agents match only when neither list matches", () => {
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter agents" }), {
+      target: { value: "zzz" },
+    });
+
+    expect(screen.getByText("No agents match.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says All agents are hidden instead of the first-Agent message", () => {
+    setRead("agents", {
+      results: [agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    expect(screen.getByText("All agents are hidden.")).toBeInTheDocument();
+    expect(screen.queryByText("No agents yet.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Create your first agent" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Hidden" })).toBeInTheDocument();
+  });
+
+  it("offers an Org Admin only Settings in row menus, not Pin or Hide", () => {
+    state.auth = {
+      actor: "org-admin",
+      ownsWorkspace: false,
+      workspaceDelegation: null,
+    };
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    fireEvent.click(
+      hiddenButton(screen.getByRole("group", { name: "Hidden" })),
+    );
+
+    expect(screen.getByRole("link", { name: "Beta" })).toBeInTheDocument();
+    const items = within(openAgentMenu("Alpha")).getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent?.trim())).toEqual(["Settings"]);
+  });
+
+  it("links Settings to the Agent's own page, or Organization settings for a Shared Agent the viewer can edit", () => {
+    state.auth = { ...state.auth, actor: "org-admin" };
+    setRead("agents", {
+      results: [
+        agent("a1", "Alpha"),
+        agent("s1", "Shared", { scope: "organization" }),
+      ],
+    });
+    renderSidebar();
+
+    const alphaMenu = openAgentMenu("Alpha");
+    expect(
+      within(alphaMenu).getByRole("menuitem", { name: "Settings" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/agents/a1");
+    fireEvent.keyDown(alphaMenu, { key: "Escape" });
+    expect(
+      within(openAgentMenu("Shared")).getByRole("menuitem", {
+        name: "Settings",
+      }),
+    ).toHaveAttribute("href", "/org1/settings/agents/s1");
+  });
+
+  it("leaves Settings out for a Shared Agent the viewer cannot edit", () => {
+    setRead("agents", {
+      results: [agent("s1", "Shared", { scope: "organization" })],
+    });
+    renderSidebar();
+
+    const items = within(openAgentMenu("Shared")).getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent?.trim())).toEqual([
+      "Pin",
+      "Hide",
+    ]);
+  });
+
+  it("offers Hide on every main-list row, pinned or not", () => {
+    setRead("agents", {
+      results: [
+        agent("a1", "Alpha"),
+        agent("p1", "Pinned", { isPinned: true }),
+      ],
+    });
+    renderSidebar();
+
+    const alphaMenu = openAgentMenu("Alpha");
+    expect(
+      within(alphaMenu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Settings", "Pin", "Hide"]);
+    fireEvent.keyDown(alphaMenu, { key: "Escape" });
+    expect(
+      within(openAgentMenu("Pinned"))
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Settings", "Unpin", "Hide"]);
+  });
+
+  it("hides an Agent optimistically through the hidden sub-resource", async () => {
+    let resolveFetch!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("a2", "Beta")],
+    });
+    renderSidebar();
+
+    const menu = openAgentMenu("Beta");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Hide" }));
+
+    expect(
+      screen.queryByRole("link", { name: "Beta" }),
+    ).not.toBeInTheDocument();
+    const hiddenGroup = screen.getByRole("group", { name: "Hidden" });
+    expect(hiddenButton(hiddenGroup)).toHaveAttribute("aria-expanded", "false");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/a2/hidden",
+      expect.objectContaining({ method: "PUT" }),
+    );
+
+    resolveFetch(new Response(JSON.stringify({}), { status: 200 }));
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+  });
+
+  it("offers Unhide and Pin in the Hidden section, and unhides optimistically", async () => {
+    let resolveFetch!: (response: Response) => void;
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    fireEvent.click(
+      hiddenButton(screen.getByRole("group", { name: "Hidden" })),
+    );
+    const menu = openAgentMenu("Beta");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Settings", "Unhide", "Pin"]);
+
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Unhide" }));
+
+    expect(screen.getByRole("link", { name: "Beta" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Hidden" }),
+    ).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/h1/hidden",
+      expect.objectContaining({ method: "DELETE" }),
+    );
+
+    resolveFetch(new Response(JSON.stringify({}), { status: 200 }));
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+  });
+
+  it("pins a hidden Agent from the Hidden section and removes the Hidden mark", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({}), { status: 200 })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
+    renderSidebar();
+
+    fireEvent.click(
+      hiddenButton(screen.getByRole("group", { name: "Hidden" })),
+    );
+    fireEvent.click(
+      within(openAgentMenu("Beta")).getByRole("menuitem", { name: "Pin" }),
+    );
+
+    expect(
+      within(screen.getByRole("group", { name: "Pinned" })).getByRole("link", {
+        name: "Beta",
       }),
     ).toBeInTheDocument();
-  });
-
-  it("keeps the last list, without a false no-match, while a search is in flight", () => {
-    seedHeader();
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
-    renderSidebar();
-
-    search("zzz");
-
-    expect(screen.getByText("First chat")).toBeInTheDocument();
-    expect(screen.queryByText(/No chats match/)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("status", { name: "Loading chats" }),
+      screen.queryByRole("group", { name: "Hidden" }),
     ).not.toBeInTheDocument();
-  });
-
-  it("reports no matches once the search has resolved empty", () => {
-    seedHeader();
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
-    setRead("ws1", `${CHAT_LIST}&search=zzz`, { results: [] });
-    renderSidebar();
-
-    search("zzz");
-
-    expect(screen.queryByText("First chat")).not.toBeInTheDocument();
-    expect(screen.getByText("No chats match “zzz”")).toBeInTheDocument();
-  });
-
-  it("never shows the previous Workspace's chats under a new one", () => {
-    seedHeader();
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "Alpha chat")] });
-    const { rerender } = renderSidebar();
-    expect(screen.getByText("Alpha chat")).toBeInTheDocument();
-
-    params.workspaceId = "ws2";
-    rerender(
-      <SidebarProvider>
-        <AppSidebar />
-      </SidebarProvider>,
+    await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://test/organizations/org1/workspaces/ws1/agents/h1/pin",
+      expect.objectContaining({ method: "PUT" }),
     );
-
-    expect(screen.queryByText("Alpha chat")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("status", { name: "Loading chats" }),
-    ).toBeInTheDocument();
   });
 });
 
-describe("AppSidebar workspace switcher", () => {
-  it("keeps the switcher off the desktop sidebar", () => {
-    seedHeader();
-    renderSidebar();
-
-    expect(screen.queryByText("Alpha")).not.toBeInTheDocument();
-    expect(screen.queryByText("Acme")).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("workspace-name-skeleton"),
-    ).not.toBeInTheDocument();
+describe("AppSidebar Hidden section keyboard access", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
   });
 
-  it("keeps it at the top of the mobile sheet", async () => {
-    vi.useRealTimers();
-    setViewport(true);
-    seedHeader();
+  it("expands and collapses with the keyboard, announcing its state", async () => {
+    setRead("agents", {
+      results: [agent("a1", "Alpha"), agent("h1", "Beta", { isHidden: true })],
+    });
     renderSidebar();
+    const user = setupUser();
+    const toggle = within(
+      screen.getByRole("group", { name: "Hidden" }),
+    ).getByRole("button", { name: "Hidden" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Beta" })).toBeInTheDocument();
 
-    expect(await screen.findByText("Acme")).toBeInTheDocument();
-    expect(screen.getByText("Alpha")).toBeInTheDocument();
+    await user.keyboard(" ");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("link", { name: "Beta" }),
+    ).not.toBeInTheDocument();
   });
 });
 
 describe("AppSidebar mobile sheet", () => {
   beforeEach(() => {
-    // why: Radix opens the sheet on real timers
     vi.useRealTimers();
     setViewport(true);
-    seedHeader();
   });
 
-  async function openSheet() {
-    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
-    return screen.findByRole("dialog");
-  }
-
-  it("labels its navigation distinctly from the Workspace rail", () => {
-    setViewport(false);
-    renderSidebar();
-
-    expect(
-      screen.getByRole("navigation", { name: "Chats" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("navigation", { name: "Workspace" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("puts the switcher and Workspace rows above New chat and the Chat list", async () => {
-    setRead("ws1", "providers", { results: [{ id: "p1" }] });
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
-    renderSidebar();
-
-    const sheet = await openSheet();
-    const switcher = within(sheet).getByRole("button", { name: /Acme/ });
-    const workspaceNav = within(sheet).getByRole("navigation", {
-      name: "Workspace",
+  it("shows the Agents list in the sheet and closes it when an Agent is opened", async () => {
+    setRead("providers", { results: [{ id: "p1" }] });
+    setRead("agents", {
+      results: [agent("a1", "Research")],
     });
-    const rows = within(workspaceNav)
-      .getAllByRole("link")
-      .map((link) => link.textContent?.trim());
-    const newChat = within(sheet).getByRole("link", { name: "New chat" });
-
-    expect(rows).toEqual(["Boards", "Artifacts", "Workspace settings"]);
-    expect(
-      within(workspaceNav).queryByRole("link", { name: "Home" }),
-    ).not.toBeInTheDocument();
-    expect(
-      within(workspaceNav).getByRole("link", { name: "Boards" }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1/boards");
-    expect(
-      within(workspaceNav).getByRole("link", { name: "Artifacts" }),
-    ).toHaveAttribute("href", "/org1/workspace/ws1/artifacts");
-    expect(
-      switcher.compareDocumentPosition(workspaceNav) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      workspaceNav.compareDocumentPosition(newChat) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      within(sheet).getByRole("searchbox", { name: "Search chats" }),
-    ).toBeInTheDocument();
-    expect(
-      within(sheet).getByRole("link", { name: "First chat" }),
-    ).toBeInTheDocument();
-  });
-
-  it.each([
-    ["a Workspace row", "Boards"],
-    ["a Chat", "First chat"],
-  ])("closes the sheet when %s is picked", async (_, name) => {
-    setRead("ws1", "providers", { results: [{ id: "p1" }] });
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
     renderSidebar();
 
-    const sheet = await openSheet();
-    fireEvent.click(within(sheet).getByRole("link", { name }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    const sheet = await screen.findByRole("dialog");
+    const nav = within(sheet).getByRole("navigation", { name: "Agents" });
+    const link = within(nav).getByRole("link", { name: "Research" });
+    expect(link).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/a1/sessions",
+    );
+    link.focus();
+    expect(link).toHaveFocus();
 
+    await setupUser().keyboard("{Enter}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
-});
 
-describe("AppSidebar chat actions", () => {
-  beforeEach(() => {
-    vi.useRealTimers();
-  });
-
-  const openChatMenu = (title: string) => {
-    const trigger = screen.getByRole("button", {
-      name: `Actions for ${title}`,
-    });
-    fireEvent.pointerDown(trigger, { button: 0, pointerId: 1 });
-    fireEvent.pointerUp(trigger, { button: 0, pointerId: 1 });
-    fireEvent.click(trigger, { button: 0 });
-    return screen.getByRole("menu");
-  };
-
-  it("orders Edit, Pin, then a destructive Delete", () => {
-    seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [{ ...chat("c1", "First chat"), tags: ["ops"] }],
+  it("shows the Hidden section in the phone sheet and expands it", async () => {
+    setRead("providers", { results: [{ id: "p1" }] });
+    setRead("agents", {
+      results: [
+        agent("a1", "Research"),
+        agent("h1", "Beta", { isHidden: true }),
+      ],
     });
     renderSidebar();
 
-    const menu = openChatMenu("First chat");
+    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
+    const sheet = await screen.findByRole("dialog");
+    const nav = within(sheet).getByRole("navigation", { name: "Agents" });
+    const hiddenGroup = within(nav).getByRole("group", { name: "Hidden" });
+    const toggle = within(hiddenGroup).getByRole("button", { name: "Hidden" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await setupUser().click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(
-      within(menu)
-        .getAllByRole("menuitem")
-        .map((item) => item.textContent?.trim()),
-    ).toEqual(["Edit", "Pin", "Delete"]);
-    expect(
-      within(menu).getByRole("menuitem", { name: "Delete" }),
-    ).toHaveAttribute("data-variant", "destructive");
-    expect(within(menu).queryByText("ops")).not.toBeInTheDocument();
-  });
-
-  it("opens Edit chat with only the title field", () => {
-    seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "First chat")],
-    });
-    renderSidebar();
-
-    fireEvent.click(
-      within(openChatMenu("First chat")).getByRole("menuitem", {
-        name: "Edit",
-      }),
-    );
-    const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByLabelText("Title")).toBeInTheDocument();
-    expect(within(dialog).queryByLabelText("Tags")).not.toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Update the chat title."),
-    ).toBeInTheDocument();
-  });
-
-  it("renames a pinned chat sending only the title, leaving pin untouched", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {}));
-    vi.stubGlobal("fetch", fetchMock);
-    seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [{ ...chat("c1", "First chat"), isPinned: true }],
-    });
-    renderSidebar();
-
-    fireEvent.click(
-      within(openChatMenu("First chat")).getByRole("menuitem", {
-        name: "Edit",
-      }),
-    );
-    const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Title"), {
-      target: { value: "Renamed chat" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(
-          ([url, init]) =>
-            url === "http://test/organizations/org1/workspaces/ws1/chat/c1" &&
-            (init as RequestInit)?.method === "PATCH",
-        ),
-      ).toBe(true),
-    );
-    const [, init] = fetchMock.mock.calls.find(
-      ([url, i]) =>
-        url === "http://test/organizations/org1/workspaces/ws1/chat/c1" &&
-        (i as RequestInit)?.method === "PATCH",
-    ) as [string, RequestInit];
-    expect(JSON.parse(init.body as string)).toEqual({
-      title: "Renamed chat",
-    });
-    expect(JSON.parse(init.body as string)).not.toHaveProperty("isPinned");
-  });
-
-  it("pins a chat, sending only the pin", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {}));
-    vi.stubGlobal("fetch", fetchMock);
-    seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "First chat")],
-    });
-    renderSidebar();
-
-    fireEvent.click(
-      within(openChatMenu("First chat")).getByRole("menuitem", {
-        name: "Pin",
-      }),
-    );
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("http://test/organizations/org1/workspaces/ws1/chat/c1");
-    expect(init.method).toBe("PATCH");
-    expect(JSON.parse(init.body as string)).toEqual({ isPinned: true });
-    expect(expectSentBodyToMatchSchema(fetchMock, chatUpdateSchema)).toEqual({
-      isPinned: true,
-    });
-  });
-
-  it("pins a chat first, then renames it with only the title", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(200, {}));
-    vi.stubGlobal("fetch", fetchMock);
-    const bodyOf = (init: RequestInit) =>
-      JSON.parse(init.body as string) as {
-        isPinned?: boolean;
-        title?: string;
-      };
-    seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "First chat")],
-    });
-    renderSidebar();
-
-    fireEvent.click(
-      within(openChatMenu("First chat")).getByRole("menuitem", {
-        name: "Pin",
-      }),
-    );
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(
-          ([u, i]) =>
-            u === "http://test/organizations/org1/workspaces/ws1/chat/c1" &&
-            (i as RequestInit)?.method === "PATCH" &&
-            bodyOf(i as RequestInit).isPinned === true,
-        ),
-      ).toBe(true),
-    );
-
-    fireEvent.click(
-      within(openChatMenu("First chat")).getByRole("menuitem", {
-        name: "Edit",
-      }),
-    );
-    const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Title"), {
-      target: { value: "Renamed chat" },
-    });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(
-          ([u, i]) =>
-            u === "http://test/organizations/org1/workspaces/ws1/chat/c1" &&
-            (i as RequestInit)?.method === "PATCH" &&
-            bodyOf(i as RequestInit).title === "Renamed chat",
-        ),
-      ).toBe(true),
-    );
-
-    const renameCall = fetchMock.mock.calls.find(
-      ([u, i]) =>
-        u === "http://test/organizations/org1/workspaces/ws1/chat/c1" &&
-        (i as RequestInit)?.method === "PATCH" &&
-        bodyOf(i as RequestInit).title === "Renamed chat",
-    ) as [string, RequestInit];
-    expect(bodyOf(renameCall[1])).toEqual({
-      title: "Renamed chat",
-    });
-    expect(bodyOf(renameCall[1])).not.toHaveProperty("isPinned");
-  });
-
-  it("unpins a chat, sending only the pin", async () => {
-    let settle!: () => void;
-    const fetchMock = vi.fn<
-      (url: string, init: RequestInit) => Promise<Response>
-    >(
-      () =>
-        new Promise((resolve) => {
-          settle = () => resolve(jsonResponse(200, {}));
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [{ ...chat("c1", "First chat"), isPinned: true }],
-    });
-    renderSidebar();
-
-    expect(screen.getByText("Pinned")).toBeInTheDocument();
-    fireEvent.click(
-      within(openChatMenu("First chat")).getByRole("menuitem", {
-        name: "Unpin",
-      }),
-    );
-
-    expect(screen.queryByText("Pinned")).not.toBeInTheDocument();
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("http://test/organizations/org1/workspaces/ws1/chat/c1");
-    expect(init.method).toBe("PATCH");
-    expect(JSON.parse(init.body as string)).toEqual({ isPinned: false });
-    expect(expectSentBodyToMatchSchema(fetchMock, chatUpdateSchema)).toEqual({
-      isPinned: false,
-    });
-    await act(async () => settle());
-  });
-
-  it("shows a pin at once and reverts it if refused", async () => {
-    let refuse!: () => void;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        () =>
-          new Promise((resolve) => {
-            refuse = () => resolve(jsonResponse(403, { error: "Not yours" }));
-          }),
-      ),
-    );
-    seedHeader();
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
-    renderSidebar();
-
-    fireEvent.click(
-      within(openChatMenu("First chat")).getByRole("menuitem", {
-        name: "Pin",
-      }),
-    );
-
-    expect(screen.getByText("Pinned")).toBeInTheDocument();
-    await act(async () => refuse());
-    expect(screen.queryByText("Pinned")).not.toBeInTheDocument();
-  });
-
-  it("keeps a refused delete in its dialog with the backend's message", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(jsonResponse(409, { error: "Chat is busy" })),
-    );
-    seedHeader();
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
-    renderSidebar();
-
-    fireEvent.click(
-      within(openChatMenu("First chat")).getByRole("menuitem", {
-        name: "Delete",
-      }),
-    );
-    const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
-
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Chat is busy",
-    );
-  });
-
-  it("offers a non-owner no chat actions", () => {
-    auth.ownsWorkspace = false;
-    seedHeader();
-    setRead("ws1", CHAT_LIST, {
-      results: [chat("c1", "First chat"), chat("c2", "Second chat")],
-    });
-    renderSidebar();
-
-    for (const title of ["First chat", "Second chat"]) {
-      expect(
-        screen.queryByRole("button", { name: `Actions for ${title}` }),
-      ).not.toBeInTheDocument();
-    }
-  });
-
-  it("keeps New chat and the Chat list, with no Artifacts button", () => {
-    setRead("ws1", "providers", { results: [{ id: "p1" }] });
-    seedHeader();
-    setRead("ws1", CHAT_LIST, { results: [chat("c1", "First chat")] });
-    renderSidebar();
-
-    expect(
-      screen.queryByRole("link", { name: "Artifacts" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "New chat" })).toHaveAttribute(
-      "href",
-      "/org1/workspace/ws1/chat",
-    );
-    expect(
-      screen.getByRole("link", { name: "First chat" }),
-    ).toBeInTheDocument();
+      within(hiddenGroup).getByRole("link", { name: "Beta" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/agents/h1/sessions");
   });
 });

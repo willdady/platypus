@@ -12,6 +12,7 @@ import { EntityCardList } from "@/components/entity-card-list";
 
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
+import { ArchivedBadge } from "@/components/archived-badge";
 import { DisabledBadge } from "@/components/disabled-badge";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { writeEntity, type Serialized } from "@/lib/api-write";
@@ -76,7 +77,10 @@ function A2aEndpointsList({
         skeleton={
           <>
             <CardGridSkeleton singleColumn descriptionLines={1} />
-            <ButtonRowSkeleton className="mt-4" widths={["w-36"]} />
+            <ButtonRowSkeleton
+              className="mt-4"
+              widths={ownsWorkspace ? ["w-36"] : []}
+            />
           </>
         }
         empty={
@@ -96,6 +100,7 @@ function A2aEndpointsList({
         badges={(endpoint) => (
           <>
             {!endpoint.enabled && <DisabledBadge />}
+            {endpoint.agentArchived && <ArchivedBadge label="Agent archived" />}
             {endpoint.liveTokenCount === 0 && (
               <StatusBadge>No active tokens</StatusBadge>
             )}

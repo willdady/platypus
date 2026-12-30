@@ -61,12 +61,35 @@ describe("RunTimeline", () => {
 
     expect(screen.getByText("Researcher")).toBeInTheDocument();
     expect(screen.getByText("lookup")).toBeInTheDocument();
-    expect(screen.getByText("Generating response…")).toBeInTheDocument();
+    expect(screen.getByText("Generating response...")).toBeInTheDocument();
     expect(screen.getByText("250ms")).toBeInTheDocument();
     const depths = screen
       .getAllByRole("listitem")
       .map((li) => li.getAttribute("data-depth"));
     expect(depths).toEqual(["0", "1", "0"]);
+  });
+
+  it("shares one responsive column layout from its own width between the header and rows", () => {
+    render(
+      <RunTimeline
+        events={[event({ id: "a", toolName: "search" })]}
+        runStatus="success"
+      />,
+    );
+
+    const columns =
+      "grid-cols-[minmax(0,11fr)_minmax(0,9fr)] @min-[36rem]:grid-cols-[minmax(0,18rem)_1fr]";
+    /* eslint-disable testing-library/no-node-access */
+    const header = screen.getByText("Event").parentElement!;
+    const row = screen.getByText("search").closest("li")!;
+    expect(header).toHaveClass(columns);
+    expect(row).toHaveClass(columns);
+    expect(header.parentElement).toHaveClass("@container");
+    expect(screen.getByText("0s")).toHaveClass("whitespace-nowrap");
+    expect(screen.getByText("0s").nextElementSibling).toHaveClass(
+      "whitespace-nowrap",
+    );
+    /* eslint-enable testing-library/no-node-access */
   });
 
   it("labels argument generation for its tool, in its own colour", () => {
@@ -185,7 +208,27 @@ describe("RunTimeline", () => {
     const bar = screen.getByRole("img", { name: "tool-call bar" });
     expect(bar).toHaveClass("animate-pulse");
     expect(screen.queryByText(UNKNOWN_DURATION_LABEL)).not.toBeInTheDocument();
-    expect(screen.getByText("running")).toBeInTheDocument();
+    expect(screen.getByText("Running")).toBeInTheDocument();
+  });
+
+  it("settles an open event under a terminal run instead of showing it running", () => {
+    render(
+      <RunTimeline
+        events={[
+          event({
+            id: "hung",
+            toolName: "hung",
+            durationMs: null,
+            status: "running",
+          }),
+        ]}
+        runStatus="failed"
+      />,
+    );
+
+    expect(screen.getByText(UNKNOWN_DURATION_LABEL)).toBeInTheDocument();
+    expect(screen.queryByText("Running")).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Unknown" })).toBeInTheDocument();
   });
 
   it("shows a failed event's error, marked when it was truncated", () => {
@@ -219,6 +262,8 @@ describe("RunTimeline", () => {
 
     expect(screen.getByText("upstream 503")).toBeInTheDocument();
     expect(screen.getByText("a very long… (truncated)")).toBeInTheDocument();
+    expect(screen.getByText("upstream 503")).toHaveClass("break-words");
+    expect(screen.getAllByRole("img", { name: "Failed" })).toHaveLength(2);
   });
 
   it("renders the empty notice for a run with no events", () => {

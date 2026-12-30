@@ -82,9 +82,9 @@ describe("useScopedSWR", () => {
   it("returns a value already cached under the pending key as loaded", () => {
     authState.user = null;
     authState.isPending = true;
-    cache.set("http://test/organizations/org1/chat/c1", { data: null });
+    cache.set("http://test/organizations/org1/sessions/c1", { data: null });
     const { result } = renderHook(() =>
-      useScopedSWR("chat/c1", { orgId: "org1" }),
+      useScopedSWR("sessions/c1", { orgId: "org1" }),
     );
     expect(capturedKey).toBeNull();
     expect(result.current.data).toBeNull();
@@ -114,7 +114,11 @@ describe("useScopedSWR", () => {
 
   it("lets one read swap its reader without changing the default", () => {
     renderHook(() =>
-      useScopedSWR("chat/c1", { orgId: "org1" }, { fetcher: optionalFetcher }),
+      useScopedSWR(
+        "sessions/c1",
+        { orgId: "org1" },
+        { fetcher: optionalFetcher },
+      ),
     );
     expect(capturedFetcher).toBe(optionalFetcher);
 

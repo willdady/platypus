@@ -1,13 +1,27 @@
 import type { CodeHighlighterPlugin, ThemeInput } from "@streamdown/code";
-import type { DiagramPlugin } from "@streamdown/mermaid";
+import type { DiagramPlugin, MermaidConfig } from "@streamdown/mermaid";
+import {
+  DARK_ROOT_STYLE,
+  darkMermaidTheme,
+  lightMermaidTheme,
+  namesStockTheme,
+} from "./mermaid-theme";
 
 // why: @streamdown/code's own default; each highlight call carries the real themes
 const codeThemes: [ThemeInput, ThemeInput] = ["github-light", "github-dark"];
 
+// why: Streamdown calls both from effects, so the server build can leave them out
+function browserOnly() {
+  return Promise.reject(new Error("Browser only"));
+}
+
 let code: CodeHighlighterPlugin | undefined;
 let codeLoad: Promise<CodeHighlighterPlugin> | undefined;
 function loadCode() {
-  return (codeLoad ??= import("@streamdown/code").then((m) => (code = m.code)));
+  return (codeLoad ??=
+    typeof window === "undefined"
+      ? browserOnly()
+      : import("@streamdown/code").then((m) => (code = m.code)));
 }
 
 // why: proxies keep shiki and mermaid off every page that renders a message
@@ -33,18 +47,50 @@ export const lazyCode: CodeHighlighterPlugin = {
 
 let mermaidLoad: Promise<DiagramPlugin> | undefined;
 function loadMermaid() {
-  return (mermaidLoad ??= import("@streamdown/mermaid").then((m) => m.mermaid));
+  return (mermaidLoad ??=
+    typeof window === "undefined"
+      ? browserOnly()
+      : import("@streamdown/mermaid").then((m) => m.mermaid));
 }
 
-export const lazyMermaid: DiagramPlugin = {
-  name: "mermaid",
-  type: "diagram",
-  language: "mermaid",
-  getMermaid: (config) => ({
-    initialize: (next) => {
-      void loadMermaid().then((plugin) => plugin.getMermaid().initialize(next));
-    },
-    render: async (id, source) =>
-      (await loadMermaid()).getMermaid(config).render(id, source),
-  }),
+function lazyMermaid(
+  theme: MermaidConfig,
+  stockTheme: MermaidConfig,
+  rootStyle?: string,
+): DiagramPlugin {
+  return {
+    name: "mermaid",
+    type: "diagram",
+    language: "mermaid",
+    getMermaid: (config) => ({
+      initialize: (next) => {
+        void loadMermaid().then((plugin) =>
+          plugin.getMermaid().initialize({ ...theme, ...next }),
+        );
+      },
+      render: async (id, source) => {
+        const plugin = await loadMermaid();
+        const { svg } = await plugin
+          .getMermaid({
+            ...(namesStockTheme(source) ? stockTheme : theme),
+            ...config,
+          })
+          .render(id, source);
+        if (!rootStyle) return { svg };
+        // why: Mermaid's own themeCSS cannot style the root element
+        const style = `<style>#${id}{${rootStyle}}</style>`;
+        return { svg: svg.replace(/<\/svg>\s*$/, `${style}</svg>`) };
+      },
+    }),
+  };
+}
+
+// why: the theme lives in the plugin because Streamdown's memo ignores its mermaid prop
+export const lightPlugins = {
+  code: lazyCode,
+  mermaid: lazyMermaid(lightMermaidTheme, { theme: "default" }),
+};
+export const darkPlugins = {
+  code: lazyCode,
+  mermaid: lazyMermaid(darkMermaidTheme, { theme: "dark" }, DARK_ROOT_STYLE),
 };

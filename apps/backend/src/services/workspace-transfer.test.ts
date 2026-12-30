@@ -47,9 +47,7 @@ afterAll(() => pg.close());
 beforeEach(async () => {
   vi.clearAllMocks();
   await pg.exec(`
-    DELETE FROM "organization";
-    DELETE FROM "provider";
-    DELETE FROM "user";
+    TRUNCATE "user", "organization" CASCADE;
     INSERT INTO "user" ("id", "name", "email", "email_verified", "banned", "created_at", "updated_at") VALUES
       ('admin', 'Ada', 'ada@example.com', true, false, now(), now()),
       ('u-old', 'Olive', 'olive@example.com', true, false, now(), now()),
@@ -63,22 +61,28 @@ beforeEach(async () => {
       ('m-new', 'org-1', 'u-new', 'member'),
       ('m-banned', 'org-1', 'u-banned', 'member'),
       ('m-out', 'org-2', 'u-out', 'member');
-    INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name", "provider_self_management", "mcp_self_management") VALUES
-      ('ws-1', 'org-1', 'u-old', 'Support', true, true),
-      ('ws-2', 'org-1', 'u-old', 'Other', true, true);
-    INSERT INTO "provider" ("id", "workspace_id", "name", "provider_type", "api_key", "task_model_id", "memory_extraction_model_id", "modelIds") VALUES
-      ('p-1', 'ws-1', 'P', 'openai', 'k', 'm', 'm', '[]'),
-      ('p-2', 'ws-2', 'P', 'openai', 'k', 'm', 'm', '[]');
+    INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name", "mcp_self_management") VALUES
+      ('ws-1', 'org-1', 'u-old', 'Support', true),
+      ('ws-2', 'org-1', 'u-old', 'Other', true);
+    INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
+      VALUES ('p-1', 'org-1', 'P1', 'openai', 'k', 'm', '[]'),
+             ('p-2', 'org-1', 'P2', 'openai', 'k', 'm', '[]');
+    INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
+      VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1'),
+             ('att-' || 'p-2' || '-' || 'ws-2', 'ws-2', 'provider', 'p-2');
     INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id") VALUES
       ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm'),
       ('agent-2', 'ws-2', 'p-2', 'Helper', 'Helps', 'm');
-    INSERT INTO "chat" ("id", "workspace_id", "title", "status") VALUES
-      ('chat-run', 'ws-1', 'Running', 'running'),
-      ('chat-done', 'ws-1', 'Done', 'succeeded'),
-      ('chat-2', 'ws-2', 'Elsewhere', 'running');
-    INSERT INTO "memory_daily_summary" ("id", "user_id", "workspace_id", "summary_date", "summary") VALUES
-      ('mem-1', 'u-old', 'ws-1', '2026-10-01', 'Talked about invoices'),
-      ('mem-2', 'u-old', 'ws-2', '2026-10-01', 'Elsewhere');
+    INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status", "memory_snapshot") VALUES
+      ('chat-run', 'ws-1', 'agent-1', 'running', 'snapshot-run'),
+      ('chat-done', 'ws-1', 'agent-1', 'succeeded', 'snapshot-done'),
+      ('chat-2', 'ws-2', 'agent-2', 'running', 'snapshot-2');
+    INSERT INTO "user_fact" ("id", "workspace_id", "text", "author", "agent_session_id") VALUES
+      ('fact-1', 'ws-1', 'Talked about invoices', 'user', 'chat-done'),
+      ('fact-2', 'ws-2', 'Elsewhere', 'agent', null);
+    INSERT INTO "agent_session_recap" ("agent_session_id", "recap", "covered_messages") VALUES
+      ('chat-done', 'Recap of the done Session', '[]'),
+      ('chat-2', 'Recap of the other Workspace Session', '[]');
     INSERT INTO "notification" ("id", "workspace_id", "agent_id", "body") VALUES
       ('n-1', 'ws-1', 'agent-1', 'Done'),
       ('n-2', 'ws-2', 'agent-2', 'Done');
@@ -106,8 +110,8 @@ beforeEach(async () => {
     INSERT INTO "sandbox" ("id", "workspace_id", "name", "backend", "admin_env", "user_env") VALUES
       ('sb-1', 'ws-1', 'Box', 'docker', '{"ADMIN":"1"}', '{"MINE":"1"}'),
       ('sb-2', 'ws-2', 'Box', 'docker', '{}', '{"MINE":"2"}');
-    INSERT INTO "context" ("id", "user_id", "workspace_id", "content") VALUES
-      ('ctx-1', 'u-old', 'ws-1', 'I am Olive');
+    INSERT INTO "context" ("id", "user_id", "content") VALUES
+      ('ctx-1', 'u-old', 'I am Olive');
     INSERT INTO "kanban_board" ("id", "workspace_id", "name") VALUES ('board-1', 'ws-1', 'Work');
   `);
 });
@@ -157,6 +161,20 @@ describe("transferWorkspace", () => {
       before,
     );
     expect(await ids("trigger", `"enabled"`)).toEqual(["t-1", "t-2", "t-cron"]);
+  });
+
+  it("clears a dismissed Memory note so the new Owner sees it", async () => {
+    await pg.exec(
+      `UPDATE "workspace" SET "memory_note_dismissed" = true WHERE "id" = 'ws-1'`,
+    );
+
+    await transfer("u-new");
+
+    expect(
+      await rows(
+        `SELECT "memory_note_dismissed" FROM "workspace" WHERE "id" = 'ws-1'`,
+      ),
+    ).toEqual([{ memory_note_dismissed: false }]);
   });
 
   it("accepts a member whose ban has expired", async () => {
@@ -236,19 +254,11 @@ describe("transferWorkspace, whatever the history choice", () => {
       ]);
       expect(
         await rows(
-          `SELECT "id", "provider_self_management", "mcp_self_management" FROM "workspace" ORDER BY "id"`,
+          `SELECT "id", "mcp_self_management" FROM "workspace" ORDER BY "id"`,
         ),
       ).toEqual([
-        {
-          id: "ws-1",
-          provider_self_management: false,
-          mcp_self_management: false,
-        },
-        {
-          id: "ws-2",
-          provider_self_management: true,
-          mcp_self_management: true,
-        },
+        { id: "ws-1", mcp_self_management: false },
+        { id: "ws-2", mcp_self_management: true },
       ]);
     },
   );
@@ -262,12 +272,20 @@ describe("transferWorkspace, whatever the history choice", () => {
       expect(await ids("sandbox")).toEqual(["sb-1", "sb-2"]);
       expect(await ids("provider")).toEqual(["p-1", "p-2"]);
       expect(
-        await rows(`SELECT "id", "user_id", "workspace_id" FROM "context"`),
-      ).toEqual([{ id: "ctx-1", user_id: "u-old", workspace_id: "ws-1" }]);
+        await rows(
+          `SELECT "workspace_id", "resource_id" FROM "attachment" WHERE "resource_type" = 'provider' ORDER BY "resource_id"`,
+        ),
+      ).toEqual([
+        { workspace_id: "ws-1", resource_id: "p-1" },
+        { workspace_id: "ws-2", resource_id: "p-2" },
+      ]);
+      expect(await rows(`SELECT "id", "user_id" FROM "context"`)).toEqual([
+        { id: "ctx-1", user_id: "u-old" },
+      ]);
     },
   );
 
-  it("cancels the running Chat turns, Trigger runs and A2A Tasks after commit", async () => {
+  it("cancels the running Turns, Trigger runs and A2A Tasks after commit", async () => {
     await transfer("u-new");
 
     expect(cancelRun.mock.calls.map(([id]) => id).sort()).toEqual([
@@ -289,6 +307,7 @@ describe("transferWorkspace, whatever the history choice", () => {
       expect(dispatchWebhookEvent).toHaveBeenCalledTimes(1),
     );
     expect(dispatchWebhookEvent).toHaveBeenCalledWith(
+      expect.anything(),
       "org-1",
       "ws-1",
       expect.objectContaining({
@@ -300,6 +319,30 @@ describe("transferWorkspace, whatever the history choice", () => {
         }) as unknown,
       }),
     );
+  });
+
+  it("prunes old ended runs after commit, before cancelling live runs", async () => {
+    const longAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await pg.exec(`
+      UPDATE "trigger" SET "max_runs_to_keep" = 1 WHERE "id" = 't-1';
+      INSERT INTO "trigger_run" ("id", "trigger_id", "status", "started_at", "completed_at")
+        VALUES ('run-old', 't-1', 'success', '${longAgo.toISOString()}', '${longAgo.toISOString()}');
+    `);
+    let runsWhenCancelling: string[] = [];
+    cancelRun.mockImplementation(async () => {
+      runsWhenCancelling = await ids("trigger_run");
+    });
+    try {
+      await transfer("u-new");
+    } finally {
+      cancelRun.mockReset();
+      cancelRun.mockResolvedValue(undefined);
+    }
+
+    expect(runsWhenCancelling).not.toContain("run-old");
+    expect(runsWhenCancelling).toContain("run-pending");
+    expect(runsWhenCancelling).toContain("run-running");
+    expect(await ids("trigger_run")).not.toContain("run-old");
   });
 
   it("cancels nothing when the transfer is refused", async () => {
@@ -317,18 +360,130 @@ describe("transferWorkspace, whatever the history choice", () => {
       `SELECT "agent_id", "body" FROM "notification" WHERE "workspace_id" = 'ws-1' AND "agent_id" IS NULL`,
     )) as { agent_id: null; body: string }[];
     expect(notice.body).toContain("Ada transferred this Workspace to you");
-    expect(notice.body).toContain("Chats and Memories came with it");
+    expect(notice.body).toContain("Sessions and their recaps came with it");
+    expect(notice.body).toContain("User facts were deleted");
     expect(notice.body).toContain("Trigger is switched off");
     expect(notice.body).toContain("token was revoked");
     expect(notice.body).toContain("authorizing again");
   });
+
+  it.each([true, false])(
+    "with keepHistory %s, deletes the Workspace's User facts",
+    async (keepHistory) => {
+      await transfer("u-new", keepHistory);
+
+      expect(await ids("user_fact")).toEqual(["fact-2"]);
+    },
+  );
+
+  it("ends a running background Task without saving a result for the new Owner", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status")
+       VALUES ('task-parent', 'ws-1', 'agent-1', 'succeeded')`,
+    );
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id",
+          "run_claim", "run_heartbeat_at")
+       VALUES ('task-child', 'ws-1', 'agent-1', 'running', 'task-parent',
+               'old-claim', now() - interval '10 minutes')`,
+    );
+
+    await transfer("u-new", true);
+
+    expect(
+      await rows(
+        `SELECT "status", "run_claim" FROM "agent_session" WHERE "id" = 'task-child'`,
+      ),
+    ).toEqual([{ status: "cancelled", run_claim: null }]);
+    expect(
+      await rows(
+        `SELECT "id" FROM "agent_session_inbox" WHERE "task_agent_session_id" = 'task-child'`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("marks the previous Owner's waiting Inbox entries removed, leaving the new Owner's own", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "state")
+       VALUES ('chat-run', 'in-1', 1, 'user', 'steer', '[]', 'waiting'),
+              ('chat-done', 'in-2', 2, 'user', 'queue', '[]', 'waiting'),
+              ('chat-done', 'in-3', 3, 'user', 'queue', '[]', 'delivered'),
+              ('chat-2', 'in-4', 1, 'user', 'steer', '[]', 'waiting')`,
+    );
+
+    await transfer("u-new", true);
+
+    const inbox = await rows(
+      `SELECT "id", "state" FROM "agent_session_inbox" ORDER BY "id"`,
+    );
+    expect(inbox).toEqual([
+      { id: "in-1", state: "removed" },
+      { id: "in-2", state: "removed" },
+      { id: "in-3", state: "delivered" },
+      { id: "in-4", state: "waiting" },
+    ]);
+  });
+
+  it("marks every message in the Workspace's Sessions read when history is kept", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session_message"
+         ("agent_session_id", "id", "role", "parts")
+       VALUES ('chat-done', 'msg-1', 'user', '[]'),
+              ('chat-done', 'msg-2', 'assistant', '[]'),
+              ('chat-run', 'run-msg', 'user', '[]'),
+              ('chat-2', 'other-ws-msg', 'user', '[]')`,
+    );
+
+    await transfer("u-new", true);
+
+    const { rows: readRows } = await pg.query<{
+      id: string;
+      memory_facts_read_at: Date | null;
+    }>(
+      `SELECT "id", "memory_facts_read_at" FROM "agent_session_message"
+       ORDER BY "id"`,
+    );
+    expect(readRows).toEqual(
+      expect.arrayContaining([
+        { id: "msg-1", memory_facts_read_at: expect.any(Date) as unknown },
+        { id: "msg-2", memory_facts_read_at: expect.any(Date) as unknown },
+        { id: "run-msg", memory_facts_read_at: expect.any(Date) as unknown },
+        { id: "other-ws-msg", memory_facts_read_at: null },
+      ]),
+    );
+  });
 });
 
 describe("transferWorkspace, keeping history", () => {
-  it("keeps the Chats and Notifications, and moves the old Owner's Memories to the new Owner", async () => {
+  it("clears every kept Session's memory snapshot so the previous Owner's facts are not reused", async () => {
     await transfer("u-new", true);
 
-    expect(await ids("chat")).toEqual(["chat-2", "chat-done", "chat-run"]);
+    expect(
+      await rows(
+        `SELECT "id", "memory_snapshot" FROM "agent_session" WHERE "workspace_id" = 'ws-1' ORDER BY "id"`,
+      ),
+    ).toEqual([
+      { id: "chat-done", memory_snapshot: null },
+      { id: "chat-run", memory_snapshot: null },
+    ]);
+    expect(
+      await rows(
+        `SELECT "memory_snapshot" FROM "agent_session" WHERE "id" = 'chat-2'`,
+      ),
+    ).toEqual([{ memory_snapshot: "snapshot-2" }]);
+  });
+
+  it("keeps the Sessions and Notifications, and their recaps follow their Sessions", async () => {
+    await transfer("u-new", true);
+
+    expect(await ids("agent_session")).toEqual([
+      "chat-2",
+      "chat-done",
+      "chat-run",
+    ]);
     expect(await ids("trigger_run")).toEqual([
       "run-2",
       "run-done",
@@ -337,11 +492,11 @@ describe("transferWorkspace, keeping history", () => {
     ]);
     expect(
       await rows(
-        `SELECT "id", "user_id" FROM "memory_daily_summary" ORDER BY "id"`,
+        `SELECT "agent_session_id" FROM "agent_session_recap" ORDER BY "agent_session_id"`,
       ),
     ).toEqual([
-      { id: "mem-1", user_id: "u-new" },
-      { id: "mem-2", user_id: "u-old" },
+      { agent_session_id: "chat-2" },
+      { agent_session_id: "chat-done" },
     ]);
     expect(await ids("notification", `"agent_id" IS NOT NULL`)).toEqual([
       "n-1",
@@ -351,12 +506,22 @@ describe("transferWorkspace, keeping history", () => {
 });
 
 describe("transferWorkspace, clearing history", () => {
-  it("deletes the Chats, Trigger-run transcripts, Memories and Notifications", async () => {
+  it("deletes the Sessions, Trigger-run transcripts, their recaps and Notifications", async () => {
+    await pg.query(
+      `INSERT INTO "agent_session"
+         ("id", "workspace_id", "agent_id", "status", "parent_agent_session_id")
+       VALUES ('del-done', 'ws-1', 'agent-1', 'succeeded', 'chat-done')`,
+    );
+
     await transfer("u-new", false);
 
-    expect(await ids("chat")).toEqual(["chat-2"]);
+    expect(await ids("agent_session")).toEqual(["chat-2"]);
     expect(await ids("trigger_run")).toEqual(["run-2"]);
-    expect(await ids("memory_daily_summary")).toEqual(["mem-2"]);
+    expect(
+      await rows(
+        `SELECT "agent_session_id" FROM "agent_session_recap" ORDER BY "agent_session_id"`,
+      ),
+    ).toEqual([{ agent_session_id: "chat-2" }]);
     expect(await ids("notification", `"agent_id" IS NOT NULL`)).toEqual([
       "n-2",
     ]);
@@ -364,11 +529,13 @@ describe("transferWorkspace, clearing history", () => {
       `SELECT "body" FROM "notification" WHERE "workspace_id" = 'ws-1'`,
     )) as { body: string }[];
     expect(notice.body).toContain(
-      "Chats, Memories and Notifications were cleared",
+      "Its Sessions, their recaps and its Notifications were cleared",
     );
+    expect(notice.body).toContain("User facts were deleted");
     expect(deleteStoredPrefix.mock.calls.map(([p]) => p).sort()).toEqual([
       "org-1/ws-1/chat-done/",
       "org-1/ws-1/chat-run/",
+      "org-1/ws-1/del-done/",
     ]);
   });
 });

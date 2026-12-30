@@ -4,6 +4,10 @@ Sequentially numbered, `NNNN-slug.md`. Each records one decision, why it was mad
 
 Format and the "is this worth an ADR" test live in `.agents/skills/domain-modeling/ADR-FORMAT.md`. This file records only the conventions specific to this repo, and its status vocabulary replaces that file's.
 
+## Changed terms
+
+ADRs before 0059 say **Chat** and **Chat turn** for what is now a **Session** and a **Turn**.
+
 ## Status vocabulary
 
 | Status                            | Means                                                                             |

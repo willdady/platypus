@@ -10,11 +10,19 @@ import {
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
 import { pinAgent, pinnedAgentIds, unpinAgent } from "../services/agent-pin.ts";
+import {
+  hiddenAgentIds,
+  hideAgent,
+  unhideAgent,
+} from "../services/agent-hidden.ts";
+import { agentWorkspaceActivity } from "../services/agent-workspace-activity.ts";
 import type { Variables } from "../server.ts";
 import {
+  archiveAgent as archiveAgentRow,
   createAgent as createAgentRow,
+  listArchivedAgents,
   updateAgent as updateAgentRow,
-  deleteAgent as deleteAgentRow,
+  restoreAgent as restoreAgentRow,
   setAgentAvatar,
   clearAgentAvatar,
   validatePrimaryPair,
@@ -55,15 +63,26 @@ agent.get(
   requireWorkspaceAccess,
   async (c) => {
     const baseUrl = backendBaseUrl();
-
     const ctx = workspaceScopeOf(c);
-    const [scoped, pinned] = await Promise.all([
+
+    if (c.req.query("archived") === "true") {
+      return c.json({
+        results: await listArchivedAgents({ kind: "workspace", ctx }, baseUrl),
+      });
+    }
+
+    const [scoped, pinned, hidden, activity] = await Promise.all([
       listScoped(db, "agent", ctx),
       pinnedAgentIds(ctx.workspaceId),
+      hiddenAgentIds(ctx.workspaceId),
+      agentWorkspaceActivity(ctx.workspaceId),
     ]);
     const results = scoped.map(({ row, scope }) => ({
       ...agentResponse(row, scope, baseUrl),
       isPinned: pinned.has(row.id),
+      isHidden: hidden.has(row.id),
+      lastActiveAt: activity.get(row.id)?.lastActiveAt ?? null,
+      isRunning: activity.get(row.id)?.isRunning ?? false,
     }));
     return c.json({ results });
   },
@@ -136,6 +155,30 @@ agent.delete(
   },
 );
 
+agent.put(
+  "/:agentId/hidden",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  async (c) => {
+    await hideAgent(workspaceScopeOf(c), c.req.param("agentId"));
+    return c.json({ message: "Agent hidden" });
+  },
+);
+
+agent.delete(
+  "/:agentId/hidden",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  async (c) => {
+    await unhideAgent(workspaceScopeOf(c), c.req.param("agentId"));
+    return c.json({ message: "Agent unhidden" });
+  },
+);
+
 agent.post(
   "/:agentId/avatar",
   requireAuth,
@@ -167,18 +210,33 @@ agent.delete(
   },
 );
 
-agent.delete(
-  "/:agentId",
+agent.put(
+  "/:agentId/archive",
   requireAuth,
   requireOrgAccess(),
   requireWorkspaceAccess,
+  requireWorkspaceOwner,
   async (c) => {
-    const agentId = c.req.param("agentId");
-    const scope = workspaceScopeOf(c);
+    await archiveAgentRow(
+      { kind: "workspace", ctx: workspaceScopeOf(c) },
+      c.req.param("agentId"),
+    );
+    return c.json({ message: "Agent archived" });
+  },
+);
 
-    await deleteAgentRow({ kind: "workspace", ctx: scope }, agentId);
-
-    return c.json({ message: "Agent deleted" });
+agent.delete(
+  "/:agentId/archive",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  async (c) => {
+    await restoreAgentRow(
+      { kind: "workspace", ctx: workspaceScopeOf(c) },
+      c.req.param("agentId"),
+    );
+    return c.json({ message: "Agent restored" });
   },
 );
 
@@ -199,8 +257,6 @@ agent.post(
       workspaceId,
       guard: async (existing) => {
         const blockers = await findNonSharedReferences(orgId, {
-          providerId: existing.providerId,
-          fallbackProviderId: existing.fallbackProviderId,
           skillIds: existing.skillIds,
           subAgentIds: existing.subAgentIds,
           toolSetIds: existing.toolSetIds,

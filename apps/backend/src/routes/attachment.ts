@@ -2,7 +2,12 @@ import { Hono } from "hono";
 import { validate } from "../validate.ts";
 import { db } from "../index.ts";
 import { attachment as attachmentTable } from "../db/schema.ts";
-import { attachmentCreateSchema } from "@platypus/schemas";
+import {
+  attachmentCreateSchema,
+  attachmentListQuerySchema,
+  attachmentNeedsResponseSchema,
+} from "@platypus/schemas";
+import { respond } from "../respond.ts";
 import { eq } from "drizzle-orm";
 import { requireAuth } from "../middleware/authentication.ts";
 import {
@@ -11,6 +16,8 @@ import {
   workspaceScopeOf,
 } from "../middleware/authorization.ts";
 import { attachResource, detachResource } from "../services/attachment.ts";
+import { missingNeedsFor } from "../services/attachment-needs.ts";
+import { requireOrgScoped } from "../services/scoped-resource.ts";
 import type { Variables } from "../server.ts";
 
 const attachment = new Hono<{ Variables: Variables }>();
@@ -30,6 +37,25 @@ attachment.get(
   },
 );
 
+attachment.get(
+  "/missing",
+  requireAuth,
+  requireOrgAccess(["admin"]),
+  requireWorkspaceAccess,
+  validate("query", attachmentListQuerySchema),
+  async (c) => {
+    const { orgId, workspaceId } = workspaceScopeOf(c);
+    const { resourceType, resourceId } = c.req.valid("query");
+    await requireOrgScoped(db, resourceType, resourceId, orgId);
+    const results = await missingNeedsFor(
+      db,
+      { orgId, workspaceId },
+      { resourceType, resourceId },
+    );
+    return respond(c, attachmentNeedsResponseSchema, { results });
+  },
+);
+
 attachment.post(
   "/",
   requireAuth,
@@ -38,13 +64,18 @@ attachment.post(
   validate("json", attachmentCreateSchema),
   async (c) => {
     const { orgId, workspaceId } = workspaceScopeOf(c);
-    const { resourceType, resourceId } = c.req.valid("json");
+    const { resourceType, resourceId, includeNeeds } = c.req.valid("json");
 
-    const record = await attachResource({ kind: "workspace" }, orgId, {
-      resourceType,
-      resourceId,
-      workspaceId,
-    });
+    const record = await attachResource(
+      { kind: "workspace" },
+      orgId,
+      {
+        resourceType,
+        resourceId,
+        workspaceId,
+      },
+      includeNeeds,
+    );
     return c.json(record, 201);
   },
 );

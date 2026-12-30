@@ -63,7 +63,8 @@
   },
   "devDependencies": {
     "@ai-sdk/provider": "^4.0.40",
-    "@electric-sql/pglite": "^0.5.15",
+    "@electric-sql/pglite": "0.6.4",
+    "@electric-sql/pglite-pgvector": "^0.2.0",
     "@platypus-examples/tool-set": "workspace:*",
     "@types/dockerode": "^4.0.2",
     "@types/jsdom": "^30.0.0",
@@ -71,6 +72,7 @@
     "@types/pg": "^8.23.1",
     "@types/ssh2": "^1.15.6",
     "@types/turndown": "^5.0.6",
+    "@vercel/nft": "1.11.23",
     "@vitest/coverage-v8": "^5.1.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10.14.0",

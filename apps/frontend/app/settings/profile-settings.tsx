@@ -1,171 +1,207 @@
 "use client";
 
-import { useState } from "react";
-import { useInitialFocus } from "@/hooks/use-initial-focus";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useEntityForm } from "@/hooks/use-entity-form";
-import { useAuth, useAuthClient } from "@/components/auth-provider";
+import { useScopedList } from "@/hooks/use-scoped-list";
+import { useIsHydrating } from "@/hooks/use-is-hydrating";
+import {
+  useAuth,
+  useAuthClient,
+  useBackendUrl,
+} from "@/components/auth-provider";
+import { writeEntity } from "@/lib/api-write";
 import { toOutcome } from "@/lib/apply-write-outcome";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { TimezoneCombobox } from "@/components/timezone-combobox";
 import { getBrowserTimezone } from "@/lib/timezones";
-import { toast } from "sonner";
-import { Pencil } from "lucide-react";
+import { CONTEXT_MAX_LENGTH, type Context } from "@platypus/schemas";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ExpandableTextarea } from "@/components/expandable-textarea";
+import { FormFooterButtons } from "@/components/form-footer-buttons";
+import { FormTextField } from "@/components/form-text-field";
+import { ListError } from "@/components/list-state";
+import { LoadingRegion } from "@/components/list-skeletons";
 import { PageHeader } from "@/components/page-header";
+import { TimezoneCombobox } from "@/components/timezone-combobox";
+
+const GLOBAL_CONTEXT_HELP =
+  "Applies across all Workspaces and Sessions. Add personal info, preferences or instructions the AI should always know.";
+
+type ProfileForm = { name: string; timezone: string | null; content: string };
 
 function UserSettingsPage() {
   const { user } = useAuth();
   const authClient = useAuthClient();
-  const [isEditing, setIsEditing] = useState(false);
-  const nameInput = useInitialFocus<HTMLInputElement>(isEditing);
+  const backendUrl = useBackendUrl();
+  const isHydrating = useIsHydrating();
+  const detectedTimezone = isHydrating ? "UTC" : getBrowserTimezone();
 
+  const savedName = user?.name ?? "";
   const savedTimezone = user?.timezone ?? null;
-  const detectedTimezone = getBrowserTimezone();
 
-  const nameForm = useEntityForm<{ name: string }>({
-    initialData: { name: user?.name || "" },
-    write: async ({ name }) =>
-      toOutcome(
-        (await authClient.updateUser({ name: name.trim() })).error,
-        "Failed to update name",
-      ),
-    successMessage: "Name updated successfully",
-    onSuccess: () => setIsEditing(false),
+  const {
+    data: contextData,
+    results: contexts,
+    error: contextError,
+    isLoading: isContextLoading,
+    mutate: mutateContext,
+  } = useScopedList<Context>("users/me/contexts", {});
+  const isContextLoaded = contextData !== undefined;
+  const globalContext = contexts[0];
+  const savedContent = globalContext?.content ?? "";
+
+  const {
+    formData,
+    setField,
+    toFieldChange,
+    seedFormData,
+    validationErrors,
+    isSubmitting,
+    submit,
+  } = useEntityForm<ProfileForm>({
+    initialData: { name: savedName, timezone: savedTimezone, content: "" },
+    check: (data) =>
+      data.name.trim() ? undefined : { name: "Name cannot be empty" },
+    write: async ({ name, timezone, content }) => {
+      if (isContextLoaded && content !== savedContent) {
+        const result = await writeEntity(
+          backendUrl,
+          "users/me/contexts",
+          {},
+          {
+            id: globalContext?.id,
+            data: { content },
+          },
+        );
+        if (result.outcome !== "success") return result;
+        // why: if the profile save below fails, a retry must see this context as saved
+        await mutateContext();
+      }
+      const changes = {
+        ...(name.trim() !== savedName && { name: name.trim() }),
+        ...(timezone !== savedTimezone && { timezone }),
+      };
+      const { error } =
+        Object.keys(changes).length > 0
+          ? await authClient.updateUser(changes)
+          : { error: null };
+      return toOutcome(error, "Failed to update profile");
+    },
+    conflictField: null,
+    successMessage: "Profile updated",
   });
-  const name = nameForm.formData.name;
-  const setName = (value: string) => nameForm.setField("name", value);
 
-  const timezoneForm = useEntityForm<{ timezone: string | null }>({
-    initialData: { timezone: savedTimezone },
-    write: async ({ timezone }) =>
-      toOutcome(
-        (await authClient.updateUser({ timezone })).error,
-        "Failed to update timezone",
-      ),
-    successMessage: "Timezone updated successfully",
-  });
-  const timezone = timezoneForm.formData.timezone;
-  const setTimezone = (value: string | null) =>
-    timezoneForm.setField("timezone", value);
-
-  useResetOnChange(user?.name, () => {
-    if (user?.name) {
-      nameForm.seedFormData({ name: user.name });
-    }
-  });
-
+  useResetOnChange(savedName, () =>
+    seedFormData((prev) => ({ ...prev, name: savedName })),
+  );
   useResetOnChange(savedTimezone, () =>
-    timezoneForm.seedFormData({ timezone: savedTimezone }),
+    seedFormData((prev) => ({ ...prev, timezone: savedTimezone })),
+  );
+  useResetOnChange(
+    isContextLoaded ? (globalContext?.id ?? null) : undefined,
+    () => seedFormData((prev) => ({ ...prev, content: savedContent })),
   );
 
   if (!user) return null;
 
-  const isLoading = nameForm.isSubmitting;
-  const isSavingTimezone = timezoneForm.isSubmitting;
-
-  const handleUpdateName = async () => {
-    if (!name.trim()) {
-      toast.error("Name cannot be empty");
-      return;
-    }
-    await nameForm.submit();
-  };
-
   return (
     <div>
       <PageHeader title="Profile Settings" />
-      <div className="grid grid-cols-1 gap-6 mb-4 max-w-md">
+      <form
+        noValidate
+        className="grid grid-cols-1 gap-6 mb-4 max-w-md"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <FormTextField
+          label="Name"
+          name="name"
+          value={formData.name}
+          onChange={toFieldChange("name")}
+          disabled={isSubmitting}
+          error={validationErrors.name}
+        />
         <div className="flex flex-col gap-2">
-          <Label htmlFor="name" className="text-sm text-muted-foreground">
-            Name
-          </Label>
-          {isEditing ? (
-            <div className="flex gap-2">
-              <Input
-                id="name"
-                ref={nameInput}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={isLoading}
-                onFocus={(e) => e.target.select()}
-              />
-              <Button
-                onClick={handleUpdateName}
-                disabled={isLoading || name.trim() === user.name}
-              >
-                {isLoading ? "Saving..." : "Save"}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setIsEditing(false);
-                  setName(user.name);
-                }}
-                disabled={isLoading}
-              >
-                Cancel
-              </Button>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between group">
-              <p className="font-medium">{user.name}</p>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Edit name"
-                onClick={() => setIsEditing(true)}
-              >
-                <Pencil />
-              </Button>
-            </div>
-          )}
-        </div>
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">Email</p>
-          <p className="font-medium">{user.email}</p>
+          <p className="text-sm font-medium leading-none">Email</p>
+          <p className="text-sm text-muted-foreground">{user.email}</p>
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="timezone" className="text-sm text-muted-foreground">
-            Timezone
-          </Label>
+          <Label htmlFor="timezone">Timezone</Label>
           <TimezoneCombobox
             id="timezone"
-            value={timezone}
-            onChange={setTimezone}
-            disabled={isSavingTimezone}
+            value={formData.timezone}
+            onChange={toFieldChange("timezone")}
+            disabled={isSubmitting}
           />
           <p className="text-sm text-muted-foreground">
-            Agents use this to read times like &apos;tomorrow at 9&apos;. If
-            it&apos;s not set, Agents aren&apos;t told your timezone.
+            Used to understand times like &apos;tomorrow at 9&apos;. If unset,
+            Agents aren&apos;t told your timezone.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
+              type="button"
               variant="outline"
-              onClick={() => setTimezone(detectedTimezone)}
-              disabled={isSavingTimezone}
+              onClick={() => setField("timezone", detectedTimezone)}
+              disabled={isSubmitting}
             >
               Use detected ({detectedTimezone})
             </Button>
             <Button
+              type="button"
               variant="ghost"
               aria-label="Clear timezone"
-              onClick={() => setTimezone(null)}
-              disabled={isSavingTimezone || timezone === null}
+              onClick={() => setField("timezone", null)}
+              disabled={isSubmitting || formData.timezone === null}
             >
               Clear
             </Button>
-            <Button
-              aria-label="Save timezone"
-              onClick={() => timezoneForm.submit()}
-              disabled={isSavingTimezone || timezone === savedTimezone}
-            >
-              {isSavingTimezone ? "Saving..." : "Save"}
-            </Button>
           </div>
         </div>
-      </div>
+        {isContextLoaded ? (
+          <ExpandableTextarea
+            id="global-context"
+            label="About me"
+            placeholder="Enter context about yourself, your preferences, or general instructions..."
+            value={formData.content}
+            onChange={(e) => setField("content", e.target.value)}
+            disabled={isSubmitting}
+            error={validationErrors.content}
+            description={GLOBAL_CONTEXT_HELP}
+            className="!font-mono"
+            maxLength={CONTEXT_MAX_LENGTH}
+          />
+        ) : (
+          <div className="flex flex-col gap-2">
+            <p className="flex h-6 items-center text-sm font-medium leading-none">
+              About me
+            </p>
+            {isContextLoading || !contextError ? (
+              <LoadingRegion label="Loading About me">
+                <Skeleton className="h-16 w-full" />
+                <div className="flex justify-end mt-1">
+                  <Skeleton className="h-4 w-14" />
+                </div>
+              </LoadingRegion>
+            ) : (
+              <ListError
+                error={contextError}
+                subject="About me"
+                onRetry={() => void mutateContext()}
+              />
+            )}
+            <p className="text-sm text-muted-foreground">
+              {GLOBAL_CONTEXT_HELP}
+            </p>
+          </div>
+        )}
+        <FormFooterButtons
+          type="submit"
+          submitText="Save"
+          pending={isSubmitting}
+        />
+      </form>
     </div>
   );
 }

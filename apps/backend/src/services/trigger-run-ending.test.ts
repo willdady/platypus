@@ -194,7 +194,7 @@ describe("announcing a Trigger run's end isolates a failed announce in a savepoi
       failAbandonedTriggerRuns({
         runningCutoff: cutoff,
         pendingCutoff: cutoff,
-        chatStaleCutoff: cutoff,
+        agentSessionStaleCutoff: cutoff,
       }),
     ).resolves.toBeUndefined();
 
@@ -241,12 +241,20 @@ describe("announcing a Trigger run's end isolates a failed announce in a savepoi
     await failAbandonedTriggerRuns({
       runningCutoff: cutoff,
       pendingCutoff: cutoff,
-      chatStaleCutoff: cutoff,
+      agentSessionStaleCutoff: cutoff,
     });
 
     const notifications = await db().select().from(notificationTable);
     expect(notifications.map((n) => n.title)).toEqual([
       "Trigger run failed: Card triage",
+    ]);
+    const runs = await db()
+      .select()
+      .from(triggerRunTable)
+      .orderBy(triggerRunTable.id);
+    expect(runs.map((run) => [run.id, run.status])).toEqual([
+      ["run-1", "failed"],
+      ["run-2", "failed"],
     ]);
     expect(mockLogger.error).toHaveBeenCalledWith(
       expect.objectContaining({ runId: "run-2" }),

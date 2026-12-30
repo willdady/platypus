@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   createIdGenerator,
   readUIMessageStream,
@@ -5,6 +6,7 @@ import {
   toUIMessageStream,
   type InferUIMessageChunk,
   type ModelMessage,
+  type UserModelMessage,
 } from "ai";
 import { logger } from "../logger.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -56,22 +58,22 @@ import {
   normalizeWebToolMessage,
   normalizeWebToolParts,
 } from "./web-tool-normalize.ts";
+import { hasOnlyDeliveredParts } from "./first-output.ts";
 import { replaySeededParts } from "./replay-seeded-parts.ts";
 import { withAgentCausation, withChildCausation } from "../event-causation.ts";
+import type {
+  DeliveredSteeringMessage,
+  DriveSteering,
+  SteeringAttempt,
+} from "./steering.ts";
+import { replaceSteeringPartParts } from "../services/steering-message-parts.ts";
 
-type DriveConversation =
-  | { prompt: string; modelMessages?: never }
-  | { prompt?: never; modelMessages: ModelMessage[] };
+type DriveConversation = { modelMessages: ModelMessage[] };
 
 type DriveBase = {
   plan: RunPlan;
   run: RunLifecycle;
 };
-
-const conversationArgs = (conversation: DriveConversation) =>
-  conversation.prompt !== undefined
-    ? { prompt: conversation.prompt }
-    : { messages: conversation.modelMessages };
 
 const modelArgs = (
   opts: DriveBase & DriveConversation & { maxRetries?: number },
@@ -83,7 +85,7 @@ const modelArgs = (
     extraStopCondition: noProgress?.stopCondition,
     overflowRecovery,
   }),
-  ...conversationArgs(opts),
+  messages: opts.modelMessages,
   ...(opts.maxRetries !== undefined ? { maxRetries: opts.maxRetries } : {}),
 });
 
@@ -110,15 +112,11 @@ export type StreamedDriveResult = {
   status: RunStatus;
   messages?: PlatypusUIMessage[];
   latest?: PlatypusUIMessage;
-  failure?: string;
-  truncated: boolean;
-  stoppedAtStepLimit: boolean;
 };
 
 type TerminalDecision = {
   status: RunStatus;
   error?: Error;
-  failure?: string;
 };
 
 const decideTerminalStatus = (
@@ -126,68 +124,49 @@ const decideTerminalStatus = (
   opts: {
     failure?: string;
     noProgress: NoProgressDetector | null;
-    failOnStreamError: boolean;
     emptyAtOutputCeiling?: boolean;
+    emptyAutomaticReply?: boolean;
   },
 ): TerminalDecision => {
   const trip = opts.noProgress?.tripped() ?? null;
   if (trip) {
-    const err = new NoProgressError(trip.toolName, trip.count);
-    return { status: "failed", error: err, failure: err.message };
+    return {
+      status: "failed",
+      error: new NoProgressError(trip.toolName, trip.count),
+    };
   }
 
   const { status, error } = run.statusFromSignal();
   if (status === "succeeded" && opts.emptyAtOutputCeiling) {
-    const failure =
-      "The model hit its output limit before writing an answer. Raise the Provider model's Max output tokens.";
-    return { status: "failed", error: new Error(failure), failure };
+    return {
+      status: "failed",
+      error: new Error(
+        "The model hit its output limit before writing an answer. Raise the Provider model's Max output tokens.",
+      ),
+    };
   }
-  if (!opts.failOnStreamError) return { status, error };
-
-  const stoppedShort = run.handle.signal.aborted
-    ? run.abortReason()
-      ? `Stopped before finishing: ${run.abortReason()}`
-      : "Stopped before finishing."
-    : undefined;
-  const failure = opts.failure ?? stoppedShort;
-  if (!failure) return { status, error };
-
-  return status === "succeeded"
-    ? { status: "failed", error: new Error(failure), failure }
-    : { status, error, failure };
+  // why: an empty automatic reply is not saved, so ending as succeeded would start it again at once, without limit
+  if (status === "succeeded" && opts.emptyAutomaticReply) {
+    return {
+      status: "failed",
+      error: new Error(
+        opts.failure ?? "The automatic reply ended without any output.",
+      ),
+    };
+  }
+  return status === "succeeded" && opts.failure
+    ? { status: "failed", error: new Error(opts.failure) }
+    : { status, error };
 };
 
-export const failBeforeDrive = async (
-  run: RunLifecycle,
-  failure: string,
-): Promise<StreamedDriveResult> => {
-  const decision = decideTerminalStatus(run, {
-    failure,
-    noProgress: null,
-    failOnStreamError: true,
-  });
-  await run.finish(decision.status, decision.error);
-  return {
-    status: decision.status,
-    failure: decision.failure ?? failure,
-    truncated: false,
-    stoppedAtStepLimit: false,
-  };
-};
-
-type StreamedBehavior = {
-  unattended: boolean;
-  failOnStreamError: boolean;
-  stopSnapshotsAfterFinal: boolean;
-};
-
-export type ChatDriveOptions = DriveBase &
+export type AgentSessionDriveOptions = DriveBase &
   DriveConversation & {
     originalMessages?: PlatypusUIMessage[];
+    // why: an automatic Turn has no User message of its own, so it must not continue the reply before it
+    startNewMessage?: boolean;
     facts?: TurnFacts;
     generateMessageId?: () => string;
     toolDurations?: Map<string, number>;
-    onStepFinish?: (step: RunStep) => void;
     onToolExecutionEnd?: (ctx: {
       toolCall: { toolCallId: string };
       toolExecutionMs: number;
@@ -195,35 +174,22 @@ export type ChatDriveOptions = DriveBase &
     onFinal?: (messages: PlatypusUIMessage[]) => void;
     events?: RunEventScope;
     fallback?: FallbackTurn;
+    steering?: DriveSteering;
+    // why: nobody watches a delegated task, so its Drive must stop and fail on its own
+    delegated?: boolean;
   };
-
-export type DelegateDriveOptions = DriveBase &
-  DriveConversation & {
-    onStepFinish?: (step: RunStep) => void;
-    agentId: string;
-    events?: RunEventScope;
-    fallback?: FallbackTurn;
-  };
-
-type SplitStream = (
-  ui: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>,
-) => ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
-
-type StreamedCore = {
-  snapshots: AsyncIterable<PlatypusUIMessage>;
-  done: Promise<StreamedDriveResult>;
-};
 
 type ModelLoopOptions = DriveBase &
   DriveConversation &
   Omit<
-    ChatDriveOptions,
-    "onFinal" | keyof DriveBase | keyof DriveConversation
+    AgentSessionDriveOptions,
+    "onFinal" | keyof DriveBase | keyof DriveConversation | "steering"
   > & {
     noProgress: NoProgressDetector | null;
     continued?: PlatypusUIMessage;
     onEnd?: (messages: PlatypusUIMessage[]) => void;
     maxRetries?: number;
+    steering?: SteeringAttempt;
   };
 
 type LoopStats = Parameters<typeof computeStats>[0];
@@ -237,7 +203,9 @@ type LoopStep = LoopStats["steps"][number] & {
       cacheWriteTokens?: number;
     };
   };
+  stepNumber?: number;
   response?: { messages?: ModelMessage[] };
+  experimental_steeringMessages?: UserModelMessage[];
 };
 
 export type ModelLoopOutcome = {
@@ -253,6 +221,7 @@ export type ModelLoopOutcome = {
   failureError?: unknown;
   stepMessages: ModelMessage[];
   completedSteps: LoopStep[];
+  deliveredSteering: DeliveredSteeringMessage[];
 };
 
 const withCutoffs = (
@@ -280,10 +249,10 @@ const modelLoop = ({
   generateMessageId,
   originalMessages,
   continued,
-  onStepFinish,
   onToolExecutionEnd,
   onEnd,
   maxRetries,
+  steering,
   ...conversation
 }: ModelLoopOptions): ModelLoop => {
   run.setUsageModel(givenPlan.usageModel);
@@ -308,62 +277,89 @@ const modelLoop = ({
   let truncated = false;
   let stoppedAtStepLimit = false;
 
-  // why: stamped just before streamText; any later undercounts the model time
-  const driveStartMs = Date.now();
+  const bridge = new TransformStream<
+    InferUIMessageChunk<PlatypusUIMessage>,
+    InferUIMessageChunk<PlatypusUIMessage>
+  >();
 
-  const result = streamText({
-    ...modelArgs(
-      { plan, run, maxRetries, ...conversation },
-      noProgress,
-      overflowRecovery,
-    ),
-    onStepEnd: (step: RunStep) => {
-      completedSteps.push(step as LoopStep);
-      stepMessages.push(
-        ...((step as { response?: { messages?: ModelMessage[] } }).response
-          ?.messages ?? []),
-      );
-      onStepFinish?.(step);
-      run.onStep(step);
-    },
-    onChunk: () => {
-      run.onStreamChunk();
-    },
-    onToolExecutionEnd: (ctx) => {
-      onToolExecutionEnd?.(ctx);
-    },
-    onError: ({ error }) => {
-      recordFailure(error);
-    },
-  });
+  const start = () => {
+    // why: stamped just before streamText; any later undercounts the model time
+    const driveStartMs = Date.now();
 
-  const extractMetadata = createMessageMetadata({
-    ...facts,
-    toolDurations,
-    stepCeiling: plan.maxSteps,
-    driveStartMs,
-    delegatedUsage: run.delegatedUsage,
-    continued: continued?.metadata,
-    isClearableTool: (toolName) =>
-      isClearableToolName(
-        toolName,
-        (n) => plan.readOnlyToolNames?.has(n) ?? false,
+    const result = streamText({
+      ...modelArgs(
+        { plan, run, maxRetries, ...conversation },
+        noProgress,
+        overflowRecovery,
       ),
-  });
+      ...(steering ? steering.streamOptions() : {}),
+      onStepEnd: async (step: RunStep) => {
+        completedSteps.push(step as LoopStep);
+        stepMessages.push(
+          ...((step as { response?: { messages?: ModelMessage[] } }).response
+            ?.messages ?? []),
+        );
+        run.onStep(step);
+        // why: streamText awaits this before deciding whether another step runs
+        if (steering) await steering.readInbox();
+      },
+      onChunk: () => {
+        run.onStreamChunk();
+      },
+      onToolExecutionEnd: (ctx) => {
+        onToolExecutionEnd?.(ctx);
+      },
+      onError: ({ error }) => {
+        recordFailure(error);
+      },
+    });
 
-  const chunks = toUIMessageStream<typeof plan.tools, PlatypusUIMessage>({
-    stream: overflowRecovery.injectToolErrors(result.stream),
-    tools: plan.tools,
-    originalMessages,
-    generateMessageId,
-    messageMetadata: (part) => {
-      const metadata = extractMetadata(part);
-      if (metadata?.truncatedByTokenLimit) truncated = true;
-      if (metadata?.stoppedAtStepLimit) stoppedAtStepLimit = true;
-      return metadata;
-    },
-    onError: (error) => formatStreamError(error),
-    ...(onEnd ? { onEnd: ({ messages }) => onEnd(messages) } : {}),
+    const extractMetadata = createMessageMetadata({
+      ...facts,
+      toolDurations,
+      stepCeiling: plan.maxSteps,
+      driveStartMs,
+      delegatedUsage: run.delegatedUsage,
+      delegatedSessions: run.delegatedSessions,
+      continued: continued?.metadata,
+      isClearableTool: (toolName) =>
+        isClearableToolName(
+          toolName,
+          (n) => plan.readOnlyToolNames?.has(n) ?? false,
+        ),
+    });
+
+    const ui = toUIMessageStream<typeof plan.tools, PlatypusUIMessage>({
+      stream: overflowRecovery.injectToolErrors(result.stream),
+      tools: plan.tools,
+      originalMessages,
+      generateMessageId,
+      messageMetadata: (part) => {
+        const metadata = extractMetadata(part);
+        if (metadata?.truncatedByTokenLimit) truncated = true;
+        if (metadata?.stoppedAtStepLimit) stoppedAtStepLimit = true;
+        return metadata;
+      },
+      onError: (error) => formatStreamError(error),
+      ...(onEnd ? { onEnd: ({ messages }) => onEnd(messages) } : {}),
+    });
+
+    void ui.pipeTo(bridge.writable).catch((error: unknown) => {
+      void bridge.writable.abort(error).catch(() => undefined);
+    });
+    return result;
+  };
+
+  const started = steering
+    ? (async () => {
+        // why: waiting entries join the first model call, so read before streamText starts
+        await steering.readInbox();
+        return start();
+      })()
+    : Promise.resolve(start());
+
+  void started.catch((error: unknown) => {
+    void bridge.writable.abort(error).catch(() => undefined);
   });
 
   const outcome = async (): Promise<ModelLoopOutcome> => {
@@ -373,7 +369,9 @@ const modelLoop = ({
       truncated,
       stoppedAtStepLimit: !noProgress?.tripped() && stoppedAtStepLimit,
     };
+    const deliveredSteering = [...(steering?.deliveredMessages() ?? [])];
     try {
+      const result = await started;
       const [text, finishReason, rawFinishReason, steps, totalUsage] =
         await Promise.all([
           result.text,
@@ -391,6 +389,7 @@ const modelLoop = ({
         totalUsage,
         stepMessages,
         completedSteps,
+        deliveredSteering,
       };
     } catch (error) {
       return {
@@ -402,13 +401,14 @@ const modelLoop = ({
         totalUsage: {},
         stepMessages,
         completedSteps,
+        deliveredSteering,
         rejection: { error },
       };
     }
   };
 
   return {
-    chunks,
+    chunks: bridge.readable,
     reportFailure: recordFailure,
     outcome,
   };
@@ -484,13 +484,6 @@ const fallbackPlan = (
   system: fallback.system,
 });
 
-const conversationMessages = (
-  conversation: DriveConversation,
-): ModelMessage[] =>
-  conversation.prompt !== undefined
-    ? [{ role: "user", content: conversation.prompt }]
-    : conversation.modelMessages;
-
 const FALLBACK_FAILURE_MAX_LENGTH = 400;
 
 const capFailure = (message: string): string =>
@@ -498,25 +491,88 @@ const capFailure = (message: string): string =>
     ? message
     : `${message.slice(0, FALLBACK_FAILURE_MAX_LENGTH)}…`;
 
+const fallbackConversationMessages = ({
+  conversation,
+  outcome,
+}: {
+  conversation: DriveConversation;
+  outcome: ModelLoopOutcome;
+}): ModelMessage[] => {
+  const base = conversation.modelMessages;
+  const completed = outcome.completedSteps;
+  const delivered = outcome.deliveredSteering;
+  const hasStepDetail = completed.some(
+    (step) =>
+      step.stepNumber !== undefined ||
+      (step.response?.messages?.length ?? 0) > 0 ||
+      (step.experimental_steeringMessages?.length ?? 0) > 0,
+  );
+  if (!hasStepDetail) {
+    return [
+      ...base,
+      ...outcome.stepMessages,
+      ...delivered.map((d) => d.message),
+    ];
+  }
+
+  const deliveredByStep = new Map<number, DeliveredSteeringMessage[]>();
+  for (const delivery of delivered) {
+    const list = deliveredByStep.get(delivery.stepNumber) ?? [];
+    list.push(delivery);
+    deliveredByStep.set(delivery.stepNumber, list);
+  }
+  const consumed = new Set<string>();
+  const messages = [...base];
+  const ordered = [...completed].sort(
+    (left, right) => (left.stepNumber ?? 0) - (right.stepNumber ?? 0),
+  );
+  ordered.forEach((step, index) => {
+    const stepNumber = step.stepNumber ?? index;
+    const tracked = deliveredByStep.get(stepNumber) ?? [];
+    for (const delivery of tracked) consumed.add(delivery.id);
+    const steering: UserModelMessage[] = tracked.map(
+      (delivery) => delivery.message,
+    );
+    for (const message of step.experimental_steeringMessages ?? []) {
+      if (!steering.some((existing) => isDeepStrictEqual(existing, message))) {
+        steering.push(message);
+      }
+    }
+    const responses = step.response?.messages ?? [];
+    for (const message of steering) {
+      // why: if a step's response already carries it, keep that copy instead of duplicating
+      if (responses.some((response) => isDeepStrictEqual(response, message))) {
+        continue;
+      }
+      messages.push(message);
+    }
+    messages.push(...responses);
+  });
+  for (const delivery of delivered) {
+    if (consumed.has(delivery.id)) continue;
+    messages.push(delivery.message);
+  }
+  return messages;
+};
+
 const switchToFallback = ({
   plan,
   conversation,
   fallback,
-  stepMessages,
+  outcome,
   stepsUsed,
 }: {
   plan: RunPlan;
   conversation: DriveConversation;
   fallback: FallbackTurn;
-  stepMessages: ModelMessage[];
+  outcome: ModelLoopOutcome;
   stepsUsed: number;
 }): { plan: RunPlan; conversation: DriveConversation } => ({
   plan: fallbackPlan(plan, fallback, stepsUsed),
   conversation: {
-    modelMessages: sanitizeMessagesForFallback([
-      ...conversationMessages(conversation),
-      ...stepMessages,
-    ]),
+    modelMessages: sanitizeMessagesForFallback(
+      fallbackConversationMessages({ conversation, outcome }),
+    ),
   },
 });
 
@@ -581,7 +637,7 @@ export const attemptSequence = (opts: {
           plan,
           conversation,
           fallback: decision.fallback,
-          stepMessages: outcome.stepMessages,
+          outcome,
           stepsUsed: steps.length,
         }));
         return { next: true };
@@ -606,12 +662,68 @@ export const attemptSequence = (opts: {
   };
 };
 
-const runStreamedDrive = (
-  opts: ChatDriveOptions,
-  behavior: StreamedBehavior,
-  split: SplitStream,
-  causation: { agentId?: string; child: boolean },
-): StreamedCore => {
+const replaceSteeringChunkParts = (steering: SteeringAttempt) =>
+  new TransformStream<
+    InferUIMessageChunk<PlatypusUIMessage>,
+    InferUIMessageChunk<PlatypusUIMessage>
+  >({
+    transform(chunk, controller) {
+      if (chunk.type === "steering-message") {
+        const result = steering.taskResult(chunk.id);
+        if (result) {
+          controller.enqueue({
+            type: "data-task-result",
+            id: chunk.id,
+            data: result,
+          });
+          return;
+        }
+        const entryParts = steering.steeringParts(chunk.id);
+        if (entryParts) {
+          controller.enqueue({
+            ...chunk,
+            parts: replaceSteeringPartParts(chunk.parts, entryParts) as Extract<
+              InferUIMessageChunk<PlatypusUIMessage>,
+              { type: "steering-message" }
+            >["parts"],
+          });
+          return;
+        }
+      }
+      controller.enqueue(chunk);
+    },
+  });
+
+const replaceTaskResultPartsInMessages = (
+  messages: PlatypusUIMessage[],
+  steering: SteeringAttempt,
+): PlatypusUIMessage[] =>
+  messages.map((message) => {
+    let changed = false;
+    const parts = message.parts.map((part) => {
+      if (part.type !== "steering-message") return part;
+      const result = steering.taskResult(part.id);
+      if (!result) return part;
+      changed = true;
+      return {
+        type: "data-task-result" as const,
+        id: part.id,
+        data: result,
+      };
+    });
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- set in a callback, which TS narrowing does not track
+    return changed ? { ...message, parts } : message;
+  });
+
+export type AgentSessionDrive = {
+  snapshots: AsyncIterable<PlatypusUIMessage>;
+  done: Promise<StreamedDriveResult>;
+  response: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
+};
+
+export const driveAgentSession = (
+  opts: AgentSessionDriveOptions,
+): AgentSessionDrive => {
   const {
     run,
     originalMessages: given = [],
@@ -619,18 +731,25 @@ const runStreamedDrive = (
     onFinal,
     events,
     fallback,
-    prompt: givenPrompt,
-    modelMessages: givenMessages,
+    modelMessages,
+    steering,
+    startNewMessage = false,
+    delegated = false,
     ...loopOpts
   } = opts;
 
-  const noProgress = detectorFor(behavior.unattended);
-  const continued = withoutCutShortFlags(
-    given.at(-1)?.role === "assistant" ? given.at(-1) : undefined,
-  );
-  const originalMessages = continued
-    ? [...given.slice(0, -1), continued]
-    : given;
+  const noProgress = detectorFor(delegated);
+  const continued = startNewMessage
+    ? undefined
+    : withoutCutShortFlags(
+        given.at(-1)?.role === "assistant" ? given.at(-1) : undefined,
+      );
+  // why: an automatic Turn must never continue any assistant already on the path
+  const originalMessages = startNewMessage
+    ? []
+    : continued
+      ? [...given.slice(0, -1), continued]
+      : given;
 
   let finalHandedOver = false;
   let latest: PlatypusUIMessage | undefined;
@@ -642,10 +761,7 @@ const runStreamedDrive = (
 
   const attempts = attemptSequence({
     plan: opts.plan,
-    conversation:
-      givenPrompt !== undefined
-        ? { prompt: givenPrompt }
-        : { modelMessages: givenMessages },
+    conversation: { modelMessages },
     fallback,
     run,
     events,
@@ -653,42 +769,63 @@ const runStreamedDrive = (
   let foldMessages = originalMessages;
   let seed: PlatypusUIMessage | undefined = continued;
   let pipelineFailure: string | undefined;
+  let response!: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
+  let attemptStarted = false;
 
   const startLoop = (): {
     loop: ModelLoop;
     consume: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
   } => {
     const { conversation, ...attempt } = attempts.current();
+    const steeringAttempt = steering?.startAttempt();
     const build = () =>
       modelLoop({
         ...loopOpts,
+        ...(steeringAttempt ? { steering: steeringAttempt } : {}),
         ...conversation,
         ...attempt,
         run,
+        toolDurations,
         originalMessages: foldMessages,
         continued: seed,
         noProgress,
         onEnd: (finalMessages) => {
           finalHandedOver = true;
+          const fullFinalMessages = startNewMessage
+            ? [...given, ...finalMessages]
+            : finalMessages;
           const withDurations =
             toolDurations && toolDurations.size > 0
-              ? applyToolDurations(finalMessages, toolDurations)
-              : finalMessages;
-          handoverMessages = normalizeWebToolParts(withDurations);
+              ? applyToolDurations(fullFinalMessages, toolDurations)
+              : fullFinalMessages;
+          const normalized = normalizeWebToolParts(withDurations);
+          handoverMessages = steeringAttempt
+            ? replaceTaskResultPartsInMessages(normalized, steeringAttempt)
+            : normalized;
           onFinal?.(handoverMessages);
         },
       });
+    const agentId = opts.facts?.agentId;
     const loop =
-      causation.child && causation.agentId
-        ? withChildCausation(causation.agentId, build)
-        : withAgentCausation(causation.agentId, build);
+      delegated && agentId
+        ? withChildCausation(agentId, build)
+        : withAgentCausation(agentId, build);
 
+    const withSteering = steeringAttempt
+      ? loop.chunks.pipeThrough(replaceSteeringChunkParts(steeringAttempt))
+      : loop.chunks;
     // why: the SDK reuses a continued message id but re-emits none of its parts
-    const withSeeded = loop.chunks.pipeThrough(replaySeededParts(foldMessages));
-
-    const consume = split(
-      events ? withSeeded.pipeThrough(recordRunEvents(events)) : withSeeded,
+    const withSeeded = withSteering.pipeThrough(
+      replaySeededParts(foldMessages),
     );
+
+    const [client, consume] = (
+      events ? withSeeded.pipeThrough(recordRunEvents(events)) : withSeeded
+    ).tee();
+    // why: a reader gets the first attempt only; a later one is seen through its snapshots
+    if (attemptStarted) void client.cancel();
+    else response = client.pipeThrough(withAbortNotice(run));
+    attemptStarted = true;
     return { loop, consume };
   };
 
@@ -733,7 +870,7 @@ const runStreamedDrive = (
           const normalized = normalizeWebToolMessage(message);
           latest = normalized;
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- set in a callback, which TS narrowing does not track
-          if (behavior.stopSnapshotsAfterFinal && finalHandedOver) continue;
+          if (finalHandedOver) continue;
           yield normalized;
         }
       } catch (error) {
@@ -756,8 +893,8 @@ const runStreamedDrive = (
       const decision = decideTerminalStatus(run, {
         failure: settled.failure ?? pipelineFailure,
         noProgress,
-        failOnStreamError:
-          behavior.failOnStreamError || pipelineFailure !== undefined,
+        emptyAutomaticReply:
+          startNewMessage && (!latest || hasOnlyDeliveredParts(latest)),
       });
       events?.recorder.closeOpen(
         eventStatusForRun(decision.status),
@@ -768,15 +905,12 @@ const runStreamedDrive = (
         status: decision.status,
         messages: handoverMessages,
         latest,
-        failure: decision.failure,
-        truncated: outcome.truncated,
-        stoppedAtStepLimit: outcome.stoppedAtStepLimit,
       });
       break;
     }
   })();
 
-  return { snapshots, done };
+  return { snapshots, done, response };
 };
 
 const withAbortNotice = (
@@ -802,43 +936,6 @@ const withAbortNotice = (
       });
     },
   });
-
-export type ChatDrive = StreamedCore & {
-  response: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
-};
-
-export const driveChat = (opts: ChatDriveOptions): ChatDrive => {
-  let response!: ReadableStream<InferUIMessageChunk<PlatypusUIMessage>>;
-  const core = runStreamedDrive(
-    opts,
-    {
-      unattended: false,
-      failOnStreamError: false,
-      stopSnapshotsAfterFinal: true,
-    },
-    (ui) => {
-      const [client, serverSide] = ui.tee();
-      response = client.pipeThrough(withAbortNotice(opts.run));
-      return serverSide;
-    },
-    { agentId: opts.facts?.agentId, child: false },
-  );
-  return { ...core, response };
-};
-
-export const driveDelegate = (opts: DelegateDriveOptions): StreamedCore => {
-  const { agentId, ...rest } = opts;
-  return runStreamedDrive(
-    rest,
-    {
-      unattended: true,
-      failOnStreamError: true,
-      stopSnapshotsAfterFinal: false,
-    },
-    (ui) => ui,
-    { agentId, child: true },
-  );
-};
 
 export type DriveOnceOptions = DriveBase &
   DriveConversation & {
@@ -935,19 +1032,12 @@ export const driveOnce = async (
     ? { recorder, parentEventId: null }
     : undefined;
 
-  const {
-    prompt: _prompt,
-    modelMessages: _modelMessages,
-    ...baseOpts
-  } = loopOpts;
+  const { modelMessages, ...baseOpts } = loopOpts;
 
   try {
     const attempts = attemptSequence({
       plan: initialPlan,
-      conversation:
-        loopOpts.prompt !== undefined
-          ? { prompt: loopOpts.prompt }
-          : { modelMessages: loopOpts.modelMessages },
+      conversation: { modelMessages },
       fallback,
       run,
       events: scope,
@@ -1031,7 +1121,6 @@ export const driveOnce = async (
 
     const decision = decideTerminalStatus(run, {
       noProgress,
-      failOnStreamError: false,
       emptyAtOutputCeiling:
         !!stats.truncatedByTokenLimit && !finalOutcome.text.trim(),
     });
@@ -1048,7 +1137,6 @@ export const driveOnce = async (
     );
     const decision = decideTerminalStatus(run, {
       noProgress,
-      failOnStreamError: false,
     });
     if (run.handle.signal.aborted) {
       await run.finish(decision.status, decision.error);

@@ -25,7 +25,6 @@ const triggerRow = (over: Row = {}): Row => ({
   instruction: "Do something",
   enabled: true,
   maxRunsToKeep: 10,
-  search: false,
   includeMemories: false,
   extractMemories: false,
   config: { cronExpression: "0 9 * * *", timezone: "UTC", isOneOff: false },
@@ -53,6 +52,10 @@ const runRow = (over: Record<string, unknown> = {}) => ({
   completedAt: new Date("2026-01-01T09:00:10Z"),
   errorMessage: null,
   stats: null,
+  finalText: null,
+  eventsTruncated: false,
+  unloadedToolSets: [],
+  failedToolCalls: 0,
   createdAt: new Date("2026-01-01T09:00:00Z"),
   ...over,
 });
@@ -276,6 +279,7 @@ describe("GET /:runId", () => {
     durationMs: 250,
     status: "completed",
     error: null,
+    modelSwitch: null,
     childrenTruncated: false,
     ...over,
   });
@@ -285,13 +289,14 @@ describe("GET /:runId", () => {
     resetMockDb();
   });
 
-  it("returns the run with its final text and its events in sequence order", async () => {
+  it("returns the run with its final text, its Session and its events in sequence order", async () => {
     mockSession();
     world({
       trigger: [triggerRow()],
       trigger_run: [
         runRow({ finalText: "Three cards moved.", eventsTruncated: false }),
       ],
+      agent_session: [{ id: "run-1", workspaceId, triggerRunId: "run-1" }],
       trigger_run_event: [
         eventRow({ id: "ev-2", seq: 1, type: "text", toolName: null }),
         eventRow(),
@@ -303,16 +308,38 @@ describe("GET /:runId", () => {
 
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      run: { id: string; finalText: string; triggerName: string };
+      run: {
+        id: string;
+        finalText: string;
+        triggerName: string;
+        hasSession: boolean;
+      };
       events: { id: string; type: string }[];
     };
     expect(body.run.id).toBe("run-1");
     expect(body.run.finalText).toBe("Three cards moved.");
     expect(body.run.triggerName).toBe("Nightly digest");
+    expect(body.run.hasSession).toBe(true);
     expect(body.events.map((e) => [e.id, e.type])).toEqual([
       ["ev-1", "tool-call"],
       ["ev-2", "text"],
     ]);
+  });
+
+  it("reports hasSession false for a run that never created a Session", async () => {
+    mockSession();
+    world({
+      trigger: [triggerRow()],
+      trigger_run: [runRow({ id: "run-1", status: "suppressed" })],
+    });
+
+    const res = await app.request(`${baseUrl}/run-1`);
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      run: { id: string; hasSession: boolean };
+    };
+    expect(body.run.hasSession).toBe(false);
   });
 
   it("scopes the run to this workspace and answers 404 for one it cannot reach", async () => {
@@ -383,6 +410,39 @@ describe("GET /:runId", () => {
     };
     expect(body.run.finalText).toBeNull();
     expect(body.events).toEqual([]);
+  });
+
+  it("lets an Org Admin who does not own the workspace read a run", async () => {
+    mockSession();
+    world({
+      organization_member: [
+        {
+          id: "member-1",
+          organizationId: orgId,
+          userId: "user-1",
+          role: "admin",
+        },
+      ],
+      workspace: [
+        {
+          id: workspaceId,
+          organizationId: orgId,
+          ownerId: "owner-2",
+          name: "Support",
+        },
+      ],
+      trigger: [triggerRow()],
+      trigger_run: [runRow()],
+    });
+
+    const res = await app.request(`${baseUrl}/run-1`);
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      run: { id: string; triggerName: string };
+    };
+    expect(body.run.id).toBe("run-1");
+    expect(body.run.triggerName).toBe("Nightly digest");
   });
 
   it("requires authentication", async () => {
