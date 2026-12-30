@@ -1,13 +1,30 @@
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 export type PageHeaderProps = {
   title: ReactNode;
+  icon?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
 };
 
-export function PageHeader({ title, description, actions }: PageHeaderProps) {
-  const heading = <h1 className="text-2xl font-bold mb-4">{title}</h1>;
+export function PageHeader({
+  title,
+  icon,
+  description,
+  actions,
+}: PageHeaderProps) {
+  const heading = (
+    <h1
+      className={cn(
+        "text-2xl font-bold mb-4",
+        icon && "flex items-center gap-2 [&>svg]:size-6 [&>svg]:shrink-0",
+      )}
+    >
+      {icon}
+      {title}
+    </h1>
+  );
 
   return (
     <>

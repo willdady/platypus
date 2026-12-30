@@ -4,6 +4,7 @@ import { use } from "react";
 import { BoardsList } from "@/components/boards-list";
 import { ListError } from "@/components/list-state";
 import { NoProvidersEmptyState } from "@/components/no-providers-empty-state";
+import { KanbanSquare } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { useScopedList } from "@/hooks/use-scoped-list";
 
@@ -26,6 +27,7 @@ export default function BoardsPage({
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
       <PageHeader
         title="Boards"
+        icon={<KanbanSquare />}
         description="Visual work management boards for organizing tasks."
       />
       <div className="flex flex-col gap-4">
