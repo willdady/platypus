@@ -2207,6 +2207,7 @@ assistant: a0
 - Facts may come only from the unread user messages section; the other messages help only to understand them
 - Propose changes to the user's facts in the facts section: save lasting preferences, circumstances and ongoing work, in one or two sentences each, written about the User in the third person
 - Do not save one-off requests, passwords, keys or other secrets, or anything only one task needs
+- Do not save what the workspace contains: which agents, tools, skills or other resources exist, or their names, ids or descriptions; the assistant looks those up when it needs them
 - Prefer updating a fact to adding a similar one
 - Never add something the User asked to forget
 - Only update or remove facts whose author is job or agent; never change a fact the User wrote
