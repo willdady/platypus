@@ -152,11 +152,13 @@ You can delegate specialized tasks to the following sub-agents. Call the \`${DEL
 
 ${lines.join("\n")}
 
-Each task description MUST be entirely self-contained — sub-agents cannot see the parent conversation, other tasks, or any prior context. Include all relevant information directly in each task description. ${
+The description of a new task MUST be entirely self-contained — sub-agents cannot see the parent conversation, other tasks, or any prior context. Include all relevant information directly in it. ${
       ctx.backgroundDelegation
         ? `Each delegation returns at once. ${SUB_AGENT_STARTED_NOTE}`
         : "Wait for the sub-agent to complete before using its result."
-    }`);
+    }
+
+Each task starts a new Session of the sub-agent, and you are told its Session id. To follow up on or correct the same work once it has finished, pass that id as \`sessionId\`: the sub-agent still has everything it did there, so send only what is new. Leave \`sessionId\` out for anything unrelated, or that should run at the same time.`);
   }
 
   if (unavailable.length) {

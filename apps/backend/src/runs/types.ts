@@ -29,6 +29,8 @@ export type TurnEnding = SessionRunEnding & { stats: RunStats };
 
 export type DelegatedTurn = {
   agentSessionId: string;
+  // why: the Turn record's id, which tells two requests to one Session apart
+  turnId: string;
   // why: settles once the Turn's end is saved, however it ended
   ended: Promise<TurnEnding>;
   cancel: () => void;
@@ -42,6 +44,8 @@ export type Delegation = {
     agentId: string;
     text: string;
     toolCallId: string;
+    // why: a Session this parent delegated earlier, as the model named it; absent to start a new one
+    continues?: string;
     // why: aborting it cancels the Turn, also one not claimed yet
     signal?: AbortSignal;
     events?: RunEventScope;

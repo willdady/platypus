@@ -57,6 +57,14 @@ export const taskRequestText = (parts: unknown): string => {
     : text;
 };
 
+// why: a Turn that wrote nothing must not hand back the reply of the Turn before it
+export const replyEnding = (
+  messages: readonly PlatypusUIMessage[],
+): PlatypusUIMessage | undefined => {
+  const last = messages.at(-1);
+  return last?.role === "assistant" ? last : undefined;
+};
+
 const appendSubAgentNote = (text: string, note: string): string =>
   text.length === 0 ? note : `${text}\n\n${note}`;
 

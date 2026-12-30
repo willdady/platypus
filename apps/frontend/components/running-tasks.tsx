@@ -30,13 +30,15 @@ function RunningTaskRow({
 }) {
   const { stop, stopPending } = useStopAgentSession({
     scope,
-    agentSessionId: task.id,
+    agentSessionId: task.agentSessionId,
     running: true,
     onStopped,
   });
   const href =
     scope.orgId && scope.workspaceId
-      ? workspaceRoutes(scope.orgId, scope.workspaceId).sessions.detail(task.id)
+      ? workspaceRoutes(scope.orgId, scope.workspaceId).sessions.detail(
+          task.agentSessionId,
+        )
       : undefined;
   return (
     <li className="flex min-w-0 flex-col gap-1 rounded-md border bg-background/60 px-2.5 py-2 sm:flex-row sm:items-center sm:gap-2">

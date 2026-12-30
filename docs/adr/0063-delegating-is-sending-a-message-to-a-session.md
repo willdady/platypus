@@ -31,3 +31,14 @@ A Sub-Agent used to have its own way of running: its own preparation of Tools, S
 > the parent's cancellation and the chain's timeouts end it. One taken after a
 > Turn holds no parent and has only its own time limit. A **Trigger run**'s own
 > Session still takes none.
+
+> **Update (2026-12-30): A parent can continue a delegated Session (#2712).**
+> The last Consequence above no longer holds for further messages either: a
+> delegated Session holds as many Turns as its **parent Session** asks for, one
+> at a time. The parent names the Session when it delegates, and its message
+> becomes the next Turn there. The id comes from a model, so only stored data
+> allows it: the same Workspace and parent Session, the named and still usable
+> Sub-Agent, and every earlier request on the parent's **Active path**. Those are
+> checked again under the claim's locks. Limits, Memory and loop protection are
+> read afresh for each Turn. It still has no Inbox, and the User and A2A clients
+> still cannot write to it.

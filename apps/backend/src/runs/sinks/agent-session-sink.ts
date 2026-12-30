@@ -9,6 +9,7 @@ import {
   type SessionRun,
   type TurnOrigin,
 } from "../../services/agent-session-run-lifecycle.ts";
+import type { ContinuedRequest } from "../../services/continue-delegated.ts";
 import { ConflictError } from "../../errors.ts";
 import {
   AGENT_SESSION_BUSY_MESSAGE,
@@ -35,8 +36,8 @@ import type {
 export { AGENT_SESSION_BUSY_MESSAGE };
 
 export type AgentSessionWatcher = {
-  // why: runs once the claim has committed
-  onStarted: () => void;
+  // why: runs once the claim has committed, with the id of the Turn's record
+  onStarted: (turnRecordId: string) => void;
   onProgress?: (progress: RunProgress) => void;
   // why: runs once the end is saved
   onEnded: (ending: TurnEnding) => void;
@@ -50,6 +51,7 @@ export type AgentSessionSinkParams = {
   parentId: string | null;
   answered?: PlatypusUIMessage[];
   newAgentSession?: NewAgentSession;
+  continues?: ContinuedRequest;
   // why: the Agent is fixed before a reply exists, so a turn that fails before resolving still keeps it
   agentId?: string;
   onClaimed?: (
@@ -104,6 +106,7 @@ export class AgentSessionSink implements RunSink {
       claimToken: this.claimToken,
       turnId,
       newAgentSession,
+      continues: this.params.continues,
       memorySnapshot: ctx.memorySnapshot,
       leafId: this.answeredId,
       restoresLeaf: !message,
@@ -114,7 +117,7 @@ export class AgentSessionSink implements RunSink {
       },
       onLost: () => this.releaseHeld(),
     });
-    this.params.watcher?.onStarted();
+    this.params.watcher?.onStarted(this.claimToken);
   }
 
   private async writeAnsweredMessages(

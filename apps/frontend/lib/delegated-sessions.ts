@@ -1,3 +1,36 @@
+import type { AgentSessionStatus, DelegatedRequest } from "@platypus/schemas";
+
+export type DelegatedSessionState = {
+  status?: AgentSessionStatus;
+  requests?: readonly DelegatedRequest[];
+};
+
+export type DelegatedRequestState = {
+  turnId?: string;
+  status?: AgentSessionStatus;
+};
+
+// why: one Session can answer several requests, so a row reads its own and never the Session's latest
+export function delegatedRequestState(
+  session: DelegatedSessionState | undefined,
+  toolCallId: string,
+  output: unknown,
+): DelegatedRequestState {
+  const named =
+    typeof output === "object" && output !== null && "turnId" in output
+      ? output.turnId
+      : undefined;
+  const turnId = typeof named === "string" ? named : undefined;
+  // why: a Session from before requests were recorded only ever held one
+  if (!session?.requests?.length) return { turnId, status: session?.status };
+  const request = turnId
+    ? session.requests.find((candidate) => candidate.turnId === turnId)
+    : session.requests.findLast(
+        (candidate) => candidate.toolCallId === toolCallId,
+      );
+  return { turnId: request?.turnId ?? turnId, status: request?.status };
+}
+
 export function delegatedSessionIdFor(
   metadata: unknown,
   toolCallId: string,

@@ -42,10 +42,15 @@ import {
   agentSessionAgentState,
   PARENT_AGENT_SESSION_GONE_MESSAGE,
 } from "./agent-session-write-guard.ts";
+import {
+  requireContinuable,
+  type ContinuedRequest,
+} from "./continue-delegated.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import {
   loadTaskResultAgentNames,
+  replyEnding,
   taskResultForSessionEnd,
 } from "./task-result.ts";
 
@@ -90,6 +95,8 @@ export type ClaimSessionRunInput = {
   // why: a lost-claim cancel must name the turn so a newer turn reusing the run id is not aborted
   turnId?: string;
   newAgentSession?: NewAgentSession;
+  // why: a parent Agent's further request to a delegated Session, which nobody else may write to
+  continues?: ContinuedRequest;
   memorySnapshot?: string;
   // why: the message this run answers; it must exist once onClaimed returns
   leafId: string | null;
@@ -113,6 +120,7 @@ type PrepareReply = () => Promise<ReplyToSave | undefined>;
 
 export type SessionRunEnding = {
   status: RunStatus;
+  // why: the whole path, so an earlier Turn's reply is in it when this one wrote none
   messages: PlatypusUIMessage[];
   error?: Error;
   stats?: RunStats;
@@ -383,9 +391,7 @@ class SessionRun {
     const { claimToken, workspaceId } = this.held;
     const result = taskResultForSessionEnd({
       status: ending.status,
-      reply: ending.messages.findLast(
-        (message) => message.role === "assistant",
-      ),
+      reply: replyEnding(ending.messages),
       failure: ending.error && describeSdkError(ending.error),
       truncatedByTokenLimit: ending.stats?.truncatedByTokenLimit === true,
       stoppedAtStepLimit: ending.stats?.stoppedAtStepLimit === true,
@@ -562,6 +568,13 @@ export const claimSessionRun = async (
         .from(agentTable)
         .where(eq(agentTable.id, agentId))
         .for("share");
+      if (input.continues) {
+        await requireContinuable(
+          tx,
+          { ...input.continues, agentSessionId, agentId, workspaceId },
+          { forUpdate: true },
+        );
+      }
       const found = await resolveScoped(tx, "agent", agentId, {
         orgId,
         workspaceId,

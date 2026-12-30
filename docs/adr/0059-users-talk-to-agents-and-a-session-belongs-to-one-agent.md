@@ -90,3 +90,9 @@ project does not have.
 > message to a new Session of the Sub-Agent and runs a Turn there, whoever asked,
 > and that Turn has its own record. Whether the parent waits is unchanged. See
 > [ADR-0063](0063-delegating-is-sending-a-message-to-a-session.md).
+
+> **Update (2026-12-30): A parent can continue a delegated Session (#2712).**
+> Where this ADR says each delegated task gets its own Session, read: each new
+> task does. A follow-up or correction to the same work can go to the Session
+> that did it. The User still cannot reply there. See
+> [ADR-0063](0063-delegating-is-sending-a-message-to-a-session.md).

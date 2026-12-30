@@ -35,7 +35,7 @@ import {
   type MemorySnapshot,
 } from "./memory-retrieval.ts";
 import { waitForRecapClaimToEnd } from "./memory-recap-claim.ts";
-import { runRegistry } from "../runs/run-registry.ts";
+import { RunInProgressError, runRegistry } from "../runs/run-registry.ts";
 import { seedUserInvokedSkill } from "./slash-command.ts";
 import { loadAgentSessionSummaries } from "./agent-session-summary.ts";
 import { deletedMessageIds, resolveTurn } from "./agent-session-messages.ts";
@@ -52,6 +52,11 @@ import {
   type RunSource,
 } from "../event-causation.ts";
 import { delegatedAuthority } from "./delegated-authority.ts";
+import {
+  CONTINUE_REFUSALS,
+  requireContinuable,
+  type ContinuedRequest,
+} from "./continue-delegated.ts";
 import {
   refuseAgentSessionAgentState,
   refuseUnwritableAgentSession,
@@ -85,6 +90,8 @@ type StartTurnParams = {
     runSource: RunSource;
     events?: RunEventScope;
     watcher: AgentSessionWatcher;
+    continues?: ContinuedRequest;
+    signal?: AbortSignal;
   };
   onRelease?: () => void;
   onClaimed?: AgentSessionSinkParams["onClaimed"];
@@ -134,6 +141,9 @@ const startTurnInner = async (
 
   const existing = existingAgentSession[0];
   let agentId: string;
+  if (delegatedBy?.continues && !existing) {
+    throw new ConflictError(CONTINUE_REFUSALS.unknown);
+  }
   if (existing) {
     const storedAgentId = existing.agentId;
     const storedAgent = storedAgentId
@@ -143,13 +153,17 @@ const startTurnInner = async (
         })
       : null;
     if (storedAgentId && !storedAgent) {
+      if (delegatedBy?.continues) {
+        throw new ConflictError(CONTINUE_REFUSALS.unusable);
+      }
       await refuseAgentSessionAgentState(
         db,
         { agentId: storedAgentId },
         scope.workspaceId,
       );
     }
-    refuseUnwritableAgentSession(existing, caller);
+    // why: the check of a continued Session has already said this parent delegated it, and the claim asks again
+    if (!delegatedBy?.continues) refuseUnwritableAgentSession(existing, caller);
     const resolvedAgentId = requireAgentSessionAgent(existing);
     if (!storedAgent) {
       throw new ConflictError("Agent not found");
@@ -194,7 +208,7 @@ const startTurnInner = async (
 
   const checkCancelled = () => {
     if (!pendingCancel.signal.aborted) return;
-    throw new ConflictError(`Run '${agentSessionId}' cancelled`);
+    throw cancelledBeforeStart(params);
   };
 
   const resolvePreviousSession = async () => {
@@ -300,6 +314,7 @@ const startTurnInner = async (
     parentId: turn.parentId,
     answered: turn.answered,
     newAgentSession,
+    continues: delegatedBy?.continues,
     agentId,
     turnId,
     turnOrigin: {
@@ -310,6 +325,10 @@ const startTurnInner = async (
     },
     watcher: delegatedBy?.watcher,
     onClaimed: async (tx, claimed) => {
+      // why: another request ran and ended since the history was read, so this one would leave it out
+      if (delegatedBy?.continues && claimed.activeLeafId !== turn.parentId) {
+        throw new ConflictError(CONTINUE_REFUSALS.busy);
+      }
       // why: the history was read before the claim; from here the Session's lock refuses deletes
       const deleted = await deletedMessageIds(tx, agentSessionId);
       if (
@@ -363,15 +382,25 @@ const startTurnInner = async (
   );
 };
 
+// why: a delegated Session's id reaches the User through the parent's Tool error, so it is left out there
+const cancelledBeforeStart = ({
+  agentSessionId,
+  delegatedBy,
+}: StartTurnParams) =>
+  new ConflictError(
+    delegatedBy
+      ? "The task was stopped before it started"
+      : `Run '${agentSessionId}' cancelled`,
+  );
+
 export const startTurn = async (params: StartTurnParams): Promise<Response> => {
   const pendingCancel = new AbortController();
+  const cancel = () => pendingCancel.abort(cancelledBeforeStart(params));
+  params.delegatedBy?.signal?.addEventListener("abort", cancel, { once: true });
   const release = runRegistry.onCancel(
     params.agentSessionId,
     params.scope.workspaceId,
-    () =>
-      pendingCancel.abort(
-        new ConflictError(`Run '${params.agentSessionId}' cancelled`),
-      ),
+    cancel,
   );
   try {
     return await startTurnInner(params, pendingCancel);
@@ -392,64 +421,102 @@ export const delegationFrom = ({
   parentTurnId?: string;
   ownerId: string;
   waits: boolean;
-}): Delegation => ({
-  waits,
-  start: async ({ agentId, text, toolCallId, signal, events, onProgress }) => {
-    const { scope, includeMemories, runSource, ...chain } =
-      await delegatedAuthority(parentAgentSessionId, parentTurnId);
-    // why: the claim checks the current Owner, so a parent Turn that outlived a transfer must be refused here
-    if (actorUserId(scope.principal) !== ownerId) {
-      throw new ConflictError(WORKSPACE_TRANSFERRED_MESSAGE);
-    }
-    const agentSessionId = randomUUID();
-    const cancel = () => {
-      runRegistry.cancelPending(agentSessionId, scope.workspaceId);
-      runRegistry.cancel(agentSessionId);
-    };
-    // why: no await from here until startTurn listens for a cancel, or one could be missed
-    signal?.throwIfAborted();
-    signal?.addEventListener("abort", cancel, { once: true });
-    const started = Promise.withResolvers<void>();
-    const ended = Promise.withResolvers<TurnEnding>();
-    const response = withCausation(chain.causingAgentIds, () =>
-      withOriginatingTrigger(chain.originatingTriggerId, () =>
-        startTurn({
-          scope,
-          agentSessionId,
-          request: {
-            trigger: "submit",
+}): Delegation => {
+  const sentByThisReply = new Set<string>();
+  return {
+    waits,
+    start: async ({
+      agentId,
+      text,
+      toolCallId,
+      continues: continued,
+      signal,
+      events,
+      onProgress,
+    }) => {
+      const { scope, includeMemories, runSource, ...chain } =
+        await delegatedAuthority(parentAgentSessionId, parentTurnId);
+      // why: the claim checks the current Owner, so a parent Turn that outlived a transfer must be refused here
+      if (actorUserId(scope.principal) !== ownerId) {
+        throw new ConflictError(WORKSPACE_TRANSFERRED_MESSAGE);
+      }
+      const agentSessionId = continued ?? randomUUID();
+      const messageId = generateMessageId();
+      sentByThisReply.add(messageId);
+      const continues = continued
+        ? { parentAgentSessionId, parentTurnId, sentByThisReply }
+        : undefined;
+      const { activeLeafId } = continues
+        ? await requireContinuable(db, {
+            ...continues,
+            agentSessionId,
             agentId,
-            message: {
-              id: generateMessageId(),
-              role: "user",
-              parts: [{ type: "text", text }],
+            workspaceId: scope.workspaceId,
+          })
+        : { activeLeafId: null };
+      const starting = new AbortController();
+      // why: names this Turn, because another request to the same Session may run before or after it
+      const cancel = () => {
+        starting.abort();
+        runRegistry.cancel(agentSessionId, { turnId: messageId });
+      };
+      // why: no await from here until startTurn listens for a cancel, or one could be missed
+      signal?.throwIfAborted();
+      signal?.addEventListener("abort", cancel, { once: true });
+      const started = Promise.withResolvers<string>();
+      const ended = Promise.withResolvers<TurnEnding>();
+      const response = withCausation(chain.causingAgentIds, () =>
+        withOriginatingTrigger(chain.originatingTriggerId, () =>
+          startTurn({
+            scope,
+            agentSessionId,
+            request: {
+              trigger: "submit",
+              agentId,
+              message: {
+                id: messageId,
+                role: "user",
+                parts: [{ type: "text", text }],
+              },
+              parentId: activeLeafId,
             },
-            parentId: null,
-          },
-          includeMemories,
-          origin: backendBaseUrl(),
-          caller: "parent",
-          newAgentSession: { agentId, parentAgentSessionId },
-          delegatedBy: {
-            parentTurnId,
-            parentToolCallId: toolCallId,
-            runSource,
-            events,
-            watcher: {
-              onStarted: started.resolve,
-              onProgress,
-              onEnded: ended.resolve,
+            includeMemories,
+            origin: backendBaseUrl(),
+            caller: "parent",
+            ...(continues
+              ? {}
+              : { newAgentSession: { agentId, parentAgentSessionId } }),
+            delegatedBy: {
+              continues,
+              signal: starting.signal,
+              parentTurnId,
+              parentToolCallId: toolCallId,
+              runSource,
+              events,
+              watcher: {
+                onStarted: started.resolve,
+                onProgress,
+                onEnded: ended.resolve,
+              },
             },
-          },
-        }),
-      ),
-    );
-    // why: a failure after the claim ends the Session, which tells the parent; only an earlier one rejects here
-    void response.then(({ body }) => body?.cancel()).catch(started.reject);
-    await started.promise;
-    return { agentSessionId, ended: ended.promise, cancel };
-  },
-});
+          }),
+        ),
+      );
+      // why: a failure after the claim ends the Session, which tells the parent; only an earlier one rejects here
+      void response
+        .then(({ body }) => body?.cancel())
+        .catch((error: unknown) =>
+          started.reject(
+            error instanceof RunInProgressError
+              ? new ConflictError(CONTINUE_REFUSALS.busy)
+              : error,
+          ),
+        );
+      const turnId = await started.promise;
+      return { agentSessionId, turnId, ended: ended.promise, cancel };
+    },
+  };
+};
 
 const workspaceAllowsMemories = async (
   workspaceId: string,

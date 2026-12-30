@@ -27,10 +27,16 @@ const scope = { orgId: "org1", workspaceId: "ws1" };
 const tasks: RunningTask[] = [
   {
     id: "task-1",
+    agentSessionId: "task-1",
     agentName: "Research Bot",
     task: "Find the release date and list every source it appears in",
   },
-  { id: "task-2", agentName: "Writer", task: "Draft the release note" },
+  {
+    id: "task-2",
+    agentSessionId: "task-2",
+    agentName: "Writer",
+    task: "Draft the release note",
+  },
 ];
 
 describe("RunningTasks", () => {
@@ -226,6 +232,7 @@ describe("RunningTasks", () => {
   it("keeps stopping when the route stopped fewer tasks and none failed", async () => {
     const third: RunningTask = {
       id: "task-3",
+      agentSessionId: "task-3",
       agentName: "Editor",
       task: "Check the release note",
     };
@@ -267,8 +274,18 @@ describe("RunningTasks", () => {
       <RunningTasks
         agentSessionId="s1"
         tasks={[
-          { id: "task-9", agentName: "Editor", task: "New task" },
-          { id: "task-10", agentName: "Writer", task: "Another task" },
+          {
+            id: "task-9",
+            agentSessionId: "task-9",
+            agentName: "Editor",
+            task: "New task",
+          },
+          {
+            id: "task-10",
+            agentSessionId: "task-10",
+            agentName: "Writer",
+            task: "Another task",
+          },
         ]}
         scope={scope}
         canStop
@@ -307,8 +324,18 @@ describe("RunningTasks", () => {
       <RunningTasks
         agentSessionId="s1"
         tasks={[
-          { id: "task-9", agentName: "Editor", task: "New task" },
-          { id: "task-10", agentName: "Writer", task: "Another task" },
+          {
+            id: "task-9",
+            agentSessionId: "task-9",
+            agentName: "Editor",
+            task: "New task",
+          },
+          {
+            id: "task-10",
+            agentSessionId: "task-10",
+            agentName: "Writer",
+            task: "Another task",
+          },
         ]}
         scope={scope}
         canStop
@@ -384,6 +411,7 @@ describe("RunningTasks", () => {
   it("announces an ending when one task stops and another starts with the same count", () => {
     const replacement: RunningTask = {
       id: "task-3",
+      agentSessionId: "task-3",
       agentName: "Editor",
       task: "Check the release note",
     };
@@ -407,6 +435,7 @@ describe("RunningTasks", () => {
   it("announces two endings with the same wording again", () => {
     const replacement: RunningTask = {
       id: "task-3",
+      agentSessionId: "task-3",
       agentName: "Editor",
       task: "Check the release note",
     };

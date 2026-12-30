@@ -29,15 +29,20 @@ const toolFor = (budget?: number) =>
     budget,
   );
 
-const run = async (tool: unknown, subAgent: string, task = "Do something") => {
+const run = async (
+  tool: unknown,
+  subAgent: string,
+  task = "Do something",
+  sessionId?: string,
+) => {
   const { execute } = tool as {
     execute: (
-      input: { subAgent: string; task: string },
+      input: { subAgent: string; task: string; sessionId?: string },
       options: ToolExecutionOptions<unknown>,
     ) => AsyncGenerator<SubAgentActivity>;
   };
   for await (const _ of execute(
-    { subAgent, task },
+    { subAgent, task, sessionId },
     { toolCallId: "tc1", messages: [], context: {} },
   ))
     void _;
@@ -75,6 +80,15 @@ describe("the delegation Tool's target", () => {
     const { asked, tool } = twoTargets();
     await run(tool, name, "Write a parser");
     expect(asked).toEqual([{ agentId: "sa-2", text: "Write a parser" }]);
+  });
+
+  it.each([
+    [" s-1 ", { continues: "s-1" }],
+    ["  ", {}],
+  ])("is asked to continue the Session given as %j", async (given, asks) => {
+    const { asked, tool } = twoTargets();
+    await run(tool, "Coder", "More", given);
+    expect(asked).toEqual([{ agentId: "sa-2", text: "More", ...asks }]);
   });
 
   it("must be known, and the refusal lists those that are", async () => {

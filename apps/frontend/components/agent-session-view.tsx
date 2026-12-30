@@ -1333,10 +1333,9 @@ export function AgentSessionView({
                               ? tasks.lastMessageDelegatedSessionIds
                               : tasks.delegatedSessionIds
                           }
-                          delegatedSessionStatuses={
-                            tasks.delegatedSessionStatuses
-                          }
+                          delegatedSessions={tasks.delegatedSessions}
                           waitingResultIds={tasks.waitingResultIds}
+                          requestedBy={delegatedBy?.agentName}
                           canUploadToSandbox={canInteract && canUploadToSandbox}
                           onApprovalResponse={
                             canInteract &&

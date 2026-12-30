@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   getToolName,
   isToolUIPart,
@@ -25,6 +26,7 @@ import { DELEGATE_TOOL_NAME } from "./turn-tool-names.ts";
 import {
   delegatedSessionLine,
   describeTaskEnd,
+  replyEnding,
   SUB_AGENT_STARTED_NOTE,
   SUB_AGENT_STEP_LIMIT_NOTE,
   SUB_AGENT_STOPPED_NOTE,
@@ -105,7 +107,7 @@ type DelegatingRun = Pick<
 
 const delegateTask = async function* (
   { id, name }: SubAgentTarget,
-  task: string,
+  { task, continues }: { task: string; continues?: string },
   delegation: Delegation,
   run: DelegatingRun,
   options: ToolExecutionOptions<unknown>,
@@ -116,18 +118,21 @@ const delegateTask = async function* (
     start: (controller) => void (live = controller),
   });
   let lastEntry = "";
+  // why: not the Session, which can do several tasks for one parent run
+  const usageKey = randomUUID();
 
   const turn = await delegation
     .start({
       agentId: id,
       text: task,
       toolCallId,
+      continues,
       ...(delegation.waits
         ? {
             signal: abortSignal,
             events: runEventScopeOf(options),
-            onProgress: ({ runId, messages, stats }) => {
-              run.setDelegateUsage(runId, stats);
+            onProgress: ({ messages, stats }) => {
+              run.setDelegateUsage(usageKey, stats);
               const reply = messages.at(-1);
               const entry =
                 reply?.role === "assistant"
@@ -145,7 +150,12 @@ const delegateTask = async function* (
     });
   run.setDelegatedSession(toolCallId, turn.agentSessionId);
   if (!delegation.waits) {
-    yield { entries: [], started: true, agentSessionId: turn.agentSessionId };
+    yield {
+      entries: [],
+      started: true,
+      agentSessionId: turn.agentSessionId,
+      turnId: turn.turnId,
+    };
     return;
   }
 
@@ -171,7 +181,7 @@ const delegateTask = async function* (
     const { truncatedByTokenLimit, stoppedAtStepLimit } = stats;
     const { outcome, text } = describeTaskEnd({
       status: cancelled ? "failed" : status,
-      reply: messages.findLast((message) => message.role === "assistant"),
+      reply: replyEnding(messages),
       failure: stopReason
         ? `Stopped before finishing: ${stopReason}`
         : error && describeSdkError(error),
@@ -299,18 +309,34 @@ export const createDelegateTool = (
       task: z
         .string()
         .describe(
-          "A fully self-contained task description. Include ALL necessary context, constraints, and requirements directly. The task must be understandable without any prior conversation context.",
+          "What to do. For a new Session, a fully self-contained task description: include ALL necessary context, constraints, and requirements directly, so it is understandable without any prior conversation context. With `sessionId`, only what is new: the sub-agent still has its earlier work there.",
+        ),
+      sessionId: z
+        .string()
+        .optional()
+        .describe(
+          "Leave out to start a new Session. To follow up on or correct work this sub-agent finished for you in this conversation, the Session id you were given with it.",
         ),
     }),
     execute: async function* (
-      { subAgent, task },
+      { subAgent, task, sessionId },
       options,
     ): AsyncGenerator<SubAgentActivity> {
       const key = targetKey(subAgent);
       const target = byKey.get(key);
+      // why: some models fill an optional field with an empty string
+      const continues =
+        sessionId === undefined || sessionId.trim() === ""
+          ? undefined
+          : sessionId.trim();
 
       if (!target) {
         const refused = refusals.get(key);
+        if (continues && !refused) {
+          throw new Error(
+            `You can't continue that Session with "${subAgent}": no sub-agent you can delegate to has that name. If it had it before, it is archived, detached or no longer assigned to you. Do not retry it. The sub-agents you can delegate to are: ${listTargets(names)}.`,
+          );
+        }
         throw new Error(
           refused
             ? `Sub-agent "${refused.name}" is unavailable this turn: ${refused.reason}. Do not retry it.` +
@@ -322,7 +348,13 @@ export const createDelegateTool = (
       }
 
       try {
-        yield* delegateTask(target, task, delegation, run, options);
+        yield* delegateTask(
+          target,
+          { task, continues },
+          delegation,
+          run,
+          options,
+        );
       } catch (error) {
         const message = errorMessage(error);
         const capped = capContextText(

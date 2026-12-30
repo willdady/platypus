@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within, act } from "@testing-library/react";
 import {
   WEB_TOOL_NORMALIZED_KEY,
   type Agent,
+  type DelegatedRequest,
   type NormalizedWebToolResult,
   type PlatypusUIMessage,
 } from "@platypus/schemas";
@@ -2554,7 +2555,7 @@ describe("AgentSessionMessage task results", () => {
     } as unknown as PlatypusUIMessage;
 
     renderMessage(message, {
-      delegatedSessionStatuses: new Map([["child-1", "succeeded"]]),
+      delegatedSessions: new Map([["child-1", { status: "succeeded" }]]),
       waitingResultIds: new Set(["child-1"]),
       artifactScope: { orgId: "org1", workspaceId: "ws1" },
     });
@@ -2564,6 +2565,105 @@ describe("AgentSessionMessage task results", () => {
     expect(
       screen.getByText("The Agent will get this result with the next message."),
     ).toBeInTheDocument();
+  });
+
+  it("shows the messages of a delegated Session as the parent Agent's", () => {
+    const text = [{ type: "text", text: "Hi" }];
+    const { unmount } = renderMessage(
+      { id: "u1", role: "user", parts: text } as unknown as PlatypusUIMessage,
+      { requestedBy: "Planner" },
+    );
+    expect(screen.getByText("From Planner")).toBeInTheDocument();
+    unmount();
+    renderMessage(
+      {
+        id: "a1",
+        role: "assistant",
+        parts: text,
+      } as unknown as PlatypusUIMessage,
+      { requestedBy: "Planner" },
+    );
+    expect(screen.queryByText("From Planner")).not.toBeInTheDocument();
+  });
+
+  describe("two requests to one delegated Session", () => {
+    const row = (toolCallId: string, output: object = {}) =>
+      ({
+        type: "tool-delegate",
+        toolCallId,
+        state: "output-available",
+        input: { subAgent: `Bot ${toolCallId}`, task: "Find it" },
+        output: { entries: [], started: true, ...output },
+      }) as const;
+
+    const show = (
+      parts: ReturnType<typeof row>[],
+      requests: DelegatedRequest[],
+      waiting: string[] = [],
+    ) =>
+      renderMessage(
+        {
+          id: "a1",
+          role: "assistant",
+          metadata: {
+            delegatedSessions: Object.fromEntries(
+              parts.map((part) => [part.toolCallId, "child-1"]),
+            ),
+          },
+          parts,
+        } as unknown as PlatypusUIMessage,
+        {
+          delegatedSessions: new Map([
+            ["child-1", { status: requests.at(-1)?.status, requests }],
+          ]),
+          waitingResultIds: new Set(waiting),
+          artifactScope: { orgId: "org1", workspaceId: "ws1" },
+        },
+      );
+
+    const first: DelegatedRequest = {
+      turnId: "t1",
+      toolCallId: "one",
+      status: "failed",
+    };
+
+    it("each show their own state, link and waiting result", () => {
+      show(
+        [row("one", { turnId: "t1" }), row("two", { turnId: "t2" })],
+        [first, { turnId: "t2", toolCallId: "two", status: "succeeded" }],
+        ["t2"],
+      );
+      const headers = screen.getAllByRole("button", { name: /Bot/ });
+      expect(headers[0]).toHaveTextContent("Failed");
+      expect(headers[1]).toHaveTextContent("Finished");
+
+      headers.forEach((header) => fireEvent.click(header));
+      expect(
+        screen.getAllByRole("link", { name: "Open session" }),
+      ).toHaveLength(2);
+      expect(
+        screen.getAllByText(
+          "The Agent will get this result with the next message.",
+        ),
+      ).toHaveLength(1);
+    });
+
+    it("find a row saved without its Turn by its Tool call", () => {
+      show(
+        [row("one")],
+        [first, { turnId: "t2", toolCallId: "two", status: "running" }],
+      );
+      expect(screen.getByRole("button", { name: /Bot/ })).toHaveTextContent(
+        "Failed",
+      );
+    });
+
+    it("don't lend a new row the state of the request before it", () => {
+      show([row("two", { turnId: "t2" })], [first]);
+      expect(screen.getByRole("button", { name: /Bot/ })).not.toHaveTextContent(
+        "Failed",
+      );
+    });
   });
 
   it("starts an automatic reply with a line saying a finished task started it", () => {

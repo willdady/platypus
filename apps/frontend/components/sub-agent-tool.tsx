@@ -128,8 +128,8 @@ type SubAgentToolProps = {
   scope?: { orgId: string; workspaceId: string };
   // why: absent until the parent Session's delegated Sessions have loaded in full
   delegatedSessionIds?: ReadonlySet<string>;
-  // why: a background Task's row reads its state from the delegated Session, not the Tool output
-  delegatedSessionStatus?: AgentSessionStatus;
+  // why: a background Task's row reads the state of its own Turn, not the Tool output's
+  requestStatus?: AgentSessionStatus;
   waitingResult?: boolean;
   // why: a dead reply keeps its last preliminary row, so only an in-flight last assistant message has a running task
   isAwaitedReply?: boolean;
@@ -141,7 +141,7 @@ export function SubAgentTool({
   cleared,
   scope,
   delegatedSessionIds,
-  delegatedSessionStatus,
+  requestStatus,
   waitingResult = false,
   isAwaitedReply = false,
 }: SubAgentToolProps) {
@@ -171,7 +171,7 @@ export function SubAgentTool({
   const backgroundStatus: AgentSessionStatus | "deleted" | undefined = started
     ? delegatedSessionDeleted
       ? "deleted"
-      : delegatedSessionStatus
+      : requestStatus
     : undefined;
   const backgroundRunning = backgroundStatus === "running";
   // why: a preliminary result has state output-available, so the output's terminal markers decide whether it is still running

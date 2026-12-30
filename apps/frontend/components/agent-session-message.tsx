@@ -39,7 +39,7 @@ import type {
 import { isToolUIPart, type ChatStatus } from "ai";
 import remarkBreaks from "remark-breaks";
 import { defaultRemarkPlugins } from "streamdown";
-import type { Agent, AgentSessionStatus } from "@platypus/schemas";
+import type { Agent } from "@platypus/schemas";
 import {
   formatFileSize,
   isPresentableUrl,
@@ -72,7 +72,11 @@ import {
   RefreshCwIcon,
 } from "lucide-react";
 import { toolCallDurationMs } from "@/lib/tool-duration";
-import { delegatedSessionIdFor } from "@/lib/delegated-sessions";
+import {
+  delegatedRequestState,
+  delegatedSessionIdFor,
+  type DelegatedSessionState,
+} from "@/lib/delegated-sessions";
 import type { AlternativePosition } from "@/lib/agent-session-alternatives";
 import { isTurnInFlight as isInFlight } from "@/lib/turn-recovery";
 import { ResponseMetricsPopover } from "./response-metrics-popover";
@@ -460,8 +464,10 @@ type AgentSessionMessageProps = {
   onOpenArtifact?: (target: ArtifactOpenTarget) => void;
   // why: absent until the parent Session's delegated Sessions have loaded in full
   delegatedSessionIds?: ReadonlySet<string>;
-  delegatedSessionStatuses?: ReadonlyMap<string, AgentSessionStatus>;
+  delegatedSessions?: ReadonlyMap<string, DelegatedSessionState>;
   waitingResultIds?: ReadonlySet<string>;
+  // why: in a delegated Session the requests are the parent Agent's, not the reader's
+  requestedBy?: string;
   // why: the notice points at Upload to Sandbox only where the composer offers it
   canUploadToSandbox?: boolean;
 };
@@ -486,8 +492,9 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
   artifactScope,
   onOpenArtifact,
   delegatedSessionIds,
-  delegatedSessionStatuses,
+  delegatedSessions,
   waitingResultIds,
+  requestedBy,
   canUploadToSandbox = false,
 }: AgentSessionMessageProps) {
   // why: the editor shows them itself, so rendering them here duplicates them
@@ -652,6 +659,13 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         message.metadata,
         part.toolCallId,
       );
+      const request = delegatedRequestState(
+        delegatedSessionId
+          ? delegatedSessions?.get(delegatedSessionId)
+          : undefined,
+        part.toolCallId,
+        part.output,
+      );
       return (
         <SubAgentTool
           key={`${message.id}-${i}`}
@@ -660,16 +674,10 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
           cleared={staleToolCallIds?.has(part.toolCallId)}
           scope={artifactScope}
           delegatedSessionIds={delegatedSessionIds}
-          delegatedSessionStatus={
-            delegatedSessionId
-              ? delegatedSessionStatuses?.get(delegatedSessionId)
-              : undefined
-          }
-          waitingResult={
-            delegatedSessionId
-              ? (waitingResultIds?.has(delegatedSessionId) ?? false)
-              : false
-          }
+          requestStatus={request.status}
+          waitingResult={[request.turnId, delegatedSessionId].some(
+            (id) => id !== undefined && waitingResultIds?.has(id),
+          )}
           isAwaitedReply={isAwaitedReply}
         />
       );
@@ -770,6 +778,11 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
           data-testid="automatic-reply-notice"
         >
           Started automatically by a finished task.
+        </p>
+      )}
+      {message.role === "user" && requestedBy && (
+        <p className="text-right text-muted-foreground text-xs">
+          From {requestedBy}
         </p>
       )}
       {fileParts && fileParts.length > 0 && (

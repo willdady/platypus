@@ -8,16 +8,23 @@ import {
   useRef,
   useState,
 } from "react";
-import type { AgentSessionStatus, PlatypusUIMessage } from "@platypus/schemas";
+import {
+  delegatedCallsOf,
+  type AgentSessionStatus,
+  type DelegatedRequest,
+  type PlatypusUIMessage,
+} from "@platypus/schemas";
 import { useRefreshEvery } from "@/hooks/use-refresh-every";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { agentSessionListEntity, type Scope } from "@/lib/api-write";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
 import {
-  delegatedTaskInfoById,
+  delegatedCallKey,
+  delegatedTaskInfoByCall,
   waitingTaskResults,
   type DelegatedTaskInfo,
 } from "@/lib/delegated-tasks";
+import type { DelegatedSessionState } from "@/lib/delegated-sessions";
 import type { InboxEntryView } from "@/lib/agent-session-inbox";
 
 type DelegatedSessionRow = {
@@ -25,6 +32,7 @@ type DelegatedSessionRow = {
   status?: AgentSessionStatus;
   agentId?: string;
   labelText?: string;
+  requests?: DelegatedRequest[];
 };
 
 type DelegatedSessionList = {
@@ -33,7 +41,9 @@ type DelegatedSessionList = {
 };
 
 export type RunningTask = {
+  // why: the request, because one Session can run several, one after another
   id: string;
+  agentSessionId: string;
   agentName: string;
   task: string;
 };
@@ -109,15 +119,13 @@ export function useDelegatedTasks({
   }, [sessionExists, mutateAll, mutateRunning, needsRunningList]);
 
   const delegatedIdsKey = useMemo(() => {
-    const ids = new Set<string>();
-    for (const message of messages) {
-      const mapping = message.metadata?.delegatedSessions;
-      if (!mapping) continue;
-      for (const id of Object.values(mapping)) {
-        if (id) ids.add(id);
-      }
-    }
-    return [...ids].sort().join("\n");
+    // why: a further request to a known Session is new too, so each call counts and not only its Session
+    const calls = messages.flatMap((message) =>
+      delegatedCallsOf([message]).map((call) =>
+        [message.id, ...call].join(" "),
+      ),
+    );
+    return calls.sort().join("\n");
   }, [messages]);
   const previousIdsKey = useRef<string | null>(null);
   useEffect(() => {
@@ -166,31 +174,22 @@ export function useDelegatedTasks({
   const lastMessageDelegatedSessionIds =
     turnInFlight || refreshPending ? undefined : delegatedSessionIds;
 
-  const delegatedStatusKey = useMemo(() => {
-    const statuses = new Map<string, AgentSessionStatus>();
-    for (const row of allRows) {
-      if (row.status) statuses.set(row.id, row.status);
+  const delegatedSessionsKey = useMemo(() => {
+    const sessions = new Map<string, DelegatedSessionState>();
+    for (const { id, status, requests } of [...allRows, ...runningRows]) {
+      sessions.set(id, { status, requests });
     }
-    for (const row of runningRows) {
-      statuses.set(row.id, "running");
-    }
-    return [...statuses.entries()]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([id, status]) => `${id}\u0000${status}`)
-      .join("\n");
+    return JSON.stringify(
+      [...sessions].sort(([left], [right]) => left.localeCompare(right)),
+    );
   }, [allRows, runningRows]);
-  const delegatedSessionStatuses = useMemo(() => {
-    const statuses = new Map<string, AgentSessionStatus>();
-    if (!delegatedStatusKey) return statuses;
-    for (const line of delegatedStatusKey.split("\n")) {
-      const split = line.lastIndexOf("\u0000");
-      statuses.set(
-        line.slice(0, split),
-        line.slice(split + 1) as AgentSessionStatus,
-      );
-    }
-    return statuses;
-  }, [delegatedStatusKey]);
+  const delegatedSessions = useMemo(
+    () =>
+      new Map(
+        JSON.parse(delegatedSessionsKey) as [string, DelegatedSessionState][],
+      ),
+    [delegatedSessionsKey],
+  );
 
   const runningSessions = useMemo(() => {
     const byId = new Map<string, DelegatedSessionRow>();
@@ -210,10 +209,7 @@ export function useDelegatedTasks({
   }, [allRows, runningRows]);
 
   const taskInfo = useMemo<Map<string, DelegatedTaskInfo>>(
-    () =>
-      messages.length > 0
-        ? delegatedTaskInfoById(messages)
-        : new Map<string, DelegatedTaskInfo>(),
+    () => delegatedTaskInfoByCall(messages),
     [messages],
   );
   const agentNames = useMemo(
@@ -223,15 +219,24 @@ export function useDelegatedTasks({
   const runningTasks = useMemo<RunningTask[]>(
     () =>
       runningSessions.map((session) => {
-        const info = taskInfo.get(session.id);
+        const requests = session.requests ?? [];
+        const request = requests.findLast(({ status }) => status === "running");
+        const info = taskInfo.get(
+          request?.toolCallId
+            ? delegatedCallKey(session.id, request.toolCallId)
+            : session.id,
+        );
         const agentName =
           (session.agentId ? agentNames.get(session.agentId) : undefined) ??
           info?.agentName ??
           "Agent";
+        // why: the label is the first request's text, which is wrong for any later one
+        const label = requests.length > 1 ? undefined : session.labelText;
         return {
-          id: session.id,
+          id: request?.turnId ?? session.id,
+          agentSessionId: session.id,
           agentName,
-          task: info?.task?.trim() || session.labelText || "Task",
+          task: info?.task?.trim() || request?.task || label || "Task",
         };
       }),
     [runningSessions, taskInfo, agentNames],
@@ -239,7 +244,8 @@ export function useDelegatedTasks({
 
   const waitingResultIdKey = useMemo(() => {
     const ids = waitingTaskResults(inboxEntries, messages).flatMap(
-      ({ taskAgentSessionId }) => taskAgentSessionId ?? [],
+      ({ taskTurnId, taskAgentSessionId }) =>
+        taskTurnId ?? taskAgentSessionId ?? [],
     );
     return [...new Set(ids)].sort().join("\n");
   }, [inboxEntries, messages]);
@@ -251,7 +257,7 @@ export function useDelegatedTasks({
   return {
     delegatedSessionIds,
     lastMessageDelegatedSessionIds,
-    delegatedSessionStatuses,
+    delegatedSessions,
     runningTasks,
     waitingResultIds,
     refresh,

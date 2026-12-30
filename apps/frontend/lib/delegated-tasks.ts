@@ -1,4 +1,8 @@
-import type { PlatypusUIMessage, TaskResultOutcome } from "@platypus/schemas";
+import {
+  delegatedCallsOf,
+  type PlatypusUIMessage,
+  type TaskResultOutcome,
+} from "@platypus/schemas";
 import type { InboxEntryView } from "./agent-session-inbox";
 
 export type DelegatedTaskInfo = { agentName?: string; task?: string };
@@ -12,17 +16,20 @@ function subAgentNameFromToolType(toolName: string): string | undefined {
     .trim();
 }
 
+// why: a Tool call id can repeat across replies, so a request is known by its Session too
+export function delegatedCallKey(sessionId: string, toolCallId: string) {
+  return `${sessionId}\n${toolCallId}`;
+}
+
 // why: the task text and Sub-Agent name live in the parent's delegation parts, not the delegated Session
-export function delegatedTaskInfoById(
+export function delegatedTaskInfoByCall(
   messages: readonly PlatypusUIMessage[],
 ): Map<string, DelegatedTaskInfo> {
-  const bySession = new Map<string, DelegatedTaskInfo>();
+  const byCall = new Map<string, DelegatedTaskInfo>();
   for (const message of messages) {
-    const mapping = message.metadata?.delegatedSessions;
-    if (!mapping) continue;
-    for (const [toolCallId, sessionId] of Object.entries(mapping)) {
+    for (const [toolCallId, sessionId] of delegatedCallsOf([message])) {
       if (!sessionId) continue;
-      const info = bySession.get(sessionId) ?? {};
+      const info: DelegatedTaskInfo = {};
       const part = message.parts.find(
         (candidate) =>
           "toolCallId" in candidate && candidate.toolCallId === toolCallId,
@@ -35,15 +42,16 @@ export function delegatedTaskInfoById(
           const name = input?.subAgent?.trim();
           if (name) info.agentName = name;
         } else if (type.startsWith("tool-delegateTo")) {
-          info.agentName =
-            info.agentName ?? subAgentNameFromToolType(type.slice(5));
+          info.agentName = subAgentNameFromToolType(type.slice(5));
         }
         if (typeof input?.task === "string") info.task = input.task;
       }
-      bySession.set(sessionId, info);
+      byCall.set(delegatedCallKey(sessionId, toolCallId), info);
+      // why: for a Session with no record of its requests, which only ever held one
+      byCall.set(sessionId, info);
     }
   }
-  return bySession;
+  return byCall;
 }
 
 // why: subtract saved parts so a stale Inbox read never keeps the row saying the result waits
