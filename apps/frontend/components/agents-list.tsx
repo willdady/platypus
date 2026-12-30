@@ -59,6 +59,7 @@ import { writeEntity, type Scope, type Serialized } from "@/lib/api-write";
 import { pinAgent } from "@/lib/pin";
 import { parseCloneBody } from "@/lib/parse-write-body";
 import { splitPinned } from "@/lib/pinned-agents";
+import { PinnedMark } from "@/components/pinned-mark";
 import { pickKeys, sortByName } from "@/lib/utils";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
@@ -194,10 +195,10 @@ export function AgentsList({
   const hasArchived = archivedAgents.length > 0;
 
   const agents = sortByName(pins.apply(allAgents));
-  const { pinned: pinnedAgents, unpinned: unpinnedAgents } = splitPinned(
+  const { pinned, unpinned } = splitPinned(
     filterAgentsByName(agents, nameFilter),
   );
-  const page = pageItems(unpinnedAgents, AGENTS_PAGE_SIZE);
+  const page = pageItems([...pinned, ...unpinned], AGENTS_PAGE_SIZE);
 
   const canManageShared = canManageSharedResource(actor, workspaceId);
   const canPin = canPinAgent(ownsWorkspace);
@@ -427,22 +428,6 @@ export function AgentsList({
       )}
       <EntityCardList
         items={page.items}
-        groups={
-          pinnedAgents.length
-            ? [
-                {
-                  heading: (
-                    <>
-                      <Pin className="size-4" /> Pinned
-                    </>
-                  ),
-                  items: pinnedAgents,
-                  "aria-label": "Pinned agents",
-                  separated: true,
-                },
-              ]
-            : undefined
-        }
         ghosts={page}
         isLoading={isLoading}
         error={agentsError}
@@ -484,6 +469,7 @@ export function AgentsList({
             replying={agent.isRunning}
           />
         )}
+        badges={(agent) => agent.isPinned && <PinnedMark />}
         isShared={(agent) => agent.scope === "organization"}
         meta={renderMeta}
         actions={(agent) => (

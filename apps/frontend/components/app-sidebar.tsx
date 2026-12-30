@@ -60,7 +60,7 @@ import {
   filterAgentsByName,
   sortAgentsForSidebar,
 } from "@/lib/agent-sidebar";
-import { splitPinned } from "@/lib/pinned-agents";
+import { PinnedMark } from "@/components/pinned-mark";
 import { pinAgent } from "@/lib/pin";
 import { hideAgent } from "@/lib/hide";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
@@ -177,8 +177,6 @@ export function AppSidebar() {
   const mainAgents = sortAgentsForSidebar(
     visibleAgents.filter((agent) => !agent.isHidden),
   );
-  const { pinned: pinnedAgents, unpinned: unpinnedAgents } =
-    splitPinned(mainAgents);
   const allAgentsHidden =
     agents.length > 0 && agents.every((agent) => agent.isHidden);
   const hasFilter = filterQuery.trim().length > 0;
@@ -220,7 +218,10 @@ export function AppSidebar() {
               decorative
               replying={agent.isRunning}
             />
-            <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span className="truncate">{agent.name}</span>
+              {agent.isPinned && <PinnedMark />}
+            </span>
           </Link>
         </SidebarMenuButton>
         {(canManageMarks || settingsHref) && (
@@ -366,33 +367,13 @@ export function AppSidebar() {
                     </ListState>
                   </div>
                 ) : (
-                  <>
-                    {pinnedAgents.length > 0 && (
-                      <SidebarGroup role="group" aria-label="Pinned">
-                        <SidebarGroupLabel className="gap-1.5">
-                          <Pin className="size-4" />
-                          Pinned
-                        </SidebarGroupLabel>
-                        <SidebarGroupContent>
-                          <SidebarMenu>
-                            {pinnedAgents.map(renderAgent)}
-                          </SidebarMenu>
-                        </SidebarGroupContent>
-                      </SidebarGroup>
-                    )}
-                    {pinnedAgents.length > 0 && unpinnedAgents.length > 0 && (
-                      <SidebarSeparator decorative={false} />
-                    )}
-                    {unpinnedAgents.length > 0 && (
-                      <SidebarGroup role="group" aria-label="Agents">
-                        <SidebarGroupContent>
-                          <SidebarMenu>
-                            {unpinnedAgents.map(renderAgent)}
-                          </SidebarMenu>
-                        </SidebarGroupContent>
-                      </SidebarGroup>
-                    )}
-                  </>
+                  mainAgents.length > 0 && (
+                    <SidebarGroup role="group" aria-label="Agents">
+                      <SidebarGroupContent>
+                        <SidebarMenu>{mainAgents.map(renderAgent)}</SidebarMenu>
+                      </SidebarGroupContent>
+                    </SidebarGroup>
+                  )
                 )}
                 {hiddenAgents.length > 0 && (
                   <Collapsible

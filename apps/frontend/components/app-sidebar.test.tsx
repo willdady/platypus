@@ -235,33 +235,32 @@ describe("AppSidebar Agents list", () => {
       "Rest A",
       "Rest B",
     ]);
-    const pinnedGroup = within(nav).getByRole("group", { name: "Pinned" });
-    const pinnedLabel = within(pinnedGroup).getByText("Pinned");
-    // why: the icon is decorative, so no accessible query sees it
-    // eslint-disable-next-line testing-library/no-node-access
-    expect(pinnedLabel.querySelector("svg")).toHaveClass("lucide-pin");
-    expect(within(nav).queryByText("Agents")).not.toBeInTheDocument();
-    const separator = within(nav).getByRole("separator");
     expect(
-      pinnedGroup.compareDocumentPosition(separator) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    const restGroup = within(nav).getByRole("group", { name: "Agents" });
-    expect(
-      separator.compareDocumentPosition(restGroup) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      within(nav)
+        .getAllByRole("link")
+        .filter((link) => within(link).queryByRole("img", { name: "Pinned" }))
+        .map((link) => link.textContent?.trim()),
+    ).toEqual(["Pinned A", "Pinned Z"]);
+    expect(within(nav).getAllByRole("group")).toHaveLength(1);
+    expect(within(nav).queryByRole("separator")).not.toBeInTheDocument();
   });
 
-  it("leaves out a heading with nothing under it", () => {
+  it("lists a lone Pinned Agent in the one group, with no heading", () => {
     setRead("agents", {
       results: [agent("p1", "Pinned Only", { isPinned: true })],
     });
     renderSidebar();
 
-    expect(screen.getByRole("group", { name: "Pinned" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("group", { name: "Agents" }),
+      within(
+        within(screen.getByRole("group", { name: "Agents" })).getByRole(
+          "link",
+          { name: /Pinned Only/ },
+        ),
+      ).getByRole("img", { name: "Pinned" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Pinned" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
   });
@@ -476,10 +475,11 @@ describe("AppSidebar pinning", () => {
     const menu = openAgentMenu("Beta");
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Pin" }));
 
-    expect(screen.getByRole("group", { name: "Pinned" })).toHaveTextContent(
-      "Beta",
-    );
-    expect(screen.getByRole("link", { name: "Beta" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("link", { name: /Beta/ })).getByRole("img", {
+        name: "Pinned",
+      }),
+    ).toBeInTheDocument();
     resolveFetch(new Response(JSON.stringify({}), { status: 200 }));
     await waitFor(() => expect(state.mutateAgents).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledWith(
@@ -815,9 +815,12 @@ describe("AppSidebar hidden Agents", () => {
     );
 
     expect(
-      within(screen.getByRole("group", { name: "Pinned" })).getByRole("link", {
-        name: "Beta",
-      }),
+      within(
+        within(screen.getByRole("group", { name: "Agents" })).getByRole(
+          "link",
+          { name: /Beta/ },
+        ),
+      ).getByRole("img", { name: "Pinned" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("group", { name: "Hidden" }),
