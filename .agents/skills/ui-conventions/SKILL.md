@@ -136,6 +136,11 @@ variant or token pair against WCAG AA (4.5:1) using the rendered sRGB colors.
 `AlertTitle` defaults to `line-clamp-1`; a long title that must wrap adds
 `className="line-clamp-none"`.
 
+## Switches, never checkboxes
+
+Every on/off choice is a `Switch`, including each row of a pick-several list
+that waits for an **Add** or **Install** button. Docs say "turn on", not "tick".
+
 ## State toggles
 
 A button whose pressed state is real state exposes it with

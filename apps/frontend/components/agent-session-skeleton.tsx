@@ -40,10 +40,10 @@ export function AgentSessionSkeleton({
             >
               {TURNS.map((turn, index) => (
                 <div key={index} className="flex flex-col gap-4">
-                  <div className="ml-auto flex w-full max-w-[85%] justify-end sm:max-w-[80%]">
+                  <div className="ml-auto flex w-full max-w-[95%] justify-end sm:max-w-[80%]">
                     <Skeleton className={cn("h-11 rounded-lg", turn.user)} />
                   </div>
-                  <div className="flex w-full max-w-[85%] gap-2 sm:max-w-[80%]">
+                  <div className="flex w-full gap-2 sm:max-w-[80%]">
                     <Skeleton className="mt-0.5 size-6 shrink-0 rounded-full" />
                     <div className="flex flex-1 flex-col gap-2 pt-1">
                       {turn.reply.map((width, line) => (

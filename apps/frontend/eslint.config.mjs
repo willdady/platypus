@@ -38,6 +38,13 @@ const RAW_WRITE_FETCH = {
     "Writes go through writeEntity()/writeAt() in lib/api-write.ts, not a raw fetch() — see ADR-0010 and #563.",
 };
 
+const NATIVE_CHECKBOX = {
+  selector:
+    "JSXOpeningElement[name.name='input'] > JSXAttribute[name.name='type'][value.value='checkbox']",
+  message:
+    "Every on/off or pick-several control is a Switch from components/ui/switch, never a checkbox.",
+};
+
 const HAND_BUILT_ORG_PATH = {
   selector:
     "TemplateLiteral[quasis.0.value.raw=/^\\/organizations\\//]:not(TaggedTemplateExpression > .quasi)",
@@ -142,6 +149,7 @@ const SYNTAX_RULES = {
   topLevelFunctions: TOP_LEVEL_FUNCTION_DECLARATIONS,
   rawWriteFetch: RAW_WRITE_FETCH,
   handBuiltOrgPath: HAND_BUILT_ORG_PATH,
+  nativeCheckbox: NATIVE_CHECKBOX,
   disabledBadge: DISABLED_BADGE,
   loadingRegion: HAND_BUILT_LOADING_REGION,
   rowActionsMenu: HAND_BUILT_ROW_ACTIONS_MENU,

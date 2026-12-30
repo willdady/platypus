@@ -518,6 +518,18 @@ export function AgentSessionView({
   const runStopsWithoutComposer =
     a2aClientReadOnly || delegatedTaskReadOnly || triggerRunReadOnly;
   const delegatedBy = agentSessionData?.delegatedBy;
+  const requesterName = delegatedBy?.agentName;
+  const requesterAvatarUrl = agents.find(
+    (agent) => agent.id === delegatedBy?.agentId,
+  )?.avatarUrl;
+  // why: one object while neither changes, or every message re-renders on each poll
+  const requestedBy = useMemo(
+    () =>
+      requesterName === undefined
+        ? undefined
+        : { name: requesterName, avatarUrl: requesterAvatarUrl },
+    [requesterName, requesterAvatarUrl],
+  );
   const delegatedReadOnlyReason = delegatedTaskReadOnly
     ? `This task was delegated by ${delegatedBy?.agentName ?? "another Agent"}, so you can't reply to it.`
     : null;
@@ -1335,7 +1347,7 @@ export function AgentSessionView({
                           }
                           delegatedSessions={tasks.delegatedSessions}
                           waitingResultIds={tasks.waitingResultIds}
-                          requestedBy={delegatedBy?.agentName}
+                          requestedBy={requestedBy}
                           canUploadToSandbox={canInteract && canUploadToSandbox}
                           onApprovalResponse={
                             canInteract &&

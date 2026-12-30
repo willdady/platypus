@@ -481,17 +481,9 @@ export function AgentsList({
             agent={agent}
             className="size-12 self-start"
             decorative
+            replying={agent.isRunning}
           />
         )}
-        badges={(agent) =>
-          agent.isRunning && (
-            <Loader2
-              role="img"
-              aria-label="Replying"
-              className="size-3 shrink-0 animate-spin text-muted-foreground"
-            />
-          )
-        }
         isShared={(agent) => agent.scope === "organization"}
         meta={renderMeta}
         actions={(agent) => (

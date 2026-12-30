@@ -204,9 +204,14 @@ function MessageImageContent({
   );
 }
 
-function RequestedBy({ name }: { name: string }) {
+type RequestingAgent = { name: string; avatarUrl?: string };
+
+function RequestedBy({ agent }: { agent: RequestingAgent }) {
   return (
-    <p className="text-right text-muted-foreground text-xs">From {name}</p>
+    <div className="flex items-center justify-end gap-1.5 text-muted-foreground text-xs">
+      <AgentAvatar agent={agent} className="size-5" decorative />
+      <p className="min-w-0 break-words">{agent.name}</p>
+    </div>
   );
 }
 
@@ -217,7 +222,7 @@ function SteeringMessageContent({
 }: {
   part: PartOfType<"steering-message">;
   eagerImages: boolean;
-  requestedBy?: string;
+  requestedBy?: RequestingAgent;
 }) {
   const nested = part.parts as unknown as Parameters<
     typeof messageDisplayText
@@ -230,10 +235,12 @@ function SteeringMessageContent({
   return (
     <div
       role="group"
-      aria-label={requestedBy ? `Message from ${requestedBy}` : "Your message"}
+      aria-label={
+        requestedBy ? `Message from ${requestedBy.name}` : "Your message"
+      }
       className="flex flex-col gap-2"
     >
-      {requestedBy && <RequestedBy name={requestedBy} />}
+      {requestedBy && <RequestedBy agent={requestedBy} />}
       {attachmentFiles.length > 0 && (
         <MessageAttachments>
           {attachmentFiles.map((file, index) => (
@@ -481,7 +488,7 @@ type AgentSessionMessageProps = {
   delegatedSessions?: ReadonlyMap<string, DelegatedSessionState>;
   waitingResultIds?: ReadonlySet<string>;
   // why: in a delegated Session the requests are the parent Agent's, not the reader's
-  requestedBy?: string;
+  requestedBy?: RequestingAgent;
   // why: the notice points at Upload to Sandbox only where the composer offers it
   canUploadToSandbox?: boolean;
 };
@@ -800,7 +807,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         </p>
       )}
       {message.role === "user" && requestedBy && (
-        <RequestedBy name={requestedBy} />
+        <RequestedBy agent={requestedBy} />
       )}
       {fileParts && fileParts.length > 0 && (
         <MessageAttachments key={`${message.id}-attachments`}>

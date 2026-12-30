@@ -2403,12 +2403,12 @@ describe("AgentSessionMessage steering messages", () => {
         role: "assistant",
         parts: [steering("entry-1", [{ type: "text", text: "Melbourne" }])],
       } as unknown as PlatypusUIMessage,
-      { requestedBy: "Planner" },
+      { requestedBy: { name: "Planner" } },
     );
     expect(
       within(
         screen.getByRole("group", { name: "Message from Planner" }),
-      ).getByText("From Planner"),
+      ).getByText("Planner"),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("group", { name: "Your message" }),
@@ -2595,9 +2595,19 @@ describe("AgentSessionMessage task results", () => {
     const text = [{ type: "text", text: "Hi" }];
     const { unmount } = renderMessage(
       { id: "u1", role: "user", parts: text } as unknown as PlatypusUIMessage,
-      { requestedBy: "Planner" },
+      {
+        requestedBy: {
+          name: "Planner",
+          avatarUrl: "https://example.com/planner.png",
+        },
+      },
     );
-    expect(screen.getByText("From Planner")).toBeInTheDocument();
+    expect(screen.getByText("Planner")).toBeInTheDocument();
+    // why: decorative, since the line already names the Agent
+    expect(screen.getByRole("presentation")).toHaveAttribute(
+      "src",
+      "https://example.com/planner.png",
+    );
     unmount();
     renderMessage(
       {
@@ -2605,9 +2615,9 @@ describe("AgentSessionMessage task results", () => {
         role: "assistant",
         parts: text,
       } as unknown as PlatypusUIMessage,
-      { requestedBy: "Planner" },
+      { requestedBy: { name: "Planner" } },
     );
-    expect(screen.queryByText("From Planner")).not.toBeInTheDocument();
+    expect(screen.queryByText("Planner")).not.toBeInTheDocument();
   });
 
   describe("two requests to one delegated Session", () => {

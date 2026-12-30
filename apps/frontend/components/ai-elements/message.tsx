@@ -33,9 +33,11 @@ export function Message({
   return (
     <div
       className={cn(
-        // why: 85% on a phone — 80% of a narrow column costs more than the gutter
-        "group flex w-full max-w-[85%] gap-2 sm:max-w-[80%]",
-        from === "user" ? "is-user ml-auto justify-end" : "is-assistant",
+        "group flex w-full gap-2 sm:max-w-[80%]",
+        // why: on a phone only the User's bubble keeps a gutter, to show whose it is
+        from === "user"
+          ? "is-user ml-auto max-w-[95%] justify-end"
+          : "is-assistant",
         className,
       )}
       {...props}

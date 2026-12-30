@@ -50,7 +50,6 @@ import {
   EllipsisVertical,
   Eye,
   EyeOff,
-  Loader2,
   Pin,
   PinOff,
   Settings,
@@ -197,7 +196,12 @@ export function AppSidebar() {
     const settingsHref = settingsHrefOf(agent);
     return (
       <SidebarMenuItem key={agent.id}>
-        <SidebarMenuButton asChild isActive={active} className="h-11">
+        <SidebarMenuButton
+          asChild
+          isActive={active}
+          // why: the replying ring grows past the row's edge
+          className="h-11 overflow-visible"
+        >
           <Link
             href={routes.agents.sessions(agent.id)}
             // why: a click goes straight to the latest Session, so this route is rarely needed
@@ -210,15 +214,13 @@ export function AppSidebar() {
             }}
             aria-current={active ? "page" : undefined}
           >
-            <AgentAvatar agent={agent} className="size-8 shrink-0" decorative />
+            <AgentAvatar
+              agent={agent}
+              className="size-8 shrink-0"
+              decorative
+              replying={agent.isRunning}
+            />
             <span className="min-w-0 flex-1 truncate">{agent.name}</span>
-            {agent.isRunning && (
-              <Loader2
-                role="img"
-                aria-label="Replying"
-                className="size-3 shrink-0 animate-spin text-muted-foreground"
-              />
-            )}
           </Link>
         </SidebarMenuButton>
         {(canManageMarks || settingsHref) && (

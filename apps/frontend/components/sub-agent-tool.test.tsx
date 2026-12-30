@@ -279,7 +279,7 @@ describe("SubAgentTool disclosure", () => {
 
     expect(screen.getByTestId("sub-agent-response")).toHaveClass("text-sm");
     expect(screen.getByTestId("sub-agent-response")).not.toHaveClass(
-      "max-w-[85%]",
+      "sm:max-w-[80%]",
     );
   });
 

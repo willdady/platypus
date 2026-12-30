@@ -247,7 +247,7 @@ describe("AgentForm description guidance", () => {
 
     await openPicker("Add sub-agents");
     expect(
-      await screen.findByRole("checkbox", { name: /Hidden Helper/ }),
+      await screen.findByRole("switch", { name: /Hidden Helper/ }),
     ).toBeInTheDocument();
   });
 });
@@ -544,7 +544,7 @@ describe("AgentForm tool set load failure", () => {
 
     await openPicker("Add tools");
     expect(
-      screen.getByRole("checkbox", { name: /Web Search/ }),
+      screen.getByRole("switch", { name: /Web Search/ }),
     ).toBeInTheDocument();
   });
 
@@ -566,7 +566,7 @@ describe("AgentForm tool set load failure", () => {
 
     await openPicker("Add tools");
     expect(
-      screen.getByRole("checkbox", { name: "Bare MCP" }),
+      screen.getByRole("switch", { name: "Bare MCP" }),
     ).toBeInTheDocument();
   });
 
@@ -864,13 +864,13 @@ describe("AgentForm Skills", () => {
 
     await openPicker("Add skills");
     const names = screen
-      .getAllByRole<HTMLInputElement>("checkbox")
+      .getAllByRole<HTMLButtonElement>("switch")
       .map((box) => box.labels?.[0]?.textContent ?? "");
     expect(names).toHaveLength(2);
     expect(names[0]).toContain("Analysis");
     expect(names[1]).toContain("Research");
     expect(
-      screen.queryByRole("checkbox", { name: /Writing/ }),
+      screen.queryByRole("switch", { name: /Writing/ }),
     ).not.toBeInTheDocument();
   });
 
@@ -883,23 +883,21 @@ describe("AgentForm Skills", () => {
     const search = screen.getByRole("searchbox", { name: "Search skills" });
 
     fireEvent.change(search, { target: { value: "writ" } });
+    expect(screen.getByRole("switch", { name: /Writing/ })).toBeInTheDocument();
     expect(
-      screen.getByRole("checkbox", { name: /Writing/ }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("checkbox", { name: /Analysis/ }),
+      screen.queryByRole("switch", { name: /Analysis/ }),
     ).not.toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: "sources" } });
     expect(
-      screen.getByRole("checkbox", { name: /Research/ }),
+      screen.getByRole("switch", { name: /Research/ }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("checkbox", { name: /Writing/ }),
+      screen.queryByRole("switch", { name: /Writing/ }),
     ).not.toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: "" } });
-    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    expect(screen.getAllByRole("switch")).toHaveLength(3);
   });
 
   it("says so when the search matches nothing", async () => {
@@ -912,7 +910,7 @@ describe("AgentForm Skills", () => {
       target: { value: "zzzz" },
     });
 
-    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryAllByRole("switch")).toHaveLength(0);
     expect(
       screen.getByText("No skills match your search."),
     ).toBeInTheDocument();
@@ -927,7 +925,7 @@ describe("AgentForm Skills", () => {
     expect(
       screen.getByText("Every Skill is already chosen."),
     ).toBeInTheDocument();
-    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryAllByRole("switch")).toHaveLength(0);
   });
 
   it("keeps the Skills card visible with an empty state when the Workspace has no Skills", async () => {
@@ -963,8 +961,8 @@ describe("AgentForm Skills", () => {
     await screen.findByDisplayValue("Bot");
 
     await openPicker("Add skills");
-    fireEvent.click(screen.getByRole("checkbox", { name: /Writing/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Research/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Writing/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Research/ }));
     fireEvent.click(screen.getByRole("button", { name: "Add 2" }));
 
     expect(
@@ -1647,7 +1645,7 @@ describe("AgentForm sandbox toolset availability hint", () => {
     await screen.findByDisplayValue("Bot");
 
     await openPicker("Add tools");
-    fireEvent.click(screen.getByRole("checkbox", { name: /Sandbox/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Sandbox/ }));
     fireEvent.click(screen.getByRole("button", { name: "Add 1" }));
 
     expect(
@@ -1772,7 +1770,7 @@ describe("AgentForm reference pickers", () => {
       screen.getByRole("dialog", { name: "Add tools" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("checkbox", { name: /Kanban Cards/ }),
+      screen.getByRole("switch", { name: /Kanban Cards/ }),
     ).toBeInTheDocument();
     expect(screen.getByText("Kanban")).toBeInTheDocument();
     expect(screen.getByText("Manage cards")).toBeInTheDocument();
@@ -1780,15 +1778,15 @@ describe("AgentForm reference pickers", () => {
     const search = screen.getByRole("searchbox", { name: "Search tools" });
     fireEvent.change(search, { target: { value: "productivity" } });
     expect(
-      screen.getByRole("checkbox", { name: /Sessions/ }),
+      screen.getByRole("switch", { name: /Sessions/ }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("checkbox", { name: /Kanban Cards/ }),
+      screen.queryByRole("switch", { name: /Kanban Cards/ }),
     ).not.toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: "" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /Kanban Cards/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /Sessions/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Kanban Cards/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Sessions/ }));
     fireEvent.click(screen.getByRole("button", { name: "Add 2" }));
 
     expect(
@@ -1819,12 +1817,12 @@ describe("AgentForm reference pickers", () => {
     addButton.focus();
     await user.keyboard("{Enter}");
     const dialog = await screen.findByRole("dialog", { name: "Add tools" });
-    const checkbox = within(dialog).getByRole("checkbox", {
+    const toggle = within(dialog).getByRole("switch", {
       name: /Kanban Cards/,
     });
-    checkbox.focus();
+    toggle.focus();
     await user.keyboard(" ");
-    expect(checkbox).toBeChecked();
+    expect(toggle).toBeChecked();
 
     const dialogAdd = within(dialog).getByRole("button", { name: "Add 1" });
     dialogAdd.focus();
@@ -1877,7 +1875,7 @@ describe("AgentForm reference pickers", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search tools" }), {
       target: { value: "kanban" },
     });
-    fireEvent.click(screen.getByRole("checkbox", { name: /Kanban Cards/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Kanban Cards/ }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
@@ -1887,9 +1885,9 @@ describe("AgentForm reference pickers", () => {
     expect(screen.getByRole("searchbox", { name: "Search tools" })).toHaveValue(
       "",
     );
-    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expect(screen.getAllByRole("switch")).toHaveLength(2);
     expect(
-      screen.getByRole("checkbox", { name: /Kanban Cards/ }),
+      screen.getByRole("switch", { name: /Kanban Cards/ }),
     ).not.toBeChecked();
   });
 
@@ -1907,18 +1905,18 @@ describe("AgentForm reference pickers", () => {
     const dialog = screen.getByRole("dialog", { name: "Add tools" });
     expect(within(dialog).getByRole("button", { name: "Add" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /Kanban Cards/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Kanban Cards/ }));
     expect(within(dialog).getByRole("button", { name: "Add 1" })).toBeEnabled();
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search tools" }), {
       target: { value: "sessions" },
     });
     expect(
-      screen.queryByRole("checkbox", { name: /Kanban Cards/ }),
+      screen.queryByRole("switch", { name: /Kanban Cards/ }),
     ).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Add 1" })).toBeEnabled();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /Sessions/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Sessions/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Add 2" }));
     expect(
       screen.getByRole("button", { name: "Remove Kanban Cards" }),
@@ -1941,9 +1939,9 @@ describe("AgentForm reference pickers", () => {
 
     await openPicker("Add sub-agents");
     expect(
-      screen.queryByRole("checkbox", { name: /Self/ }),
+      screen.queryByRole("switch", { name: /Self/ }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("checkbox", { name: /Helper/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Helper/ }));
     fireEvent.click(screen.getByRole("button", { name: "Add 1" }));
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
 

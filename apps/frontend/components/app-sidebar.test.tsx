@@ -339,7 +339,7 @@ describe("AppSidebar Agents list", () => {
     expect(screen.getByText("No agents match.")).toBeInTheDocument();
   });
 
-  it("shows the replying spinner and polls every 3 seconds while an Agent runs, else every 30 seconds", () => {
+  it("shows the replying ring and polls every 3 seconds while an Agent runs, else every 30 seconds", () => {
     setRead("agents", {
       results: [agent("a1", "Research", { isRunning: true })],
     });
