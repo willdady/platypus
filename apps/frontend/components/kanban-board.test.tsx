@@ -136,6 +136,7 @@ vi.mock("@dnd-kit/sortable", async (importOriginal) => {
 });
 
 import { KanbanBoard } from "./kanban-board";
+import { HeaderActionsProvider, HeaderActionsSlot } from "./header-actions";
 import {
   expectSentBodyToMatchSchema,
   firePageShow,
@@ -218,7 +219,13 @@ function makeBoardState(
 
 function renderBoard() {
   return render(
-    <KanbanBoard boardId="board-1" orgId="org1" workspaceId="ws1" />,
+    <HeaderActionsProvider>
+      <header data-testid="top-bar">
+        <HeaderActionsSlot side="start" />
+        <HeaderActionsSlot />
+      </header>
+      <KanbanBoard boardId="board-1" orgId="org1" workspaceId="ws1" />
+    </HeaderActionsProvider>,
   );
 }
 
@@ -253,6 +260,17 @@ describe("KanbanBoard transport", () => {
     Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
     Element.prototype.releasePointerCapture = vi.fn();
     Element.prototype.setPointerCapture = vi.fn();
+  });
+
+  it("puts the board switcher and Board settings in the top bar", () => {
+    boardState = makeBoardState([makeColumn()]);
+    renderBoard();
+
+    const topBar = within(screen.getByTestId("top-bar"));
+    expect(topBar.getByRole("button", { name: "Test Board" })).toBeVisible();
+    expect(
+      topBar.getByRole("link", { name: "Board settings" }),
+    ).toHaveAttribute("href", "/org1/workspace/ws1/boards/board-1/settings");
   });
 
   it("offers Create board in the board switcher", async () => {
