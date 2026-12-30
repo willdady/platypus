@@ -1,5 +1,5 @@
 {
-  "id": "d7199bac-a12e-4c53-9421-f5ad9dbbcc7a",
+  "id": "e35c3962-8ff3-4c00-a940-3dca1cd267e1",
   "prevId": "1a6e9054-b700-4e48-82fd-acb0d25e0d81",
   "version": "7",
   "dialect": "postgresql",
@@ -1392,6 +1392,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "parent_turn_id": {
+          "name": "parent_turn_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "parent_tool_call_id": {
+          "name": "parent_tool_call_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "task_agent_session_id": {
           "name": "task_agent_session_id",
           "type": "text",
@@ -1401,6 +1413,18 @@
         "task_outcome": {
           "name": "task_outcome",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "task_turn_id": {
+          "name": "task_turn_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "task_requests": {
+          "name": "task_requests",
+          "type": "jsonb",
           "primaryKey": false,
           "notNull": false
         },
@@ -1420,6 +1444,21 @@
         }
       },
       "indexes": {
+        "idx_agent_session_inbox_task_agent_session_id": {
+          "name": "idx_agent_session_inbox_task_agent_session_id",
+          "columns": [
+            {
+              "expression": "task_agent_session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "idx_agent_session_inbox_state": {
           "name": "idx_agent_session_inbox_state",
           "columns": [
@@ -1486,11 +1525,11 @@
         }
       },
       "uniqueConstraints": {
-        "unique_agent_session_inbox_task_agent_session_id": {
-          "name": "unique_agent_session_inbox_task_agent_session_id",
+        "unique_agent_session_inbox_task_turn_id": {
+          "name": "unique_agent_session_inbox_task_turn_id",
           "nullsNotDistinct": false,
           "columns": [
-            "task_agent_session_id"
+            "task_turn_id"
           ]
         }
       },
@@ -1510,7 +1549,7 @@
         },
         "agent_session_inbox_kind_fields": {
           "name": "agent_session_inbox_kind_fields",
-          "value": "(\"agent_session_inbox\".\"kind\" = 'user' and \"agent_session_inbox\".\"delivery\" is not null and \"agent_session_inbox\".\"task_agent_session_id\" is null and \"agent_session_inbox\".\"task_outcome\" is null) or (\"agent_session_inbox\".\"kind\" = 'task_result' and \"agent_session_inbox\".\"delivery\" is null and \"agent_session_inbox\".\"task_agent_session_id\" is not null)"
+          "value": "(\"agent_session_inbox\".\"kind\" = 'user' and \"agent_session_inbox\".\"delivery\" is not null and \"agent_session_inbox\".\"task_agent_session_id\" is null and \"agent_session_inbox\".\"task_outcome\" is null and \"agent_session_inbox\".\"task_turn_id\" is null and \"agent_session_inbox\".\"task_requests\" is null) or (\"agent_session_inbox\".\"kind\" = 'task_result' and \"agent_session_inbox\".\"delivery\" is null and \"agent_session_inbox\".\"task_agent_session_id\" is not null and \"agent_session_inbox\".\"parent_tool_call_id\" is null and \"agent_session_inbox\".\"parent_turn_id\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -1874,6 +1913,192 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.agent_session_turn": {
+      "name": "agent_session_turn",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "agent_session_id": {
+          "name": "agent_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "parent_agent_session_id": {
+          "name": "parent_agent_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "parent_turn_id": {
+          "name": "parent_turn_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "parent_tool_call_id": {
+          "name": "parent_tool_call_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "causing_agent_ids": {
+          "name": "causing_agent_ids",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "originating_trigger_id": {
+          "name": "originating_trigger_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reply_id": {
+          "name": "reply_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "truncated_by_token_limit": {
+          "name": "truncated_by_token_limit",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "stopped_at_step_limit": {
+          "name": "stopped_at_step_limit",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "usage_by_model": {
+          "name": "usage_by_model",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "idx_agent_session_turn_agent_session_id_started_at": {
+          "name": "idx_agent_session_turn_agent_session_id_started_at",
+          "columns": [
+            {
+              "expression": "agent_session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "idx_agent_session_turn_running": {
+          "name": "idx_agent_session_turn_running",
+          "columns": [
+            {
+              "expression": "agent_session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"agent_session_turn\".\"status\" = 'running'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "agent_session_turn_agent_session_id_agent_session_id_fk": {
+          "name": "agent_session_turn_agent_session_id_agent_session_id_fk",
+          "tableFrom": "agent_session_turn",
+          "tableTo": "agent_session",
+          "columnsFrom": [
+            "agent_session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "agent_session_turn_status_allowed": {
+          "name": "agent_session_turn_status_allowed",
+          "value": "\"agent_session_turn\".\"status\" in ('running', 'succeeded', 'failed', 'cancelled')"
+        },
+        "agent_session_turn_requested_by_allowed": {
+          "name": "agent_session_turn_requested_by_allowed",
+          "value": "\"agent_session_turn\".\"requested_by\" in ('user', 'automatic', 'agent')"
+        },
+        "agent_session_turn_parent_session": {
+          "name": "agent_session_turn_parent_session",
+          "value": "(\"agent_session_turn\".\"requested_by\" = 'agent') = (\"agent_session_turn\".\"parent_agent_session_id\" is not null)"
+        },
+        "agent_session_turn_ended": {
+          "name": "agent_session_turn_ended",
+          "value": "(\"agent_session_turn\".\"status\" = 'running') = (\"agent_session_turn\".\"ended_at\" is null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.artifact": {

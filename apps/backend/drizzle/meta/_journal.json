@@ -817,29 +817,8 @@
     {
       "idx": 116,
       "version": "7",
-      "when": 1798518701863,
-      "tag": "0116_v5_upgrade",
-      "breakpoints": true
-    },
-    {
-      "idx": 117,
-      "version": "7",
-      "when": 1798583305353,
-      "tag": "0117_turn_record",
-      "breakpoints": true
-    },
-    {
-      "idx": 118,
-      "version": "7",
-      "when": 1798588469979,
-      "tag": "0118_task_result_per_turn",
-      "breakpoints": true
-    },
-    {
-      "idx": 119,
-      "version": "7",
       "when": 1798592227957,
-      "tag": "0119_delegated_inbox",
+      "tag": "0116_v5_upgrade",
       "breakpoints": true
     }
   ]

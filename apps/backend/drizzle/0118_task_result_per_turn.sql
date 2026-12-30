@@ -1,7 +1,0 @@
-ALTER TABLE "agent_session_inbox" DROP CONSTRAINT "unique_agent_session_inbox_task_agent_session_id";--> statement-breakpoint
-ALTER TABLE "agent_session_inbox" DROP CONSTRAINT "agent_session_inbox_kind_fields";--> statement-breakpoint
-ALTER TABLE "agent_session_inbox" ADD COLUMN "task_turn_id" text;--> statement-breakpoint
-ALTER TABLE "agent_session_inbox" ADD COLUMN "task_requests" jsonb;--> statement-breakpoint
-CREATE INDEX "idx_agent_session_inbox_task_agent_session_id" ON "agent_session_inbox" USING btree ("task_agent_session_id");--> statement-breakpoint
-ALTER TABLE "agent_session_inbox" ADD CONSTRAINT "unique_agent_session_inbox_task_turn_id" UNIQUE("task_turn_id");--> statement-breakpoint
-ALTER TABLE "agent_session_inbox" ADD CONSTRAINT "agent_session_inbox_kind_fields" CHECK (("agent_session_inbox"."kind" = 'user' and "agent_session_inbox"."delivery" is not null and "agent_session_inbox"."task_agent_session_id" is null and "agent_session_inbox"."task_outcome" is null and "agent_session_inbox"."task_turn_id" is null and "agent_session_inbox"."task_requests" is null) or ("agent_session_inbox"."kind" = 'task_result' and "agent_session_inbox"."delivery" is null and "agent_session_inbox"."task_agent_session_id" is not null));

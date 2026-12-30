@@ -1,4 +1,0 @@
-ALTER TABLE "agent_session_inbox" DROP CONSTRAINT "agent_session_inbox_kind_fields";--> statement-breakpoint
-ALTER TABLE "agent_session_inbox" ADD COLUMN "parent_turn_id" text;--> statement-breakpoint
-ALTER TABLE "agent_session_inbox" ADD COLUMN "parent_tool_call_id" text;--> statement-breakpoint
-ALTER TABLE "agent_session_inbox" ADD CONSTRAINT "agent_session_inbox_kind_fields" CHECK (("agent_session_inbox"."kind" = 'user' and "agent_session_inbox"."delivery" is not null and "agent_session_inbox"."task_agent_session_id" is null and "agent_session_inbox"."task_outcome" is null and "agent_session_inbox"."task_turn_id" is null and "agent_session_inbox"."task_requests" is null) or ("agent_session_inbox"."kind" = 'task_result' and "agent_session_inbox"."delivery" is null and "agent_session_inbox"."task_agent_session_id" is not null and "agent_session_inbox"."parent_tool_call_id" is null and "agent_session_inbox"."parent_turn_id" is null));

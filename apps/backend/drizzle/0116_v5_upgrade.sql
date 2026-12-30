@@ -193,18 +193,50 @@ CREATE TABLE "agent_session_inbox" (
 	"taken_by" text,
 	"task_agent_session_id" text,
 	"task_outcome" text,
+	"task_turn_id" text,
+	"task_requests" jsonb,
+	"parent_turn_id" text,
+	"parent_tool_call_id" text,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
 	CONSTRAINT "agent_session_inbox_agent_session_id_id_pk" PRIMARY KEY("agent_session_id","id"),
-	CONSTRAINT "unique_agent_session_inbox_task_agent_session_id" UNIQUE("task_agent_session_id"),
+	CONSTRAINT "unique_agent_session_inbox_task_turn_id" UNIQUE("task_turn_id"),
 	CONSTRAINT "agent_session_inbox_kind_allowed" CHECK ("agent_session_inbox"."kind" in ('user', 'task_result')),
 	CONSTRAINT "agent_session_inbox_delivery_allowed" CHECK ("agent_session_inbox"."delivery" is null or "agent_session_inbox"."delivery" in ('steer', 'queue')),
 	CONSTRAINT "agent_session_inbox_state_allowed" CHECK ("agent_session_inbox"."state" in ('waiting', 'delivered', 'removed')),
-	CONSTRAINT "agent_session_inbox_kind_fields" CHECK (("agent_session_inbox"."kind" = 'user' and "agent_session_inbox"."delivery" is not null and "agent_session_inbox"."task_agent_session_id" is null and "agent_session_inbox"."task_outcome" is null) or ("agent_session_inbox"."kind" = 'task_result' and "agent_session_inbox"."delivery" is null and "agent_session_inbox"."task_agent_session_id" is not null))
+	CONSTRAINT "agent_session_inbox_kind_fields" CHECK (("agent_session_inbox"."kind" = 'user' and "agent_session_inbox"."delivery" is not null and "agent_session_inbox"."task_agent_session_id" is null and "agent_session_inbox"."task_outcome" is null and "agent_session_inbox"."task_turn_id" is null and "agent_session_inbox"."task_requests" is null) or ("agent_session_inbox"."kind" = 'task_result' and "agent_session_inbox"."delivery" is null and "agent_session_inbox"."task_agent_session_id" is not null and "agent_session_inbox"."parent_tool_call_id" is null and "agent_session_inbox"."parent_turn_id" is null))
 );--> statement-breakpoint
 ALTER TABLE "agent_session_inbox" ADD CONSTRAINT "agent_session_inbox_agent_session_id_agent_session_id_fk" FOREIGN KEY ("agent_session_id") REFERENCES "public"."agent_session"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "agent_session_inbox" ADD CONSTRAINT "agent_session_inbox_task_agent_session_id_agent_session_id_fk" FOREIGN KEY ("task_agent_session_id") REFERENCES "public"."agent_session"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "idx_agent_session_inbox_state" ON "agent_session_inbox" USING btree ("state","agent_session_id","position");--> statement-breakpoint
+CREATE INDEX "idx_agent_session_inbox_task_agent_session_id" ON "agent_session_inbox" USING btree ("task_agent_session_id");--> statement-breakpoint
+CREATE TABLE "agent_session_turn" (
+	"id" text PRIMARY KEY NOT NULL,
+	"agent_session_id" text NOT NULL,
+	"message_id" text,
+	"requested_by" text NOT NULL,
+	"parent_agent_session_id" text,
+	"parent_turn_id" text,
+	"parent_tool_call_id" text,
+	"causing_agent_ids" jsonb NOT NULL,
+	"originating_trigger_id" text,
+	"status" text NOT NULL,
+	"reply_id" text,
+	"error" text,
+	"truncated_by_token_limit" boolean DEFAULT false NOT NULL,
+	"stopped_at_step_limit" boolean DEFAULT false NOT NULL,
+	"usage_by_model" jsonb,
+	"started_at" timestamp NOT NULL,
+	"ended_at" timestamp,
+	CONSTRAINT "agent_session_turn_status_allowed" CHECK ("agent_session_turn"."status" in ('running', 'succeeded', 'failed', 'cancelled')),
+	CONSTRAINT "agent_session_turn_requested_by_allowed" CHECK ("agent_session_turn"."requested_by" in ('user', 'automatic', 'agent')),
+	CONSTRAINT "agent_session_turn_parent_session" CHECK (("agent_session_turn"."requested_by" = 'agent') = ("agent_session_turn"."parent_agent_session_id" is not null)),
+	CONSTRAINT "agent_session_turn_ended" CHECK (("agent_session_turn"."status" = 'running') = ("agent_session_turn"."ended_at" is null))
+);
+--> statement-breakpoint
+ALTER TABLE "agent_session_turn" ADD CONSTRAINT "agent_session_turn_agent_session_id_agent_session_id_fk" FOREIGN KEY ("agent_session_id") REFERENCES "public"."agent_session"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "idx_agent_session_turn_agent_session_id_started_at" ON "agent_session_turn" USING btree ("agent_session_id","started_at");--> statement-breakpoint
+CREATE UNIQUE INDEX "idx_agent_session_turn_running" ON "agent_session_turn" USING btree ("agent_session_id") WHERE "agent_session_turn"."status" = 'running';--> statement-breakpoint
 CREATE INDEX "idx_agent_session_workspace_last_active" ON "agent_session" USING btree ("workspace_id",coalesce("last_turn_at", "created_at") desc,"id");--> statement-breakpoint
 CREATE INDEX "idx_agent_session_workspace_agent_last_active" ON "agent_session" USING btree ("workspace_id","agent_id",coalesce("last_turn_at", "created_at") desc) WHERE "agent_session"."trigger_run_id" is null and "agent_session"."a2a_endpoint_id" is null and "agent_session"."parent_agent_session_id" is null;--> statement-breakpoint
 CREATE INDEX "idx_agent_session_message_deleted" ON "agent_session_message" USING btree ("agent_session_id","deleted_at") WHERE "agent_session_message"."deleted_at" is not null;--> statement-breakpoint
