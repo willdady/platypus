@@ -1,6 +1,5 @@
 ---
-status: accepted-pending-implementation
-implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/milestone/2)
+status: accepted
 ---
 
 # Users talk to Agents, and a Session belongs to one Agent
@@ -25,15 +24,6 @@ implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/miles
 > Session moves on (ADR-0060). The rest stands: the sidebar lists Agents and never
 > Sessions, every Session belongs to one Agent for good, and there is no
 > conversation without an Agent.
-
-> **In the code today.** The 4.x groundwork is built: an Artifact records the
-> Agent that made it (#2487), a Workspace with a Provider and no Agents offers a
-> quick first Agent (#2488), and upgrading deletes every Chat with no Agent or
-> whose Agent is gone (#2495), with its stored files removed after startup. A
-> User talks only to Agents: the composer lists Agents, a turn without one is
-> refused, and per-Chat model settings are gone (#2494). Chats still live in a
-> sidebar list, and a **Sub-Agent** run is stored only inside the parent
-> message's tool part.
 
 A Chat list asks the User to manage conversations they rarely come back to, and
 makes the Agent a setting on a Chat rather than the thing they talk to. From 5.0
@@ -96,3 +86,12 @@ project does not have.
 > task does. A follow-up or correction to the same work can go to the Session
 > that did it. The User still cannot reply there. See
 > [ADR-0063](0063-delegating-is-sending-a-message-to-a-session.md).
+
+> **Update (2026-12-30): built, with these differences.** Checked against the
+> code for 5.0. Everything above holds as its updates amend it, except:
+>
+> - There is no **History** page and no short list of recent Sessions. **Sessions with this agent**, a tray beside the conversation, lists every Session: the User's own under **Sessions**; Trigger runs, delegated tasks and A2A Sessions under **Automated**.
+> - The Tool set for reading any other Session is named **Sessions**, not Chats.
+> - A Session's label cannot be edited. A Trigger run's Session is labelled with its Trigger and start time instead of a first message.
+> - The suggestion to start a new Session appears after an hour of quiet, once the conversation fills half the model's context window, or half the text budget when the window is unknown.
+> - An archived Agent can be restored. Deleting its Workspace or Organization still deletes it.

@@ -1023,6 +1023,7 @@ export const deliverEntriesInReply = async (
     .select({
       id: agentSessionInboxTable.id,
       parts: agentSessionInboxTable.parts,
+      state: agentSessionInboxTable.state,
     })
     .from(agentSessionInboxTable)
     .where(
@@ -1031,17 +1032,17 @@ export const deliverEntriesInReply = async (
         inArray(agentSessionInboxTable.id, ids),
       ),
     );
-  const entryPartsById = new Map(
-    entries.map((entry) => [entry.id, entry.parts]),
-  );
-  return parts.map((part) => {
+  const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
+  return parts.flatMap((part) => {
     if (!isSteeringMessagePart(part)) return part;
-    const entryParts = entryPartsById.get(part.id);
-    if (entryParts === undefined) return part;
+    const entry = entriesById.get(part.id);
+    if (entry === undefined) return part;
+    // why: a Stop took it back first and returned it to the message box, so it must not be in the reply too
+    if (entry.state === "removed") return [];
     return {
       ...part,
       // why: normalization keeps one converted part per Inbox part, so the indices line up
-      parts: replaceSteeringPartParts(part.parts, entryParts),
+      parts: replaceSteeringPartParts(part.parts, entry.parts),
     } as unknown as PlatypusUIMessage["parts"][number];
   });
 };

@@ -12,7 +12,7 @@ import {
   createScratchPostgres,
   type ScratchPostgres,
 } from "../db/postgres.test-fixtures.ts";
-import { ConflictError } from "../errors.ts";
+import { ConflictError, ValidationError } from "../errors.ts";
 
 // why: test-setup installs the fake db; this test needs the real pool
 vi.unmock("../index.ts");
@@ -20,6 +20,7 @@ vi.unmock("../auth.ts");
 
 type Outcome = "blocked" | "ran" | "failed";
 type AgentService = typeof import("./agent.ts");
+type TriggerService = typeof import("./trigger.ts");
 type SinkModule = typeof import("../runs/sinks/agent-session-sink.ts");
 type BackendModule = typeof import("../index.ts");
 
@@ -31,6 +32,8 @@ let pool: BackendModule["pool"];
 let holder: pg.Client;
 let watcher: pg.Client;
 let archiveAgent: AgentService["archiveAgent"];
+let createTrigger: TriggerService["createTrigger"];
+let updateTrigger: TriggerService["updateTrigger"];
 let AgentSessionSink: SinkModule["AgentSessionSink"];
 let ready = false;
 
@@ -38,6 +41,7 @@ beforeAll(async () => {
   scratch = await createScratchPostgres("archive_turn_race");
   process.env.DATABASE_URL = scratch.url;
   ({ archiveAgent } = await import("./agent.ts"));
+  ({ createTrigger, updateTrigger } = await import("./trigger.ts"));
   ({ AgentSessionSink } = await import("../runs/sinks/agent-session-sink.ts"));
   ({ pool } = await import("../index.ts"));
   holder = new pg.Client({ connectionString: scratch.url });
@@ -224,4 +228,61 @@ describe("archiving and claiming a turn at the same moment", () => {
       stats: {},
     });
   });
+});
+
+describe("archiving an Agent and saving a Trigger for it at the same moment", () => {
+  const ctx = { orgId, workspaceId };
+  const fields = {
+    agentId: "agent-1",
+    type: "event" as const,
+    name: "On card",
+    instruction: "Go",
+    enabled: true,
+    maxRunsToKeep: 5,
+    includeMemories: false,
+    extractMemories: false,
+    config: { events: ["card.created" as const] },
+  };
+
+  it.each(["create", "update"] as const)(
+    "makes the %s wait while archive holds the Agent, then refuses it",
+    async (write) => {
+      await holder.query(`
+        INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
+          VALUES ('agent-2', '${workspaceId}', 'p1', 'Other', 'Helps', 'm');
+        INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
+          VALUES ('t1', '${workspaceId}', 'agent-2', 'event', 'T', 'Go', '{"events":["card.created"]}');
+      `);
+      await holder.query("BEGIN");
+      let committed = false;
+      try {
+        await holder.query(
+          `UPDATE "agent" SET "archived_at" = now() WHERE "id" = 'agent-1'`,
+        );
+        const saving = settle(
+          write === "create"
+            ? createTrigger(ctx, fields, { allowInbound: true })
+            : updateTrigger(
+                ctx,
+                "t1",
+                { agentId: "agent-1" },
+                { allowInbound: true },
+              ),
+        );
+        expect(await waitForLockWait(saving)).toBe("blocked");
+        await holder.query("COMMIT");
+        committed = true;
+
+        const saved = await saving;
+        expect(saved.ok).toBe(false);
+        if (!saved.ok) expect(saved.error).toBeInstanceOf(ValidationError);
+      } finally {
+        if (!committed) await holder.query("ROLLBACK");
+      }
+      const { rows } = await watcher.query(
+        `SELECT "id" FROM "trigger" WHERE "agent_id" = 'agent-1'`,
+      );
+      expect(rows).toEqual([]);
+    },
+  );
 });

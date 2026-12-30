@@ -6581,7 +6581,7 @@ describe("queueing a message while a reply runs", () => {
     await waitFor(() => expect(harness.incomingRestoreCurrent).toBeNull());
   });
 
-  it("returns unread steering messages to the box but not one already read in the reply", async () => {
+  it("returns every message Stop took back, even one the reply had just shown", async () => {
     const fetchMock = stubAcceptedSave({
       message: "Cancellation requested",
       returned: [
@@ -6590,7 +6590,7 @@ describe("queueing a message while a reply runs", () => {
           delivery: "steer",
         },
         {
-          ...waitingEntry("steer-read", "already read"),
+          ...waitingEntry("steer-shown", "just shown"),
           delivery: "steer",
         },
       ],
@@ -6605,8 +6605,8 @@ describe("queueing a message while a reply runs", () => {
         parts: [
           {
             type: "steering-message",
-            id: "steer-read",
-            parts: [{ type: "text", text: "already read" }],
+            id: "steer-shown",
+            parts: [{ type: "text", text: "just shown" }],
           },
         ],
       },
@@ -6619,10 +6619,10 @@ describe("queueing a message while a reply runs", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await waitFor(() =>
-      expect(textarea).toHaveValue("unread steering\n\nDraft"),
+      expect(textarea).toHaveValue("unread steering\n\njust shown\n\nDraft"),
     );
     expect(harness.incomingRestore).toMatchObject({
-      text: "unread steering",
+      text: "unread steering\n\njust shown",
       files: [],
       sandboxUploads: [],
     });

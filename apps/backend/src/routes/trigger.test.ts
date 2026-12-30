@@ -399,6 +399,9 @@ describe("Trigger Routes", () => {
     it("rejects creation when the agent is not in the workspace", async () => {
       mockSession();
       world({ agent: [agentRow({ workspaceId: "ws-2" })] });
+      mockValidateCronExpression.mockReturnValueOnce(
+        new Date("2026-02-02T09:00:00Z"),
+      );
 
       const res = await app.request(baseUrl, json("POST", createBody));
       expect(res.status).toBe(400);

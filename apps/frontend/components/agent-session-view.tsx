@@ -447,11 +447,9 @@ export function AgentSessionView({
   const handleInboxReturned = useCallback(
     (entries: InboxEntryView[]) => {
       refreshInbox();
-      returnToComposer(
-        entries.filter((entry) => !steeringEntryIds.has(entry.id)),
-      );
+      returnToComposer(entries);
     },
-    [refreshInbox, returnToComposer, steeringEntryIds],
+    [refreshInbox, returnToComposer],
   );
   useStreamingFavicon(runLive);
 

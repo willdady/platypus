@@ -24,6 +24,7 @@ import {
   bearerTokenStatus,
   issuedTokenFields,
 } from "./bearer-token.ts";
+import { lockAgent } from "./agent-session-run-lifecycle.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import { requireBoard, requireColumn } from "./kanban-shared.ts";
 import {
@@ -217,11 +218,14 @@ export const toPublicTrigger = (row: TriggerRow) => {
   };
 };
 
-const requireUsableAgent = async (
+// why: archive and detach take FOR UPDATE on the Agent, so they either see this Trigger or are seen here
+const lockUsableAgent = async (
+  tx: Tx,
   ctx: ScopeContext,
   agentId: string,
 ): Promise<void> => {
-  if (!(await resolveScoped(db, "agent", agentId, ctx))) {
+  await lockAgent(tx, agentId);
+  if (!(await resolveScoped(tx, "agent", agentId, ctx))) {
     throw new ValidationError("Agent not found in this workspace");
   }
 };
@@ -234,7 +238,6 @@ export async function createTrigger(
   if (fields.type === "inbound" && !allowInbound) {
     throw new ValidationError(INBOUND_ONLY_IN_UI);
   }
-  await requireUsableAgent(ctx, fields.agentId);
 
   let nextRunAt: Date | null = null;
   let config: CronTriggerConfig | EventTriggerConfig | InboundTriggerConfig;
@@ -279,6 +282,7 @@ export async function createTrigger(
   const row = oneRow(
     await db.transaction(async (tx) => {
       if (oneOff) await requireOneOffRoom(tx, ctx);
+      await lockUsableAgent(tx, ctx, fields.agentId);
       return tx.insert(triggerTable).values(values).returning();
     }),
   );
@@ -311,9 +315,6 @@ export async function updateTrigger(
     );
   }
   if (existing.firedAt) requireNotReArmed(existing, fields);
-  if (fields.agentId !== undefined) {
-    await requireUsableAgent(ctx, fields.agentId);
-  }
   const effectiveType: TriggerType = fields.type ?? existing.type;
 
   const updateData: Partial<TriggerRow> = {
@@ -376,6 +377,9 @@ export async function updateTrigger(
 
   const row = await db.transaction(async (tx) => {
     if (needsOneOffRoom) await requireOneOffRoom(tx, ctx);
+    if (fields.agentId !== undefined) {
+      await lockUsableAgent(tx, ctx, fields.agentId);
+    }
     return updateOwned(
       tx,
       "trigger",

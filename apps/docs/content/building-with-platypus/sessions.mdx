@@ -1142,7 +1142,7 @@ A message the Agent has read moves into the reply and leaves the waiting list. I
 
 Queued messages are answered in order after the reply ends, each as its own **Turn**. If the reply stops to ask for a [Tool approval](#approving-a-tool-call), waiting messages stay in the list until you answer it. A reply started by a queued message, a finished task or another tab was not started by this one, so it appears in chunks every few seconds rather than word by word. While a Task runs, or a newer result waits after a failed reply, the Session keeps re-reading, so the automatic reply appears without a reload. If you reload while a reply is running, the waiting list is still there, any message the Agent has read is still in its reply, and the message box still works.
 
-Pressing **Stop**, or **Escape**, ends the reply and puts any unread waiting messages back in the message box, in order and separated by a blank line, before whatever you had already typed. Attached files and Sandbox uploads come back with them as attachments. They are not sent. A steering message the Agent has already read stays in the reply.
+Pressing **Stop**, or **Escape**, ends the reply and puts any unread waiting messages back in the message box, in order and separated by a blank line, before whatever you had already typed. Attached files and Sandbox uploads come back with them as attachments. They are not sent. A steering message already saved in the reply stays there. One the Agent was only just reading comes back to the message box and is left out of the reply, so it is never in both places.
 
 ## Losing the connection mid-run
 

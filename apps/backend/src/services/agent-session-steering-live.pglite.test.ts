@@ -771,6 +771,71 @@ describe("steering a running reply with the real AgentRunner", () => {
     expect(await listWaitingInboxEntries(SESSION)).toEqual([]);
   });
 
+  it("leaves a message out of the reply when Stop returned it before the reply that read it was saved", async () => {
+    await seedSession();
+    await pg.exec(`
+      UPDATE "agent"
+      SET "tool_set_ids" = '["${HOLD_TOOL_SET}"]'::jsonb
+      WHERE "id" = '${AGENT}'
+    `);
+    const toolStarted = new Promise<void>((resolve) => {
+      holdTool.started = resolve;
+    });
+    holdTool.release = new Promise<void>((resolve) => {
+      holdTool.released = resolve;
+    });
+    let returned: string[] | undefined;
+    providerState.doStream = async (options) => {
+      if (providerState.prompts.length === 1) {
+        return {
+          stream: convertArrayToReadableStream(
+            toolCallChunks("holdWork", "tc1"),
+          ),
+        };
+      }
+      // why: a Stop served by another instance only notifies this one, so the reply carries on for a moment
+      const cancel = vi.spyOn(runRegistry, "cancel").mockReturnValue(false);
+      const cancelPending = vi
+        .spyOn(runRegistry, "cancelPending")
+        .mockReturnValue(false);
+      const stop = await app.request(`${BASE}/${SESSION}/cancel`, {
+        method: "POST",
+      });
+      const body = (await stop.json()) as { returned: Array<{ id: string }> };
+      cancel.mockRestore();
+      cancelPending.mockRestore();
+      returned = body.returned.map(({ id }) => id);
+      return heldReply(
+        "Reply text",
+        "t2",
+        new Promise(() => {}),
+        options.abortSignal,
+      );
+    };
+
+    await startLiveTurn();
+    await toolStarted;
+    await steerEntry("entry-1", "steer me");
+    holdTool.released?.();
+    await vi.waitFor(() => expect(returned).toBeDefined());
+    // why: the time a NOTIFY takes to arrive, in which the reply starts to write
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    runRegistry.cancel(SESSION);
+    await runRegistry.whenIdle(3_000);
+
+    expect(JSON.stringify(await activeMessages())).toContain('"text":"Reply"');
+
+    expect(returned).toEqual(["entry-1"]);
+    expect(await inboxStates()).toMatchObject([
+      { id: "entry-1", state: "removed" },
+    ]);
+    expect(
+      (await activeMessages()).flatMap(({ parts }) =>
+        parts.map(({ type }) => type),
+      ),
+    ).not.toContain("steering-message");
+  });
+
   it("starts the next Turn once for a message read at the last allowed step", async () => {
     await seedSession();
     await pg.exec(`UPDATE "agent" SET "max_steps" = 1 WHERE "id" = '${AGENT}'`);

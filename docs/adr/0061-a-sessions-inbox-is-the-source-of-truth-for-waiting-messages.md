@@ -119,3 +119,9 @@ wake steering.
 > `MAX_AUTOMATIC_TURNS` and the rules that pause results after a stopped or
 > failed run do not apply: each entry starts one Turn at most, and only the
 > parent's own reply, which those rules do limit, can send one.
+
+> **Update (2026-12-30): a message is in the reply or returned by Stop, never
+> both.** The entry's state decides. **Stop** returns an entry still `waiting`,
+> even one the model was just sent, and a reply saved after that leaves its
+> `steering-message` part out. An entry a saved reply already marked `delivered`
+> is not returned.

@@ -1,6 +1,5 @@
 ---
-status: accepted-pending-implementation
-implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/milestone/2); its issues are not written yet
+status: accepted
 ---
 
 # An Agent remembers by Session recap, and Agents share User facts
@@ -16,11 +15,6 @@ implemented-by: the v5.0.0 milestone (https://github.com/willdady/platypus/miles
 > learned only from messages sent after it; recaps are still written for the old
 > Sessions the consequences describe. A 4.x transfer left no reliable record, so
 > older messages could be a previous Owner's words, saved as facts about the new one.
-
-> **In the code today.** None of this is built. **Memory** is one merged summary
-> per User, per Workspace, per day, with no record of the Chat or Agent a detail
-> came from. The last two days go into every Agent's System prompt, searching
-> older ones needs the Memory Tool set, and no screen shows what is stored.
 
 ADR-0059 makes starting a new **Session** the normal way to change topic, so an
 Agent has to remember across Sessions or every new one feels like amnesia. A
@@ -99,3 +93,15 @@ rest, and keyword search still finds them meanwhile.
 > and model that made it; search by meaning also requires the stored vector's
 > actual length to match the query's. Stored embeddings are kept, and none is
 > cleared or re-embedded because of this change.
+
+> **Update (2026-12-30): built, with these differences.** Checked against the
+> code for 5.0. Everything above holds as its updates amend it, except:
+>
+> - **Who can change a fact.** The job and Agents may change or delete any fact the User did not write, including each other's. Whichever changes it becomes its author.
+> - **Forgetting.** An Agent cannot delete a fact the User wrote or edited; it says so and points to the Memory page. It finds past Sessions by keyword in their recaps, up to ten, so a Session whose recap words it differently is not named.
+> - **Which recaps a run is given.** The last five are always from the User's own Sessions, including for a Trigger run or A2A Session. Recaps of Trigger runs and A2A Sessions are found only by search.
+> - **Who can search.** A delegated Session cannot search. An A2A Session can, but cannot open the Session behind a match, and never sees another client's recaps.
+> - **Delegated Sessions** are given User facts only when the run that began the chain has Memory.
+> - **Five Sessions per Agent, active in the last 30 days,** is also the limit each time Memory is turned on, not only on upgrade.
+> - **Lifetime.** A recap can also go before its Session: **Delete all** on the Memory page removes every User fact and recap and keeps the Sessions.
+> - **Embeddings.** The note above says stored embeddings are kept. None from 4.x is: they belonged to the daily summaries, which the upgrade drops. Recaps are embedded afresh, and again after the embedding Provider or model changes.
