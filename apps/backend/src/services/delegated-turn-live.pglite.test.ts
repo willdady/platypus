@@ -22,7 +22,7 @@ import { mockSession, useTempDiskStorage } from "../test-utils.ts";
 import { registerToolGate } from "../tool-gates/index.ts";
 import type { SubAgentActivity } from "@platypus/schemas";
 import { trigger as triggerTable } from "../db/schema.ts";
-import type { RunStats } from "../runs/types.ts";
+import type { RunStats, TurnEnding } from "../runs/types.ts";
 import { registerToolSet } from "../tools/index.ts";
 import { getStorage } from "../storage/index.ts";
 import { canonicalStorageKeyFromUrl } from "../storage/file-reference.ts";
@@ -36,21 +36,34 @@ const PIXEL =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 const RECAP = "Child and Olive talked about ferries.";
 
-const { holder, models, toolSet, prompts, offered, authorised } = vi.hoisted(
-  () => ({
-    holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
-    models: new Map<string, MockLanguageModelV3>(),
-    prompts: new Map<string, LanguageModelV3CallOptions["prompt"][]>(),
-    offered: new Map<string, string[]>(),
-    authorised: { then: () => {} },
-    toolSet: {
-      load: () => Promise.resolve(),
-      work: (_signal?: AbortSignal): Promise<string> => Promise.resolve("ok"),
-      loads: 0,
-      closes: 0,
-    },
-  }),
-);
+const {
+  holder,
+  models,
+  toolSet,
+  prompts,
+  offered,
+  authorised,
+  guard,
+  summariser,
+} = vi.hoisted(() => ({
+  guard: { letsParentContinue: false },
+  summariser: {
+    write: (_options: LanguageModelV3CallOptions): Promise<string> =>
+      Promise.reject(new Error("no generation")),
+    prompts: [] as string[],
+  },
+  holder: { db: undefined as ReturnType<typeof drizzle> | undefined },
+  models: new Map<string, MockLanguageModelV3>(),
+  prompts: new Map<string, LanguageModelV3CallOptions["prompt"][]>(),
+  offered: new Map<string, string[]>(),
+  authorised: { then: () => {} },
+  toolSet: {
+    load: () => Promise.resolve(),
+    work: (_signal?: AbortSignal): Promise<string> => Promise.resolve("ok"),
+    loads: 0,
+    closes: 0,
+  },
+}));
 
 registerToolSet(TOOLSET, {
   name: "Delegated Turn test",
@@ -124,6 +137,21 @@ vi.mock("./delegated-authority.ts", async (importOriginal) => {
   };
 });
 
+// why: no route or Tool can start a delegated Session's second Turn yet; only this refusal is lifted
+vi.mock("./agent-session-write-guard.ts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("./agent-session-write-guard.ts")>();
+  return {
+    ...actual,
+    refuseUnwritableAgentSession: (
+      ...args: Parameters<typeof actual.refuseUnwritableAgentSession>
+    ) => {
+      if (guard.letsParentContinue && args[1] === "parent") return;
+      actual.refuseUnwritableAgentSession(...args);
+    },
+  };
+});
+
 vi.mock("./provider.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./provider.ts")>()),
   openProvider: () => ({
@@ -157,6 +185,9 @@ const { workspaceScopeForA2a } = await import("../scope.ts");
 const { default: app } = await import("../server.ts");
 const { DELEGATE_TOOL_NAME, LOAD_SKILL_TOOL_NAME } =
   await import("../tools/turn-tool-names.ts");
+const { SUMMARY_PART_LABEL } = await import("./agent-session-summary.ts");
+const { createDelegatedTaskTools } =
+  await import("../tools/delegated-tasks.ts");
 const { SUB_AGENT_HANDOVER_INSTRUCTION } = await import("../system-prompt.ts");
 const {
   SUB_AGENT_STEP_LIMIT_NOTE,
@@ -180,6 +211,11 @@ const USAGE = {
     cacheWrite: undefined,
   },
   outputTokens: { total: 4, text: 4, reasoning: undefined },
+};
+
+const SUMMARY_USAGE = {
+  inputTokens: { ...USAGE.inputTokens, total: 120, noCache: 120 },
+  outputTokens: { total: 40, text: 40, reasoning: undefined },
 };
 
 type Reply = { stream: ReadableStream<LanguageModelV3StreamPart> };
@@ -241,7 +277,15 @@ const modelRuns = (modelId: string, ...steps: Step[]) => {
           ? step(options)
           : Promise.reject(new Error(`Unexpected call ${call} of ${modelId}`));
       },
-      doGenerate: () => Promise.reject(new Error("no generation")),
+      doGenerate: async (options) => {
+        summariser.prompts.push(JSON.stringify(options.prompt));
+        return {
+          content: [{ type: "text", text: await summariser.write(options) }],
+          finishReason: { unified: "stop", raw: "stop" },
+          usage: SUMMARY_USAGE,
+          warnings: [],
+        };
+      },
     }),
   );
 };
@@ -291,6 +335,9 @@ beforeEach(async () => {
     closes: 0,
   });
   authorised.then = () => {};
+  guard.letsParentContinue = false;
+  summariser.write = () => Promise.reject(new Error("no generation"));
+  summariser.prompts = [];
   mockSession({
     id: OWNER,
     name: "Olive",
@@ -2163,3 +2210,230 @@ describe("what the delegation Tool hands back when its parent waits", () => {
     },
   );
 });
+
+describe.each(["user", ...WAITING] as const)(
+  "a Transcript summary of a Session delegated in a %s chain",
+  (chain) => {
+    const TURN = USAGE.inputTokens.total + USAGE.outputTokens.total;
+    const AT_THRESHOLD = Math.floor(TURN / 0.8);
+    const AT_BACKSTOP = TURN;
+
+    const setContextWindow = (contextWindow?: number) =>
+      pg.query(
+        `UPDATE "provider" SET "modelIds" = $1::jsonb WHERE "id" = 'p1'`,
+        [
+          JSON.stringify(
+            ["parent-model", "child-model"].map((id) => ({
+              id,
+              passthroughFileTypes: [],
+              ...(contextWindow === undefined ? {} : { contextWindow }),
+            })),
+          ),
+        ],
+      );
+
+    let parentId: string;
+    let taskId: string;
+
+    const summaries = async () =>
+      (
+        await pg.query<{
+          id: string;
+          agent_session_id: string;
+          covered_ids: string[];
+          text: string;
+          stats: Record<string, unknown>;
+        }>(`SELECT * FROM "agent_session_summary" ORDER BY "created_at"`)
+      ).rows;
+
+    const start = async (text: string) => {
+      const { rows } = await pg.query<{ active_leaf_id: string }>(
+        `SELECT "active_leaf_id" FROM "agent_session" WHERE "id" = $1`,
+        [taskId],
+      );
+      const { scope, includeMemories, runSource } =
+        await delegatedAuthority(parentId);
+      const ended = Promise.withResolvers<TurnEnding>();
+      const response = startTurn({
+        scope,
+        agentSessionId: taskId,
+        request: {
+          trigger: "submit",
+          message: message(text.replace(" ", "-"), text),
+          parentId: rows[0].active_leaf_id,
+        },
+        includeMemories,
+        origin: "http://backend",
+        caller: "parent",
+        delegatedBy: {
+          parentToolCallId: "call-1",
+          runSource,
+          watcher: { onStarted: () => undefined, onEnded: ended.resolve },
+        },
+      });
+      void response.then(({ body }) => body?.cancel()).catch(() => undefined);
+      return ended.promise;
+    };
+
+    const taskTurn = async (turn: number) => {
+      modelRuns("child-model", () => says(`Answer ${turn}.`));
+      const ending = await start(`Task ${turn}`);
+      expect(ending.status).toBe("succeeded");
+      return ending;
+    };
+
+    const lastPrompt = () => JSON.stringify(prompts.get("child-model")?.at(-1));
+
+    beforeEach(async () => {
+      if (chain !== "user") await seedRoot(chain);
+      parentDelegates("Task 1");
+      modelRuns("child-model", () => says("Answer 1."));
+      if (chain === "user") {
+        await submit();
+        await taskResult();
+        parentId = SESSION;
+      } else {
+        await runParent(chain);
+        parentId = (await parentSession()).id;
+      }
+      taskId = (await child()).id;
+      guard.letsParentContinue = true;
+      for (const turn of [2, 3, 4]) await taskTurn(turn);
+    });
+
+    afterEach(() => setContextWindow());
+
+    it("is left by a Turn that ends over the threshold, and the next Turn reads it", async () => {
+      await setContextWindow(AT_THRESHOLD);
+      const written = Promise.withResolvers<string>();
+      summariser.write = () => written.promise;
+      const before = await parentUsage();
+
+      const ending = await taskTurn(5);
+      // why: the parent is told the end while the summary is still being written
+      expect(await summaries()).toEqual([]);
+      written.resolve("What was found.");
+      await vi.waitFor(async () => expect(await summaries()).toHaveLength(1));
+
+      const [summary] = await summaries();
+      expect(summary).toMatchObject({
+        agent_session_id: taskId,
+        text: "What was found.",
+        stats: { modelId: "child-model", inputTokens: 120, outputTokens: 40 },
+      });
+      expect(summary.covered_ids).toHaveLength(2);
+      expect(ending.stats.usageByModel).toEqual([usageOf("child-model", 1)]);
+      expect(await parentUsage()).toEqual(before);
+
+      await setContextWindow();
+      await taskTurn(6);
+      expect(lastPrompt()).toContain(SUMMARY_PART_LABEL);
+      expect(lastPrompt()).toContain("What was found.");
+      expect(lastPrompt()).not.toContain("Answer 1.");
+      expect(lastPrompt()).toContain("Answer 2.");
+    });
+
+    it("is taken before a Turn that starts over the backstop, which then completes", async () => {
+      await taskTurn(5);
+      await setContextWindow(AT_BACKSTOP);
+      summariser.write = () => Promise.resolve("What was found.");
+      // why: the Turn's own end is over the threshold too, so only its first summary is looked at
+      const ending = await taskTurn(6);
+
+      const [summary] = await summaries();
+      expect(summary.covered_ids).toHaveLength(2);
+      expect(summariser.prompts[0]).toContain("Answer 1.");
+      expect(lastPrompt()).toContain("What was found.");
+      expect(lastPrompt()).not.toContain("Answer 1.");
+      expect((await latestReply())?.metadata).toMatchObject({
+        summaryId: summary.id,
+      });
+      expect(ending.stats.usageByModel).toEqual([usageOf("child-model", 1)]);
+    });
+
+    it("leaves the full Transcript to the parent's Tool that reads the task", async () => {
+      await setContextWindow(AT_THRESHOLD);
+      summariser.write = () => Promise.resolve("What was found.");
+      await taskTurn(5);
+      await vi.waitFor(async () => expect(await summaries()).toHaveLength(1));
+
+      const { readDelegatedTask } = createDelegatedTaskTools({
+        orgId: ORG,
+        workspaceId: WORKSPACE,
+        agentId: PARENT,
+        sessionId: parentId,
+        textBudgetChars: 100_000,
+      });
+      const read = JSON.stringify(
+        await readDelegatedTask.execute(
+          { agentSessionId: taskId },
+          { toolCallId: "read-1", messages: [], context: {} },
+        ),
+      );
+      for (const turn of [1, 2, 3, 4, 5]) {
+        expect(read).toContain(`Task ${turn}`);
+        expect(read).toContain(`Answer ${turn}.`);
+      }
+      expect(read).not.toContain("What was found.");
+    });
+
+    it("that fails leaves the Turn to complete with the full history", async () => {
+      await taskTurn(5);
+      await setContextWindow(AT_BACKSTOP);
+      await taskTurn(6);
+
+      expect(summariser.prompts.length).toBeGreaterThan(0);
+      expect(await summaries()).toEqual([]);
+      expect(lastPrompt()).toContain("Answer 1.");
+      expect(lastPrompt()).not.toContain(SUMMARY_PART_LABEL);
+    });
+
+    it.each(["is cancelled", "reaches the chain's run timeout"])(
+      "stops when the Turn waiting for it %s",
+      async (how) => {
+        await taskTurn(5);
+        await setContextWindow(AT_BACKSTOP);
+        if (how !== "is cancelled") {
+          vi.stubEnv(
+            chain === "trigger"
+              ? "TRIGGER_PER_RUN_TIMEOUT_MS"
+              : "CHAT_PER_RUN_TIMEOUT_MS",
+            "700",
+          );
+        }
+        let stopped = false;
+        summariser.write = async ({ abortSignal }) => {
+          if (how === "is cancelled") {
+            queueMicrotask(() => runRegistry.cancel(taskId));
+          }
+          return abortedOnly(abortSignal).finally(() => {
+            stopped = true;
+          });
+        };
+        modelRuns("child-model", () => says("Never."));
+        prompts.delete("child-model");
+        const ending = await start("Task 6");
+
+        expect(ending.status).toBe(
+          how === "is cancelled" ? "cancelled" : "failed",
+        );
+        expect(stopped).toBe(true);
+        expect(prompts.get("child-model")).toBeUndefined();
+        expect(await summaries()).toEqual([]);
+      },
+    );
+
+    const latestReply = async () => {
+      const { rows } = await pg.query<{ metadata: Record<string, unknown> }>(
+        `SELECT m."metadata" FROM "agent_session_message" m
+         JOIN "agent_session" s ON s."id" = m."agent_session_id" AND s."active_leaf_id" = m."id"
+         WHERE s."id" = $1`,
+        [taskId],
+      );
+      return rows.at(0);
+    };
+
+    const parentUsage = async () =>
+      (await replyOf(parentId))?.metadata?.tokenUsage;
+  },
+);

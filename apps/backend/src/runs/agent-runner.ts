@@ -350,7 +350,9 @@ export class AgentRunner {
           run,
           originalMessages: input.messages,
           // why: a delegated reply shows no preparation time or search warning
-          facts: delegated ? { agentId: facts.agentId } : facts,
+          facts: delegated
+            ? { agentId: facts.agentId, summaryId: facts.summaryId }
+            : facts,
           delegated,
           events: options.events,
           fallback: turn.fallback,

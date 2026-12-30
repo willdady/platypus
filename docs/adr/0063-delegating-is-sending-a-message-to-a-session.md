@@ -21,3 +21,13 @@ A Sub-Agent used to have its own way of running: its own preparation of Tools, S
 - A task sees its Agent's settings, Tools and User facts as they are when it starts, not as they were when the parent's Turn began.
 - `${SESSION_ID}` in a Provider's custom header is the delegated Session's id during a task, not the parent's.
 - A delegated Session holds one task and one Turn. It has no Inbox, takes no further message and writes no **Transcript summary**.
+
+> **Update (2026-12-30): A delegated Session can take a Transcript summary
+> (#2710).** The last Consequence above no longer holds for summaries: a
+> delegated Session takes one by the same two automatic triggers as the User's
+> own Session, after a Turn that reaches the threshold and before one at the
+> backstop. Its model tokens stay on the summary and are not added to the
+> parent's **Token usage**. A summary taken before a Turn is part of that Turn, so
+> the parent's cancellation and the chain's timeouts end it. One taken after a
+> Turn holds no parent and has only its own time limit. A **Trigger run**'s own
+> Session still takes none.
