@@ -151,9 +151,9 @@ const endRunningTurns = async (
   tx: Tx,
   agentSessionIds: string[],
   end: { status: "failed" | "cancelled"; error?: string; endedAt: Date },
-): Promise<void> => {
-  if (agentSessionIds.length === 0) return;
-  await tx
+): Promise<{ id: string; agentSessionId: string }[]> => {
+  if (agentSessionIds.length === 0) return [];
+  return tx
     .update(agentSessionTurnTable)
     .set(end)
     .where(
@@ -161,7 +161,11 @@ const endRunningTurns = async (
         inArray(agentSessionTurnTable.agentSessionId, agentSessionIds),
         eq(agentSessionTurnTable.status, "running"),
       ),
-    );
+    )
+    .returning({
+      id: agentSessionTurnTable.id,
+      agentSessionId: agentSessionTurnTable.agentSessionId,
+    });
 };
 
 class SessionRun {
@@ -263,6 +267,7 @@ class SessionRun {
           logger.error(
             {
               agentSessionId,
+              turnId: this.held.claimToken,
               parentAgentSessionId: taskParent.agentSessionId,
             },
             "Task result was not saved",
@@ -280,7 +285,7 @@ class SessionRun {
     ending: SessionRunEnding | undefined,
     followsUp: boolean,
   ): Promise<void> {
-    // why: takes the Workspace lock before any Session row, as a transfer and a delete do
+    // why: locks the Workspace, then the parent, then this Session, as a claim, a transfer and a delete do
     const taskParent =
       ending && followsUp ? await this.taskResultParent(tx) : undefined;
     await reply?.write(tx);
@@ -361,7 +366,13 @@ class SessionRun {
       .where(eq(workspaceTable.id, workspaceId))
       .for("share");
     // why: a transferred Workspace stops the task without delivering a result to its new Owner
-    return workspace?.ownerId === ownerId ? taskParent : undefined;
+    if (workspace?.ownerId !== ownerId) return undefined;
+    await tx
+      .select({ id: agentSessionTable.id })
+      .from(agentSessionTable)
+      .where(eq(agentSessionTable.id, taskParent.agentSessionId))
+      .for("update");
+    return taskParent;
   }
 
   private async saveTaskResult(
@@ -369,7 +380,7 @@ class SessionRun {
     parent: TaskParent,
     ending: SessionRunEnding,
   ): Promise<void> {
-    const { agentSessionId, workspaceId } = this.held;
+    const { claimToken, workspaceId } = this.held;
     const result = taskResultForSessionEnd({
       status: ending.status,
       reply: ending.messages.findLast(
@@ -382,9 +393,8 @@ class SessionRun {
       stopping: ending.stoppedByShutdown,
     });
     await addTaskResult(tx, {
-      parentAgentSessionId: parent.agentSessionId,
+      turnId: claimToken,
       workspaceId,
-      taskAgentSessionId: agentSessionId,
       outcome: result.outcome,
       text: result.text,
     });
@@ -477,7 +487,8 @@ const lockTaskParent = async (
         eq(agentSessionTable.workspaceId, workspaceId),
       ),
     )
-    .for("share")
+    // why: not a shared lock, which could not be raised to save a silent Turn's result while another claim shares it
+    .for("update")
     .limit(1);
   if (!parentSession) {
     throw new ConflictError(PARENT_AGENT_SESSION_GONE_MESSAGE);
@@ -508,163 +519,180 @@ export const claimSessionRun = async (
   const { orgId, workspaceId, agentSessionId, agentId, newAgentSession } =
     input;
 
-  const held = await db.transaction(async (tx): Promise<HeldRun> => {
-    // why: a Workspace transfer waits on this lock, so a turn is cancelled by it or sees the new Owner
-    const [owned] = await tx
-      .select({ id: workspaceTable.id })
-      .from(workspaceTable)
-      .where(
-        and(
-          eq(workspaceTable.id, workspaceId),
-          eq(workspaceTable.ownerId, input.ownerId),
-        ),
-      )
-      .for("share");
-    if (!owned) {
-      throw new ConflictError(WORKSPACE_TRANSFERRED_MESSAGE);
-    }
-    const parentAgentSessionId =
-      newAgentSession && "parentAgentSessionId" in newAgentSession
-        ? newAgentSession.parentAgentSessionId
-        : undefined;
-    const parent = parentAgentSessionId
-      ? await lockTaskParent(tx, parentAgentSessionId, workspaceId)
-      : undefined;
-    // why: archive takes FOR UPDATE on the Agent, so the claim either sees it archived or blocks the archive
-    await tx
-      .select({ id: agentTable.id })
-      .from(agentTable)
-      .where(eq(agentTable.id, agentId))
-      .for("share");
-    const found = await resolveScoped(tx, "agent", agentId, {
-      orgId,
-      workspaceId,
-    });
-    if (!found) throw new ConflictError("Agent not found");
-
-    const now = new Date();
-    const running = {
-      status: "running" as const,
-      memorySnapshot: input.memorySnapshot ?? null,
-      lastTurnAt: now,
-      runHeartbeatAt: now,
-      runClaim: input.claimToken,
-      updatedAt: now,
-    };
-    const updated = await tx
-      .update(agentSessionTable)
-      .set(running)
-      .where(
-        and(
-          eq(agentSessionTable.id, agentSessionId),
-          eq(agentSessionTable.workspaceId, workspaceId),
-          eq(agentSessionTable.agentId, agentId),
-          notLiveAgentSessionRun(now.getTime()),
-        ),
-      )
-      .returning({
-        activeLeafId: agentSessionTable.activeLeafId,
-        triggerRunId: agentSessionTable.triggerRunId,
-        a2aEndpointId: agentSessionTable.a2aEndpointId,
-        parentAgentSessionId: agentSessionTable.parentAgentSessionId,
-      });
-    // why: undefined when no row was claimed, so the Session is created here
-    const existing = updated.at(0);
-    if (!existing) {
-      try {
-        await tx.insert(agentSessionTable).values({
-          id: agentSessionId,
-          workspaceId,
-          createdAt: new Date(),
-          ...newAgentSession,
-          agentId,
-          ...running,
-        });
-      } catch (error) {
-        if (!isUniqueViolation(error)) throw error;
-        throw new ConflictError(AGENT_SESSION_BUSY_MESSAGE);
+  const held = await transactionWithFollowUp(
+    db,
+    async (tx): Promise<HeldRun> => {
+      // why: a Workspace transfer waits on this lock, so a turn is cancelled by it or sees the new Owner
+      const [owned] = await tx
+        .select({ id: workspaceTable.id })
+        .from(workspaceTable)
+        .where(
+          and(
+            eq(workspaceTable.id, workspaceId),
+            eq(workspaceTable.ownerId, input.ownerId),
+          ),
+        )
+        .for("share");
+      if (!owned) {
+        throw new ConflictError(WORKSPACE_TRANSFERRED_MESSAGE);
       }
-    }
-
-    // why: captured before this turn replaces it, so a caller can detect a race
-    await input.onClaimed(tx, { activeLeafId: existing?.activeLeafId ?? null });
-
-    // why: the turn holds the claim it just set in this transaction, so the leaf needs no second fence
-    await tx
-      .update(agentSessionTable)
-      .set({ activeLeafId: input.leafId })
-      .where(
-        and(
-          eq(agentSessionTable.id, agentSessionId),
-          eq(agentSessionTable.workspaceId, workspaceId),
-        ),
-      );
-
-    const binding: {
-      triggerRunId?: string | null;
-      a2aEndpointId?: string | null;
-      parentAgentSessionId?: string | null;
-    } = existing ?? newAgentSession ?? {};
-    const recordsTurn = recordsTurns(binding);
-    if (recordsTurn) {
-      // why: a silent run whose Session this claim takes over never ends its own Turn
-      await endRunningTurns(tx, [agentSessionId], {
-        status: "failed",
-        error: RESTARTED_ERROR,
-        endedAt: now,
+      const [stored] = newAgentSession
+        ? []
+        : await tx
+            .select({
+              parentAgentSessionId: agentSessionTable.parentAgentSessionId,
+            })
+            .from(agentSessionTable)
+            .where(
+              and(
+                eq(agentSessionTable.id, agentSessionId),
+                eq(agentSessionTable.workspaceId, workspaceId),
+              ),
+            );
+      const parentAgentSessionId =
+        newAgentSession && "parentAgentSessionId" in newAgentSession
+          ? newAgentSession.parentAgentSessionId
+          : stored?.parentAgentSessionId;
+      const parent = parentAgentSessionId
+        ? await lockTaskParent(tx, parentAgentSessionId, workspaceId)
+        : undefined;
+      // why: archive takes FOR UPDATE on the Agent, so the claim either sees it archived or blocks the archive
+      await tx
+        .select({ id: agentTable.id })
+        .from(agentTable)
+        .where(eq(agentTable.id, agentId))
+        .for("share");
+      const found = await resolveScoped(tx, "agent", agentId, {
+        orgId,
+        workspaceId,
       });
-      const { turnOrigin } = input;
-      const delegatedBy = binding.parentAgentSessionId ?? null;
-      await tx.insert(agentSessionTurnTable).values({
-        id: input.claimToken,
+      if (!found) throw new ConflictError("Agent not found");
+
+      const now = new Date();
+      const running = {
+        status: "running" as const,
+        memorySnapshot: input.memorySnapshot ?? null,
+        lastTurnAt: now,
+        runHeartbeatAt: now,
+        runClaim: input.claimToken,
+        updatedAt: now,
+      };
+      const updated = await tx
+        .update(agentSessionTable)
+        .set(running)
+        .where(
+          and(
+            eq(agentSessionTable.id, agentSessionId),
+            eq(agentSessionTable.workspaceId, workspaceId),
+            eq(agentSessionTable.agentId, agentId),
+            notLiveAgentSessionRun(now.getTime()),
+          ),
+        )
+        .returning({
+          activeLeafId: agentSessionTable.activeLeafId,
+          triggerRunId: agentSessionTable.triggerRunId,
+          a2aEndpointId: agentSessionTable.a2aEndpointId,
+          parentAgentSessionId: agentSessionTable.parentAgentSessionId,
+        });
+      // why: undefined when no row was claimed, so the Session is created here
+      const existing = updated.at(0);
+      if (!existing) {
+        try {
+          await tx.insert(agentSessionTable).values({
+            id: agentSessionId,
+            workspaceId,
+            createdAt: new Date(),
+            ...newAgentSession,
+            agentId,
+            ...running,
+          });
+        } catch (error) {
+          if (!isUniqueViolation(error)) throw error;
+          throw new ConflictError(AGENT_SESSION_BUSY_MESSAGE);
+        }
+      }
+
+      // why: captured before this turn replaces it, so a caller can detect a race
+      await input.onClaimed(tx, {
+        activeLeafId: existing?.activeLeafId ?? null,
+      });
+
+      // why: the turn holds the claim it just set in this transaction, so the leaf needs no second fence
+      await tx
+        .update(agentSessionTable)
+        .set({ activeLeafId: input.leafId })
+        .where(
+          and(
+            eq(agentSessionTable.id, agentSessionId),
+            eq(agentSessionTable.workspaceId, workspaceId),
+          ),
+        );
+
+      const binding: {
+        triggerRunId?: string | null;
+        a2aEndpointId?: string | null;
+        parentAgentSessionId?: string | null;
+      } = existing ?? newAgentSession ?? {};
+      const recordsTurn = recordsTurns(binding);
+      if (recordsTurn) {
+        // why: a silent run whose Session this claim takes over never ends its own Turn
+        await endSilentTurns(tx, workspaceId, now, [
+          { id: agentSessionId, activeLeafId: existing?.activeLeafId ?? null },
+        ]);
+        const { turnOrigin } = input;
+        const delegatedBy = binding.parentAgentSessionId ?? null;
+        await tx.insert(agentSessionTurnTable).values({
+          id: input.claimToken,
+          agentSessionId,
+          messageId: turnOrigin ? turnOrigin.messageId : input.leafId,
+          requestedBy: delegatedBy
+            ? "agent"
+            : turnOrigin?.automatic
+              ? "automatic"
+              : "user",
+          parentAgentSessionId: delegatedBy,
+          parentTurnId: turnOrigin?.parentTurnId,
+          parentToolCallId: turnOrigin?.parentToolCallId,
+          // why: the chain the Drive will run under, which is not the one this claim is made under
+          causingAgentIds: delegatedBy
+            ? [...childCausation(agentId)]
+            : [agentId],
+          originatingTriggerId: currentOriginatingTrigger(),
+          status: "running",
+          startedAt: now,
+        });
+      }
+      return {
+        workspaceId,
+        ownerId: input.ownerId,
         agentSessionId,
-        messageId: turnOrigin ? turnOrigin.messageId : input.leafId,
-        requestedBy: delegatedBy
-          ? "agent"
-          : turnOrigin?.automatic
-            ? "automatic"
-            : "user",
-        parentAgentSessionId: delegatedBy,
-        parentTurnId: turnOrigin?.parentTurnId,
-        parentToolCallId: turnOrigin?.parentToolCallId,
-        // why: the chain the Drive will run under, which is not the one this claim is made under
-        causingAgentIds: delegatedBy ? [...childCausation(agentId)] : [agentId],
-        originatingTriggerId: currentOriginatingTrigger(),
-        status: "running",
-        startedAt: now,
-      });
-    }
-    return {
-      workspaceId,
-      ownerId: input.ownerId,
-      agentSessionId,
-      claimToken: input.claimToken,
-      turnId: input.turnId,
-      onLost: input.onLost,
-      isA2a: isA2aAgentSession(binding),
-      isOwn: isOwnInboxSession(binding),
-      recordsTurn,
-      ...(parentAgentSessionId && parent?.isOwn
-        ? {
-            taskParent: {
-              agentSessionId: parentAgentSessionId,
-              agentName: found.row.name,
-            },
-          }
-        : {}),
-      ...(input.restoresLeaf ? { leafBefore: existing?.activeLeafId } : {}),
-    };
-  });
+        claimToken: input.claimToken,
+        turnId: input.turnId,
+        onLost: input.onLost,
+        isA2a: isA2aAgentSession(binding),
+        isOwn: isOwnInboxSession(binding),
+        recordsTurn,
+        ...(parentAgentSessionId && parent?.isOwn
+          ? {
+              taskParent: {
+                agentSessionId: parentAgentSessionId,
+                agentName: found.row.name,
+              },
+            }
+          : {}),
+        ...(input.restoresLeaf ? { leafBefore: existing?.activeLeafId } : {}),
+      };
+    },
+  );
   return new SessionRun(held);
 };
 
-type RecoveredSession = {
-  id: string;
-  activeLeafId: string | null;
+type RecoveredSession = { id: string; activeLeafId: string | null };
+
+type StuckSessionCandidate = RecoveredSession & {
+  workspaceId: string;
   parentAgentSessionId: string | null;
 };
-
-type StuckSessionCandidate = RecoveredSession & { workspaceId: string };
 
 const loadLeafReply = async (
   tx: Tx,
@@ -690,32 +718,37 @@ const loadLeafReply = async (
   return { id: message.id, role: "assistant", parts: message.parts };
 };
 
-const saveRecoveredTaskResults = async (
+const endSilentTurns = async (
   tx: FollowUpTx,
   workspaceId: string,
+  endedAt: Date,
   sessions: readonly RecoveredSession[],
 ): Promise<void> => {
+  const ended = await endRunningTurns(
+    tx,
+    sessions.map(({ id }) => id),
+    { status: "failed", error: RESTARTED_ERROR, endedAt },
+  );
+  if (ended.length === 0) return;
   const names = await loadTaskResultAgentNames(
     tx,
-    sessions
-      .filter((session) => session.parentAgentSessionId !== null)
-      .map(({ id }) => id),
+    ended.map(({ agentSessionId }) => agentSessionId),
   );
-  for (const { id, activeLeafId, parentAgentSessionId } of sessions) {
-    if (!parentAgentSessionId) continue;
+  const leaves = new Map(
+    sessions.map(({ id, activeLeafId }) => [id, activeLeafId]),
+  );
+  for (const { id: turnId, agentSessionId } of ended) {
     const { outcome, text } = taskResultForSessionEnd({
       status: "failed",
-      reply: await loadLeafReply(tx, id, activeLeafId),
-      agentName: names.get(id) ?? "the delegated Agent",
+      reply: await loadLeafReply(
+        tx,
+        agentSessionId,
+        leaves.get(agentSessionId) ?? null,
+      ),
+      agentName: names.get(agentSessionId) ?? "the delegated Agent",
       restarted: true,
     });
-    await addTaskResult(tx, {
-      parentAgentSessionId,
-      workspaceId,
-      taskAgentSessionId: id,
-      outcome,
-      text,
-    });
+    await addTaskResult(tx, { turnId, workspaceId, outcome, text });
   }
 };
 
@@ -734,17 +767,22 @@ const recoverWorkspaceStuckSessions = async (
       .limit(1);
     if (!workspace) return [];
 
-    const ordered = [
-      ...candidates.filter(
-        (candidate) => candidate.parentAgentSessionId !== null,
-      ),
-      ...candidates.filter(
-        (candidate) => candidate.parentAgentSessionId === null,
-      ),
-    ];
+    // why: every parent Session is locked before any delegated one, and in one order, matching a claim and a Turn ending
+    await tx
+      .select({ id: agentSessionTable.id })
+      .from(agentSessionTable)
+      .where(
+        inArray(
+          agentSessionTable.id,
+          candidates.map(
+            ({ id, parentAgentSessionId }) => parentAgentSessionId ?? id,
+          ),
+        ),
+      )
+      .orderBy(asc(agentSessionTable.id))
+      .for("update");
     const updated: RecoveredSession[] = [];
-    // why: delegated Sessions take their lock before any parent Session, matching a Task ending
-    for (const candidate of ordered) {
+    for (const candidate of candidates) {
       const [row] = await tx
         .update(agentSessionTable)
         .set({ status: "failed", runClaim: null, updatedAt: new Date() })
@@ -760,17 +798,11 @@ const recoverWorkspaceStuckSessions = async (
           id: agentSessionTable.id,
           // why: pin the recovered turn's leaf now; a new turn may claim the Session before the end is written
           activeLeafId: agentSessionTable.activeLeafId,
-          parentAgentSessionId: agentSessionTable.parentAgentSessionId,
         });
       if (row) updated.push(row);
     }
 
-    await endRunningTurns(
-      tx,
-      updated.map(({ id }) => id),
-      { status: "failed", error: RESTARTED_ERROR, endedAt: new Date() },
-    );
-    await saveRecoveredTaskResults(tx, workspaceId, updated);
+    await endSilentTurns(tx, workspaceId, new Date(), updated);
     return updated;
   });
 

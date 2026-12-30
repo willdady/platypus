@@ -336,7 +336,7 @@ export class AgentRunner {
           textBudgetChars:
             turn.stream.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
           activePathMessages: input.messages,
-          liveDelegatedSessionIds: () => run.delegatedSessions().values(),
+          liveDelegatedCalls: () => run.delegatedSessions(),
         })
       : undefined;
 

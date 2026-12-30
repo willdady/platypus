@@ -17,6 +17,7 @@ import type {
 import { APICallError } from "ai";
 import { MockLanguageModelV3, convertArrayToReadableStream } from "ai/test";
 import { z } from "zod";
+import { DEFAULT_MAX_EXTRACTED_TEXT_CHARS } from "@platypus/schemas";
 import { migratedPglite } from "../db/migrated-pglite.test-fixtures.ts";
 import { mockLogger } from "../test-setup.ts";
 import {
@@ -215,6 +216,12 @@ const { startRun } = await import("../runs/run-lifecycle.ts");
 const { recoverStuckAgentSessions } =
   await import("./agent-session-run-lifecycle.ts");
 const { archiveAgent } = await import("./agent.ts");
+const { agentRunner } = await import("../runs/agent-runner.ts");
+const { AgentSessionSink } =
+  await import("../runs/sinks/agent-session-sink.ts");
+const { delegatedAuthority } = await import("./delegated-authority.ts");
+const { addTaskResult } = await import("./agent-session-inbox.ts");
+const { transactionWithFollowUp } = await import("../db/transaction.ts");
 
 const ORG = "org-1";
 const WORKSPACE = "ws-1";
@@ -1397,6 +1404,7 @@ describe("background delegation with the real AgentRunner", () => {
         .mock.calls.find((call) => call[1] === "Task result was not saved");
       expect(logged?.[0]).toEqual({
         agentSessionId: child.id,
+        turnId: expect.any(String) as string,
         parentAgentSessionId: SESSION,
       });
     } finally {
@@ -1843,5 +1851,287 @@ describe("background delegation with the real AgentRunner", () => {
     expect(
       users.filter((text) => text.includes("Fallback result.")),
     ).toHaveLength(1);
+  });
+});
+
+const repliesOf = (
+  texts: string[],
+  prompts?: LanguageModelV3CallOptions["prompt"][],
+) => {
+  let call = 0;
+  return new MockLanguageModelV3({
+    doStream: (options) => {
+      prompts?.push(options.prompt);
+      call += 1;
+      return textReply(texts[call - 1] ?? `Reply ${call}.`, `r${call}`);
+    },
+    doGenerate: () => Promise.reject(new Error("no generation")),
+  });
+};
+
+// why: a parent can't start a second Turn yet, so this asks as one would and records the request on its reply
+const askAgain = async ({
+  id,
+  text,
+  replyId,
+}: {
+  id: string;
+  text: string;
+  replyId: string;
+}) => {
+  const [{ id: childId }] = await childSessions();
+  const toolCallId = `call-${id}`;
+  await pg.query(
+    `UPDATE "agent_session_message"
+     SET "metadata" = jsonb_set(coalesce("metadata", '{}'), '{delegatedSessions}',
+       coalesce("metadata"->'delegatedSessions', '{}') || jsonb_build_object($1::text, $2::text))
+     WHERE "agent_session_id" = $3 AND "id" = $4`,
+    [toolCallId, childId, SESSION, replyId],
+  );
+  const history = await activeMessages(childId);
+  const message = {
+    id,
+    role: "user" as const,
+    parts: [{ type: "text" as const, text }],
+  };
+  const { scope } = await delegatedAuthority(SESSION);
+  const response = await agentRunner.stream({
+    scope,
+    input: {
+      runId: childId,
+      turnId: id,
+      request: { agentId: CHILD_AGENT },
+      messages: [...history, message],
+      includeMemories: false,
+    },
+    sink: new AgentSessionSink({
+      orgId: ORG,
+      workspaceId: WORKSPACE,
+      ownerId: OWNER,
+      message,
+      parentId: history.at(-1)?.id ?? null,
+      agentId: CHILD_AGENT,
+      turnId: id,
+      turnOrigin: { messageId: id, parentToolCallId: toolCallId },
+    }),
+    options: { origin: "http://backend", frontendUrl: "http://frontend" },
+  });
+  void response.body?.cancel();
+};
+
+const delegateOnce = async (task: string, childTexts: string[]) => {
+  await seedSession();
+  providerState.models.set("child-model", repliesOf(childTexts));
+  let call = 0;
+  providerState.models.set(
+    "parent-model",
+    new MockLanguageModelV3({
+      doStream: (options) => {
+        providerState.parentPrompts.push(options.prompt);
+        call += 1;
+        return call === 1
+          ? toolReply(
+              DELEGATE_TOOL_NAME,
+              "call-1",
+              JSON.stringify({ subAgent: "Child", task }),
+            )
+          : textReply(`Parent reply ${call}.`, `p${call}`);
+      },
+      doGenerate: () => Promise.reject(new Error("no generation")),
+    }),
+  );
+  await (await startTurnWith({ id: "u-1", text: "go" })).body?.cancel();
+  await resultsSaved(1);
+  await waitForStatus("succeeded");
+  return {
+    childId: (await childSessions())[0].id,
+    replyId: (await activeMessages()).at(-1)!.id,
+  };
+};
+
+const resultsSaved = (count: number) =>
+  vi.waitFor(async () => expect(await inboxRows()).toHaveLength(count), {
+    timeout: 10_000,
+  });
+
+const nextTurn = async (id: string, parentId?: string) => {
+  const before = providerState.parentPrompts.length;
+  const leaf = parentId ?? (await activeMessages()).at(-1)!.id;
+  await (await startTurnWith({ id, text: id, parentId: leaf })).body?.cancel();
+  await vi.waitFor(
+    () => expect(providerState.parentPrompts.length).toBeGreaterThan(before),
+    { timeout: 10_000 },
+  );
+  await waitForStatus("succeeded");
+  const prompt = providerState.parentPrompts.at(-1) ?? [];
+  return {
+    prompt,
+    results: promptUserTexts(prompt).filter((text) =>
+      text.startsWith("Result of a task"),
+    ),
+  };
+};
+
+describe("a result for every Turn of a delegated Session", () => {
+  it("delivers both when two Turns end before the parent's next Turn, each naming its request and the Session, then and later", async () => {
+    const { childId, replyId } = await delegateOnce("Find hotels in Sydney", [
+      `Ten hotels. ${"x".repeat(DEFAULT_MAX_EXTRACTED_TEXT_CHARS)}TAIL`,
+      "Two have parking.",
+    ]);
+    await askAgain({ id: "again", text: "Which have parking?", replyId });
+    await resultsSaved(2);
+
+    const told = JSON.stringify(providerState.parentPrompts[1]);
+    expect(told).toContain("runs in the background");
+    expect(told).toContain(childId);
+
+    for (const turn of ["u-2", "u-3"]) {
+      const { prompt, results } = await nextTurn(turn);
+      expect(results).toHaveLength(2);
+      expect(results[0]).toContain('"Find hotels in Sydney"');
+      expect(results[0]).toContain("Ten hotels.");
+      expect(results[0]).not.toContain("TAIL");
+      expect(results[1]).toContain('"Which have parking?"');
+      expect(results[1]).toContain("Two have parking.");
+      for (const result of results) expect(result).toContain(childId);
+      const started = prompt.filter(({ role }) => role === "tool");
+      expect(JSON.stringify(started)).toContain(childId);
+    }
+    expect((await inboxRows()).map(({ state }) => state)).toEqual([
+      "delivered",
+      "delivered",
+    ]);
+    const saved = (await activeMessages())
+      .flatMap(({ parts }) => parts)
+      .filter((part) => part.type === "data-task-result");
+    const turns = await pg.query<{ id: string }>(
+      `SELECT "id" FROM "agent_session_turn" WHERE "agent_session_id" = $1 ORDER BY "started_at"`,
+      [childId],
+    );
+    expect(saved.map(({ data }) => data)).toMatchObject([
+      {
+        turnId: turns.rows[0]?.id,
+        agentSessionId: childId,
+        requests: [{ toolCallId: "call-1" }],
+      },
+      {
+        turnId: turns.rows[1]?.id,
+        agentSessionId: childId,
+        requests: [{ toolCallId: "call-again" }],
+      },
+    ]);
+    for (const { data } of saved) expect(data.text).not.toContain(childId);
+  });
+
+  it("delivers the second after the first was already delivered", async () => {
+    await delegateOnce("First task", ["One.", "Two."]);
+    expect((await nextTurn("u-2")).results).toHaveLength(1);
+    const replyId = (await activeMessages()).at(-1)!.id;
+    await askAgain({ id: "again", text: "Second task", replyId });
+    await resultsSaved(2);
+
+    const { results } = await nextTurn("u-3");
+    expect(results).toHaveLength(2);
+    expect(results[1]).toContain("Two.");
+  });
+
+  it("holds a result whose request is off the Active path, though the same Session answered one that is on it", async () => {
+    const { replyId } = await delegateOnce("On both", ["One.", "Two."]);
+    await nextTurn("u-side", replyId);
+    const side = (await activeMessages()).at(-1)!.id;
+    await askAgain({ id: "aside", text: "Only aside", replyId: side });
+    await resultsSaved(2);
+
+    const main = await nextTurn("u-main", replyId);
+    expect(main.results.join()).not.toContain("Two.");
+    expect((await inboxRows())[1]?.state).toBe("waiting");
+
+    await switchActivePath(SESSION, side);
+    const back = await nextTurn("u-back", side);
+    expect(back.results.join()).toContain("Two.");
+    expect((await inboxRows())[1]?.state).toBe("delivered");
+  });
+
+  it("saves a result for a silent Turn that the next one takes over from, and one for that next Turn", async () => {
+    const { childId, replyId } = await delegateOnce("First", [
+      "One.",
+      "Three.",
+    ]);
+    const [{ active_leaf_id: leaf }] = (
+      await pg.query<{ active_leaf_id: string }>(
+        `SELECT "active_leaf_id" FROM "agent_session" WHERE "id" = $1`,
+        [childId],
+      )
+    ).rows;
+    await pg.query(
+      `INSERT INTO "agent_session_turn"
+         ("id", "agent_session_id", "message_id", "requested_by", "parent_agent_session_id", "parent_tool_call_id", "causing_agent_ids", "status", "started_at")
+       VALUES ('silent', $1, $2, 'agent', $3, 'call-silent', '[]', 'running', now())`,
+      [childId, leaf, SESSION],
+    );
+    await pg.query(
+      `UPDATE "agent_session" SET "status" = 'running', "run_claim" = 'silent',
+         "run_heartbeat_at" = now() - interval '10 minutes' WHERE "id" = $1`,
+      [childId],
+    );
+
+    await askAgain({ id: "third", text: "Third", replyId });
+    await resultsSaved(3);
+    const rows = await inboxRows();
+    expect(rows[1]).toMatchObject({
+      id: "task_result_silent",
+      task_outcome: "failed",
+    });
+    expect(rows[1]?.parts[0]?.text).toContain("Platypus restarted");
+    expect(rows[2]?.parts[0]?.text).toBe("Three.");
+  });
+
+  it("recovers a crashed second Turn with its own result", async () => {
+    const { childId } = await delegateOnce("First", ["One."]);
+    await pg.query(
+      `INSERT INTO "agent_session_turn"
+         ("id", "agent_session_id", "requested_by", "parent_agent_session_id", "parent_tool_call_id", "causing_agent_ids", "status", "started_at")
+       VALUES ('crashed', $1, 'agent', $2, 'call-2', '[]', 'running', now())`,
+      [childId, SESSION],
+    );
+    await pg.query(
+      `UPDATE "agent_session" SET "status" = 'running',
+         "run_heartbeat_at" = now() - interval '10 minutes' WHERE "id" = $1`,
+      [childId],
+    );
+    await recoverStuckAgentSessions();
+    await recoverStuckAgentSessions();
+    expect((await inboxRows()).map(({ task_outcome }) => task_outcome)).toEqual(
+      ["succeeded", "failed"],
+    );
+  });
+
+  it("keeps one result when the same Turn's result is saved again", async () => {
+    await delegateOnce("First", ["One."]);
+    const [row] = await inboxRows();
+    await transactionWithFollowUp(holder.db as never, (tx) =>
+      addTaskResult(tx, {
+        turnId: row.id.replace("task_result_", ""),
+        workspaceId: WORKSPACE,
+        outcome: "failed",
+        text: "Again",
+      }),
+    );
+    expect(await inboxRows()).toEqual([row]);
+  });
+
+  it("delivers and resends results saved before a result named its Turn and requests", async () => {
+    const { childId } = await delegateOnce("Old task", ["Old answer."]);
+    await pg.query(
+      `UPDATE "agent_session_inbox"
+       SET "id" = 'task_result_' || "task_agent_session_id", "task_turn_id" = NULL, "task_requests" = NULL`,
+    );
+    for (const turn of ["u-2", "u-3"]) {
+      const { results } = await nextTurn(turn);
+      expect(results).toHaveLength(1);
+      expect(results[0]).toContain("Old answer.");
+      expect(results[0]).toContain(childId);
+    }
+    expect((await inboxRows())[0]?.state).toBe("delivered");
   });
 });

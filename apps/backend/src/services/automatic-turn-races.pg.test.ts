@@ -294,6 +294,12 @@ describe("automatic Turn races on real Postgres", () => {
   });
 
   it("starts Turn by Turn when a Task result races the User's message, losing neither", async () => {
+    // why: the fake reply holds the part of a result with this Turn id
+    await holder.query(
+      `INSERT INTO "agent_session_turn"
+         ("id", "agent_session_id", "requested_by", "parent_agent_session_id", "causing_agent_ids", "status", "started_at", "ended_at")
+       VALUES ('${CHILD}', '${CHILD}', 'agent', '${PARENT}', '[]', 'succeeded', now(), now())`,
+    );
     await holder.query("BEGIN");
     await holder.query(
       `SELECT "id" FROM "agent_session" WHERE "id" = '${PARENT}' FOR UPDATE`,
@@ -308,9 +314,8 @@ describe("automatic Turn races on real Postgres", () => {
         }),
         transactionWithFollowUp(db, async (tx) => {
           await addTaskResult(tx, {
-            parentAgentSessionId: PARENT,
+            turnId: CHILD,
             workspaceId: WORKSPACE,
-            taskAgentSessionId: CHILD,
             outcome: "succeeded",
             text: "Task 1 result.",
           });

@@ -555,7 +555,18 @@ export const taskResultOutcomeSchema = z.enum([
 ]);
 export type TaskResultOutcome = z.infer<typeof taskResultOutcomeSchema>;
 
+export const taskRequestSchema = z.object({
+  // The parent's Tool call that asked.
+  toolCallId: z.string().min(1),
+  // The start of what it asked, so the Agent can tell its requests apart.
+  text: z.string(),
+});
+export type TaskRequest = z.infer<typeof taskRequestSchema>;
+
 export const taskResultDataSchema = z.object({
+  // Both absent on a result saved before each Turn had its own.
+  turnId: z.string().min(1).optional(),
+  requests: z.array(taskRequestSchema).optional(),
   agentSessionId: z.string().min(1),
   agentName: z.string().min(1),
   outcome: taskResultOutcomeSchema,
@@ -595,6 +606,8 @@ export const agentSessionInboxEntrySchema = z.object({
   state: agentSessionInboxStateSchema,
   taskAgentSessionId: z.string().nullable(),
   taskOutcome: z.string().nullable(),
+  taskTurnId: z.string().nullable(),
+  taskRequests: z.array(taskRequestSchema).nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

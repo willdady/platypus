@@ -3,13 +3,13 @@ import type {
   AgentSessionStatus as RunStatus,
   PlatypusUIMessage,
 } from "@platypus/schemas";
+import { delegatedCallsOf, taskResultIsOnPath } from "@platypus/schemas";
 import { isToolUIPart } from "ai";
 import type { ChatStatus as TurnStatus } from "ai";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "./agent-session-list-poll";
 import type { InboxEntryView } from "./agent-session-inbox";
 import type { Serialized } from "./api-write";
-import { waitingTaskResultSessionIds } from "./delegated-tasks";
-import { delegatedSessionIdsFromMessages } from "./delegated-sessions";
+import { waitingTaskResults } from "./delegated-tasks";
 
 export const TURN_POLL_INTERVAL_MS = 2_000;
 
@@ -57,21 +57,11 @@ export function resultWaitingForAutomaticReply({
   if (automaticRepliesPaused != null) return false;
   if (awaitsToolApproval(messages)) return false;
   // why: a stopped Task's result never starts an automatic reply
-  const replyableEntries = inboxEntries.filter(
+  const delegatedCalls = delegatedCallsOf(messages);
+  const waitingOnPath = waitingTaskResults(inboxEntries, messages).filter(
     (entry) =>
-      entry.kind !== "task_result" ||
-      entry.taskOutcome === "succeeded" ||
-      entry.taskOutcome === "failed",
-  );
-  const waiting = waitingTaskResultSessionIds(replyableEntries, messages);
-  const delegated = delegatedSessionIdsFromMessages(messages);
-  const waitingOnPath = replyableEntries.filter(
-    (entry) =>
-      entry.kind === "task_result" &&
-      entry.state === "waiting" &&
-      entry.taskAgentSessionId !== null &&
-      waiting.has(entry.taskAgentSessionId) &&
-      delegated.has(entry.taskAgentSessionId),
+      (entry.taskOutcome === "succeeded" || entry.taskOutcome === "failed") &&
+      taskResultIsOnPath(entry, delegatedCalls),
   );
   if (waitingOnPath.length === 0) return false;
   if (sessionStatus !== "failed") return true;

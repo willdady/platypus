@@ -1366,6 +1366,12 @@ describe("automatic replies with the real AgentRunner", () => {
     await pg.query(
       `UPDATE "agent_session" SET "active_leaf_id" = 'task-a' WHERE "id" = 'child-1'`,
     );
+    await pg.query(
+      `INSERT INTO "agent_session_turn"
+         ("id", "agent_session_id", "message_id", "requested_by", "parent_agent_session_id", "parent_tool_call_id", "causing_agent_ids", "status", "started_at")
+       VALUES ('dead-claim', 'child-1', 'task-u', 'agent', $1, 'call-1', '[]', 'running', now())`,
+      [SESSION],
+    );
     const parentModel = new MockLanguageModelV3({
       doStream: (options) => {
         providerState.parentPrompts.push(options.prompt);

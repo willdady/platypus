@@ -23,6 +23,7 @@ import type { Delegation, ParentRunContext } from "../runs/types.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { DELEGATE_TOOL_NAME } from "./turn-tool-names.ts";
 import {
+  delegatedSessionLine,
   describeTaskEnd,
   SUB_AGENT_STARTED_NOTE,
   SUB_AGENT_STEP_LIMIT_NOTE,
@@ -144,7 +145,7 @@ const delegateTask = async function* (
     });
   run.setDelegatedSession(toolCallId, turn.agentSessionId);
   if (!delegation.waits) {
-    yield { entries: [], started: true };
+    yield { entries: [], started: true, agentSessionId: turn.agentSessionId };
     return;
   }
 
@@ -163,7 +164,7 @@ const delegateTask = async function* (
       status === "cancelled" &&
       (abortSignal?.aborted === true || stoppedByShutdown === true);
     const stopReason = cancelled
-      ? `Run '${turn.agentSessionId}' cancelled`
+      ? "the run was cancelled"
       : error instanceof TimeoutError
         ? error.message
         : undefined;
@@ -178,15 +179,21 @@ const delegateTask = async function* (
       stoppedAtStepLimit,
       agentName: name,
     });
-    if (outcome === "failed") throw new Error(text);
-    yield outcome === "stopped"
-      ? { entries: [], ...(text ? { text } : {}), stoppedByUser: true }
-      : {
-          entries: [],
-          text,
+    const result = {
+      entries: [],
+      agentSessionId: turn.agentSessionId,
+      ...(text || outcome !== "stopped" ? { text } : {}),
+    };
+    // why: a failure is returned, not thrown, because a Tool error can't give the model the Session id without showing it to the User
+    yield outcome === "succeeded"
+      ? {
+          ...result,
           ...(truncatedByTokenLimit ? { truncatedByTokenLimit } : {}),
           ...(stoppedAtStepLimit ? { stoppedAtStepLimit } : {}),
-        };
+        }
+      : outcome === "failed"
+        ? { ...result, failed: true }
+        : { ...result, stoppedByUser: true };
   } finally {
     // why: a parent that abandons its Tool call must not leave the task running; once ended, this does nothing
     turn.cancel();
@@ -235,11 +242,20 @@ registerToolResultReshaper(DELEGATE_TOOL_NAME, ({ value, capDefault }) => {
   ) {
     return capDefault(value);
   }
+  const session =
+    "agentSessionId" in value && typeof value.agentSessionId === "string"
+      ? { agentSessionId: value.agentSessionId }
+      : {};
   if ("started" in value && value.started === true) {
-    return capDefault({ entries: [], started: true });
+    return capDefault(
+      { entries: [], started: true, ...session },
+      { preserve: session },
+    );
   }
   const stoppedByUser = isStoppedByUser(value);
   const limits = {
+    ...session,
+    ...("failed" in value && value.failed === true ? { failed: true } : {}),
     ...("truncatedByTokenLimit" in value && value.truncatedByTokenLimit === true
       ? { truncatedByTokenLimit: true }
       : {}),
@@ -322,34 +338,32 @@ export const createDelegateTool = (
       /* eslint-disable @typescript-eslint/no-unnecessary-condition -- a
          delegate that yields nothing leaves `output` undefined, though the SDK
          types it as present */
-      if (output?.started === true) {
-        return {
-          type: "text" as const,
-          value: capContextText(
-            SUB_AGENT_STARTED_NOTE,
-            textBudgetChars,
-            "Sub-Agent result",
-          ),
-        };
-      }
       const stoppedByUser = isStoppedByUser(output);
-      const value = stoppedByUser
-        ? (output?.text ?? "")
-        : (output?.text ?? "Task completed.");
-      const note = stoppedByUser
+      const value =
+        output?.started === true
+          ? SUB_AGENT_STARTED_NOTE
+          : (output?.text ?? (stoppedByUser ? "" : "Task completed."));
+      const endNote = stoppedByUser
         ? SUB_AGENT_STOPPED_NOTE
         : output?.truncatedByTokenLimit
           ? SUB_AGENT_TRUNCATION_NOTE
           : output?.stoppedAtStepLimit
             ? SUB_AGENT_STEP_LIMIT_NOTE
             : undefined;
-      /* eslint-enable @typescript-eslint/no-unnecessary-condition */
+      // why: the id comes first, so a small budget cuts the note after it
+      const note = [
+        output?.agentSessionId && delegatedSessionLine(output.agentSessionId),
+        endNote,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
       return {
-        type: "text" as const,
+        type: output?.failed ? ("error-text" as const) : ("text" as const),
         value: note
           ? capWithNote(value, note, textBudgetChars, "Sub-Agent result")
           : capContextText(value, textBudgetChars, "Sub-Agent result"),
       };
+      /* eslint-enable @typescript-eslint/no-unnecessary-condition */
     },
   });
 };

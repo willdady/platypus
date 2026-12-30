@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { TaskRequest } from "@platypus/schemas";
 import type { PlatypusUIMessage } from "../types.ts";
 import {
   automaticRepliesPausedFor,
@@ -61,6 +62,7 @@ const waitingResult = (
   state: "waiting",
   taskAgentSessionId: id,
   taskOutcome: outcome,
+  taskRequests: null as TaskRequest[] | null,
   createdAt,
 });
 

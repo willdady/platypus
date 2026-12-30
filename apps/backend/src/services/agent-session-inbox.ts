@@ -1,6 +1,7 @@
 import { validateUIMessages } from "ai";
 import {
   sandboxUploadSchema,
+  taskResultIsOnPath,
   type AgentSessionInboxDelivery,
   type TaskResultOutcome,
 } from "@platypus/schemas";
@@ -22,6 +23,7 @@ import {
   agentSession as agentSessionTable,
   agentSessionInbox as agentSessionInboxTable,
   agentSessionMessage as agentSessionMessageTable,
+  agentSessionTurn as agentSessionTurnTable,
 } from "../db/schema.ts";
 import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import { logger } from "../logger.ts";
@@ -57,6 +59,7 @@ import {
   replaceSteeringPartParts,
   steeringEntryIdsFromParts,
 } from "./steering-message-parts.ts";
+import { taskRequestText } from "./task-result.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { errorMessage } from "../utils/error-message.ts";
 import { storable } from "../utils/storable.ts";
@@ -416,23 +419,45 @@ export const createInboxEntry = async (
   }
 };
 
-// why: saves nothing when the parent is not the User's own Session or already has this Task's result
+// why: saves nothing when the parent is not the User's own Session or already has this Turn's result
 export const addTaskResult = async (
   tx: FollowUpTx,
   {
-    parentAgentSessionId,
+    turnId,
     workspaceId,
-    taskAgentSessionId,
     outcome,
     text,
   }: {
-    parentAgentSessionId: string;
+    turnId: string;
     workspaceId: string;
-    taskAgentSessionId: string;
     outcome: TaskResultOutcome;
     text: string;
   },
 ): Promise<void> => {
+  const [turn] = await tx
+    .select({
+      agentSessionId: agentSessionTurnTable.agentSessionId,
+      parentAgentSessionId: agentSessionTurnTable.parentAgentSessionId,
+      parentToolCallId: agentSessionTurnTable.parentToolCallId,
+      request: agentSessionMessageTable.parts,
+    })
+    .from(agentSessionTurnTable)
+    .leftJoin(
+      agentSessionMessageTable,
+      and(
+        eq(
+          agentSessionMessageTable.agentSessionId,
+          agentSessionTurnTable.agentSessionId,
+        ),
+        eq(agentSessionMessageTable.id, agentSessionTurnTable.messageId),
+      ),
+    )
+    .where(eq(agentSessionTurnTable.id, turnId))
+    .limit(1);
+  if (!turn) throw new Error("A task result names a Turn that is not recorded");
+  const { parentAgentSessionId } = turn;
+  if (!parentAgentSessionId) return;
+
   const [parent] = await tx
     .select({
       triggerRunId: agentSessionTable.triggerRunId,
@@ -453,17 +478,26 @@ export const addTaskResult = async (
   const [existing] = await tx
     .select({ id: agentSessionInboxTable.id })
     .from(agentSessionInboxTable)
-    .where(eq(agentSessionInboxTable.taskAgentSessionId, taskAgentSessionId))
+    .where(eq(agentSessionInboxTable.taskTurnId, turnId))
     .limit(1);
   if (existing) return;
 
   await appendEntry(tx, {
     agentSessionId: parentAgentSessionId,
-    id: `task_result_${taskAgentSessionId}`,
+    id: `task_result_${turnId}`,
     kind: "task_result",
     parts: storable([{ type: "text" as const, text }]),
-    taskAgentSessionId,
+    taskAgentSessionId: turn.agentSessionId,
     taskOutcome: outcome,
+    taskTurnId: turnId,
+    taskRequests: turn.parentToolCallId
+      ? [
+          {
+            toolCallId: turn.parentToolCallId,
+            text: taskRequestText(turn.request),
+          },
+        ]
+      : null,
   });
   afterCommit(tx, () =>
     inboxChanged({ agentSessionId: parentAgentSessionId, workspaceId }),
@@ -740,24 +774,30 @@ export const giveBackInboxEntry = async ({
 export const takeInboxEntries = async ({
   agentSessionId,
   claimToken,
-  delegatedSessionIds,
+  delegatedCalls,
 }: {
   agentSessionId: string;
   claimToken: string;
-  delegatedSessionIds: readonly string[];
+  delegatedCalls: readonly (readonly [string, string])[];
 }): Promise<InboxRow[]> => {
+  const readable = (await waitingInboxRows(db, agentSessionId)).filter(
+    (row) => row.kind === "user" || taskResultIsOnPath(row, delegatedCalls),
+  );
+  if (readable.length === 0) return [];
   const taken = await db
     .update(agentSessionInboxTable)
     .set({ takenBy: claimToken, updatedAt: new Date() })
     .where(
       and(
         eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        inArray(
+          agentSessionInboxTable.id,
+          readable.map(({ id }) => id),
+        ),
         eq(agentSessionInboxTable.state, "waiting"),
         or(
           eq(agentSessionInboxTable.delivery, "steer"),
-          inArray(agentSessionInboxTable.taskAgentSessionId, [
-            ...delegatedSessionIds,
-          ]),
+          eq(agentSessionInboxTable.kind, "task_result"),
         ),
         or(
           isNull(agentSessionInboxTable.takenBy),

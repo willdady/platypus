@@ -1,4 +1,9 @@
-import { taskResultOutcomeSchema } from "@platypus/schemas";
+import {
+  delegatedCallsOf,
+  taskResultIsOnPath,
+  taskResultOutcomeSchema,
+  type TaskRequest,
+} from "@platypus/schemas";
 import { env } from "../env.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { isSteeringMessagePart } from "./steering-message-parts.ts";
@@ -8,24 +13,11 @@ export type AutomaticTurnWaitingEntry = {
   state: string;
   taskAgentSessionId: string | null;
   taskOutcome: string | null;
+  taskRequests: TaskRequest[] | null;
   createdAt: Date;
 };
 
 export type AutomaticRepliesPaused = "limit" | "stopped" | null;
-
-export const delegatedSessionIdsOnPath = (
-  messages: readonly PlatypusUIMessage[],
-): Set<string> => {
-  const ids = new Set<string>();
-  for (const message of messages) {
-    const mapping = message.metadata?.delegatedSessions;
-    if (!mapping) continue;
-    for (const id of Object.values(mapping)) {
-      if (typeof id === "string" && id.length > 0) ids.add(id);
-    }
-  }
-  return ids;
-};
 
 export const countAutomaticTurns = (
   messages: readonly PlatypusUIMessage[],
@@ -51,15 +43,14 @@ export const deliverableWaitingTaskResults = ({
   deliverable: AutomaticTurnWaitingEntry[];
   trigger: AutomaticTurnWaitingEntry[];
 } => {
-  const delegatedIds = delegatedSessionIdsOnPath(messages);
+  const delegatedCalls = delegatedCallsOf(messages);
   const deliverable: AutomaticTurnWaitingEntry[] = [];
   const trigger: AutomaticTurnWaitingEntry[] = [];
   for (const entry of waiting) {
     if (
       entry.kind !== "task_result" ||
       entry.state !== "waiting" ||
-      entry.taskAgentSessionId === null ||
-      !delegatedIds.has(entry.taskAgentSessionId)
+      !taskResultIsOnPath(entry, delegatedCalls)
     ) {
       continue;
     }

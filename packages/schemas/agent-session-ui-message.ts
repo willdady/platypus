@@ -289,6 +289,10 @@ export type SubAgentActivity = {
    * not a failed Tool call and `text` is whatever it had written so far.
    */
   stoppedByUser?: true;
+  /** Set when the task failed, so `text` says why and holds what it had written. */
+  failed?: true;
+  /** The delegated Session, for the Agent only: the User gets a link, never the id. */
+  agentSessionId?: string;
 };
 
 export const isStoppedByUser = (
@@ -298,6 +302,36 @@ export const isStoppedByUser = (
   value !== null &&
   "stoppedByUser" in value &&
   (value as { stoppedByUser?: unknown }).stoppedByUser === true;
+
+/** Each delegation on these messages, as its Tool call and the Session it asked. */
+export const delegatedCallsOf = (
+  messages: readonly Pick<PlatypusUIMessage, "metadata">[],
+): [toolCallId: string, agentSessionId: string][] =>
+  messages.flatMap(({ metadata }) =>
+    Object.entries(metadata?.delegatedSessions ?? {}),
+  );
+
+/**
+ * Whether every request a waiting result answers is on the Active path. A result
+ * saved before requests were kept only names its Session.
+ */
+export const taskResultIsOnPath = (
+  entry: {
+    taskAgentSessionId: string | null;
+    taskRequests: readonly { toolCallId: string }[] | null;
+  },
+  delegatedCalls: readonly (readonly [string, string])[],
+): boolean => {
+  const asked = delegatedCalls
+    .filter(([, sessionId]) => sessionId === entry.taskAgentSessionId)
+    .map(([toolCallId]) => toolCallId);
+  return (
+    asked.length > 0 &&
+    (entry.taskRequests ?? []).every(({ toolCallId }) =>
+      asked.includes(toolCallId),
+    )
+  );
+};
 
 /**
  * Tools whose input/output shapes are consumed by bespoke UI.

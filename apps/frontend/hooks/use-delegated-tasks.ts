@@ -15,7 +15,7 @@ import { agentSessionListEntity, type Scope } from "@/lib/api-write";
 import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-poll";
 import {
   delegatedTaskInfoById,
-  waitingTaskResultSessionIds,
+  waitingTaskResults,
   type DelegatedTaskInfo,
 } from "@/lib/delegated-tasks";
 import type { InboxEntryView } from "@/lib/agent-session-inbox";
@@ -238,8 +238,10 @@ export function useDelegatedTasks({
   );
 
   const waitingResultIdKey = useMemo(() => {
-    const ids = waitingTaskResultSessionIds(inboxEntries, messages);
-    return [...ids].sort().join("\n");
+    const ids = waitingTaskResults(inboxEntries, messages).flatMap(
+      ({ taskAgentSessionId }) => taskAgentSessionId ?? [],
+    );
+    return [...new Set(ids)].sort().join("\n");
   }, [inboxEntries, messages]);
   const waitingResultIds = useMemo(
     () => new Set(waitingResultIdKey.split("\n").filter((id) => id.length > 0)),

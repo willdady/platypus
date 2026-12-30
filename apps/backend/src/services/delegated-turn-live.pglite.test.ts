@@ -190,6 +190,7 @@ const { createDelegatedTaskTools } =
   await import("../tools/delegated-tasks.ts");
 const { SUB_AGENT_HANDOVER_INSTRUCTION } = await import("../system-prompt.ts");
 const {
+  delegatedSessionLine,
   SUB_AGENT_STEP_LIMIT_NOTE,
   SUB_AGENT_STOPPED_NOTE,
   SUB_AGENT_TRUNCATION_NOTE,
@@ -1927,13 +1928,19 @@ describe("what the delegation Tool hands back when its parent waits", () => {
     } catch (thrown) {
       error = (thrown as Error).message;
     }
-    const output = yielded.at(-1)!;
-    const told = tool.toModelOutput!({
+    // why: nothing is yielded when no Session was started
+    if (error)
+      return { yielded, error, ...recorded, output: undefined, told: "" };
+    const { agentSessionId, ...output } = yielded.at(-1)!;
+    const { value } = tool.toModelOutput!({
       toolCallId: "call-1",
       input: { subAgent: "Child", task: "Look" },
-      output,
+      output: { ...output, agentSessionId },
     }) as { value: string };
-    return { yielded, error, output, told: told.value, ...recorded };
+    const line = delegatedSessionLine((await child()).id);
+    expect(value).toContain(line);
+    const told = value.replace(line, "").replace("\n\n\n\n", "\n\n").trim();
+    return { yielded, error, output, told, ...recorded };
   };
 
   it("shows only what the task does now, then its answer", async () => {
@@ -2095,8 +2102,9 @@ describe("what the delegation Tool hands back when its parent waits", () => {
           "length",
         ),
     );
-    const { error, sessions } = await waitFor();
-    expect(error).toBe(
+    const { output, told, sessions } = await waitFor();
+    expect(output?.failed).toBe(true);
+    expect(told).toBe(
       'Sub-agent "Child" did not complete: upstream reset\n\nPartial output before the failure:\nFound the board.\n\nFound 3 cards.',
     );
     const { id, status } = await child();
@@ -2114,17 +2122,18 @@ describe("what the delegation Tool hands back when its parent waits", () => {
         "stop",
       ),
     );
-    const { error } = await waitFor(undefined, 120);
-    expect(error.length).toBeLessThanOrEqual(120);
-    expect(error).toContain("[truncated: Sub-Agent error;");
-    expect(error).not.toContain("THE_END");
+    const { told } = await waitFor(undefined, 300);
+    expect(told.length).toBeLessThanOrEqual(300);
+    expect(told).toContain("[truncated: Sub-Agent result;");
+    expect(told).not.toContain("THE_END");
   });
 
   it("fails when its Tools can't be loaded, and closes them", async () => {
     toolSet.load = () => Promise.reject(new Error("MCP handshake failed"));
     modelRuns("child-model", () => says("Never."));
-    const { error, sessions } = await waitFor();
-    expect(error).toBe(
+    const { output, told, sessions } = await waitFor();
+    expect(output?.failed).toBe(true);
+    expect(told).toBe(
       'Sub-agent "Child" did not complete: MCP handshake failed',
     );
     expect(sessions.get("call-1")).toBe((await child()).id);
@@ -2136,11 +2145,12 @@ describe("what the delegation Tool hands back when its parent waits", () => {
     vi.stubEnv("CHAT_PER_RUN_TIMEOUT_MS", "700");
     modelRuns("child-model", () => saysThenCalls("Halfway.", "w-1"));
     toolSet.work = (signal) => abortedOnly(signal);
-    const { error } = await waitFor();
-    expect(error).toMatch(
+    const { told } = await waitFor();
+    expect(told).toMatch(
       /^Sub-agent "Child" did not complete: Stopped before finishing: .*per-run timeout of 700ms/,
     );
-    expect(error).toContain("Halfway.");
+    expect(told).toContain("Halfway.");
+    expect(told).not.toContain((await child()).id);
     expect((await child()).status).toBe("failed");
   });
 
@@ -2156,9 +2166,10 @@ describe("what the delegation Tool hands back when its parent waits", () => {
       stopping.mockRestore();
       return stopped;
     };
-    const { error } = await waitFor();
-    expect(error).toContain("Stopped before finishing");
-    expect(error).not.toContain("user stopped");
+    const { told } = await waitFor();
+    expect(told).toContain("Stopped before finishing");
+    expect(told).not.toContain("user stopped");
+    expect(told).not.toContain((await child()).id);
   });
 
   it("links to the task's Session while its Tools still load", async () => {

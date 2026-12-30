@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ToolExecutionOptions } from "ai";
+import type { JSONObject } from "@ai-sdk/provider";
 import type { SubAgentActivity } from "@platypus/schemas";
 import {
   delegatingRun,
   waitingDelegation,
 } from "../runs/delegation.test-fixtures.ts";
+import type { Delegation } from "../runs/types.ts";
 import { capModelToolResults } from "../services/tool-result.ts";
 import {
   COLLIDING_SUB_AGENT_NAME_REASON,
@@ -104,10 +106,10 @@ describe("the delegation Tool's target", () => {
 
 describe("what the delegation Tool tells the parent model", () => {
   it("keeps the original error as the cause of a shortened one", async () => {
-    const { delegation } = waitingDelegation({
-      status: "failed",
-      error: new Error(`${"e".repeat(200)}ERR_END`),
-    });
+    const delegation: Delegation = {
+      waits: true,
+      start: () => Promise.reject(new Error(`${"e".repeat(200)}ERR_END`)),
+    };
     const tool = createDelegateTool(
       [RESEARCH],
       delegation,
@@ -303,6 +305,56 @@ describe("what the delegation Tool tells the parent model", () => {
     expect(value.note).toBe(SUB_AGENT_STOPPED_NOTE);
     expect(value).not.toHaveProperty("text");
   });
+
+  const replayed = async (value: Record<string, unknown>) => {
+    const [capped] = await capModelToolResults(
+      [
+        {
+          role: "tool",
+          content: [
+            {
+              type: "tool-result",
+              toolCallId: "tc-replay",
+              toolName: DELEGATE_TOOL_NAME,
+              output: { type: "json", value: value as JSONObject },
+            },
+          ],
+        },
+      ],
+      500,
+    );
+    const part = capped.role === "tool" ? capped.content[0] : undefined;
+    if (part?.type !== "tool-result" || part.output.type !== "json")
+      throw new Error("expected json tool result");
+    return part.output.value;
+  };
+
+  const LONG = `${"x".repeat(1_000)}TAIL`;
+
+  it.each([
+    { started: true },
+    { text: LONG },
+    { text: LONG, failed: true },
+    { text: LONG, stoppedByUser: true },
+    { text: LONG, stoppedAtStepLimit: true },
+  ])(
+    "gives the Session id at once and on later Turns, however short the text is cut: %#",
+    async (end) => {
+      const output = {
+        entries: [],
+        agentSessionId: "session-of-task",
+        ...end,
+      } as SubAgentActivity;
+      const now = modelText(toolFor(500), output);
+      expect(now).toContain("session-of-task");
+      expect(now.length).toBeLessThanOrEqual(500);
+
+      const later = await replayed(output);
+      expect(later).toMatchObject({ agentSessionId: "session-of-task" });
+      expect(JSON.stringify(now) + JSON.stringify(later)).not.toContain("TAIL");
+      if ("failed" in end) expect(later).toMatchObject({ failed: true });
+    },
+  );
 
   it("keeps the note in a replayed stopped result whose text escapes heavily", async () => {
     const [capped] = await capModelToolResults(

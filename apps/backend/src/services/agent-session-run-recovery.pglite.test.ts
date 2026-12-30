@@ -96,6 +96,9 @@ beforeEach(async () => {
        "run_claim", "run_heartbeat_at")
       VALUES ('task-a', 'ws-a', 'agent-a', 'running', 'parent-a',
               'dead-a', now() - interval '10 minutes');
+    INSERT INTO "agent_session_turn"
+      ("id", "agent_session_id", "requested_by", "parent_agent_session_id", "causing_agent_ids", "status", "started_at")
+      VALUES ('dead-a', 'task-a', 'agent', 'parent-a', '[]', 'running', now());
 
     INSERT INTO "agent_session"
       ("id", "workspace_id", "agent_id", "status", "a2a_endpoint_id",

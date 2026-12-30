@@ -554,6 +554,22 @@ describe("SubAgentTool stopped task", () => {
     expect(screen.getByText(SUB_AGENT_STOPPED_NOTICE)).toBeInTheDocument();
   });
 
+  it("shows a failed task's reason as its error, without the Session id", () => {
+    renderExpanded(
+      stoppedPart({
+        entries: [],
+        agentSessionId: "session-of-task",
+        text: "It broke",
+        failed: true,
+      }),
+    );
+
+    expect(screen.getAllByText("Error")).not.toHaveLength(0);
+    expect(screen.getByText(/It broke/)).toBeInTheDocument();
+    expect(screen.queryByText("Response")).not.toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain("session-of-task");
+  });
+
   it("shows only the stopped line when nothing was written", () => {
     renderExpanded(stoppedPart({ entries: [], stoppedByUser: true }));
 

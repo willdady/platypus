@@ -10,6 +10,8 @@ import {
   isClearableToolName,
   type ClearingPolicy,
 } from "./tool-result-clearing.ts";
+import { delegatedSessionLine } from "../services/task-result.ts";
+import { DELEGATE_TOOL_NAME } from "../tools/turn-tool-names.ts";
 
 const toolResultMessage = (
   toolName: string,
@@ -147,6 +149,37 @@ describe("clearStaleToolResults", () => {
     );
 
     expect(clearStaleToolResults(messages, POLICY)).toBe(messages);
+  });
+
+  it("keeps the Session id of a cleared delegation, from this Turn or a stored one", () => {
+    const line = delegatedSessionLine("s-new");
+    const cleared = `${CLEARED_TOOL_RESULT_MARKER}\n\n${line}`;
+    const stored = toolResultMessage(DELEGATE_TOOL_NAME, "stored", "");
+    if (stored.role !== "tool" || stored.content[0].type !== "tool-result")
+      throw new Error("expected a tool result");
+    stored.content[0].output = {
+      type: "json",
+      value: { entries: [], text: "Old answer", agentSessionId: "s-new" },
+    };
+    const once = clearStaleToolResults(
+      [
+        toolResultMessage(
+          DELEGATE_TOOL_NAME,
+          "live",
+          `[Session id: made up.]\n\n${line}`,
+        ),
+        stored,
+        ...results(2),
+      ],
+      SUMMARY_POLICY,
+    );
+    expect(outputs(once).map(({ output }) => output)).toEqual([
+      { type: "text", value: cleared },
+      { type: "text", value: cleared },
+      { type: "text", value: CLEARED_TOOL_RESULT_MARKER },
+      { type: "text", value: CLEARED_TOOL_RESULT_MARKER },
+    ]);
+    expect(clearStaleToolResults(once, SUMMARY_POLICY)).toBe(once);
   });
 
   it("returns the same array reference while fewer than a batch are stale", () => {

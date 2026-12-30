@@ -46,41 +46,24 @@ export function delegatedTaskInfoById(
   return bySession;
 }
 
-// why: a result already saved in the Transcript no longer waits in the Inbox
-export function deliveredTaskResultSessionIds(
-  messages: readonly PlatypusUIMessage[],
-): Set<string> {
-  const delivered = new Set<string>();
-  for (const message of messages) {
-    for (const part of message.parts ?? []) {
-      if (part.type !== "data-task-result") continue;
-      const data = (part as { data?: { agentSessionId?: unknown } }).data;
-      if (typeof data?.agentSessionId === "string") {
-        delivered.add(data.agentSessionId);
-      }
-    }
-  }
-  return delivered;
-}
-
 // why: subtract saved parts so a stale Inbox read never keeps the row saying the result waits
-export function waitingTaskResultSessionIds(
+export function waitingTaskResults(
   entries: readonly InboxEntryView[],
   messages: readonly PlatypusUIMessage[],
-): Set<string> {
-  const delivered = deliveredTaskResultSessionIds(messages);
-  const waiting = new Set<string>();
-  for (const entry of entries) {
-    if (
+): InboxEntryView[] {
+  const delivered = new Set(
+    messages.flatMap((message) =>
+      (message.parts ?? []).flatMap((part) =>
+        part.type === "data-task-result" ? [part.id] : [],
+      ),
+    ),
+  );
+  return entries.filter(
+    (entry) =>
       entry.kind === "task_result" &&
       entry.state === "waiting" &&
-      entry.taskAgentSessionId &&
-      !delivered.has(entry.taskAgentSessionId)
-    ) {
-      waiting.add(entry.taskAgentSessionId);
-    }
-  }
-  return waiting;
+      !delivered.has(entry.id),
+  );
 }
 
 export const TASK_RESULT_OUTCOME_LABEL: Record<TaskResultOutcome, string> = {

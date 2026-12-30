@@ -102,6 +102,9 @@ beforeEach(async () => {
              ('task', 'task-reply', 'task-user', 'assistant',
               '[{"type":"text","text":"partial before crash"}]'::jsonb);
     UPDATE "agent_session" SET "active_leaf_id" = 'task-reply' WHERE "id" = 'task';
+    INSERT INTO "agent_session_turn"
+      ("id", "agent_session_id", "message_id", "requested_by", "parent_agent_session_id", "parent_tool_call_id", "causing_agent_ids", "status", "started_at")
+      VALUES ('dead-claim', 'task', 'task-user', 'agent', 'parent', 'call-1', '[]', 'running', now());
   `);
   mockSession({
     id: OWNER,
@@ -224,6 +227,85 @@ describe("Task recovery races", () => {
         stats: {},
       });
     }
+  });
+
+  it("ends one Turn while the next asks for the same Session, without deadlocking or losing its result", async () => {
+    const request = (id: string) => ({
+      id,
+      role: "user" as const,
+      parts: [{ type: "text" as const, text: id }],
+    });
+    const turn = (id: string, isNew: boolean) =>
+      new AgentSessionSink({
+        orgId: ORG,
+        workspaceId: WORKSPACE,
+        ownerId: OWNER,
+        message: request(id),
+        parentId: null,
+        agentId: "child-agent",
+        turnOrigin: { messageId: id, parentToolCallId: `call-${id}` },
+        ...(isNew
+          ? {
+              newAgentSession: {
+                agentId: "child-agent",
+                parentAgentSessionId: "parent",
+              },
+            }
+          : {}),
+      });
+    const first = turn("first", true);
+    await first.onStart({ runId: "task-two", messages: [request("first")] });
+    const second = turn("second", false);
+
+    await holder.query("BEGIN");
+    await holder.query(
+      `SELECT "id" FROM "agent_session" WHERE "id" = 'parent' FOR UPDATE`,
+    );
+    let races: Promise<unknown> | undefined;
+    try {
+      const claim = second
+        .onStart({ runId: "task-two", messages: [request("second")] })
+        .then(
+          () => "started",
+          (error: Error) => error.message,
+        );
+      await waitForLockWaiters(1);
+      const end = first.onFinish({
+        runId: "task-two",
+        status: "succeeded",
+        messages: [request("first")],
+        stats: {},
+      });
+      races = Promise.all([claim, end]);
+      await waitForLockWaiters(2);
+    } finally {
+      await holder.query("COMMIT");
+    }
+    const [claimed] = (await maybeAwait(races)) as [string, void];
+    if (claimed === "started") {
+      await second.onFinish({
+        runId: "task-two",
+        status: "succeeded",
+        messages: [request("second")],
+        stats: {},
+      });
+    } else {
+      const { AGENT_SESSION_BUSY_MESSAGE } =
+        await import("./agent-session-messages.ts");
+      expect(claimed).toBe(AGENT_SESSION_BUSY_MESSAGE);
+    }
+
+    const { rows } = await watcher.query<{ asked: string }>(
+      `SELECT "task_requests"->0->>'text' AS asked FROM "agent_session_inbox"
+       WHERE "task_agent_session_id" = 'task-two' ORDER BY "position"`,
+    );
+    expect(rows.map(({ asked }) => asked)).toEqual(
+      claimed === "started" ? ["first", "second"] : ["first"],
+    );
+    const ended = await watcher.query<{ status: string }>(
+      `SELECT "status" FROM "agent_session_turn" WHERE "agent_session_id" = 'task-two'`,
+    );
+    expect(ended.rows.every(({ status }) => status === "succeeded")).toBe(true);
   });
 
   it("runs a recovery sweep racing a delete of the parent Session without deadlocking", async () => {
