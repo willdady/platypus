@@ -936,6 +936,24 @@ describe("createAgentSessionTools", () => {
       ]);
     });
 
+    it("fails the read when storage fails, instead of reporting an unknown size", async () => {
+      mockStorageGetStream.mockRejectedValueOnce(new Error("S3 down"));
+      seedAgentSession({}, [
+        messageRow("chat-1", "u1", null, "user", 1, [
+          {
+            type: "file",
+            mediaType: "image/png",
+            filename: "shot.png",
+            url: "storage://org-1/ws-1/chat-1/u1/0-aaaaaaaa.png",
+          },
+        ]),
+      ]);
+
+      await expect(
+        callTool(createTools().readTranscript, { agentSessionId: "chat-1" }),
+      ).rejects.toThrow(/File storage failed while sizing/);
+    });
+
     it("rejects a cursor issued before the upgrade with Invalid cursor", async () => {
       seedAgentSession({}, [messageRow("chat-1", "u1", null, "user", 1)]);
 

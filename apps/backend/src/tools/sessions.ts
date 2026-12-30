@@ -238,14 +238,18 @@ const fileSize = async (
   if (!key || !isValidStorageKey(key) || !key.startsWith(agentSessionPrefix)) {
     return null;
   }
-  try {
-    const stored = await getStorage().getStream(key);
-    if (!stored) return null;
-    stored.stream.destroy();
-    return stored.contentLength;
-  } catch {
-    return null;
-  }
+  // why: a missing file is null; a storage failure must not read as "size unknown"
+  const stored = await getStorage()
+    .getStream(key)
+    .catch((cause: unknown) => {
+      throw new Error(
+        `File storage failed while sizing "${key}"; check the storage backend, then read the transcript again.`,
+        { cause },
+      );
+    });
+  if (!stored) return null;
+  stored.stream.destroy();
+  return stored.contentLength;
 };
 
 const toolNameOf = (type: string, part: Record<string, unknown>): string =>
