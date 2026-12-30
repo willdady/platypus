@@ -70,7 +70,7 @@ An optional second Provider and model on an **Agent**, which may name one of tha
 _Avoid_: backup model, secondary model, failover model.
 
 **Pinned Agent**:
-An **Agent** the **Workspace Owner** has pinned in one Workspace, listed in its own group above the rest wherever that Workspace lists its Agents. A pin belongs to the Workspace, not to a User: only the Owner can set or clear it, everyone with access sees it, and a Shared Agent pinned in one Workspace is not pinned in another. Detaching a Shared Agent clears its pin there. Display only; it changes nothing about how the Agent runs.
+An **Agent** the **Workspace Owner** has pinned in one Workspace, listed before the rest wherever that Workspace lists its Agents: marked with a pin icon in the one list on the Workspace home and in the sidebar, and under its own heading in the command menu. A pin belongs to the Workspace, not to a User: only the Owner can set or clear it, everyone with access sees it, and a Shared Agent pinned in one Workspace is not pinned in another. Detaching a Shared Agent clears its pin there. Display only; it changes nothing about how the Agent runs.
 _Avoid_: favourite Agent, starred Agent (a pin is not per-User).
 
 **Hidden Agent**:

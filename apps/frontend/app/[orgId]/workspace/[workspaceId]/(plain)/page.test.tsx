@@ -96,7 +96,7 @@ describe("Workspace home", () => {
     expect(mutate).toHaveBeenCalled();
   });
 
-  it("shows pinned agents in their own group above the rest", async () => {
+  it("lists pinned agents first in the one list, each marked with a pin", async () => {
     const agent = (id: string, name: string, isPinned: boolean) => ({
       id,
       name,
@@ -114,15 +114,17 @@ describe("Workspace home", () => {
     });
     await renderList(<Workspace />);
 
-    const pinned = screen.getByRole("list", { name: "Pinned agents" });
-    const rest = screen.getByRole("list", { name: "Agents" });
-    expect(within(pinned).getByText("Writer")).toBeInTheDocument();
-    expect(within(pinned).queryByText("Triage")).not.toBeInTheDocument();
-    expect(within(rest).getByText("Triage")).toBeInTheDocument();
-    expect(within(rest).queryByText("Writer")).not.toBeInTheDocument();
+    const rows = within(
+      screen.getByRole("list", { name: "Agents" }),
+    ).getAllByRole("listitem");
+    expect(within(rows[0]).getByText("Writer")).toBeInTheDocument();
     expect(
-      pinned.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      within(rows[0]).getByRole("img", { name: "Pinned" }),
+    ).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Triage")).toBeInTheDocument();
+    expect(
+      within(rows[1]).queryByRole("img", { name: "Pinned" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps a hidden agent on the Workspace home", async () => {

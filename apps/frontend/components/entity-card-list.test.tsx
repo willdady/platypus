@@ -484,41 +484,4 @@ describe("EntityCardList slots", () => {
     expect(renderedCard()).toHaveClass("border-warning");
     expect(screen.getByText("Extra")).toBeInTheDocument();
   });
-
-  it("draws a group with its heading and rule above the main grid", () => {
-    renderCards({
-      groups: [
-        {
-          heading: "Pinned",
-          items: [{ id: "i2", name: "Beta", description: "" }],
-          "aria-label": "Pinned widgets",
-          separated: true,
-        },
-      ],
-    });
-
-    expect(screen.getByRole("heading", { name: "Pinned" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("list", { name: "Pinned widgets" }),
-    ).toHaveTextContent("Beta");
-    expect(screen.getByRole("separator")).toBeInTheDocument();
-  });
-
-  it("draws a group without the empty state when the main grid is empty", () => {
-    renderCards({
-      items: [],
-      groups: [
-        {
-          heading: "Pinned",
-          items: [{ id: "i2", name: "Beta", description: "" }],
-          "aria-label": "Pinned widgets",
-        },
-      ],
-    });
-
-    expect(screen.queryByText("Nothing here")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("list", { name: "Pinned widgets" }),
-    ).toHaveTextContent("Beta");
-  });
 });

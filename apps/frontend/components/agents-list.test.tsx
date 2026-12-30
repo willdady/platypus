@@ -422,6 +422,11 @@ describe("AgentsList pinning", () => {
     within(screen.getByRole("list", { name: list }))
       .getAllByRole("listitem")
       .map((item) => within(item).getAllByText(/./)[0].textContent);
+  const pinnedNames = () =>
+    within(screen.getByRole("list", { name: "Agents" }))
+      .getAllByRole("listitem")
+      .filter((item) => within(item).queryByRole("img", { name: "Pinned" }))
+      .map((item) => within(item).getAllByText(/./)[0].textContent);
 
   beforeEach(() => {
     authState.ownsWorkspace = true;
@@ -431,7 +436,7 @@ describe("AgentsList pinning", () => {
     delete authState.ownsWorkspace;
   });
 
-  it("groups pinned agents above the rest, each sorted by name", async () => {
+  it("lists pinned agents first in the one list, each marked with a pin, both parts sorted by name", async () => {
     await renderAgents([
       agent("a1", "Zed", true),
       agent("a2", "Mia"),
@@ -439,20 +444,19 @@ describe("AgentsList pinning", () => {
       agent("a4", "Bob"),
     ]);
 
-    expect(screen.getByRole("heading", { name: "Pinned" })).toBeInTheDocument();
-    expect(namesIn("Pinned agents")).toEqual(["Abe", "Zed"]);
-    expect(namesIn("Agents")).toEqual(["Bob", "Mia"]);
-    expect(screen.getByRole("separator")).toBeInTheDocument();
-  });
-
-  it("shows no Pinned group when nothing is pinned", async () => {
-    await renderAgents([agent("a2", "Mia"), agent("a4", "Bob")]);
-
+    expect(namesIn("Agents")).toEqual(["Abe", "Zed", "Bob", "Mia"]);
+    expect(pinnedNames()).toEqual(["Abe", "Zed"]);
     expect(
       screen.queryByRole("heading", { name: "Pinned" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+
+  it("marks no agent when nothing is pinned", async () => {
+    await renderAgents([agent("a2", "Mia"), agent("a4", "Bob")]);
+
     expect(namesIn("Agents")).toEqual(["Bob", "Mia"]);
+    expect(pinnedNames()).toEqual([]);
   });
 
   it.each([
@@ -488,7 +492,7 @@ describe("AgentsList pinning", () => {
 
     await renderAgents([workspaceAgent], "Pin");
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    expect(namesIn("Pinned agents")).toEqual([workspaceAgent.name]);
+    expect(pinnedNames()).toEqual([workspaceAgent.name]);
 
     await openDropdownMenu();
     const pending = screen.getByRole("menuitem", { name: /Unpin/ });
@@ -508,9 +512,7 @@ describe("AgentsList pinning", () => {
     await waitFor(() =>
       expect(toastError).toHaveBeenCalledWith("Agent not found"),
     );
-    expect(
-      screen.queryByRole("list", { name: "Pinned agents" }),
-    ).not.toBeInTheDocument();
+    expect(pinnedNames()).toEqual([]);
   });
 
   it("offers a non-owner no Pin or Unpin", async () => {
@@ -526,7 +528,7 @@ describe("AgentsList pinning", () => {
       expect(screen.queryByText(/^(Un)?pin$/)).not.toBeInTheDocument();
       fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     }
-    expect(namesIn("Pinned agents")).toEqual(["Mia"]);
+    expect(pinnedNames()).toEqual(["Mia"]);
   });
 });
 
@@ -938,33 +940,41 @@ describe("AgentsList paging", () => {
     within(screen.getByRole("list", { name: list }))
       .getAllByRole("listitem")
       .map((item) => within(item).getAllByText(/./)[0].textContent);
+  const pinnedNames = () =>
+    within(screen.getByRole("list", { name: "Agents" }))
+      .getAllByRole("listitem")
+      .filter((item) => within(item).queryByRole("img", { name: "Pinned" }))
+      .map((item) => within(item).getAllByText(/./)[0].textContent);
   const pages = () =>
     screen.queryByRole("navigation", { name: "Agents pages" });
 
-  it("draws Pinned in full and pages only the unpinned agents", async () => {
+  it("pages pinned agents with the rest, pinned ones first", async () => {
     await renderAgents([
-      ...[1, 2, 3].map((n) => agent(n, true)),
-      ...Array.from({ length: 10 }, (_, i) => agent(i + 4)),
+      ...Array.from({ length: 10 }, (_, i) => agent(i + 1)),
+      ...[11, 12, 13].map((n) => agent(n, true)),
     ]);
 
-    expect(namesIn("Pinned agents")).toHaveLength(3);
     expect(namesIn("Agents")).toHaveLength(8);
+    expect(namesIn("Agents").slice(0, 4)).toEqual([
+      "agent-11",
+      "agent-12",
+      "agent-13",
+      "agent-01",
+    ]);
+    expect(pinnedNames()).toHaveLength(3);
     expect(pages()).toHaveTextContent("Page 1 of 2");
 
     await setupUser().click(screen.getByRole("button", { name: "Next page" }));
 
     expect(window.location.search).toBe("?agentsPage=2");
-    expect(namesIn("Pinned agents")).toHaveLength(3);
-    expect(namesIn("Agents")).toEqual(["agent-12", "agent-13"]);
-  });
-
-  it("draws no page controls when every agent is pinned", async () => {
-    await renderAgents(
-      Array.from({ length: 10 }, (_, i) => agent(i + 1, true)),
-    );
-
-    expect(namesIn("Pinned agents")).toHaveLength(10);
-    expect(pages()).not.toBeInTheDocument();
+    expect(namesIn("Agents")).toEqual([
+      "agent-06",
+      "agent-07",
+      "agent-08",
+      "agent-09",
+      "agent-10",
+    ]);
+    expect(pinnedNames()).toEqual([]);
   });
 
   it("draws no page controls for eight agents", async () => {

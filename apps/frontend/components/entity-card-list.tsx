@@ -150,14 +150,6 @@ function EntityCardGrid<T extends EntityCard>({
   );
 }
 
-export type EntityCardGroup<T extends EntityCard> = {
-  heading?: ReactNode;
-  items: readonly T[];
-  ghosts?: Pick<Page<unknown>, "ghosts" | "rowGhosts">;
-  "aria-label"?: string;
-  separated?: boolean;
-};
-
 export function EntityCardList<T extends EntityCard>({
   items,
   isLoading,
@@ -168,7 +160,6 @@ export function EntityCardList<T extends EntityCard>({
   empty,
   descriptionLines = 2,
   ghosts = NO_GHOSTS,
-  groups,
   "aria-label": label,
   onRetry,
   ...slots
@@ -182,7 +173,6 @@ export function EntityCardList<T extends EntityCard>({
   skeleton: ReactNode;
   empty: ReactNode;
   descriptionLines?: keyof typeof DESCRIPTION_LINES;
-  groups?: readonly EntityCardGroup<T>[];
   "aria-label"?: string;
   onRetry?: () => void;
 }) {
@@ -196,40 +186,17 @@ export function EntityCardList<T extends EntityCard>({
     return <ListError error={error} subject={subject} onRetry={onRetry} />;
   }
 
-  const shownGroups = groups?.filter((group) => group.items.length) ?? [];
-
-  if (!items.length && !shownGroups.length) {
+  if (!items.length) {
     return empty;
   }
 
   return (
-    <>
-      {shownGroups.map((group, i) => (
-        <div key={i} className="mb-2 flex flex-col gap-2">
-          {group.heading && (
-            <h3 className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
-              {group.heading}
-            </h3>
-          )}
-          <EntityCardGrid
-            {...slots}
-            items={group.items}
-            ghosts={group.ghosts}
-            descriptionLines={descriptionLines}
-            aria-label={group["aria-label"]}
-          />
-          {group.separated && <hr className="mt-4" />}
-        </div>
-      ))}
-      {items.length > 0 && (
-        <EntityCardGrid
-          {...slots}
-          items={items}
-          ghosts={ghosts}
-          descriptionLines={descriptionLines}
-          aria-label={label}
-        />
-      )}
-    </>
+    <EntityCardGrid
+      {...slots}
+      items={items}
+      ghosts={ghosts}
+      descriptionLines={descriptionLines}
+      aria-label={label}
+    />
   );
 }
