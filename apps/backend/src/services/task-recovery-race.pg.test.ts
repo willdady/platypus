@@ -295,8 +295,9 @@ describe("Task recovery races", () => {
         stats: {},
       });
     } else {
-      const { CONTINUE_REFUSALS } = await import("./continue-delegated.ts");
-      expect(claimed).toBe(CONTINUE_REFUSALS.busy);
+      const { AGENT_SESSION_BUSY_MESSAGE } =
+        await import("./agent-session-messages.ts");
+      expect(claimed).toBe(AGENT_SESSION_BUSY_MESSAGE);
     }
 
     const { rows } = await watcher.query<{ asked: string }>(

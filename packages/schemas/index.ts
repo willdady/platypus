@@ -365,12 +365,18 @@ export type AgentSessionDelegatedBy = z.infer<
   typeof agentSessionDelegatedBySchema
 >;
 
-// One request a parent made to a delegated Session, by the Turn it became.
+// One request a parent made to a delegated Session, by the Turn that answers it.
 export const delegatedRequestSchema = z.object({
-  turnId: z.string(),
+  // The message that asked.
+  messageId: z.string().nullable(),
+  // Null while it waits, and when it was stopped before a Turn could take it.
+  turnId: z.string().nullable(),
   toolCallId: z.string().nullable(),
-  status: agentSessionStatusSchema,
-  // The start of what was asked; set only while it runs.
+  // Its Turn's, until or unless no Turn reads it.
+  status: z.enum([...agentSessionStatusSchema.options, "waiting", "not_done"]),
+  // Set when it was added to a Turn another request opened.
+  joined: z.literal(true).optional(),
+  // The start of what was asked; set only while it waits or runs.
   task: z.string().optional(),
 });
 export type DelegatedRequest = z.infer<typeof delegatedRequestSchema>;
@@ -570,6 +576,8 @@ export const taskRequestSchema = z.object({
   toolCallId: z.string().min(1),
   // The start of what it asked, so the Agent can tell its requests apart.
   text: z.string(),
+  // Set when nothing read this request before the task was stopped or refused.
+  notDone: z.literal(true).optional(),
 });
 export type TaskRequest = z.infer<typeof taskRequestSchema>;
 

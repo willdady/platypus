@@ -1,8 +1,11 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, exists, inArray, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { AgentSessionStatus } from "@platypus/schemas";
 import type { db, Tx } from "../index.ts";
-import { agentSession as agentSessionTable } from "../db/schema.ts";
+import {
+  agentSession as agentSessionTable,
+  agentSessionInbox as agentSessionInboxTable,
+} from "../db/schema.ts";
 import {
   agentSessionRunIsLive,
   liveAgentSessionRun,
@@ -21,7 +24,8 @@ export const delegatedAgentSessionIds = async (
   return rows.map(({ id }) => id);
 };
 
-export const liveDelegatedAgentSessionIds = async (
+// why: one between two Turns has a request waiting to start the next, so stopping only the live ones would let it go on
+export const unfinishedDelegatedAgentSessionIds = async (
   database: typeof db | Tx,
   parentAgentSessionId: string,
   workspaceId: string,
@@ -34,7 +38,23 @@ export const liveDelegatedAgentSessionIds = async (
       and(
         eq(agentSessionTable.parentAgentSessionId, parentAgentSessionId),
         eq(agentSessionTable.workspaceId, workspaceId),
-        liveAgentSessionRun(now),
+        or(
+          liveAgentSessionRun(now),
+          exists(
+            database
+              .select({ id: agentSessionInboxTable.id })
+              .from(agentSessionInboxTable)
+              .where(
+                and(
+                  eq(
+                    agentSessionInboxTable.agentSessionId,
+                    agentSessionTable.id,
+                  ),
+                  eq(agentSessionInboxTable.state, "waiting"),
+                ),
+              ),
+          ),
+        ),
       ),
     );
   return rows.map(({ id }) => id);

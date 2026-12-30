@@ -20,13 +20,19 @@ import { errorMessage } from "../utils/error-message.ts";
 import { runEventScopeOf } from "../runs/run-events.ts";
 import { TimeoutError } from "../runs/run-registry.ts";
 import { describeSdkError } from "../runs/stream-error.ts";
-import type { Delegation, ParentRunContext } from "../runs/types.ts";
+import type {
+  DelegatedTurn,
+  Delegation,
+  ParentRunContext,
+} from "../runs/types.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import { DELEGATE_TOOL_NAME } from "./turn-tool-names.ts";
 import {
   delegatedSessionLine,
   describeTaskEnd,
+  joinedRequestNote,
   replyEnding,
+  SUB_AGENT_ADDED_NOTE,
   SUB_AGENT_STARTED_NOTE,
   SUB_AGENT_STEP_LIMIT_NOTE,
   SUB_AGENT_STOPPED_NOTE,
@@ -105,6 +111,10 @@ type DelegatingRun = Pick<
   "setDelegateUsage" | "setDelegatedSession"
 >;
 
+const rethrowDescribed = (error: unknown): never => {
+  throw new Error(describeSdkError(error), { cause: error });
+};
+
 const delegateTask = async function* (
   { id, name }: SubAgentTarget,
   { task, continues }: { task: string; continues?: string },
@@ -121,7 +131,7 @@ const delegateTask = async function* (
   // why: not the Session, which can do several tasks for one parent run
   const usageKey = randomUUID();
 
-  const turn = await delegation
+  const started = await delegation
     .start({
       agentId: id,
       text: task,
@@ -145,10 +155,24 @@ const delegateTask = async function* (
           }
         : {}),
     })
-    .catch((error: unknown) => {
-      throw new Error(describeSdkError(error), { cause: error });
-    });
-  run.setDelegatedSession(toolCallId, turn.agentSessionId);
+    .catch(rethrowDescribed);
+  const { agentSessionId } = started;
+  run.setDelegatedSession(toolCallId, agentSessionId);
+  if (!delegation.waits && "requestId" in started) {
+    const { requestId } = started;
+    yield { entries: [], started: true, agentSessionId, requestId };
+    return;
+  }
+  let turn: DelegatedTurn;
+  if ("requestId" in started) {
+    yield { entries: [], requestId: started.requestId };
+    const settled = await started.settled().catch(rethrowDescribed);
+    if (!("turnId" in settled)) {
+      yield { entries: [], agentSessionId, ...settled };
+      return;
+    }
+    turn = settled;
+  } else turn = started;
   if (!delegation.waits) {
     yield {
       entries: [],
@@ -257,11 +281,14 @@ registerToolResultReshaper(DELEGATE_TOOL_NAME, ({ value, capDefault }) => {
       ? { agentSessionId: value.agentSessionId }
       : {};
   if ("started" in value && value.started === true) {
+    const added = "requestId" in value ? { addedToRunningTask: true } : {};
     return capDefault(
-      { entries: [], started: true, ...session },
+      { entries: [], started: true, ...session, ...added },
       { preserve: session },
     );
   }
+  const joined = joinedRequestNote(value as Partial<SubAgentActivity>);
+  if (joined) return capDefault({ text: joined, ...session });
   const stoppedByUser = isStoppedByUser(value);
   const limits = {
     ...session,
@@ -315,7 +342,7 @@ export const createDelegateTool = (
         .string()
         .optional()
         .describe(
-          "Leave out to start a new Session. To follow up on or correct work this sub-agent finished for you in this conversation, the Session id you were given with it.",
+          "Leave out to start a new Session. To follow up on or correct work you gave this sub-agent in this conversation, finished or still running, the Session id you were given with it.",
         ),
     }),
     execute: async function* (
@@ -373,8 +400,12 @@ export const createDelegateTool = (
       const stoppedByUser = isStoppedByUser(output);
       const value =
         output?.started === true
-          ? SUB_AGENT_STARTED_NOTE
-          : (output?.text ?? (stoppedByUser ? "" : "Task completed."));
+          ? output.requestId
+            ? SUB_AGENT_ADDED_NOTE
+            : SUB_AGENT_STARTED_NOTE
+          : (joinedRequestNote(output ?? {}) ??
+            output?.text ??
+            (stoppedByUser ? "" : "Task completed."));
       const endNote = stoppedByUser
         ? SUB_AGENT_STOPPED_NOTE
         : output?.truncatedByTokenLimit

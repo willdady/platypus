@@ -37,6 +37,11 @@ import {
   STEP_LIMIT_NOTICE,
   isGenericToolPart,
 } from "./agent-session-message";
+import {
+  SUB_AGENT_JOINED_NOTICE,
+  SUB_AGENT_NOT_DONE_NOTICE,
+  SUB_AGENT_WAITING_REQUEST_NOTICE,
+} from "./sub-agent-tool";
 import type { Serialized } from "@/lib/api-write";
 
 function makeAgent(overrides: Partial<Serialized<Agent>>): Serialized<Agent> {
@@ -2391,6 +2396,25 @@ describe("AgentSessionMessage steering messages", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("says which Agent sent a message a delegated Session's reply read", () => {
+    renderMessage(
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [steering("entry-1", [{ type: "text", text: "Melbourne" }])],
+      } as unknown as PlatypusUIMessage,
+      { requestedBy: "Planner" },
+    );
+    expect(
+      within(
+        screen.getByRole("group", { name: "Message from Planner" }),
+      ).getByText("From Planner"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Your message" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("ends a tool group at a steering message", () => {
     renderMessage({
       id: "a1",
@@ -2614,7 +2638,7 @@ describe("AgentSessionMessage task results", () => {
         } as unknown as PlatypusUIMessage,
         {
           delegatedSessions: new Map([
-            ["child-1", { status: requests.at(-1)?.status, requests }],
+            ["child-1", { status: "running" as const, requests }],
           ]),
           waitingResultIds: new Set(waiting),
           artifactScope: { orgId: "org1", workspaceId: "ws1" },
@@ -2622,6 +2646,7 @@ describe("AgentSessionMessage task results", () => {
       );
 
     const first: DelegatedRequest = {
+      messageId: "m1",
       turnId: "t1",
       toolCallId: "one",
       status: "failed",
@@ -2630,7 +2655,15 @@ describe("AgentSessionMessage task results", () => {
     it("each show their own state, link and waiting result", () => {
       show(
         [row("one", { turnId: "t1" }), row("two", { turnId: "t2" })],
-        [first, { turnId: "t2", toolCallId: "two", status: "succeeded" }],
+        [
+          first,
+          {
+            messageId: "m2",
+            turnId: "t2",
+            toolCallId: "two",
+            status: "succeeded",
+          },
+        ],
         ["t2"],
       );
       const headers = screen.getAllByRole("button", { name: /Bot/ });
@@ -2651,11 +2684,95 @@ describe("AgentSessionMessage task results", () => {
     it("find a row saved without its Turn by its Tool call", () => {
       show(
         [row("one")],
-        [first, { turnId: "t2", toolCallId: "two", status: "running" }],
+        [
+          first,
+          {
+            messageId: "m2",
+            turnId: "t2",
+            toolCallId: "two",
+            status: "running",
+          },
+        ],
       );
       expect(screen.getByRole("button", { name: /Bot/ })).toHaveTextContent(
         "Failed",
       );
+    });
+
+    it.each([
+      [
+        "waits",
+        { turnId: null, status: "waiting" },
+        "Waiting",
+        [SUB_AGENT_WAITING_REQUEST_NOTICE],
+      ],
+      [
+        "was read into the running request",
+        { turnId: "t1", status: "running", joined: true },
+        "Added",
+        [SUB_AGENT_JOINED_NOTICE],
+      ],
+      [
+        "was covered by a finished request",
+        { turnId: "t1", status: "succeeded", joined: true },
+        "Finished",
+        [SUB_AGENT_JOINED_NOTICE],
+      ],
+      [
+        "was read too late and has its own Turn",
+        { turnId: "t2", status: "running" },
+        "Running",
+        [],
+      ],
+      [
+        "was not read before Stop",
+        { turnId: "t1", status: "not_done" },
+        "Not done",
+        [SUB_AGENT_NOT_DONE_NOTICE],
+      ],
+    ] as const)(
+      "show a request sent during the work as its own: it %s",
+      (_what, request, label, notice) => {
+        show(
+          [row("one", { turnId: "t1" }), row("two", { requestId: "m2" })],
+          [
+            { ...first, status: "running" },
+            { messageId: "m2", toolCallId: "two", ...request },
+          ],
+        );
+        const [one, two] = screen.getAllByRole("button", { name: /Bot/ });
+        expect(one).toHaveTextContent("Running");
+        expect(two).toHaveTextContent(label);
+        fireEvent.click(two);
+        expect(
+          screen
+            .queryAllByText(/covers both|not done|before its next step/)
+            .map((element) => element.textContent),
+        ).toEqual(notice);
+      },
+    );
+
+    it("mark only the rows a result with no Turn names as waiting for the Agent", () => {
+      show(
+        [row("one", { turnId: "t1" }), row("two", { requestId: "m2" })],
+        [
+          { ...first, status: "succeeded" },
+          {
+            messageId: "m2",
+            turnId: null,
+            toolCallId: "two",
+            status: "not_done",
+          },
+        ],
+        ["child-1\ntwo"],
+      );
+      const headers = screen.getAllByRole("button", { name: /Bot/ });
+      fireEvent.click(headers[0]);
+      expect(
+        screen.queryByText(/will get this result/),
+      ).not.toBeInTheDocument();
+      fireEvent.click(headers[1]);
+      expect(screen.getByText(/will get this result/)).toBeInTheDocument();
     });
 
     it("don't lend a new row the state of the request before it", () => {

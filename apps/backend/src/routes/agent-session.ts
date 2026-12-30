@@ -56,7 +56,7 @@ import { AGENT_SESSION_TASK_RUNNING_MESSAGE } from "../services/agent-session-me
 import {
   anyAgentSessionRunIsLive,
   delegatedAgentSessionIds,
-  liveDelegatedAgentSessionIds,
+  unfinishedDelegatedAgentSessionIds,
 } from "../services/delegated-agent-sessions.ts";
 import { startTurn } from "../services/turn-start.ts";
 import { lockWorkspace } from "../services/workspace-lock.ts";
@@ -67,6 +67,7 @@ import {
   switchActivePath,
   type StoredAgentSessionMessage,
 } from "../services/agent-session-messages.ts";
+import { stopDelegatedSession } from "../services/delegated-inbox.ts";
 import { isOwnInboxSession } from "../services/own-inbox-session.ts";
 import {
   compactTranscript,
@@ -408,9 +409,10 @@ agentSession.get(
       id: agentSessionId,
       workspaceId,
     });
-    const results = isOwnInboxSession(agentSessionRow)
-      ? await listWaitingInboxEntries(agentSessionId)
-      : [];
+    const results =
+      isOwnInboxSession(agentSessionRow) || agentSessionRow.parentAgentSessionId
+        ? await listWaitingInboxEntries(agentSessionId)
+        : [];
     return respond(c, agentSessionInboxListSchema, {
       results: results.map((entry) =>
         servedInboxEntry(entry, backendBaseUrl()),
@@ -559,6 +561,10 @@ agentSession.post(
       id: agentSessionId,
       workspaceId,
     });
+    if (owned?.parentAgentSessionId) {
+      await stopDelegatedSession({ agentSessionId, workspaceId });
+      return c.json({ message: "Cancellation requested" }, 200);
+    }
     const returned =
       owned && isOwnInboxSession(owned)
         ? (await markWaitingInboxRemovedForSession(agentSessionId)).map(
@@ -611,7 +617,7 @@ agentSession.post(
       );
     }
 
-    const taskIds = await liveDelegatedAgentSessionIds(
+    const taskIds = await unfinishedDelegatedAgentSessionIds(
       db,
       agentSessionId,
       workspaceId,
@@ -619,7 +625,9 @@ agentSession.post(
     if (taskIds.length === 0) return c.json({ stopped: 0, failed: 0 });
 
     const results = await Promise.allSettled(
-      taskIds.map((taskId) => cancelRun(taskId, { workspaceId })),
+      taskIds.map((taskId) =>
+        stopDelegatedSession({ agentSessionId: taskId, workspaceId }),
+      ),
     );
     let stopped = 0;
     results.forEach((result, index) => {

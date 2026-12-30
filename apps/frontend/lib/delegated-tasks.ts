@@ -54,6 +54,21 @@ export function delegatedTaskInfoByCall(
   return byCall;
 }
 
+// why: a result with no Turn is known by the requests it names, so it marks only their rows
+export function waitingResultIdsOf({
+  taskTurnId,
+  taskAgentSessionId,
+  taskRequests,
+}: InboxEntryView): string[] {
+  if (taskTurnId) return [taskTurnId];
+  if (!taskAgentSessionId) return [];
+  return (
+    taskRequests?.map(({ toolCallId }) =>
+      delegatedCallKey(taskAgentSessionId, toolCallId),
+    ) ?? [taskAgentSessionId]
+  );
+}
+
 // why: subtract saved parts so a stale Inbox read never keeps the row saying the result waits
 export function waitingTaskResults(
   entries: readonly InboxEntryView[],

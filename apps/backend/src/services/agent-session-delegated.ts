@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type {
   AgentSessionDelegatedBy,
   DelegatedRequest,
@@ -7,21 +7,29 @@ import { db } from "../index.ts";
 import {
   agent as agentTable,
   agentSession as agentSessionTable,
+  agentSessionInbox as agentSessionInboxTable,
   agentSessionMessage as agentSessionMessageTable,
   agentSessionTurn as agentSessionTurnTable,
 } from "../db/schema.ts";
 import { taskRequestText } from "./task-result.ts";
 
+type StoredRequest = DelegatedRequest & { agentSessionId: string; at: Date };
+
+const isPending = ({ status }: DelegatedRequest): boolean =>
+  status === "running" || status === "waiting";
+
 export const loadDelegatedRequests = async (
   agentSessionIds: readonly string[],
 ): Promise<Map<string, DelegatedRequest[]>> => {
   if (agentSessionIds.length === 0) return new Map();
-  const rows = await db
+  const turns = await db
     .select({
       agentSessionId: agentSessionTurnTable.agentSessionId,
+      messageId: agentSessionTurnTable.messageId,
       turnId: agentSessionTurnTable.id,
       toolCallId: agentSessionTurnTable.parentToolCallId,
       status: agentSessionTurnTable.status,
+      at: agentSessionTurnTable.startedAt,
       parts: agentSessionMessageTable.parts,
     })
     .from(agentSessionTurnTable)
@@ -37,16 +45,50 @@ export const loadDelegatedRequests = async (
         eq(agentSessionMessageTable.id, agentSessionTurnTable.messageId),
       ),
     )
-    .where(inArray(agentSessionTurnTable.agentSessionId, [...agentSessionIds]))
-    .orderBy(asc(agentSessionTurnTable.startedAt));
+    .where(inArray(agentSessionTurnTable.agentSessionId, [...agentSessionIds]));
+  const entries = await db
+    .select()
+    .from(agentSessionInboxTable)
+    .where(
+      and(
+        inArray(agentSessionInboxTable.agentSessionId, [...agentSessionIds]),
+        isNotNull(agentSessionInboxTable.parentToolCallId),
+      ),
+    );
+
+  const turnById = new Map(turns.map((turn) => [turn.turnId, turn]));
+  const openedBy = new Set(turns.map(({ messageId }) => messageId));
+  const joining = entries
+    // why: a request read too late opened a Turn, which is already listed
+    .filter(({ id }) => !openedBy.has(id))
+    .map((entry) => {
+      const turn = entry.takenBy ? turnById.get(entry.takenBy) : undefined;
+      const read = entry.state === "delivered" ? turn : undefined;
+      return {
+        agentSessionId: entry.agentSessionId,
+        messageId: entry.id,
+        turnId: entry.state === "waiting" ? null : (turn?.turnId ?? null),
+        toolCallId: entry.parentToolCallId,
+        status:
+          entry.state === "waiting"
+            ? ("waiting" as const)
+            : (read?.status ?? ("not_done" as const)),
+        ...(read ? { joined: true as const } : {}),
+        at: entry.createdAt,
+        parts: entry.parts,
+      };
+    });
+  const requests: StoredRequest[] = [...turns, ...joining]
+    .sort((left, right) => left.at.getTime() - right.at.getTime())
+    .map(({ parts, ...request }) => ({
+      ...request,
+      ...(parts && isPending(request) ? { task: taskRequestText(parts) } : {}),
+    }));
   return new Map(
-    [...Map.groupBy(rows, (row) => row.agentSessionId)].map(
-      ([id, requests]) => [
+    [...Map.groupBy(requests, (request) => request.agentSessionId)].map(
+      ([id, own]) => [
         id,
-        requests.map(({ agentSessionId: _, parts, ...request }) => ({
-          ...request,
-          ...(parts ? { task: taskRequestText(parts) } : {}),
-        })),
+        own.map(({ agentSessionId: _, at: __, ...request }) => request),
       ],
     ),
   );

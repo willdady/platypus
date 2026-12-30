@@ -7,11 +7,16 @@ import {
   user as userTable,
   workspace as workspaceTable,
 } from "../db/schema.ts";
-import { ConflictError, isUniqueViolation } from "../errors.ts";
+import {
+  ConflictError,
+  isUniqueViolation,
+  NotFoundError,
+  ValidationError,
+} from "../errors.ts";
 import { logger } from "../logger.ts";
 import { backendBaseUrl } from "../base-urls.ts";
 import { agentSessionRunIsLive } from "../runs/agent-session-run-heartbeat.ts";
-import { runRegistry } from "../runs/run-registry.ts";
+import { RunInProgressError, runRegistry } from "../runs/run-registry.ts";
 import type { PlatypusUIMessage } from "../types.ts";
 import {
   deliverUnchangedInboxEntry,
@@ -21,8 +26,17 @@ import {
 } from "./agent-session-inbox.ts";
 import { awaitsApproval, loadActivePath } from "./agent-session-messages.ts";
 import { automaticTurnMayStart } from "./automatic-replies.ts";
+import { delegatedAuthority } from "./delegated-authority.ts";
+import {
+  refuseWaitingRequests,
+  removeAbandonedRequests,
+} from "./delegated-inbox.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
-import { startTurn, type AutomaticTurnRequest } from "./turn-start.ts";
+import {
+  startAcceptedRequest,
+  startTurn,
+  type AutomaticTurnRequest,
+} from "./turn-start.ts";
 
 const MAX_CLAIM_RETRIES = 10;
 
@@ -165,6 +179,48 @@ const startClaimedTurn = async (
   });
 };
 
+// why: the Automatic reply limit and its pauses do not apply, because each request starts one Turn at most and only a parent's own reply sends one
+const startDelegatedRequest = async (
+  { id: agentSessionId, agentId }: InboxSession,
+  parentAgentSessionId: string,
+  workspaceId: string,
+  entry: InboxRow,
+): Promise<StartNextInboxOutcome> => {
+  const ref = { agentSessionId, workspaceId };
+  const [parent] = await db
+    .select()
+    .from(agentSessionTable)
+    .where(eq(agentSessionTable.id, parentAgentSessionId));
+  if (!parent || !entry.parentToolCallId) return "none";
+  if (!isOwnInboxSession(parent)) {
+    await removeAbandonedRequests(ref);
+    return "none";
+  }
+  const parentTurnId = entry.parentTurnId ?? undefined;
+  try {
+    await startAcceptedRequest(
+      {
+        parentAgentSessionId,
+        parentTurnId,
+        agentSessionId,
+        agentId,
+        messageId: entry.id,
+        toolCallId: entry.parentToolCallId,
+      },
+      await delegatedAuthority(parentAgentSessionId, parentTurnId),
+    );
+    return "started";
+  } catch (error) {
+    if (error instanceof RunInProgressError) return "busy";
+    const refused = [ConflictError, NotFoundError, ValidationError].some(
+      (kind) => error instanceof kind,
+    );
+    if (!refused || runRegistry.stopping) throw error;
+    await refuseWaitingRequests(ref, (error as Error).message);
+    return "failed";
+  }
+};
+
 const startNextTurn = async (
   agentSessionId: string,
   workspaceId: string,
@@ -173,13 +229,25 @@ const startNextTurn = async (
   while (claimAttempts < MAX_CLAIM_RETRIES) {
     if (runRegistry.stopping) return "none";
     const session = await loadInboxSession(agentSessionId, workspaceId);
-    if (!session || !isOwnInboxSession(session)) return "none";
+    if (!session || session.triggerRunId || session.a2aEndpointId) {
+      return "none";
+    }
     if (agentSessionRunIsLive(session)) return "live";
 
     const waiting = await waitingInboxRows(db, agentSessionId);
     if (waiting.length === 0) return "none";
     const entry = waiting.find((row) => row.kind === "user");
     if (entry && (await settleSavedInboxEntry(entry))) continue;
+    if (session.parentAgentSessionId) {
+      return entry
+        ? startDelegatedRequest(
+            session,
+            session.parentAgentSessionId,
+            workspaceId,
+            entry,
+          )
+        : "none";
+    }
 
     const { messages } = await loadActivePath(
       agentSessionId,

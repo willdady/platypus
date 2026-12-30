@@ -3,6 +3,7 @@ import {
   sandboxUploadSchema,
   taskResultIsOnPath,
   type AgentSessionInboxDelivery,
+  type TaskRequest,
   type TaskResultOutcome,
 } from "@platypus/schemas";
 import {
@@ -11,6 +12,7 @@ import {
   eq,
   exists,
   inArray,
+  isNotNull,
   isNull,
   max,
   ne,
@@ -65,7 +67,10 @@ import { errorMessage } from "../utils/error-message.ts";
 import { storable } from "../utils/storable.ts";
 
 export type InboxRow = typeof agentSessionInboxTable.$inferSelect;
-export type InboxEntry = Omit<InboxRow, "takenBy">;
+export type InboxEntry = Omit<
+  InboxRow,
+  "takenBy" | "parentTurnId" | "parentToolCallId"
+>;
 
 export type InboxWriteScope = {
   orgId: string;
@@ -79,6 +84,8 @@ export const INBOX_ENTRY_NOT_WAITING_MESSAGE =
 
 export const toInboxEntry = ({
   takenBy: _takenBy,
+  parentTurnId: _parentTurnId,
+  parentToolCallId: _parentToolCallId,
   ...row
 }: InboxRow): InboxEntry => row;
 
@@ -272,7 +279,7 @@ const setWaitingEntry = async (
   values: Partial<
     Pick<
       typeof agentSessionInboxTable.$inferInsert,
-      "parts" | "delivery" | "state" | "updatedAt"
+      "parts" | "delivery" | "state" | "takenBy" | "updatedAt"
     >
   >,
 ): Promise<InboxRow | undefined> => {
@@ -297,7 +304,7 @@ const refuseRemovedInboxEntry = (row: InboxRow): void => {
 };
 
 // why: the caller holds the Session's row lock, so two entries never take the same position
-const appendEntry = async (
+export const appendEntry = async (
   tx: Tx,
   entry: Omit<
     typeof agentSessionInboxTable.$inferInsert,
@@ -419,6 +426,42 @@ export const createInboxEntry = async (
   }
 };
 
+// why: the requests a Turn read, or was stopped before it read, beside the one that opened it
+const requestsJoining = async (
+  tx: Tx,
+  agentSessionId: string,
+  turnId: string,
+): Promise<TaskRequest[]> => {
+  const rows = await tx
+    .select()
+    .from(agentSessionInboxTable)
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        eq(agentSessionInboxTable.takenBy, turnId),
+        ne(agentSessionInboxTable.state, "waiting"),
+        isNotNull(agentSessionInboxTable.parentToolCallId),
+      ),
+    )
+    .orderBy(asc(agentSessionInboxTable.position));
+  return rows.flatMap(taskRequestOf);
+};
+
+export const taskRequestOf = ({
+  parentToolCallId,
+  parts,
+  state,
+}: InboxRow): TaskRequest[] =>
+  parentToolCallId
+    ? [
+        {
+          toolCallId: parentToolCallId,
+          text: taskRequestText(parts),
+          ...(state === "removed" ? { notDone: true as const } : {}),
+        },
+      ]
+    : [];
+
 // why: saves nothing when the parent is not the User's own Session or already has this Turn's result
 export const addTaskResult = async (
   tx: FollowUpTx,
@@ -455,9 +498,59 @@ export const addTaskResult = async (
     .where(eq(agentSessionTurnTable.id, turnId))
     .limit(1);
   if (!turn) throw new Error("A task result names a Turn that is not recorded");
-  const { parentAgentSessionId } = turn;
+  const { agentSessionId, parentAgentSessionId } = turn;
   if (!parentAgentSessionId) return;
 
+  const [existing] = await tx
+    .select({ id: agentSessionInboxTable.id })
+    .from(agentSessionInboxTable)
+    .where(eq(agentSessionInboxTable.taskTurnId, turnId))
+    .limit(1);
+  if (existing) return;
+
+  await appendTaskResult(tx, {
+    parentAgentSessionId,
+    workspaceId,
+    id: turnId,
+    taskTurnId: turnId,
+    agentSessionId,
+    outcome,
+    text,
+    requests: turn.parentToolCallId
+      ? [
+          {
+            toolCallId: turn.parentToolCallId,
+            text: taskRequestText(turn.request),
+          },
+          ...(await requestsJoining(tx, agentSessionId, turnId)),
+        ]
+      : null,
+  });
+};
+
+export const appendTaskResult = async (
+  tx: FollowUpTx,
+  {
+    parentAgentSessionId,
+    workspaceId,
+    id,
+    taskTurnId,
+    agentSessionId,
+    outcome,
+    text,
+    requests,
+  }: {
+    parentAgentSessionId: string;
+    workspaceId: string;
+    id: string;
+    // why: absent when no Turn ever took what it answers
+    taskTurnId?: string;
+    agentSessionId: string;
+    outcome: TaskResultOutcome;
+    text: string;
+    requests: TaskRequest[] | null;
+  },
+): Promise<void> => {
   const [parent] = await tx
     .select({
       triggerRunId: agentSessionTable.triggerRunId,
@@ -475,29 +568,15 @@ export const addTaskResult = async (
     .limit(1);
   if (!parent || !isOwnInboxSession(parent)) return;
 
-  const [existing] = await tx
-    .select({ id: agentSessionInboxTable.id })
-    .from(agentSessionInboxTable)
-    .where(eq(agentSessionInboxTable.taskTurnId, turnId))
-    .limit(1);
-  if (existing) return;
-
   await appendEntry(tx, {
     agentSessionId: parentAgentSessionId,
-    id: `task_result_${turnId}`,
+    id: `task_result_${id}`,
     kind: "task_result",
     parts: storable([{ type: "text" as const, text }]),
-    taskAgentSessionId: turn.agentSessionId,
+    taskAgentSessionId: agentSessionId,
     taskOutcome: outcome,
-    taskTurnId: turnId,
-    taskRequests: turn.parentToolCallId
-      ? [
-          {
-            toolCallId: turn.parentToolCallId,
-            text: taskRequestText(turn.request),
-          },
-        ]
-      : null,
+    taskTurnId,
+    taskRequests: requests,
   });
   afterCommit(tx, () =>
     inboxChanged({ agentSessionId: parentAgentSessionId, workspaceId }),
@@ -584,6 +663,43 @@ export const markWaitingInboxRemovedForSession = async (
   return orderInboxRows(updated);
 };
 
+// why: the caller holds the delegated Session's row lock, which a new request needs too, so none is missed
+export const removeWaitingRequests = async (
+  tx: Tx,
+  agentSessionId: string,
+  // why: the Turn whose result will name them; null when none is running
+  turnId: string | null,
+  which = sql`true`,
+): Promise<InboxRow[]> => {
+  const removed = await tx
+    .update(agentSessionInboxTable)
+    .set({ state: "removed", takenBy: turnId, updatedAt: new Date() })
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        inArray(
+          agentSessionInboxTable.id,
+          tx
+            .select({ id: agentSessionInboxTable.id })
+            .from(agentSessionInboxTable)
+            .where(
+              and(
+                eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+                eq(agentSessionInboxTable.state, "waiting"),
+                which,
+              ),
+            )
+            // why: the order a running reply takes them in, so neither waits for the other
+            .orderBy(asc(agentSessionInboxTable.position))
+            .for("update"),
+        ),
+        eq(agentSessionInboxTable.state, "waiting"),
+      ),
+    )
+    .returning();
+  return orderInboxRows(removed);
+};
+
 // why: a waiting entry belongs to the old Owner, so the new Owner's Agent never answers it
 export const removeInboxForTransfer = async (
   tx: FollowUpTx,
@@ -654,6 +770,8 @@ export const deliverUnchangedInboxEntry = async (
   }
   const updated = await setWaitingEntry(tx, entry.agentSessionId, entry.id, {
     state: "delivered",
+    // why: it opens its own Turn, so an earlier one that took it and never read it must not count it
+    takenBy: null,
     updatedAt: new Date(),
   });
   return updated !== undefined;
@@ -663,20 +781,34 @@ const markInboxEntriesDelivered = async ({
   database,
   agentSessionId,
   ids,
+  readBy,
 }: {
   database: Executor;
   agentSessionId: string;
   ids: readonly string[];
+  readBy?: string;
 }): Promise<void> => {
   if (ids.length === 0) return;
   await database
     .update(agentSessionInboxTable)
-    .set({ state: "delivered", updatedAt: new Date() })
+    .set({
+      state: "delivered",
+      ...(readBy ? { takenBy: readBy } : {}),
+      updatedAt: new Date(),
+    })
     .where(
       and(
         eq(agentSessionInboxTable.agentSessionId, agentSessionId),
         inArray(agentSessionInboxTable.id, [...new Set(ids)]),
-        eq(agentSessionInboxTable.state, "waiting"),
+        or(
+          eq(agentSessionInboxTable.state, "waiting"),
+          // why: a request the reply read as Stop was pressed was read, so it is not also one that never was
+          and(
+            eq(agentSessionInboxTable.state, "removed"),
+            isNotNull(agentSessionInboxTable.parentToolCallId),
+            eq(agentSessionInboxTable.takenBy, readBy ?? ""),
+          ),
+        ),
       ),
     );
 };
@@ -760,6 +892,8 @@ export const giveBackInboxEntry = async ({
           eq(agentSessionInboxTable.agentSessionId, agentSessionId),
           eq(agentSessionInboxTable.id, id),
           eq(agentSessionInboxTable.takenBy, claimToken),
+          // why: a removed request keeps the Turn whose result names it
+          eq(agentSessionInboxTable.state, "waiting"),
         ),
       );
   } catch (error) {
@@ -792,7 +926,21 @@ export const takeInboxEntries = async ({
         eq(agentSessionInboxTable.agentSessionId, agentSessionId),
         inArray(
           agentSessionInboxTable.id,
-          readable.map(({ id }) => id),
+          db
+            .select({ id: agentSessionInboxTable.id })
+            .from(agentSessionInboxTable)
+            .where(
+              and(
+                eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+                inArray(
+                  agentSessionInboxTable.id,
+                  readable.map(({ id }) => id),
+                ),
+              ),
+            )
+            // why: a Stop removes them in this order too, so neither waits for the other
+            .orderBy(asc(agentSessionInboxTable.position))
+            .for("update"),
         ),
         eq(agentSessionInboxTable.state, "waiting"),
         or(
@@ -860,10 +1008,12 @@ export const deliverEntriesInReply = async (
   tx: Tx,
   agentSessionId: string,
   parts: PlatypusUIMessage["parts"],
+  claimToken: string,
 ): Promise<PlatypusUIMessage["parts"]> => {
   await markInboxEntriesDelivered({
     database: tx,
     agentSessionId,
+    readBy: claimToken,
     ids: deliveredInboxEntryIdsFromParts(parts),
   });
   const ids = steeringEntryIdsFromParts(parts);

@@ -41,7 +41,12 @@ describe("stored steering parts", () => {
       },
     ] as unknown as PlatypusUIMessage["parts"];
 
-    const stored = await deliverEntriesInReply(tx, "session-1", parts);
+    const stored = await deliverEntriesInReply(
+      tx,
+      "session-1",
+      parts,
+      "turn-1",
+    );
 
     expect(stored).toEqual([
       {

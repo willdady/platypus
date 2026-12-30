@@ -449,8 +449,12 @@ export const agentSessionInbox = pgTable(
       .$type<AgentSessionInboxState>()
       .notNull()
       .default("waiting"),
-    // why: only taken while this equals the Session's live run_claim
+    // why: only taken while this equals the Session's live run_claim; on a parent Agent's request it stays, naming the Turn that read it or was stopped before it did
     takenBy: t.text("taken_by"),
+    // why: the parent's Turn that asked, which the loop chain is read from; null under a Trigger run or A2A Session
+    parentTurnId: t.text("parent_turn_id"),
+    // why: set only on a parent Agent's request to a delegated Session
+    parentToolCallId: t.text("parent_tool_call_id"),
     taskAgentSessionId: t
       .text("task_agent_session_id")
       .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
@@ -487,7 +491,7 @@ export const agentSessionInbox = pgTable(
     ),
     check(
       "agent_session_inbox_kind_fields",
-      sql`(${t.kind} = 'user' and ${t.delivery} is not null and ${t.taskAgentSessionId} is null and ${t.taskOutcome} is null and ${t.taskTurnId} is null and ${t.taskRequests} is null) or (${t.kind} = 'task_result' and ${t.delivery} is null and ${t.taskAgentSessionId} is not null)`,
+      sql`(${t.kind} = 'user' and ${t.delivery} is not null and ${t.taskAgentSessionId} is null and ${t.taskOutcome} is null and ${t.taskTurnId} is null and ${t.taskRequests} is null) or (${t.kind} = 'task_result' and ${t.delivery} is null and ${t.taskAgentSessionId} is not null and ${t.parentToolCallId} is null and ${t.parentTurnId} is null)`,
     ),
   ],
 );

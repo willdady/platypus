@@ -34,6 +34,26 @@ describe("SteeringMessageAnnouncer", () => {
     expect(status()).toHaveTextContent("Your message was read by the Agent.");
   });
 
+  it("names the Agent that sent it in a delegated Session", () => {
+    const { rerender } = render(
+      <SteeringMessageAnnouncer
+        entryIds={ids()}
+        waitingIds={ids("one")}
+        from="Planner"
+      />,
+    );
+    rerender(
+      <SteeringMessageAnnouncer
+        entryIds={ids("one")}
+        waitingIds={ids()}
+        from="Planner"
+      />,
+    );
+    expect(status()).toHaveTextContent(
+      "A message from Planner was read by the Agent.",
+    );
+  });
+
   it("does not announce a message that was never waiting in this tab", () => {
     const { rerender } = render(
       <SteeringMessageAnnouncer entryIds={ids()} waitingIds={ids()} />,

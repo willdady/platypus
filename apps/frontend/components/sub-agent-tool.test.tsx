@@ -19,9 +19,12 @@ import {
 import {
   SubAgentTool,
   SUB_AGENT_CUT_SHORT_NOTICE,
+  SUB_AGENT_JOINED_NOTICE,
+  SUB_AGENT_NOT_DONE_NOTICE,
   SUB_AGENT_STEP_LIMIT_NOTICE,
   SUB_AGENT_STOPPED_NOTICE,
   SUB_AGENT_UNFINISHED_NOTICE,
+  SUB_AGENT_WAITING_REQUEST_NOTICE,
   SUB_AGENT_WAITING_RESULT_NOTICE,
 } from "./sub-agent-tool";
 
@@ -628,6 +631,49 @@ describe("SubAgentTool in a reply that has ended", () => {
 
     expect(screen.getByText("Completed")).toBeInTheDocument();
     expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
+  });
+});
+
+describe("SubAgentTool for a parent that waits, sending to a working Sub-Agent", () => {
+  const show = (output: object, isAwaitedReply = false) => {
+    render(
+      <SubAgentTool
+        toolPart={
+          {
+            type: "tool-delegate",
+            toolCallId: "call-1",
+            state: "output-available",
+            input: { subAgent: "Research Bot", task: "Melbourne instead" },
+            output: { entries: [], ...output },
+          } as unknown as ToolUIPart
+        }
+        isAwaitedReply={isAwaitedReply}
+      />,
+    );
+    const header = screen.getByRole("button", { name: /Research Bot/ });
+    fireEvent.click(header);
+    return header;
+  };
+
+  it("shows a request nothing has read yet as waiting", () => {
+    expect(show({ requestId: "m2" }, true)).toHaveTextContent("Waiting");
+    expect(
+      screen.getByText(SUB_AGENT_WAITING_REQUEST_NOTICE),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Working...")).not.toBeInTheDocument();
+  });
+
+  it("shows a covered request as complete, with no missing result", () => {
+    expect(show({ covered: true })).toHaveTextContent("Completed");
+    expect(screen.getByText(SUB_AGENT_JOINED_NOTICE)).toBeInTheDocument();
+    expect(
+      screen.queryByText(SUB_AGENT_UNFINISHED_NOTICE),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a request that was never read as not done", () => {
+    expect(show({ notDone: true })).toHaveTextContent("Not done");
+    expect(screen.getByText(SUB_AGENT_NOT_DONE_NOTICE)).toBeInTheDocument();
   });
 });
 

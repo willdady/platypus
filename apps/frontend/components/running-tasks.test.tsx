@@ -77,6 +77,33 @@ describe("RunningTasks", () => {
     ]);
   });
 
+  it("lists what was added to a running task, read or still waiting, as one task", () => {
+    render(
+      <RunningTasks
+        agentSessionId="s1"
+        tasks={[
+          {
+            ...tasks[0],
+            added: [
+              { id: "m2", task: "Melbourne instead", waiting: false },
+              { id: "m3", task: "Under $200", waiting: true },
+            ],
+          },
+        ]}
+        scope={scope}
+        canStop={false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /1 task running/ }));
+    const added = within(
+      screen.getByRole("list", { name: "Added to Research Bot's task" }),
+    ).getAllByRole("listitem");
+    expect(added.map((item) => item.textContent)).toEqual([
+      "Melbourne insteadRead",
+      "Under $200Waiting",
+    ]);
+  });
+
   it("uses the singular count for one task", () => {
     render(
       <RunningTasks

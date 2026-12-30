@@ -1,7 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import {
   agent as agentTable,
   agentSession as agentSessionTable,
+  agentSessionInbox as agentSessionInboxTable,
   agentSessionMessage as agentSessionMessageTable,
   agentSessionTurn as agentSessionTurnTable,
 } from "../db/schema.ts";
@@ -21,7 +22,6 @@ export const CONTINUE_REFUSALS = {
     "You can't continue that Session: its Sub-Agent is archived, detached or no longer assigned to you. Do not retry it.",
   offPath:
     "You can't continue that Session: it holds a request that is not part of this conversation as it stands now, because a message was edited, regenerated or removed. Start a new one instead: leave out `sessionId` and include the context it needs.",
-  busy: "You can't continue that Session yet: its Sub-Agent is still working on your earlier request. Wait for that result before you send it anything else.",
   replyEnded:
     "The reply that asked for this has already ended, so the Session was not continued.",
 } as const;
@@ -32,13 +32,15 @@ export type ContinuedRequest = {
   parentTurnId?: string;
   // why: the messages the reply being written has sent; its own delegations may not be saved yet
   sentByThisReply: ReadonlySet<string>;
+  // why: a request already in the Inbox was checked when it was sent, and the reply that sent it may have ended since
+  accepted?: boolean;
 };
 
 // why: a Tool call id can repeat across replies, so requests are counted for each id, not only looked up
 const everyRequestIsOnPath = async (
   database: typeof db | Tx,
   agentSessionId: string,
-  parent: { id: string; activeLeafId: string | null },
+  parent: { id: string; activeLeafId: string | null; waits: boolean },
   sentByThisReply: ReadonlySet<string>,
 ): Promise<boolean> => {
   const nodes = await database
@@ -59,13 +61,36 @@ const everyRequestIsOnPath = async (
         sessionId === agentSessionId ? [toolCallId] : [],
       ),
   );
-  const requests = await database
+  const opened = await database
     .select({
       messageId: agentSessionTurnTable.messageId,
       toolCallId: agentSessionTurnTable.parentToolCallId,
     })
     .from(agentSessionTurnTable)
     .where(eq(agentSessionTurnTable.agentSessionId, agentSessionId));
+  // why: a request that was stopped before it was read left nothing in the Session, and one a waiting parent left behind never will be read
+  const sent = await database
+    .select({
+      messageId: agentSessionInboxTable.id,
+      toolCallId: agentSessionInboxTable.parentToolCallId,
+    })
+    .from(agentSessionInboxTable)
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        isNotNull(agentSessionInboxTable.parentToolCallId),
+        parent.waits
+          ? eq(agentSessionInboxTable.state, "delivered")
+          : ne(agentSessionInboxTable.state, "removed"),
+      ),
+    );
+  const requests = [
+    ...opened,
+    // why: one read too late opened its own Turn, which already counts it
+    ...sent.filter(
+      ({ messageId }) => !opened.some((turn) => turn.messageId === messageId),
+    ),
+  ];
   // why: a Session from before Turn records only ever held one request
   if (requests.length === 0) return onPath.length > 0;
   const earlier = requests.filter(
@@ -78,6 +103,23 @@ const everyRequestIsOnPath = async (
   );
 };
 
+const hasWaitingRequest = async (
+  database: typeof db | Tx,
+  agentSessionId: string,
+): Promise<boolean> => {
+  const [waiting] = await database
+    .select({ id: agentSessionInboxTable.id })
+    .from(agentSessionInboxTable)
+    .where(
+      and(
+        eq(agentSessionInboxTable.agentSessionId, agentSessionId),
+        eq(agentSessionInboxTable.state, "waiting"),
+      ),
+    )
+    .limit(1);
+  return waiting !== undefined;
+};
+
 // why: the id comes from a model, so only stored data decides; run before the claim to answer early, and inside it, under its locks, to be right
 export const requireContinuable = async (
   database: typeof db | Tx,
@@ -88,13 +130,18 @@ export const requireContinuable = async (
     parentAgentSessionId,
     parentTurnId,
     sentByThisReply,
+    accepted = false,
   }: ContinuedRequest & {
     agentSessionId: string;
     agentId: string;
     workspaceId: string;
   },
   { forUpdate = false } = {},
-): Promise<{ activeLeafId: string | null }> => {
+): Promise<{
+  activeLeafId: string | null;
+  // why: a request to a Session that works, or has one waiting, goes to its Inbox, so they are read in order
+  working: boolean;
+}> => {
   const query = database
     .select({
       agentId: agentSessionTable.agentId,
@@ -133,6 +180,10 @@ export const requireContinuable = async (
   if (session.agentId !== agentId) {
     throw new ConflictError(CONTINUE_REFUSALS.otherSubAgent);
   }
+  const { activeLeafId } = session;
+  if (accepted) {
+    return { activeLeafId, working: agentSessionRunIsLive(session) };
+  }
   // why: once the asking reply has ended, the User may have moved the Active path away from it
   if (
     parentTurnId &&
@@ -144,14 +195,16 @@ export const requireContinuable = async (
     !(await everyRequestIsOnPath(
       database,
       agentSessionId,
-      parent,
+      { ...parent, waits: !parentTurnId },
       sentByThisReply,
     ))
   ) {
     throw new ConflictError(CONTINUE_REFUSALS.offPath);
   }
-  if (agentSessionRunIsLive(session)) {
-    throw new ConflictError(CONTINUE_REFUSALS.busy);
-  }
-  return { activeLeafId: session.activeLeafId };
+  return {
+    activeLeafId,
+    working:
+      agentSessionRunIsLive(session) ||
+      (await hasWaitingRequest(database, agentSessionId)),
+  };
 };

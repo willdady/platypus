@@ -247,7 +247,7 @@ describe("Session Inbox routes", () => {
     ).toBe(404);
   });
 
-  describe("writes to Sessions with no Inbox", () => {
+  describe("writes to Sessions whose Inbox is not the User's", () => {
     const cases = [
       ["delegated", DELEGATED_AGENT_SESSION_READ_ONLY_MESSAGE],
       ["a2a", A2A_AGENT_SESSION_READ_ONLY_MESSAGE],
@@ -283,7 +283,13 @@ describe("Session Inbox routes", () => {
 
         const list = await app.request(`${BASE}/target/inbox`);
         expect(list.status).toBe(200);
-        expect(await list.json()).toEqual({ results: [] });
+        // why: a delegated Session's own requests are shown, read-only
+        expect(await list.json()).toEqual({
+          results:
+            kind === "delegated"
+              ? [expect.objectContaining({ id: "entry-1" })]
+              : [],
+        });
 
         const create = await postEntry("target", textEntry("new-1"));
         expect(create.status).toBe(409);
@@ -344,7 +350,9 @@ describe("Session Inbox routes", () => {
           `SELECT "state" FROM "agent_session_inbox"
          WHERE "agent_session_id" = 'target' AND "id" = 'entry-1'`,
         );
-        expect(row.rows).toEqual([{ state: "waiting" }]);
+        expect(row.rows).toEqual([
+          { state: kind === "delegated" ? "removed" : "waiting" },
+        ]);
       },
     );
   });

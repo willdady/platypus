@@ -450,6 +450,16 @@ In your own Session, the Sub-Agent's row shows the state of its own request:
 | Stopped     | **Stopped**, with **Open session** and **You stopped this task before it finished.** |
 | Deleted     | **Deleted**, with no link and no **Stop**                                            |
 
+A request the Agent sent while the Sub-Agent was still working goes through
+states of its own:
+
+| The request                                 | The row shows                                                              |
+| ------------------------------------------- | -------------------------------------------------------------------------- |
+| Not read yet                                | **Waiting**, with **Open session** and **Stop**                            |
+| Read, and part of the work that was running | **Added**, then how that work ended, and that one result covers both       |
+| Read too late, so it is done by itself      | **Running**, **Finished**, **Failed** or **Stopped**, as any other request |
+| Never read, because the task was stopped    | **Not done**, and that the task ended before the Sub-Agent read it         |
+
 In your own Session, the row shows the task's **Task** description, its state,
 **Open session** and, while it runs for the Workspace Owner, **Stop**. **Open
 session** opens the task's own Session in the same tab, where the full record
@@ -463,14 +473,16 @@ message box lists only your own queued messages, never task results.
 A result is drawn in the reply where the Agent received it, as a collapsed
 block naming the Agent, how the task ended — **Finished**, **Failed** or
 **Stopped** — and **Open session**. Expanding the block shows the result as
-Markdown. It is not a message from you, so it has no **Edit** or **Delete** of
+Markdown, and under **Not done** any request the Sub-Agent never read. It is not a message from you, so it has no **Edit** or **Delete** of
 its own, and **Copy** on the reply leaves it out.
 
 While at least one task of the Session is running, a line directly above the
 waiting list and the message box says how many are running — for example **2
 tasks running**. Open it to list each task with its Agent's name, the start of
-the task, **Open session** and **Stop**. Only the Workspace Owner sees
-**Stop**; everyone who can read the Session sees the line and the list. When at
+the task, **Open session** and **Stop**. A request added to a task while it runs
+is listed under that task, marked **Waiting** until the Sub-Agent reads it and
+**Read** after that; it doesn't count as another task. Only the Workspace Owner
+sees **Stop**; everyone who can read the Session sees the line and the list. When at
 least two tasks are running in your own Session, the Workspace Owner also sees
 **Stop all tasks** on the line itself, without opening the list; while those
 tasks are stopping it is disabled and reads **Stopping tasks...**, and a screen
@@ -481,7 +493,10 @@ delegated it is not on screen. A screen reader is told when a task ends. The
 tasks keep running if you close the tab or stop the reply.
 
 The delegated Session is read-only. It shows every request the parent made there
-with its reply, in order, and each request is marked **From \{Agent name\}**. At the top it says **Delegated by \{Agent
+with its reply, in order, and each request is marked **From \{Agent name\}**. A
+request sent while the Sub-Agent works waits above the bottom line, and moves
+into the reply at the point where the Sub-Agent read it. You can't edit or
+remove it. At the top it says **Delegated by \{Agent
 name\}**, linking back to the Session that asked for the task, or to the Trigger
 run's Session when a Trigger run asked. The message box is replaced by a line
 reading **This task was delegated by \{Agent name\}, so you can't reply to it.**
@@ -522,7 +537,9 @@ already stops its tasks.
 The task's Session ends as cancelled and keeps whatever it had written. In your
 own Session, its row's state reads **Stopped** with **You stopped this task
 before it finished.**, and the result block in the reply holds whatever partial
-text was written, marked as stopped. The parent Agent is told the User stopped
+text was written, marked as stopped. Requests the Sub-Agent had not read yet are
+not done either, and that same result names them, so nothing starts the task
+again. The parent Agent is told the User stopped
 the task, that what came back is partial, and to carry on with the rest of its
 work without delegating that task again unless you ask. A stopped task is not
 counted as a failed Tool call.

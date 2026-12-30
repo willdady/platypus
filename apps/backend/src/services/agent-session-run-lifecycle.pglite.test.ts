@@ -511,11 +511,14 @@ describe("what follows a run's end", () => {
       }),
     ]);
     await eventually(() =>
-      expect(startNextTurnFromInbox).toHaveBeenCalledExactlyOnceWith({
-        agentSessionId: "parent",
-        workspaceId: "ws-1",
-      }),
+      expect(startNextTurnFromInbox.mock.calls).toEqual(
+        expect.arrayContaining([
+          [{ agentSessionId: "parent", workspaceId: "ws-1" }],
+          [{ agentSessionId: "s1", workspaceId: "ws-1" }],
+        ]),
+      ),
     );
+    expect(startNextTurnFromInbox).toHaveBeenCalledTimes(2);
   });
 
   it("names the Agent in a failed task's result", async () => {

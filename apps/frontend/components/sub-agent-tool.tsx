@@ -3,7 +3,7 @@
 import type { ToolUIPart } from "ai";
 import Link from "next/link";
 import type {
-  AgentSessionStatus,
+  DelegatedRequest,
   SubAgentActivity,
   SubAgentActivityEntry,
 } from "@platypus/schemas";
@@ -98,6 +98,15 @@ export const SUB_AGENT_STOPPED_NOTICE =
 
 export const SUB_AGENT_UNFINISHED_NOTICE = "This task did not finish.";
 
+export const SUB_AGENT_WAITING_REQUEST_NOTICE =
+  "Sent while the Sub-Agent was working. It reads this before its next step, or does it next.";
+
+export const SUB_AGENT_JOINED_NOTICE =
+  "Added to a request the Sub-Agent was already working on. One result covers both.";
+
+export const SUB_AGENT_NOT_DONE_NOTICE =
+  "This was not done, because the task ended before the Sub-Agent read it.";
+
 export const SUB_AGENT_WAITING_RESULT_NOTICE =
   "The Agent will get this result with the next message.";
 
@@ -129,7 +138,9 @@ type SubAgentToolProps = {
   // why: absent until the parent Session's delegated Sessions have loaded in full
   delegatedSessionIds?: ReadonlySet<string>;
   // why: a background Task's row reads the state of its own Turn, not the Tool output's
-  requestStatus?: AgentSessionStatus;
+  requestStatus?: DelegatedRequest["status"];
+  // why: sent while the Sub-Agent worked, and read into the Turn another request opened
+  requestJoined?: boolean;
   waitingResult?: boolean;
   // why: a dead reply keeps its last preliminary row, so only an in-flight last assistant message has a running task
   isAwaitedReply?: boolean;
@@ -142,6 +153,7 @@ export function SubAgentTool({
   scope,
   delegatedSessionIds,
   requestStatus,
+  requestJoined = false,
   waitingResult = false,
   isAwaitedReply = false,
 }: SubAgentToolProps) {
@@ -168,25 +180,32 @@ export function SubAgentTool({
     toolErrorText(toolPart) ?? (activity?.failed ? activity.text : undefined);
   const stoppedByUser = activity?.stoppedByUser === true;
   const started = activity?.started === true;
-  const backgroundStatus: AgentSessionStatus | "deleted" | undefined = started
-    ? delegatedSessionDeleted
-      ? "deleted"
-      : requestStatus
-    : undefined;
+  const backgroundStatus: DelegatedRequest["status"] | "deleted" | undefined =
+    started ? (delegatedSessionDeleted ? "deleted" : requestStatus) : undefined;
   const backgroundRunning = backgroundStatus === "running";
   // why: a preliminary result has state output-available, so the output's terminal markers decide whether it is still running
   const activityRunning =
     activity !== null &&
     activity.text === undefined &&
     !stoppedByUser &&
-    !started;
+    !started &&
+    !activity.covered &&
+    !activity.notDone;
   const awaitsResult =
     toolPart.state === "input-streaming" ||
     toolPart.state === "input-available" ||
     (toolPart.state === "output-available" && toolPart.preliminary === true) ||
     activityRunning;
   const isRunning = awaitsResult && isAwaitedReply;
-  const rowRunning = started ? backgroundRunning : isRunning;
+  // why: a parent that waits says so in its own output, until the request is read or starts
+  const waiting = started
+    ? backgroundStatus === "waiting"
+    : isRunning && activity?.requestId !== undefined;
+  const notDone = started
+    ? backgroundStatus === "not_done"
+    : activity?.notDone === true;
+  const joined = started ? requestJoined : activity?.covered === true;
+  const rowRunning = started ? backgroundRunning || waiting : isRunning;
   const unfinished =
     awaitsResult && !isAwaitedReply && !denied && errorText == null;
 
@@ -219,7 +238,7 @@ export function SubAgentTool({
     unfinished ||
     started ||
     (activity
-      ? activity.text !== undefined || stoppedByUser
+      ? activity.text !== undefined || stoppedByUser || joined || notDone
       : !isRunning && output != null);
 
   const backgroundState: ToolUIPart["state"] =
@@ -239,15 +258,29 @@ export function SubAgentTool({
           : isRunning || activity
             ? "input-available"
             : toolPart.state;
-  const statusLabel = started
-    ? backgroundStatus === "succeeded"
-      ? "Finished"
-      : backgroundStatus === "failed"
-        ? "Failed"
-        : backgroundStatus === "deleted"
-          ? "Deleted"
-          : undefined
-    : undefined;
+  const statusLabel = waiting
+    ? "Waiting"
+    : notDone
+      ? "Not done"
+      : joined && rowRunning
+        ? "Added"
+        : started
+          ? backgroundStatus === "succeeded"
+            ? "Finished"
+            : backgroundStatus === "failed"
+              ? "Failed"
+              : backgroundStatus === "deleted"
+                ? "Deleted"
+                : undefined
+          : undefined;
+
+  const requestNotice = notDone ? (
+    <TurnNotice>{SUB_AGENT_NOT_DONE_NOTICE}</TurnNotice>
+  ) : waiting || joined ? (
+    <p className="text-xs">
+      {waiting ? SUB_AGENT_WAITING_REQUEST_NOTICE : SUB_AGENT_JOINED_NOTICE}
+    </p>
+  ) : null;
 
   const { stop, stopPending } = useStopAgentSession({
     scope,
@@ -269,10 +302,12 @@ export function SubAgentTool({
         state={effectiveState}
         stopped={
           started
-            ? backgroundStatus === "cancelled" || backgroundStatus === "deleted"
-            : stoppedByUser || unfinished
+            ? notDone ||
+              backgroundStatus === "cancelled" ||
+              backgroundStatus === "deleted"
+            : stoppedByUser || unfinished || notDone
         }
-        started={started && backgroundStatus === undefined}
+        started={waiting || (started && backgroundStatus === undefined)}
         statusLabel={statusLabel}
         durationMs={
           started
@@ -296,19 +331,20 @@ export function SubAgentTool({
           </div>
         </div>
 
+        {!started && requestNotice}
+
         {started ? (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 empty:hidden">
+            {requestNotice}
             {backgroundStatus === "failed" && (
               <TurnNotice>{SUB_AGENT_UNFINISHED_NOTICE}</TurnNotice>
             )}
             {backgroundStatus === "cancelled" && (
               <TurnNotice>{SUB_AGENT_STOPPED_NOTICE}</TurnNotice>
             )}
-            {waitingResult &&
-              backgroundStatus !== "running" &&
-              backgroundStatus !== "deleted" && (
-                <TurnNotice>{SUB_AGENT_WAITING_RESULT_NOTICE}</TurnNotice>
-              )}
+            {waitingResult && !rowRunning && backgroundStatus !== "deleted" && (
+              <TurnNotice>{SUB_AGENT_WAITING_RESULT_NOTICE}</TurnNotice>
+            )}
           </div>
         ) : errorText ? (
           <div className="flex flex-col gap-2">
@@ -333,7 +369,7 @@ export function SubAgentTool({
               <ResponseBlock text={responseText} notice={responseNotice} />
             ) : null}
           </>
-        ) : !isComplete ? (
+        ) : !isComplete && !waiting ? (
           <Shimmer className="text-sm">Working...</Shimmer>
         ) : responseText || responseNotice ? (
           <ResponseBlock text={responseText} notice={responseNotice} />

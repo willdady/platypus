@@ -21,6 +21,7 @@ import { AGENT_SESSION_LIST_POLL_INTERVAL_MS } from "@/lib/agent-session-list-po
 import {
   delegatedCallKey,
   delegatedTaskInfoByCall,
+  waitingResultIdsOf,
   waitingTaskResults,
   type DelegatedTaskInfo,
 } from "@/lib/delegated-tasks";
@@ -46,7 +47,19 @@ export type RunningTask = {
   agentSessionId: string;
   agentName: string;
   task: string;
+  // why: nothing works on it yet; it is about to start its own Turn
+  waiting?: boolean;
+  // why: further requests sent while it works, which its result or the next one answers
+  added?: { id: string; task: string; waiting: boolean }[];
 };
+
+// why: a request sent too late waits between two Turns, when its Session does not run
+function isUnfinished({ status, requests }: DelegatedSessionRow): boolean {
+  return (
+    status === "running" ||
+    (requests ?? []).some((request) => request.status === "waiting")
+  );
+}
 
 const EMPTY_ROWS: readonly DelegatedSessionRow[] = [];
 
@@ -105,8 +118,7 @@ export function useDelegatedTasks({
     ? (running.data?.results ?? EMPTY_ROWS)
     : EMPTY_ROWS;
 
-  const anyRunning =
-    allRows.some((row) => row.status === "running") || runningRows.length > 0;
+  const anyRunning = allRows.some(isUnfinished) || runningRows.length > 0;
   const pollInterval = anyRunning ? AGENT_SESSION_LIST_POLL_INTERVAL_MS : 0;
   useRefreshEvery(allEntity, allScope, pollInterval);
   useRefreshEvery(runningEntity, runningScope, pollInterval);
@@ -194,7 +206,7 @@ export function useDelegatedTasks({
   const runningSessions = useMemo(() => {
     const byId = new Map<string, DelegatedSessionRow>();
     for (const row of allRows) {
-      if (row.status === "running") byId.set(row.id, row);
+      if (isUnfinished(row)) byId.set(row.id, row);
     }
     for (const row of runningRows) {
       const known = byId.get(row.id);
@@ -220,12 +232,27 @@ export function useDelegatedTasks({
     () =>
       runningSessions.map((session) => {
         const requests = session.requests ?? [];
-        const request = requests.findLast(({ status }) => status === "running");
-        const info = taskInfo.get(
-          request?.toolCallId
-            ? delegatedCallKey(session.id, request.toolCallId)
-            : session.id,
+        const infoOf = (request: DelegatedRequest | undefined) =>
+          taskInfo.get(
+            request?.toolCallId
+              ? delegatedCallKey(session.id, request.toolCallId)
+              : session.id,
+          );
+        const unfinished = requests.filter(
+          ({ status }) => status === "running" || status === "waiting",
         );
+        const request =
+          unfinished.findLast(
+            ({ status, joined }) => status === "running" && !joined,
+          ) ?? unfinished[0];
+        const info = infoOf(request);
+        const added = unfinished
+          .filter((other) => other !== request)
+          .map((other, index) => ({
+            id: other.messageId ?? `${index}`,
+            task: infoOf(other)?.task?.trim() || other.task || "Task",
+            waiting: other.status === "waiting",
+          }));
         const agentName =
           (session.agentId ? agentNames.get(session.agentId) : undefined) ??
           info?.agentName ??
@@ -233,10 +260,12 @@ export function useDelegatedTasks({
         // why: the label is the first request's text, which is wrong for any later one
         const label = requests.length > 1 ? undefined : session.labelText;
         return {
-          id: request?.turnId ?? session.id,
+          id: request?.turnId ?? request?.messageId ?? session.id,
           agentSessionId: session.id,
           agentName,
           task: info?.task?.trim() || request?.task || label || "Task",
+          ...(request?.status === "waiting" ? { waiting: true } : {}),
+          ...(added.length > 0 ? { added } : {}),
         };
       }),
     [runningSessions, taskInfo, agentNames],
@@ -244,13 +273,12 @@ export function useDelegatedTasks({
 
   const waitingResultIdKey = useMemo(() => {
     const ids = waitingTaskResults(inboxEntries, messages).flatMap(
-      ({ taskTurnId, taskAgentSessionId }) =>
-        taskTurnId ?? taskAgentSessionId ?? [],
+      waitingResultIdsOf,
     );
-    return [...new Set(ids)].sort().join("\n");
+    return JSON.stringify([...new Set(ids)].sort());
   }, [inboxEntries, messages]);
   const waitingResultIds = useMemo(
-    () => new Set(waitingResultIdKey.split("\n").filter((id) => id.length > 0)),
+    () => new Set(JSON.parse(waitingResultIdKey) as string[]),
     [waitingResultIdKey],
   );
 
