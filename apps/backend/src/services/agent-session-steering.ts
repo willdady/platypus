@@ -1,5 +1,6 @@
 import { convertToModelMessages, type UserModelMessage } from "ai";
 import {
+  delegatedCallsOf,
   taskResultOutcomeSchema,
   type TaskResultData,
 } from "@platypus/schemas";
@@ -19,7 +20,6 @@ import {
   takeInboxEntries,
   type InboxRow,
 } from "./agent-session-inbox.ts";
-import { delegatedSessionIdsOnPath } from "./automatic-replies.ts";
 import { errorLogFields } from "./error-log-fields.ts";
 import { logger } from "../logger.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -38,7 +38,8 @@ export type InboxSteeringOptions = {
   passthroughFileTypes: readonly string[];
   textBudgetChars: number;
   activePathMessages?: readonly PlatypusUIMessage[];
-  liveDelegatedSessionIds?: () => Iterable<string>;
+  // why: the reply being written is not among the Active path's messages yet
+  liveDelegatedCalls?: () => Iterable<[string, string]>;
 };
 
 const messageForEntry = async (
@@ -95,9 +96,9 @@ export const createInboxSteering = (
     const taken = await takeInboxEntries({
       agentSessionId,
       claimToken,
-      delegatedSessionIds: [
-        ...delegatedSessionIdsOnPath(options.activePathMessages ?? []),
-        ...(options.liveDelegatedSessionIds?.() ?? []),
+      delegatedCalls: [
+        ...delegatedCallsOf(options.activePathMessages ?? []),
+        ...(options.liveDelegatedCalls?.() ?? []),
       ],
     });
 
@@ -126,6 +127,8 @@ export const createInboxSteering = (
             taskAgentNames.get(taskAgentSessionId) ?? "the delegated Agent",
           outcome: outcome.data,
           text: inboxTextOfParts(entry.parts),
+          turnId: entry.taskTurnId ?? undefined,
+          requests: entry.taskRequests ?? undefined,
         };
         const message = taskResultToModelMessage(data, options.textBudgetChars);
         taskResultsById.set(entry.id, data);

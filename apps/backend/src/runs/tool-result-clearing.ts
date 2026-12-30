@@ -9,6 +9,8 @@ import {
   TOOL_RESULT_CLEARING_THRESHOLD,
   type ContextOccupancyReading,
 } from "@platypus/schemas";
+import { delegatedSessionLineOf } from "../services/task-result.ts";
+import { DELEGATE_TOOL_NAME } from "../tools/turn-tool-names.ts";
 
 export type ClearingPolicy = {
   thresholdFraction: number;
@@ -52,8 +54,16 @@ const clearableResultLocations = (
 
 type ToolOutput = { type: string; value?: unknown };
 
-const isCleared = (output: ToolOutput): boolean =>
-  output.type === "text" && output.value === CLEARED_TOOL_RESULT_MARKER;
+// why: a cleared delegation keeps its Session id, which nothing else may still name
+const clearedValue = (toolName: string, output: ToolOutput): string => {
+  const line =
+    toolName === DELEGATE_TOOL_NAME
+      ? delegatedSessionLineOf(output)
+      : undefined;
+  return line
+    ? `${CLEARED_TOOL_RESULT_MARKER}\n\n${line}`
+    : CLEARED_TOOL_RESULT_MARKER;
+};
 
 const clearResults = (
   messages: ModelMessage[],
@@ -73,12 +83,12 @@ const clearResults = (
     let changed = false;
     const content = message.content.map((part, partIndex) => {
       if (!stale.has(`${messageIndex}:${partIndex}`)) return part;
-      if (part.type === "tool-result" && isCleared(part.output)) return part;
+      if (part.type !== "tool-result") return part;
+      const value = clearedValue(part.toolName, part.output);
+      if (part.output.type === "text" && part.output.value === value)
+        return part;
       changed = true;
-      return {
-        ...part,
-        output: { type: "text" as const, value: CLEARED_TOOL_RESULT_MARKER },
-      };
+      return { ...part, output: { type: "text" as const, value } };
     });
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- set in a callback, which TS narrowing does not track
     return changed ? { ...message, content } : message;

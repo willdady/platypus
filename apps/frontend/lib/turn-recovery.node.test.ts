@@ -194,6 +194,8 @@ describe("resultWaitingForAutomaticReply", () => {
     state: "waiting",
     taskAgentSessionId: sessionId,
     taskOutcome: "succeeded",
+    taskTurnId: null,
+    taskRequests: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   });
@@ -213,6 +215,65 @@ describe("resultWaitingForAutomaticReply", () => {
         inboxEntries: [{ ...resultEntry("s1"), taskOutcome: "stopped" }],
       }),
     ).toBe(false);
+  });
+
+  const answering = (toolCallId: string): InboxEntryView => ({
+    ...resultEntry("s1"),
+    id: `task_result_${toolCallId}`,
+    taskTurnId: `turn-${toolCallId}`,
+    taskRequests: [{ toolCallId, text: "Look" }],
+  });
+
+  it.each([
+    ["call-1", true],
+    ["call-elsewhere", false],
+  ])("waits for a result answering %s: %s", (toolCallId, waits) => {
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        inboxEntries: [answering(toolCallId)],
+      }),
+    ).toBe(waits);
+  });
+
+  it("does not take another Session's Tool call with the same id for the request", () => {
+    expect(
+      resultWaitingForAutomaticReply({
+        ...base(),
+        messages: [
+          user("u1"),
+          delegated("a1", { "call-1": "s2" }),
+          delegated("a2", { "call-2": "s1" }),
+        ],
+        inboxEntries: [answering("call-1")],
+      }),
+    ).toBe(false);
+  });
+
+  it("waits for a second result of a Session whose first was delivered", () => {
+    const first = answering("call-1");
+    const messages = [
+      user("u1"),
+      {
+        ...delegated("a1", { "call-1": "s1", "call-2": "s1" }),
+        parts: [
+          {
+            type: "data-task-result" as const,
+            id: first.id,
+            data: {
+              agentSessionId: "s1",
+              agentName: "Child",
+              outcome: "succeeded" as const,
+              text: "One",
+            },
+          },
+        ],
+      },
+    ];
+    const waits = (inboxEntries: InboxEntryView[]) =>
+      resultWaitingForAutomaticReply({ ...base(), messages, inboxEntries });
+    expect(waits([first])).toBe(false);
+    expect(waits([first, answering("call-2")])).toBe(true);
   });
 
   it("still waits when a stopped result is joined by a succeeded one", () => {

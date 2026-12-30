@@ -1163,7 +1163,7 @@ describe("a Tool gate's result stage", () => {
 
   it("withholds a failed delegation's partial output but still streams its failure", async () => {
     resultGate("screener", (_call, result) =>
-      String(result).includes("PARTIAL-SECRET")
+      JSON.stringify(result).includes("PARTIAL-SECRET")
         ? { verdict: "deny", reason: "Inside the partial output." }
         : { verdict: "allow" },
     );

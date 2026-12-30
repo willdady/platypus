@@ -84,7 +84,7 @@ describe("agent_session_inbox", () => {
     );
   });
 
-  it("makes a task_result's delegated Session unique and cascades with either Session", async () => {
+  it("keeps one task_result for each Turn and cascades with either Session", async () => {
     await pg.query(
       `INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "parent_agent_session_id")
        VALUES ('s3', 'ws-1', 'agent-1', 's1')`,
@@ -92,10 +92,17 @@ describe("agent_session_inbox", () => {
     await expect(
       pg.query(
         `INSERT INTO "agent_session_inbox"
-           ("agent_session_id", "id", "position", "kind", "delivery", "parts", "task_agent_session_id")
-         VALUES ('s1', 'dup-task', 7, 'task_result', NULL, '[]', 's2')`,
+           ("agent_session_id", "id", "position", "kind", "delivery", "parts", "task_agent_session_id", "task_turn_id")
+         VALUES ('s1', 'turn-1', 6, 'task_result', NULL, '[]', 's2', 't1'),
+                ('s1', 'dup-turn', 7, 'task_result', NULL, '[]', 's2', 't1')`,
       ),
-    ).rejects.toThrow(/unique_agent_session_inbox_task_agent_session_id/);
+    ).rejects.toThrow(/unique_agent_session_inbox_task_turn_id/);
+    await pg.query(
+      `INSERT INTO "agent_session_inbox"
+         ("agent_session_id", "id", "position", "kind", "delivery", "parts", "task_agent_session_id", "task_turn_id")
+       VALUES ('s1', 'turn-1', 6, 'task_result', NULL, '[]', 's2', 't1'),
+              ('s1', 'turn-2', 7, 'task_result', NULL, '[]', 's2', 't2')`,
+    );
     await pg.query(
       `INSERT INTO "agent_session_inbox"
          ("agent_session_id", "id", "position", "kind", "delivery", "parts", "task_agent_session_id")

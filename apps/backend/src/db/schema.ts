@@ -43,6 +43,7 @@ import type {
   ModelSwitch,
   RunEventStatus,
   RunEventType,
+  TaskRequest,
   TranscriptSummaryStats,
   TriggerRunStats,
   TriggerRunStatus,
@@ -454,12 +455,17 @@ export const agentSessionInbox = pgTable(
       .text("task_agent_session_id")
       .references((): AnyPgColumn => agentSession.id, { onDelete: "cascade" }),
     taskOutcome: t.text("task_outcome"),
+    // why: null on a result saved before each Turn had its own
+    taskTurnId: t.text("task_turn_id"),
+    // why: null when the requests are not known, so the result follows its Session
+    taskRequests: t.jsonb("task_requests").$type<TaskRequest[]>(),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
   }),
   (t) => [
     primaryKey({ columns: [t.agentSessionId, t.id] }),
-    unique("unique_agent_session_inbox_task_agent_session_id").on(
+    unique("unique_agent_session_inbox_task_turn_id").on(t.taskTurnId),
+    index("idx_agent_session_inbox_task_agent_session_id").on(
       t.taskAgentSessionId,
     ),
     index("idx_agent_session_inbox_state").on(
@@ -481,7 +487,7 @@ export const agentSessionInbox = pgTable(
     ),
     check(
       "agent_session_inbox_kind_fields",
-      sql`(${t.kind} = 'user' and ${t.delivery} is not null and ${t.taskAgentSessionId} is null and ${t.taskOutcome} is null) or (${t.kind} = 'task_result' and ${t.delivery} is null and ${t.taskAgentSessionId} is not null)`,
+      sql`(${t.kind} = 'user' and ${t.delivery} is not null and ${t.taskAgentSessionId} is null and ${t.taskOutcome} is null and ${t.taskTurnId} is null and ${t.taskRequests} is null) or (${t.kind} = 'task_result' and ${t.delivery} is null and ${t.taskAgentSessionId} is not null)`,
     ),
   ],
 );

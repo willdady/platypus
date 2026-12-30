@@ -5,6 +5,7 @@ import type {
   AgentSessionInboxState,
   PlatypusUIMessage,
   SandboxUpload,
+  TaskRequest,
 } from "@platypus/schemas";
 import {
   messageAttachments,
@@ -23,6 +24,8 @@ export type InboxEntryView = {
   state: AgentSessionInboxState;
   taskAgentSessionId: string | null;
   taskOutcome: string | null;
+  taskTurnId: string | null;
+  taskRequests: TaskRequest[] | null;
   createdAt: string;
   updatedAt: string;
 };

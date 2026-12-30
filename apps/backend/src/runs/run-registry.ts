@@ -137,8 +137,8 @@ export class RunRegistry {
       entry.finished = true;
       const error = new TimeoutError(
         kind === "step"
-          ? `Run '${runId}' exceeded per-step timeout of ${perStepTimeoutMs}ms`
-          : `Run '${runId}' exceeded per-run timeout of ${perRunTimeoutMs}ms`,
+          ? `Run exceeded per-step timeout of ${perStepTimeoutMs}ms`
+          : `Run exceeded per-run timeout of ${perRunTimeoutMs}ms`,
         kind,
         kind === "step" ? perStepTimeoutMs : perRunTimeoutMs,
       );

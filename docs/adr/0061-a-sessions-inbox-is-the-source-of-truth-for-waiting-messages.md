@@ -97,3 +97,12 @@ wake steering.
 > automatic message was counted towards `MAX_AUTOMATIC_TURNS`, and the Turn
 > started again at once, without limit. The rule for a failed last run now covers
 > it.
+
+> **Update (2026-12-30): Each delegated Turn saves its own result.** Where this
+> ADR says a `task_result` entry is unique per delegated Session, read: unique per
+> Turn, since a delegated Session can hold more than one. The entry names its
+> Turn, its Session and the list of requests it answers, each identified by the
+> parent's Tool call, and it is deliverable only while every one of them is on
+> the parent's Active path. A result saved before this names only its Session and
+> follows the earlier rule. The model is told the Session id and what the result
+> answers, because results can arrive in any order.

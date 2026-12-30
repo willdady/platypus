@@ -148,7 +148,6 @@ export function SubAgentTool({
   const input = toolPart.input as { task?: string };
   const output = toolPart.output as SubAgentActivity | string | null;
   const denied = toolPart.state === "output-denied";
-  const errorText = toolErrorText(toolPart);
   const subAgentName = subAgentNameOf(toolPart);
   const delegatedSessionId = delegatedSessionIdFor(
     messageMetadata,
@@ -165,6 +164,8 @@ export function SubAgentTool({
         )
       : undefined;
   const activity = isSubAgentActivity(output) ? output : null;
+  const errorText =
+    toolErrorText(toolPart) ?? (activity?.failed ? activity.text : undefined);
   const stoppedByUser = activity?.stoppedByUser === true;
   const started = activity?.started === true;
   const backgroundStatus: AgentSessionStatus | "deleted" | undefined = started

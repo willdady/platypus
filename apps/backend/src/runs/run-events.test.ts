@@ -588,6 +588,26 @@ describe("recordUiChunk", () => {
     expect(recorder.failedToolCalls).toBe(0);
   });
 
+  it("records a delegation that failed as an error with its reason", () => {
+    const { scope, recorder } = scopeOf();
+
+    recordUiChunk(scope, {
+      type: "tool-input-available",
+      toolCallId: "tc1",
+      toolName: DELEGATE_TOOL_NAME,
+      input: { subAgent: "Researcher", task: "find everything" },
+    });
+    recordUiChunk(scope, {
+      type: "tool-output-available",
+      toolCallId: "tc1",
+      output: { entries: [], text: "It broke", failed: true },
+    });
+
+    expect(recorder.events[0]).toMatchObject({ status: "error" });
+    expect(JSON.stringify(recorder.events[0].error)).toContain("It broke");
+    expect(recorder.failedToolCalls).toBe(1);
+  });
+
   it("records a delegation as a delegate event named for its target", () => {
     const { scope, recorder } = scopeOf();
 
