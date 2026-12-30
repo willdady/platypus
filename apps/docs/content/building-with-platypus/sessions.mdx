@@ -755,6 +755,10 @@ saying that older messages were summarised for the assistant and stay readable
 above. This happens on its own, usually just
 after a reply finishes, so your next message is not delayed.
 
+A [delegated Session](#opening-a-delegated-task) follows the same rules and shows
+the same line, but one that holds a single task is too short to condense. A
+Trigger run's own Session is never condensed.
+
 The summary is written by the Session's Agent's own model. When the Agent has
 **Thinking** turned off, the summary call sends that thinking-off setting;
 otherwise it sends none of the Agent's reasoning or sampling settings.

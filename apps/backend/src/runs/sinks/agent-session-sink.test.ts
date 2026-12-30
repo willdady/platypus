@@ -1019,7 +1019,7 @@ describe("AgentSessionSink — a delegated task's Session", () => {
     expect(heard).toEqual(["started", "progress", "ended"]);
   });
 
-  it("creates the Session bound to its parent with its task and reply, and never summarises it", async () => {
+  it("creates the Session bound to its parent with its task and reply, and offers it for a summary", async () => {
     const fake = seedDb({
       workspace,
       agent: [{ id: "a1", workspaceId: "ws-1", organizationId: null }],
@@ -1054,7 +1054,9 @@ describe("AgentSessionSink — a delegated task's Session", () => {
       role: "assistant",
       parentId: "m-task",
     });
-    expect(mockAfterTurn).not.toHaveBeenCalled();
+    expect(mockAfterTurn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ agentSessionId: "chat-1", contextWindow: 10 }),
+    );
   });
 });
 

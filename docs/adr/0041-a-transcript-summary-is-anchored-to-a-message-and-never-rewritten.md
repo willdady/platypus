@@ -265,3 +265,9 @@ no reasoning or sampling settings.
 > still overflows after the one-turn retry halves its range and folds the rest
 > piece by piece, up to 12 calls. Each piece is stored as an ordinary summary, so
 > a pass that is cut short still leaves a usable one.
+
+> **Update (2026-12-30): A delegated Session takes summaries (#2710).** The
+> rejected option "Summarising a Trigger run or a Sub-Agent run" now holds only
+> for a **Trigger run**'s own Session. A **Sub-Agent**'s task is a Turn in a
+> Session of its own (ADR-0063), so it can hold a Transcript to condense, and it
+> takes a summary by the same two automatic triggers as the User's own Session.

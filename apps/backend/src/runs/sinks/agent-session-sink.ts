@@ -238,8 +238,7 @@ export class AgentSessionSink implements RunSink {
   private get skipsTranscriptSummary(): boolean {
     return (
       !!this.params.newAgentSession &&
-      ("triggerRunId" in this.params.newAgentSession ||
-        "parentAgentSessionId" in this.params.newAgentSession)
+      "triggerRunId" in this.params.newAgentSession
     );
   }
 
