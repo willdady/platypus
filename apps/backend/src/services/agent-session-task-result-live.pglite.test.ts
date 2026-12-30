@@ -204,7 +204,7 @@ vi.mock("./provider.ts", async (importOriginal) => ({
 
 useTempDiskStorage();
 
-const { startTurn } = await import("./turn-start.ts");
+const { delegationFrom, startTurn } = await import("./turn-start.ts");
 const { loadActivePath, switchActivePath } =
   await import("./agent-session-messages.ts");
 const { runRegistry } = await import("../runs/run-registry.ts");
@@ -216,10 +216,6 @@ const { startRun } = await import("../runs/run-lifecycle.ts");
 const { recoverStuckAgentSessions } =
   await import("./agent-session-run-lifecycle.ts");
 const { archiveAgent } = await import("./agent.ts");
-const { agentRunner } = await import("../runs/agent-runner.ts");
-const { AgentSessionSink } =
-  await import("../runs/sinks/agent-session-sink.ts");
-const { delegatedAuthority } = await import("./delegated-authority.ts");
 const { addTaskResult } = await import("./agent-session-inbox.ts");
 const { transactionWithFollowUp } = await import("../db/transaction.ts");
 
@@ -1869,7 +1865,16 @@ const repliesOf = (
   });
 };
 
-// why: a parent can't start a second Turn yet, so this asks as one would and records the request on its reply
+const recordRequest = (toolCallId: string, childId: string, replyId: string) =>
+  pg.query(
+    `UPDATE "agent_session_message"
+     SET "metadata" = jsonb_set(coalesce("metadata", '{}'), '{delegatedSessions}',
+       coalesce("metadata"->'delegatedSessions', '{}') || jsonb_build_object($1::text, $2::text))
+     WHERE "agent_session_id" = $3 AND "id" = $4`,
+    [toolCallId, childId, SESSION, replyId],
+  );
+
+// why: continues the Session as a reply's Tool call does, then records the request on that reply
 const askAgain = async ({
   id,
   text,
@@ -1881,42 +1886,17 @@ const askAgain = async ({
 }) => {
   const [{ id: childId }] = await childSessions();
   const toolCallId = `call-${id}`;
-  await pg.query(
-    `UPDATE "agent_session_message"
-     SET "metadata" = jsonb_set(coalesce("metadata", '{}'), '{delegatedSessions}',
-       coalesce("metadata"->'delegatedSessions', '{}') || jsonb_build_object($1::text, $2::text))
-     WHERE "agent_session_id" = $3 AND "id" = $4`,
-    [toolCallId, childId, SESSION, replyId],
-  );
-  const history = await activeMessages(childId);
-  const message = {
-    id,
-    role: "user" as const,
-    parts: [{ type: "text" as const, text }],
-  };
-  const { scope } = await delegatedAuthority(SESSION);
-  const response = await agentRunner.stream({
-    scope,
-    input: {
-      runId: childId,
-      turnId: id,
-      request: { agentId: CHILD_AGENT },
-      messages: [...history, message],
-      includeMemories: false,
-    },
-    sink: new AgentSessionSink({
-      orgId: ORG,
-      workspaceId: WORKSPACE,
-      ownerId: OWNER,
-      message,
-      parentId: history.at(-1)?.id ?? null,
-      agentId: CHILD_AGENT,
-      turnId: id,
-      turnOrigin: { messageId: id, parentToolCallId: toolCallId },
-    }),
-    options: { origin: "http://backend", frontendUrl: "http://frontend" },
+  await delegationFrom({
+    parentAgentSessionId: SESSION,
+    ownerId: OWNER,
+    waits: false,
+  }).start({
+    agentId: CHILD_AGENT,
+    text,
+    toolCallId,
+    continues: childId,
   });
-  void response.body?.cancel();
+  await recordRequest(toolCallId, childId, replyId);
 };
 
 const delegateOnce = async (task: string, childTexts: string[]) => {
@@ -2069,6 +2049,7 @@ describe("a result for every Turn of a delegated Session", () => {
        VALUES ('silent', $1, $2, 'agent', $3, 'call-silent', '[]', 'running', now())`,
       [childId, leaf, SESSION],
     );
+    await recordRequest("call-silent", childId, replyId);
     await pg.query(
       `UPDATE "agent_session" SET "status" = 'running', "run_claim" = 'silent',
          "run_heartbeat_at" = now() - interval '10 minutes' WHERE "id" = $1`,

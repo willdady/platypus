@@ -365,6 +365,16 @@ export type AgentSessionDelegatedBy = z.infer<
   typeof agentSessionDelegatedBySchema
 >;
 
+// One request a parent made to a delegated Session, by the Turn it became.
+export const delegatedRequestSchema = z.object({
+  turnId: z.string(),
+  toolCallId: z.string().nullable(),
+  status: agentSessionStatusSchema,
+  // The start of what was asked; set only while it runs.
+  task: z.string().optional(),
+});
+export type DelegatedRequest = z.infer<typeof delegatedRequestSchema>;
+
 export const agentSessionSchema = z.object({
   id: z.string(),
   workspaceId: z.string(),
@@ -652,6 +662,9 @@ export const agentSessionListItemSchema = agentSessionSchema
     lastActiveAt: z.date(),
     // The Trigger's name; set only for a Trigger run's Session.
     triggerName: z.string().optional(),
+    // Oldest first; set only when the list is asked for one parent's delegated
+    // Sessions, and absent from one started before Turns were recorded.
+    requests: z.array(delegatedRequestSchema).optional(),
   });
 
 export type AgentSessionListItem = z.infer<typeof agentSessionListItemSchema>;

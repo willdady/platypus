@@ -22,7 +22,7 @@ import { mockSession, useTempDiskStorage } from "../test-utils.ts";
 import { registerToolGate } from "../tool-gates/index.ts";
 import type { SubAgentActivity } from "@platypus/schemas";
 import { trigger as triggerTable } from "../db/schema.ts";
-import type { RunStats, TurnEnding } from "../runs/types.ts";
+import type { Delegation, RunStats } from "../runs/types.ts";
 import { registerToolSet } from "../tools/index.ts";
 import { getStorage } from "../storage/index.ts";
 import { canonicalStorageKeyFromUrl } from "../storage/file-reference.ts";
@@ -43,10 +43,9 @@ const {
   prompts,
   offered,
   authorised,
-  guard,
+  checked,
   summariser,
 } = vi.hoisted(() => ({
-  guard: { letsParentContinue: false },
   summariser: {
     write: (_options: LanguageModelV3CallOptions): Promise<string> =>
       Promise.reject(new Error("no generation")),
@@ -57,6 +56,7 @@ const {
   prompts: new Map<string, LanguageModelV3CallOptions["prompt"][]>(),
   offered: new Map<string, string[]>(),
   authorised: { then: () => {} },
+  checked: { then: (): Promise<void> => Promise.resolve() },
   toolSet: {
     load: () => Promise.resolve(),
     work: (_signal?: AbortSignal): Promise<string> => Promise.resolve("ok"),
@@ -137,17 +137,18 @@ vi.mock("./delegated-authority.ts", async (importOriginal) => {
   };
 });
 
-// why: no route or Tool can start a delegated Session's second Turn yet; only this refusal is lifted
-vi.mock("./agent-session-write-guard.ts", async (importOriginal) => {
+// why: changes what is stored after the early check of a continued Session and before its claim
+vi.mock("./continue-delegated.ts", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("./agent-session-write-guard.ts")>();
+    await importOriginal<typeof import("./continue-delegated.ts")>();
   return {
     ...actual,
-    refuseUnwritableAgentSession: (
-      ...args: Parameters<typeof actual.refuseUnwritableAgentSession>
+    requireContinuable: async (
+      ...args: Parameters<typeof actual.requireContinuable>
     ) => {
-      if (guard.letsParentContinue && args[1] === "parent") return;
-      actual.refuseUnwritableAgentSession(...args);
+      const session = await actual.requireContinuable(...args);
+      if (!args[2]?.forUpdate) await checked.then();
+      return session;
     },
   };
 });
@@ -185,6 +186,9 @@ const { workspaceScopeForA2a } = await import("../scope.ts");
 const { default: app } = await import("../server.ts");
 const { DELEGATE_TOOL_NAME, LOAD_SKILL_TOOL_NAME } =
   await import("../tools/turn-tool-names.ts");
+const { switchActivePath } = await import("./agent-session-messages.ts");
+const { currentCausingAgents, currentOriginatingTrigger } =
+  await import("../event-causation.ts");
 const { SUMMARY_PART_LABEL } = await import("./agent-session-summary.ts");
 const { createDelegatedTaskTools } =
   await import("../tools/delegated-tasks.ts");
@@ -336,7 +340,7 @@ beforeEach(async () => {
     closes: 0,
   });
   authorised.then = () => {};
-  guard.letsParentContinue = false;
+  checked.then = () => Promise.resolve();
   summariser.write = () => Promise.reject(new Error("no generation"));
   summariser.prompts = [];
   mockSession({
@@ -1207,7 +1211,10 @@ describe("a delegated Turn's limits with no live parent", () => {
         delegatedBy: {
           parentToolCallId: "call-1",
           runSource,
-          watcher: { onStarted: started.resolve, onEnded: () => undefined },
+          watcher: {
+            onStarted: () => started.resolve(),
+            onEnded: () => undefined,
+          },
         },
       });
       void response.body?.cancel();
@@ -1370,8 +1377,19 @@ describe.each(WAITING)("a task a %s parent waits for", (kind) => {
 
     const running = runParent(kind);
     await working.promise;
+    const parentId = (await parentSession()).id;
     expect((await child()).status).toBe("running");
     expect((await parentSession()).status).toBe("running");
+    const listed = await app.request(
+      `${BASE}?parentAgentSessionId=${parentId}`,
+    );
+    expect(await listed.json()).toMatchObject({
+      results: [
+        {
+          requests: [{ toolCallId: "call-1", status: "running", task: "Look" }],
+        },
+      ],
+    });
     expect(prompts.get("parent-model")).toHaveLength(1);
     release.resolve("worked");
     await running;
@@ -2257,33 +2275,16 @@ describe.each(["user", ...WAITING] as const)(
         }>(`SELECT * FROM "agent_session_summary" ORDER BY "created_at"`)
       ).rows;
 
+    let delegation: Delegation;
+
     const start = async (text: string) => {
-      const { rows } = await pg.query<{ active_leaf_id: string }>(
-        `SELECT "active_leaf_id" FROM "agent_session" WHERE "id" = $1`,
-        [taskId],
-      );
-      const { scope, includeMemories, runSource } =
-        await delegatedAuthority(parentId);
-      const ended = Promise.withResolvers<TurnEnding>();
-      const response = startTurn({
-        scope,
-        agentSessionId: taskId,
-        request: {
-          trigger: "submit",
-          message: message(text.replace(" ", "-"), text),
-          parentId: rows[0].active_leaf_id,
-        },
-        includeMemories,
-        origin: "http://backend",
-        caller: "parent",
-        delegatedBy: {
-          parentToolCallId: "call-1",
-          runSource,
-          watcher: { onStarted: () => undefined, onEnded: ended.resolve },
-        },
+      const { ended } = await delegation.start({
+        agentId: CHILD,
+        text,
+        toolCallId: text,
+        continues: taskId,
       });
-      void response.then(({ body }) => body?.cancel()).catch(() => undefined);
-      return ended.promise;
+      return ended;
     };
 
     const taskTurn = async (turn: number) => {
@@ -2308,7 +2309,11 @@ describe.each(["user", ...WAITING] as const)(
         parentId = (await parentSession()).id;
       }
       taskId = (await child()).id;
-      guard.letsParentContinue = true;
+      delegation = delegationFrom({
+        parentAgentSessionId: parentId,
+        ownerId: OWNER,
+        waits: chain !== "user",
+      });
       for (const turn of [2, 3, 4]) await taskTurn(turn);
     });
 
@@ -2448,3 +2453,759 @@ describe.each(["user", ...WAITING] as const)(
       (await replyOf(parentId))?.metadata?.tokenUsage;
   },
 );
+
+describe("a parent Agent that continues an idle Sub-Agent", () => {
+  const continues = (
+    sessionId: string,
+    task = "Which has parking?",
+    { toolCallId = "call-2", subAgent = "Child" } = {},
+  ) => calls(DELEGATE_TOOL_NAME, toolCallId, { subAgent, task, sessionId });
+
+  const leafOf = async (sessionId: string) =>
+    (
+      await pg.query<{ active_leaf_id: string }>(
+        `SELECT "active_leaf_id" FROM "agent_session" WHERE "id" = $1`,
+        [sessionId],
+      )
+    ).rows[0].active_leaf_id;
+
+  // why: the User's next message, from the end of the Active path unless told where to branch
+  const parentTurn = async (
+    id: string,
+    steps: Step[],
+    parentId?: string | null,
+  ) => {
+    modelRuns("parent-model", ...steps);
+    prompts.delete("parent-model");
+    const response = await startTurn({
+      scope: ownerScope(),
+      agentSessionId: SESSION,
+      request: {
+        trigger: "submit",
+        message: message(id, id),
+        parentId: parentId === undefined ? await leafOf(SESSION) : parentId,
+      },
+      includeMemories: true,
+      origin: "http://backend",
+      caller: "owner",
+    });
+    void response.body?.cancel();
+    expect(await runRegistry.whenIdle(10_000)).toBe(true);
+  };
+
+  const firstTask = async (...childSteps: Step[]) => {
+    parentDelegates("Find hotels");
+    modelRuns(
+      "child-model",
+      ...(childSteps.length > 0 ? childSteps : [() => says("Ten hotels.")]),
+    );
+    await submit();
+    expect(await runRegistry.whenIdle(10_000)).toBe(true);
+    const { id } = await child();
+    prompts.delete("child-model");
+    return id;
+  };
+
+  const turnsOf = async (sessionId: string) =>
+    (
+      await pg.query<{
+        id: string;
+        status: string;
+        parent_turn_id: string | null;
+        parent_tool_call_id: string;
+        causing_agent_ids: string[];
+        originating_trigger_id: string | null;
+      }>(
+        `SELECT * FROM "agent_session_turn" WHERE "agent_session_id" = $1 ORDER BY "started_at"`,
+        [sessionId],
+      )
+    ).rows;
+
+  const results = async () =>
+    (
+      await pg.query<{ task_outcome: string; parts: { text: string }[] }>(
+        `SELECT "task_outcome", "parts" FROM "agent_session_inbox"
+         WHERE "agent_session_id" = '${SESSION}' ORDER BY "position"`,
+      )
+    ).rows.map((row) => ({
+      outcome: row.task_outcome,
+      text: row.parts[0]?.text,
+    }));
+
+  // why: what the parent's model is told about its last Tool call
+  const told = () => {
+    const tool = prompts
+      .get("parent-model")
+      ?.at(-1)
+      ?.findLast(({ role }) => role === "tool");
+    return JSON.stringify(tool?.content);
+  };
+
+  const refusedWith = async (
+    sessionId: string,
+    reason: string,
+    steps: Step[] = [() => continues(sessionId), () => says("OK.")],
+    parentId?: string | null,
+  ) => {
+    const before = (await turnsOf(sessionId)).length;
+    await parentTurn(`u-refused-${Math.random()}`, steps, parentId);
+    expect(told()).toContain(reason);
+    expect(prompts.get("child-model")).toBeUndefined();
+    expect(await turnsOf(sessionId)).toHaveLength(before);
+  };
+
+  it("adds to the same Session with its whole history, and gets each result", async () => {
+    const id = await firstTask();
+    modelRuns("child-model", () => says("Two have parking."));
+    await parentTurn("u-2", [() => continues(id), () => says("Asked.")]);
+
+    expect((await child()).id).toBe(id);
+    const history = JSON.stringify(prompts.get("child-model")?.[0]);
+    for (const text of ["Find hotels", "Ten hotels.", "Which has parking?"])
+      expect(history).toContain(text);
+    expect(await results()).toEqual([
+      { outcome: "succeeded", text: "Ten hotels." },
+      { outcome: "succeeded", text: "Two have parking." },
+    ]);
+    const turns = await turnsOf(id);
+    expect(turns.map((turn) => turn.parent_tool_call_id)).toEqual([
+      "call-1",
+      "call-2",
+    ]);
+    expect(turns[0].parent_turn_id).not.toBe(turns[1].parent_turn_id);
+
+    await parentTurn("u-3", [() => says("Thanks.")]);
+    const given = JSON.stringify(prompts.get("parent-model")?.[0]);
+    expect(given).toContain("Two have parking.");
+
+    const listed = await app.request(`${BASE}?parentAgentSessionId=${SESSION}`);
+    expect(await listed.json()).toMatchObject({
+      results: [
+        {
+          id,
+          requests: turns.map((turn) => ({
+            turnId: turn.id,
+            toolCallId: turn.parent_tool_call_id,
+            status: "succeeded",
+          })),
+        },
+      ],
+    });
+  });
+
+  it("continues within the reply that started it, once the first task has ended", async () => {
+    let id = "";
+    modelRuns("child-model", () => says("Ten hotels."));
+    modelRuns(
+      "parent-model",
+      () => delegates("Find hotels"),
+      async () => {
+        await vi.waitFor(async () => expect(await results()).toHaveLength(1), {
+          timeout: 10_000,
+        });
+        await vi.waitFor(() => expect(runRegistry.heldRuns()).toHaveLength(1));
+        id = (await child()).id;
+        modelRuns("child-model", () => says("Two have parking."));
+        return continues(id);
+      },
+      () => says("Asked both."),
+    );
+    await submit();
+    expect(await runRegistry.whenIdle(10_000)).toBe(true);
+    expect((await results()).map(({ text }) => text)).toEqual([
+      "Ten hotels.",
+      "Two have parking.",
+    ]);
+    expect(await turnsOf(id)).toHaveLength(2);
+  });
+
+  it("works after a restart cut its last Turn off, and runs under the asking Turn's loop chain", async () => {
+    const id = await firstTask();
+    const [turn] = await turnsOf(id);
+    await pg.query(
+      `UPDATE "agent_session" SET "status" = 'running', "run_claim" = $2,
+         "run_heartbeat_at" = now() - interval '10 minutes' WHERE "id" = $1`,
+      [id, turn.id],
+    );
+    await pg.query(
+      `UPDATE "agent_session_turn" SET "status" = 'running', "ended_at" = NULL,
+         "causing_agent_ids" = '["stale"]' WHERE "id" = $1`,
+      [turn.id],
+    );
+    await pg.exec(`DELETE FROM "agent_session_inbox"`);
+
+    let chain: readonly string[] = [];
+    let trigger: string | undefined;
+    toolSet.work = () => {
+      chain = currentCausingAgents();
+      trigger = currentOriginatingTrigger();
+      return Promise.resolve("ok");
+    };
+    modelRuns(
+      "child-model",
+      () => calls("work", "w-1"),
+      () => says("Two have parking."),
+    );
+    await parentTurn("u-2", [
+      async () => {
+        // why: the chain a Turn an event began is stored with, which only its record says
+        await pg.exec(
+          `UPDATE "agent_session_turn" SET "causing_agent_ids" = '["first-agent", "${PARENT}"]',
+             "originating_trigger_id" = 'trigger-0'
+           WHERE "agent_session_id" = '${SESSION}' AND "status" = 'running'`,
+        );
+        return continues(id);
+      },
+      () => says("Asked."),
+    ]);
+
+    expect(chain).toEqual(["first-agent", PARENT, CHILD]);
+    expect(trigger).toBe("trigger-0");
+    expect((await turnsOf(id))[1]).toMatchObject({
+      causing_agent_ids: ["first-agent", PARENT, CHILD],
+      originating_trigger_id: "trigger-0",
+    });
+    expect(JSON.stringify(prompts.get("child-model")?.[0])).toContain(
+      "Ten hotels.",
+    );
+    expect(await results()).toMatchObject([
+      { outcome: "failed" },
+      { outcome: "succeeded", text: "Two have parking." },
+    ]);
+  });
+
+  it("works after a failed Turn", async () => {
+    const id = await firstTask(retryLater);
+    expect(await results()).toMatchObject([{ outcome: "failed" }]);
+    modelRuns("child-model", () => says("Two have parking."));
+    await parentTurn("u-2", [() => continues(id), () => says("Asked.")]);
+
+    expect((await results())[1]).toEqual({
+      outcome: "succeeded",
+      text: "Two have parking.",
+    });
+    expect(JSON.stringify(prompts.get("child-model")?.[0])).toContain(
+      "Find hotels",
+    );
+  });
+
+  it("works after a stopped Turn", async () => {
+    toolSet.work = async () => {
+      const stop = await app.request(`${BASE}/${(await child()).id}/cancel`, {
+        method: "POST",
+      });
+      expect(stop.status).toBe(200);
+      return "ok";
+    };
+    const id = await firstTask(() => saysThenCalls("Ten so far.", "w-1"));
+    expect(await results()).toMatchObject([{ outcome: "stopped" }]);
+    modelRuns("child-model", () => says("Two have parking."));
+    await parentTurn("u-2", [() => continues(id), () => says("Asked.")]);
+
+    expect((await results())[1]?.text).toBe("Two have parking.");
+    expect(JSON.stringify(prompts.get("child-model")?.[0])).toContain(
+      "Ten so far.",
+    );
+  });
+
+  it("does not hand back an earlier answer when the later Turn wrote none", async () => {
+    const id = await firstTask();
+    // why: it ends before the model is called, so its messages still end with the request
+    toolSet.load = () => Promise.reject(new Error("no Tools"));
+    await parentTurn("u-2", [() => continues(id), () => says("Asked.")]);
+
+    const [, second] = await results();
+    expect(second.outcome).toBe("failed");
+    expect(second.text).not.toContain("Ten hotels.");
+  });
+
+  it("keeps the User facts it began with, and never gets recaps", async () => {
+    await memoryOn();
+    const id = await firstTask();
+    const { memory_snapshot: before } = await child();
+    expect(before).toContain(FACT);
+    modelRuns("child-model", () => says("Two have parking."));
+    await parentTurn("u-2", [() => continues(id), () => says("Asked.")]);
+
+    expect((await child()).memory_snapshot).toBe(before);
+    expect(systemOf("child-model")).toContain(FACT);
+    expect(systemOf("child-model")).not.toContain(RECAP);
+  });
+
+  it("reads a missing Session and one another Session started the same", async () => {
+    const id = await firstTask();
+    await pg.exec(`
+      INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
+        VALUES ('other-parent', '${WORKSPACE}', '${PARENT}');
+      INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "parent_agent_session_id")
+        VALUES ('foreign', '${WORKSPACE}', '${CHILD}', 'other-parent');
+    `);
+    const answers = [];
+    for (const other of ["foreign", "missing", SESSION, "earlier"]) {
+      await parentTurn(`u-${other}`, [
+        () => continues(other),
+        () => says("OK."),
+      ]);
+      expect(told()).toContain("started no Session with that id");
+      expect(prompts.get("child-model")).toBeUndefined();
+      answers.push(told());
+    }
+    expect(new Set(answers).size).toBe(1);
+    expect(answers[0]).not.toContain("foreign");
+    expect(await turnsOf(id)).toHaveLength(1);
+    expect(await turnsOf("foreign")).toEqual([]);
+  });
+
+  it("refuses a Session of another Workspace, even one that names this parent", async () => {
+    await firstTask();
+    await pg.exec(`
+      INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
+        VALUES ('ws-2', '${ORG}', '${OWNER}', 'Other');
+      INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "parent_agent_session_id")
+        VALUES ('elsewhere', 'ws-2', '${CHILD}', '${SESSION}');
+    `);
+    await refusedWith("elsewhere", "started no Session with that id");
+    await pg.exec(`DELETE FROM "workspace" WHERE "id" = 'ws-2'`);
+  });
+
+  it("refuses a Session of a different Sub-Agent from the one named", async () => {
+    const id = await firstTask();
+    await pg.exec(
+      `UPDATE "agent" SET "sub_agent_ids" = '["${CHILD}", "grandchild"]' WHERE "id" = '${PARENT}'`,
+    );
+    try {
+      await refusedWith(id, "belongs to a different one", [
+        () => continues(id, "More", { subAgent: "Grandchild" }),
+        () => says("OK."),
+      ]);
+    } finally {
+      await pg.exec(
+        `UPDATE "agent" SET "sub_agent_ids" = '["${CHILD}"]' WHERE "id" = '${PARENT}'`,
+      );
+    }
+  });
+
+  it.each<[string, string, string]>([
+    [
+      "archived",
+      `UPDATE "agent" SET "archived_at" = now() WHERE "id" = '${CHILD}'`,
+      `UPDATE "agent" SET "archived_at" = NULL WHERE "id" = '${CHILD}'`,
+    ],
+    [
+      "detached",
+      `UPDATE "agent" SET "workspace_id" = NULL, "organization_id" = '${ORG}' WHERE "id" = '${CHILD}'`,
+      `UPDATE "agent" SET "workspace_id" = '${WORKSPACE}', "organization_id" = NULL WHERE "id" = '${CHILD}'`,
+    ],
+    [
+      "no longer assigned",
+      `UPDATE "agent" SET "sub_agent_ids" = '[]' WHERE "id" = '${PARENT}'`,
+      `UPDATE "agent" SET "sub_agent_ids" = '["${CHILD}"]' WHERE "id" = '${PARENT}'`,
+    ],
+  ])(
+    "refuses when its Sub-Agent was %s while the reply was being written",
+    async (_how, change, undo) => {
+      const id = await firstTask();
+      try {
+        await refusedWith(id, "Do not retry it", [
+          async () => {
+            await pg.exec(change);
+            return continues(id);
+          },
+          () => says("OK."),
+        ]);
+      } finally {
+        await pg.exec(undo);
+      }
+    },
+  );
+
+  it("says not to retry when the named Sub-Agent was gone before the reply began", async () => {
+    const id = await firstTask();
+    await pg.exec(
+      `UPDATE "agent" SET "sub_agent_ids" = '["grandchild"]' WHERE "id" = '${PARENT}'`,
+    );
+    try {
+      await refusedWith(id, "Do not retry it");
+      expect(told()).not.toContain(id);
+    } finally {
+      await pg.exec(
+        `UPDATE "agent" SET "sub_agent_ids" = '["${CHILD}"]' WHERE "id" = '${PARENT}'`,
+      );
+    }
+  });
+
+  it("refuses from a new direction once an earlier message is edited, and allows it after switching back", async () => {
+    const id = await firstTask();
+    const main = await leafOf(SESSION);
+    await refusedWith(id, "not part of this conversation", undefined, null);
+
+    await switchActivePath(SESSION, main);
+    modelRuns("child-model", () => says("Two have parking."));
+    await parentTurn("u-back", [() => continues(id), () => says("Asked.")]);
+    expect(await turnsOf(id)).toHaveLength(2);
+
+    // why: the first request is still on this path, only the second is not
+    prompts.delete("child-model");
+    await refusedWith(id, "not part of this conversation", undefined, main);
+  });
+
+  it("counts each request when two replies reuse one Tool call id", async () => {
+    const id = await firstTask();
+    const main = await leafOf(SESSION);
+    const again = { toolCallId: "call-1" };
+    modelRuns(
+      "child-model",
+      () => says("Two."),
+      () => says("Three."),
+    );
+    await parentTurn("u-2", [
+      () => continues(id, "Second", again),
+      () => says("Asked."),
+    ]);
+    await parentTurn("u-3", [
+      () => continues(id, "Third", again),
+      () => says("Asked."),
+    ]);
+    expect(await turnsOf(id)).toHaveLength(3);
+
+    prompts.delete("child-model");
+    await refusedWith(id, "not part of this conversation", undefined, main);
+  });
+
+  it("refuses while it is still working", async () => {
+    const release = Promise.withResolvers<string>();
+    toolSet.work = () => release.promise;
+    parentDelegates("Find hotels");
+    modelRuns(
+      "child-model",
+      () => calls("work", "w-1"),
+      () => says("Ten hotels."),
+    );
+    await submit();
+    await parentEnded();
+    const { id } = await child();
+    modelRuns(
+      "parent-model",
+      () => continues(id),
+      () => says("OK."),
+    );
+    const response = await startTurn({
+      scope: ownerScope(),
+      agentSessionId: SESSION,
+      request: {
+        trigger: "submit",
+        message: message("u-2"),
+        parentId: await leafOf(SESSION),
+      },
+      includeMemories: true,
+      origin: "http://backend",
+      caller: "owner",
+    });
+    void response.body?.cancel();
+    await vi.waitFor(() => expect(told()).toContain("still working"), {
+      timeout: 10_000,
+    });
+    expect(told()).not.toContain(id);
+    release.resolve("worked");
+    expect(await runRegistry.whenIdle(10_000)).toBe(true);
+    expect(await results()).toEqual([
+      { outcome: "succeeded", text: "Ten hotels." },
+    ]);
+    expect(await turnsOf(id)).toHaveLength(1);
+  });
+
+  it("lets one of two requests made at once through, and tells the other to wait", async () => {
+    const id = await firstTask();
+    modelRuns("child-model", () => says("Two have parking."));
+    const input = { subAgent: "Child", task: "More", sessionId: id };
+    await parentTurn("u-2", [
+      () =>
+        stream(
+          [
+            ...called(DELEGATE_TOOL_NAME, "call-a", input),
+            ...called(DELEGATE_TOOL_NAME, "call-b", input),
+          ],
+          "tool-calls",
+        ),
+      () => says("Asked."),
+    ]);
+    expect(told()).toContain("still working");
+    expect(told()).toContain("runs in the background");
+    expect(told()).not.toContain("already in progress");
+    expect(await turnsOf(id)).toHaveLength(2);
+    expect((await results()).at(-1)?.text).toBe("Two have parking.");
+  });
+
+  it.each(["before it asks", "before its claim"])(
+    "refuses once the reply that asked has ended, %s",
+    async (when) => {
+      const id = await firstTask();
+      const parentTurnId = (await turnsOf(SESSION))[0].id;
+      const live = `UPDATE "agent_session" SET "status" = 'running', "run_claim" = '${parentTurnId}' WHERE "id" = '${SESSION}'`;
+      const ended = `UPDATE "agent_session" SET "status" = 'succeeded' WHERE "id" = '${SESSION}'`;
+      await pg.exec(when === "before it asks" ? ended : live);
+      if (when === "before its claim") {
+        checked.then = () => pg.exec(ended).then(() => undefined);
+      }
+      const start = delegationFrom({
+        parentAgentSessionId: SESSION,
+        parentTurnId,
+        ownerId: OWNER,
+        waits: false,
+      }).start({
+        agentId: CHILD,
+        text: "More",
+        toolCallId: "call-2",
+        continues: id,
+      });
+      await expect(start).rejects.toThrow("already ended");
+      expect(await turnsOf(id)).toHaveLength(1);
+    },
+  );
+
+  describe("when something changes between the first look and its claim", () => {
+    const UNDO = `
+      UPDATE "agent" SET "archived_at" = NULL, "workspace_id" = '${WORKSPACE}', "organization_id" = NULL WHERE "id" = '${CHILD}';
+      UPDATE "agent" SET "sub_agent_ids" = '["${CHILD}"]' WHERE "id" = '${PARENT}';
+    `;
+    afterEach(() => pg.exec(UNDO));
+
+    const startAfter = async (change: (id: string) => Promise<unknown>) => {
+      const id = await firstTask();
+      const delegation = delegationFrom({
+        parentAgentSessionId: SESSION,
+        ownerId: OWNER,
+        waits: false,
+      });
+      checked.then = async () => {
+        checked.then = () => Promise.resolve();
+        await change(id);
+      };
+      modelRuns("child-model", () => says("Never."));
+      const start = delegation.start({
+        agentId: CHILD,
+        text: "More",
+        toolCallId: "call-2",
+        continues: id,
+      });
+      return { id, start };
+    };
+
+    it.each<[string, string, string]>([
+      [
+        "its Sub-Agent is archived",
+        `UPDATE "agent" SET "archived_at" = now() WHERE "id" = '${CHILD}'`,
+        "Do not retry it",
+      ],
+      [
+        "its Sub-Agent is detached",
+        `UPDATE "agent" SET "workspace_id" = NULL, "organization_id" = '${ORG}' WHERE "id" = '${CHILD}'`,
+        "Do not retry it",
+      ],
+      [
+        "its Sub-Agent is unassigned",
+        `UPDATE "agent" SET "sub_agent_ids" = '[]' WHERE "id" = '${PARENT}'`,
+        "Do not retry it",
+      ],
+      [
+        "the parent's Active path moves",
+        `INSERT INTO "agent_session_message" ("id", "agent_session_id", "role", "parts") VALUES ('side', '${SESSION}', 'user', '[]');
+         UPDATE "agent_session" SET "active_leaf_id" = 'side' WHERE "id" = '${SESSION}'`,
+        "not part of this conversation",
+      ],
+      [
+        "its Session is deleted",
+        `DELETE FROM "agent_session" WHERE "parent_agent_session_id" = '${SESSION}'`,
+        "started no Session with that id",
+      ],
+      [
+        "another backend starts a Turn in it",
+        `UPDATE "agent_session" SET "status" = 'running', "run_claim" = 'other', "run_heartbeat_at" = now() WHERE "parent_agent_session_id" = '${SESSION}'`,
+        "still working",
+      ],
+      [
+        "the Workspace is transferred",
+        `UPDATE "workspace" SET "owner_id" = 'owner-2'`,
+        "transferred",
+      ],
+    ])("is refused when %s", async (_what, change, reason) => {
+      const { id, start } = await startAfter(() => pg.exec(change));
+      await expect(start).rejects.toThrow(reason);
+      expect(prompts.get("child-model")).toBeUndefined();
+      expect((await turnsOf(id)).length).toBeLessThan(2);
+    });
+
+    it("is refused when another request came and went, which it would leave out", async () => {
+      const { id, start } = await startAfter(async (sessionId) => {
+        const other = delegationFrom({
+          parentAgentSessionId: SESSION,
+          ownerId: OWNER,
+          waits: true,
+        });
+        modelRuns("child-model", () => says("Two have parking."));
+        const { ended } = await other.start({
+          agentId: CHILD,
+          text: "Between",
+          toolCallId: "call-between",
+          continues: sessionId,
+        });
+        await ended;
+        await pg.query(
+          `UPDATE "agent_session_message" SET "metadata" = "metadata" || jsonb_build_object('delegatedSessions',
+             "metadata"->'delegatedSessions' || jsonb_build_object('call-between', $1::text))
+           WHERE "agent_session_id" = '${SESSION}' AND "role" = 'assistant'`,
+          [sessionId],
+        );
+      });
+      await expect(start).rejects.toThrow("still working");
+      expect(await turnsOf(id)).toHaveLength(2);
+    });
+  });
+
+  it("is still closed to the User and to A2A clients", async () => {
+    const id = await firstTask();
+    for (const caller of ["owner", "a2a", "parent"] as const) {
+      await expect(
+        startTurn({
+          scope: ownerScope(),
+          agentSessionId: id,
+          request: {
+            trigger: "submit",
+            message: message("intruder"),
+            parentId: await leafOf(id),
+          },
+          includeMemories: true,
+          origin: "http://backend",
+          caller,
+        }),
+      ).rejects.toThrow("belongs to a delegated task");
+    }
+    expect(await turnsOf(id)).toHaveLength(1);
+  });
+
+  describe.each(WAITING)("in a %s chain", (kind) => {
+    const continuesOnce = (task?: string) => async () =>
+      continues((await child()).id, task);
+
+    it("waits for each answer, and counts the Token usage of both", async () => {
+      await seedRoot(kind);
+      modelRuns(
+        "child-model",
+        () => says("Ten hotels."),
+        () => says("Two."),
+      );
+      modelRuns(
+        "parent-model",
+        () => delegates("Find hotels"),
+        continuesOnce(),
+        () => says("Two of ten."),
+      );
+      await runParent(kind);
+
+      const { id } = await child();
+      expect(await turnsOf(id)).toHaveLength(2);
+      expect(told()).toContain("Two.");
+      expect(told()).not.toContain("Ten hotels.");
+      expect(JSON.stringify(prompts.get("child-model")?.[1])).toContain(
+        "Ten hotels.",
+      );
+      const reply = await replyOf((await parentSession()).id);
+      expect(reply?.metadata?.delegatedSessions).toEqual({
+        "call-1": id,
+        "call-2": id,
+      });
+      expect(JSON.stringify(reply?.metadata?.tokenUsage)).toContain("50");
+    });
+
+    it("fails without the first answer when the second Turn writes none", async () => {
+      await seedRoot(kind);
+      modelRuns("child-model", () => says("Ten hotels."));
+      modelRuns(
+        "parent-model",
+        () => delegates("Find hotels"),
+        async () => {
+          toolSet.load = () => Promise.reject(new Error("no Tools"));
+          return continues((await child()).id);
+        },
+        () => says("OK."),
+      );
+      await runParent(kind);
+      expect(told()).toContain("did not complete");
+      expect(told()).not.toContain("Ten hotels.");
+    });
+
+    it("tells the second of two requests made at once to wait, and leaves the first running", async () => {
+      await seedRoot(kind);
+      modelRuns(
+        "child-model",
+        () => says("Ten hotels."),
+        () => says("Two."),
+      );
+      modelRuns(
+        "parent-model",
+        () => delegates("Find hotels"),
+        async () => {
+          const input = {
+            subAgent: "Child",
+            task: "More",
+            sessionId: (await child()).id,
+          };
+          return stream(
+            [
+              ...called(DELEGATE_TOOL_NAME, "call-a", input),
+              ...called(DELEGATE_TOOL_NAME, "call-b", input),
+            ],
+            "tool-calls",
+          );
+        },
+        () => says("OK."),
+      );
+      await runParent(kind);
+      const answers = JSON.stringify(prompts.get("parent-model")?.at(-1));
+      expect(answers).toContain("still working");
+      expect(answers).toContain("Two.");
+      expect((await child()).status).toBe("succeeded");
+    });
+  });
+
+  it("has no User facts under A2A with Memory off", async () => {
+    await memoryOn();
+    await seedRoot("a2a", false);
+    modelRuns(
+      "child-model",
+      () => says("Ten hotels."),
+      () => says("Two."),
+    );
+    modelRuns(
+      "parent-model",
+      () => delegates("Find hotels"),
+      async () => continues((await child()).id),
+      () => says("OK."),
+    );
+    await runParent("a2a");
+    expect(prompts.get("child-model")).toHaveLength(2);
+    expect(JSON.stringify(prompts.get("child-model"))).not.toContain(FACT);
+    expect((await child()).memory_snapshot).toBeNull();
+  });
+
+  it("is refused under A2A once the client's token is deleted", async () => {
+    await seedRoot("a2a");
+    modelRuns(
+      "child-model",
+      () => says("Ten hotels."),
+      () => says("Never."),
+    );
+    modelRuns(
+      "parent-model",
+      () => delegates("Find hotels"),
+      async () => {
+        await pg.exec(`DELETE FROM "a2a_token" WHERE "id" = 'tok-1'`);
+        return continues((await child()).id);
+      },
+      () => says("OK."),
+    );
+    await runParent("a2a");
+    expect(prompts.get("child-model")).toHaveLength(1);
+    expect(await turnsOf((await child()).id)).toHaveLength(1);
+  });
+});

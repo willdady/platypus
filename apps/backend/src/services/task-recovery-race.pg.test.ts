@@ -85,9 +85,9 @@ beforeEach(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || '${WORKSPACE}', '${WORKSPACE}', 'provider', 'p1');
     INSERT INTO "agent"
-      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('parent-agent', '${WORKSPACE}', 'p1', 'Parent', 'Helps', 'm'),
-             ('child-agent', '${WORKSPACE}', 'p1', 'Child', 'Works', 'm');
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "sub_agent_ids")
+      VALUES ('parent-agent', '${WORKSPACE}', 'p1', 'Parent', 'Helps', 'm', '["child-agent"]'),
+             ('child-agent', '${WORKSPACE}', 'p1', 'Child', 'Works', 'm', '[]');
     INSERT INTO "agent_session"
       ("id", "workspace_id", "agent_id", "status", "run_heartbeat_at")
       VALUES ('parent', '${WORKSPACE}', 'parent-agent', 'succeeded', now());
@@ -251,7 +251,12 @@ describe("Task recovery races", () => {
                 parentAgentSessionId: "parent",
               },
             }
-          : {}),
+          : {
+              continues: {
+                parentAgentSessionId: "parent",
+                sentByThisReply: new Set(["first", "second"]),
+              },
+            }),
       });
     const first = turn("first", true);
     await first.onStart({ runId: "task-two", messages: [request("first")] });
@@ -290,9 +295,8 @@ describe("Task recovery races", () => {
         stats: {},
       });
     } else {
-      const { AGENT_SESSION_BUSY_MESSAGE } =
-        await import("./agent-session-messages.ts");
-      expect(claimed).toBe(AGENT_SESSION_BUSY_MESSAGE);
+      const { CONTINUE_REFUSALS } = await import("./continue-delegated.ts");
+      expect(claimed).toBe(CONTINUE_REFUSALS.busy);
     }
 
     const { rows } = await watcher.query<{ asked: string }>(

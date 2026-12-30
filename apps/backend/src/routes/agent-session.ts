@@ -84,7 +84,10 @@ import {
   lastActiveAtDescSql,
   lastActiveAtOf,
 } from "../services/agent-session-activity.ts";
-import { loadDelegatedBy } from "../services/agent-session-delegated.ts";
+import {
+  loadDelegatedBy,
+  loadDelegatedRequests,
+} from "../services/agent-session-delegated.ts";
 import {
   automaticRepliesPaused,
   createInboxEntry,
@@ -279,6 +282,10 @@ agentSession.get(
       workspaceId,
     );
 
+    const requests = await loadDelegatedRequests(
+      parentAgentSessionId ? records.map(({ id }) => id) : [],
+    );
+
     const { totalCount } = oneRow(
       await db
         .select({ totalCount: count() })
@@ -317,6 +324,10 @@ agentSession.get(
               : {}),
             ...(triggerRunId && triggerName ? { triggerName } : {}),
             ...(by ? { delegatedBy: by } : {}),
+            // why: only the parent's own screen shows each request apart
+            ...(requests.has(record.id)
+              ? { requests: requests.get(record.id) }
+              : {}),
             ...(a2aClientName
               ? { a2aClientName }
               : a2aEndpointId

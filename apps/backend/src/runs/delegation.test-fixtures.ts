@@ -12,14 +12,15 @@ export const waitingDelegation = ({
 }: {
   reply?: PlatypusUIMessage;
 } & Partial<Omit<TurnEnding, "messages">> = {}) => {
-  const asked: { agentId: string; text: string }[] = [];
+  const asked: { agentId: string; text: string; continues?: string }[] = [];
   const delegation: Delegation = {
     waits: true,
-    start: ({ agentId, text, onProgress }) => {
-      asked.push({ agentId, text });
+    start: ({ agentId, text, continues, onProgress }) => {
+      asked.push({ agentId, text, ...(continues ? { continues } : {}) });
       onProgress?.({ runId: "delegated-1", messages: [reply], stats: {} });
       return Promise.resolve({
         agentSessionId: "delegated-1",
+        turnId: "turn-1",
         ended: Promise.resolve({
           status: "succeeded",
           stats: {},

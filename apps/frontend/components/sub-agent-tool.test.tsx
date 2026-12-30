@@ -666,7 +666,7 @@ describe("SubAgentTool background task rows", () => {
     "reads a %s delegated Session from its status",
     (_label, status, header) => {
       authState.ownsWorkspace = false;
-      renderExpanded({ delegatedSessionStatus: status });
+      renderExpanded({ requestStatus: status });
 
       expect(screen.getByText(header)).toBeInTheDocument();
       expect(
@@ -683,7 +683,7 @@ describe("SubAgentTool background task rows", () => {
 
   it("shows a failed task did not finish", () => {
     authState.ownsWorkspace = false;
-    renderExpanded({ delegatedSessionStatus: "failed" });
+    renderExpanded({ requestStatus: "failed" });
 
     expect(screen.getByText("Failed")).toBeInTheDocument();
     expect(screen.getByText(SUB_AGENT_UNFINISHED_NOTICE)).toBeInTheDocument();
@@ -695,7 +695,7 @@ describe("SubAgentTool background task rows", () => {
 
   it("shows a stopped task was stopped", () => {
     authState.ownsWorkspace = false;
-    renderExpanded({ delegatedSessionStatus: "cancelled" });
+    renderExpanded({ requestStatus: "cancelled" });
 
     expect(screen.getByText("Stopped")).toBeInTheDocument();
     expect(screen.getByText(SUB_AGENT_STOPPED_NOTICE)).toBeInTheDocument();
@@ -707,7 +707,7 @@ describe("SubAgentTool background task rows", () => {
 
   it("shows Started with Open session and no Stop when the status is unknown", () => {
     authState.ownsWorkspace = true;
-    renderExpanded({ delegatedSessionStatus: undefined });
+    renderExpanded({ requestStatus: undefined });
 
     expect(screen.getByText("Started")).toBeInTheDocument();
     expect(screen.queryByText("Running")).not.toBeInTheDocument();
@@ -734,7 +734,7 @@ describe("SubAgentTool background task rows", () => {
           } as unknown as ToolUIPart
         }
         messageMetadata={metadata}
-        delegatedSessionStatus="succeeded"
+        requestStatus="succeeded"
         scope={scope}
       />,
     );
@@ -746,7 +746,7 @@ describe("SubAgentTool background task rows", () => {
 
   it("shows Stop on a running row for the Workspace Owner only", () => {
     authState.ownsWorkspace = true;
-    renderExpanded({ delegatedSessionStatus: "running" });
+    renderExpanded({ requestStatus: "running" });
     expect(
       screen.getByRole("button", { name: "Stop Research Bot" }),
     ).toBeInTheDocument();
@@ -754,7 +754,7 @@ describe("SubAgentTool background task rows", () => {
 
   it("hides Stop from someone who does not own the Workspace", () => {
     authState.ownsWorkspace = false;
-    renderExpanded({ delegatedSessionStatus: "running" });
+    renderExpanded({ requestStatus: "running" });
     expect(
       screen.queryByRole("button", { name: "Stop Research Bot" }),
     ).not.toBeInTheDocument();
@@ -762,7 +762,7 @@ describe("SubAgentTool background task rows", () => {
 
   it("hides Stop on finished rows", () => {
     authState.ownsWorkspace = true;
-    renderExpanded({ delegatedSessionStatus: "succeeded" });
+    renderExpanded({ requestStatus: "succeeded" });
     expect(
       screen.queryByRole("button", { name: "Stop Research Bot" }),
     ).not.toBeInTheDocument();
@@ -771,7 +771,7 @@ describe("SubAgentTool background task rows", () => {
   it("shows no link and no Stop once the delegated Session is deleted", () => {
     authState.ownsWorkspace = true;
     renderExpanded({
-      delegatedSessionStatus: "running",
+      requestStatus: "running",
       delegatedSessionIds: new Set(["another-session"]),
     });
     expect(screen.getByText("Deleted")).toBeInTheDocument();
@@ -785,7 +785,7 @@ describe("SubAgentTool background task rows", () => {
 
   it("shows no Activity or Response even when older output carries them", () => {
     renderExpanded({
-      delegatedSessionStatus: "succeeded",
+      requestStatus: "succeeded",
       toolPart: backgroundPart({
         entries: [
           { type: "tool-call", toolName: "webFetch", status: "completed" },
@@ -817,7 +817,7 @@ describe("SubAgentTool background task rows", () => {
           } as unknown as ToolUIPart
         }
         messageMetadata={{ delegatedSessions: { [toolCallId]: sessionId } }}
-        delegatedSessionStatus="running"
+        requestStatus="running"
         scope={scope}
       />
     );
@@ -845,7 +845,7 @@ describe("SubAgentTool background task rows", () => {
 
   it("says the Agent will get a finished result with the next message while it waits", () => {
     renderExpanded({
-      delegatedSessionStatus: "succeeded",
+      requestStatus: "succeeded",
       waitingResult: true,
     });
 
@@ -856,7 +856,7 @@ describe("SubAgentTool background task rows", () => {
 
   it("does not say the result is waiting while the task still runs", () => {
     renderExpanded({
-      delegatedSessionStatus: "running",
+      requestStatus: "running",
       waitingResult: true,
     });
 
@@ -869,7 +869,7 @@ describe("SubAgentTool background task rows", () => {
     render(
       <SubAgentTool
         toolPart={delegateCall()}
-        delegatedSessionStatus="failed"
+        requestStatus="failed"
         waitingResult
       />,
     );

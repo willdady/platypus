@@ -248,10 +248,12 @@ describe("listDelegatedTasks", () => {
       task: "Summarise the report",
       status: "succeeded",
       createdAt: new Date("2026-03-01T00:00:00.000Z"),
+      startedHere: true,
     });
     expect(tasks.find((task) => task.id === "del-trigger")).toMatchObject({
       status: "running",
       task: "Nightly check",
+      startedHere: false,
     });
     expect(tasks.find((task) => task.id === "del-a2a")).toMatchObject({
       status: "failed",

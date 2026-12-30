@@ -52,6 +52,8 @@ const delegatedTaskSchema = z.object({
   task: z.string(),
   status: agentSessionStatusSchema,
   createdAt: z.date(),
+  // why: only the Session that started a task can continue it
+  startedHere: z.boolean(),
 });
 
 const listDelegatedTasksOutputSchema = z.object({
@@ -75,7 +77,7 @@ export const createDelegatedTaskTools = ({
 }: CreateDelegatedTaskToolsArgs) => {
   const listDelegatedTasks = tool({
     description:
-      "List the tasks this Agent delegated, newest first, with each delegated Session's id, the Agent that did it, the task's first line as its label shows it, its status and when it was created. Use readDelegatedTask to read one. Returns an empty list when this Agent has delegated nothing.",
+      "List the tasks this Agent delegated, newest first, with each delegated Session's id, the Agent that did it, the task's first line as its label shows it, its status, when it was created and whether this conversation started it. Only those with startedHere can be continued, by passing the id to the delegate Tool as sessionId. Use readDelegatedTask to read one. Returns an empty list when this Agent has delegated nothing.",
     inputSchema: listDelegatedTasksInputSchema,
     execute: async ({ limit, offset }) => {
       const pageSize = limit ?? LIST_DELEGATED_TASKS_DEFAULT_LIMIT;
@@ -90,6 +92,7 @@ export const createDelegatedTaskTools = ({
           lastTurnAt: agentSessionTable.lastTurnAt,
           status: agentSessionTable.status,
           agentName: agentTable.name,
+          parentAgentSessionId: agentSessionTable.parentAgentSessionId,
         })
         .from(agentSessionTable)
         .innerJoin(
@@ -124,6 +127,7 @@ export const createDelegatedTaskTools = ({
           task: agentSessionLabelTextFromLookup(labels, row),
           status: row.status,
           createdAt: row.createdAt,
+          startedHere: row.parentAgentSessionId === sessionId,
         })),
       });
     },

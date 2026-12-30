@@ -32,6 +32,8 @@ export const describeTimeout = (error: TimeoutError): string =>
     ? `The model stopped sending output for ${humanizeMs(error.limitMs)}, so the run was stopped. Anything it had already written is kept above.`
     : `The run hit its ${humanizeMs(error.limitMs)} time limit and was stopped. Anything already written is kept above.`;
 
+export class RunInProgressError extends ConflictError {}
+
 export type RegisterOptions = {
   turnId?: string;
   perStepTimeoutMs?: number;
@@ -103,7 +105,9 @@ export class RunRegistry {
     }
     const existing = this.entries.get(runId);
     if (existing) {
-      throw new ConflictError(`A run is already in progress for '${runId}'`);
+      throw new RunInProgressError(
+        `A run is already in progress for '${runId}'`,
+      );
     }
 
     const controller = new AbortController();

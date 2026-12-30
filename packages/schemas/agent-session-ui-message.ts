@@ -293,6 +293,8 @@ export type SubAgentActivity = {
   failed?: true;
   /** The delegated Session, for the Agent only: the User gets a link, never the id. */
   agentSessionId?: string;
+  /** Which Turn of that Session this is, so its row keeps its own state. */
+  turnId?: string;
 };
 
 export const isStoppedByUser = (
@@ -364,7 +366,7 @@ export type CustomUITools = {
     output: { path: string; content: string } | { error: string };
   };
   delegate: {
-    input: { subAgent: string; task: string };
+    input: { subAgent: string; task: string; sessionId?: string };
     output: SubAgentActivity;
   };
   fsDownload: {

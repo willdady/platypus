@@ -283,7 +283,8 @@ an A2A Session the parent waits for the result before carrying on. This lets a
 coordinator Agent stay focused while specialists do the detailed work.
 
 Each delegated task is saved as its own Session of the Agent that did it, from
-the moment it starts, also if it fails. It holds the task and the reply. You
+the moment it starts, also if it fails. It holds the task and the reply, and any
+[later requests](#continue-a-delegated-task) with their replies. You
 can't reply to it, and it stays out of your own Sessions and Memory; find it
 under the Agent's **Automated** tab, in **Delegated tasks**.
 
@@ -315,7 +316,7 @@ all hands back its last tool result instead. A Sub-Agent that is
 so the parent gets every note it wrote as a partial answer, marked as cut short.
 Those notes then appear once, in the result.
 
-In your own Session, the task's row reads its state from the task's Session —
+In your own Session, the task's row shows the state of its own request —
 **Running**, **Finished**, **Failed**, **Stopped** or **Deleted** — with
 **Open session** in every state except **Deleted**, and **Stop** while it runs
 for the Workspace Owner. It does not repeat the task's activity or answer; open
@@ -331,6 +332,30 @@ the row.
   whole handover. If its Instructions ask for an answer format, make that format
   restate the findings, not point back to earlier messages.
 </Callout>
+
+### Continue a delegated task
+
+A parent Agent can go back to a Sub-Agent that has finished. For a follow-up or
+a correction to the same work, it sends its new request to the Session that did
+that work. The Sub-Agent still has everything it was asked and did there, so it
+doesn't start again. For anything unrelated, or work that should run at the same
+time, the parent starts a new Session instead. The parent decides; you can ask
+for one or the other in its Instructions or in a message.
+
+Continuing works after the earlier request finished, failed or was stopped, and
+after Platypus restarts. The Sub-Agent runs with its settings as they are now.
+
+The parent can't continue a Session when:
+
+- it was started from another Session of the parent, or has been deleted.
+- its Sub-Agent is archived, detached or no longer chosen for the parent.
+- you edited or regenerated the conversation so that any request made to it is
+  no longer part of what you see. Switch back to that version and it can be
+  continued again.
+- the Sub-Agent is still working there. The parent waits for that result first.
+
+In each case the parent is told why and what to do instead, which is often to
+start a new Session with the context it needs.
 
 ### Stopping a delegated task
 
@@ -354,8 +379,9 @@ gets two built-in tools, whether or not Memory is on and even if none of its
 Sub-Agents can be used that turn:
 
 - `listDelegatedTasks` lists the tasks it delegated, newest first, with the
-  Agent that did each one, the task's first line, its status and when it was
-  created.
+  Agent that did each one, the task's first line, its status, when it was
+  created and whether this Session started it. Only a task this Session started
+  can be [continued](#continue-a-delegated-task).
 - `readDelegatedTask` reads one delegated Session's Transcript a page at a
   time, so the parent can check how an answer was reached.
 
@@ -381,7 +407,9 @@ the Agent doing the delegated task. It gets:
   says the run is on behalf of the Workspace Owner; when the delegating run
   belongs to an A2A client, it names that client instead.
 - **Sandbox** orientation when it has the Sandbox Tools.
-- the **`task`** string the parent wrote.
+- the **`task`** string the parent wrote, and in a
+  [continued Session](#continue-a-delegated-task) the earlier requests and
+  replies there.
 - when the delegating run was given Memory, the Workspace's **User facts**, with
   no Session recaps, fitted to its own text budget by leaving out whole facts
   that do not fit. It never gets `searchPastSessions`, `readPastSession`,
@@ -396,12 +424,12 @@ What stays out:
 
 | Not passed to a Sub-Agent    | Consequence                                                                                                                                 |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Session history**          | The Sub-Agent sees only the `task` string, never the parent's conversation or its messages.                                                 |
+| **Session history**          | The Sub-Agent sees only what the parent sent it, never the parent's conversation or its messages.                                           |
 | **Session recaps and tools** | No Session recaps, and no `searchPastSessions`, `readPastSession`, `rememberFact` or `forgetFact`. It never creates a recap or a User fact. |
 | **Its own Sub-Agents**       | Delegation is one level deep — see below. Its own Sub-Agents are not listed and it gets no `delegate` Tool.                                 |
 
 <Callout type="warning">
-  The parent's `task` string is still the Sub-Agent's only view of the parent's
+  What the parent sends is still the Sub-Agent's only view of the parent's
   conversation. Write Sub-Agent **Instructions so they stand alone**, and expect
   the parent to restate context it wants carried across. A Sub-Agent that
   "forgets what we were talking about" is working as designed.
