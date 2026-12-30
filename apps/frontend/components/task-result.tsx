@@ -28,6 +28,7 @@ export function TaskResult({
           data.agentSessionId,
         )
       : undefined;
+  const notDone = (data.requests ?? []).filter((request) => request.notDone);
   return (
     <div
       className="flex min-w-0 items-start gap-2"
@@ -61,6 +62,16 @@ export function TaskResult({
             </div>
           ) : (
             <p>No text was written.</p>
+          )}
+          {notDone.length > 0 && (
+            <div className="mt-2">
+              <p>Not done:</p>
+              <ul className="list-disc pl-5">
+                {notDone.map(({ toolCallId, text }) => (
+                  <li key={toolCallId}>{text}</li>
+                ))}
+              </ul>
+            </div>
           )}
         </CollapsibleContent>
       </Collapsible>

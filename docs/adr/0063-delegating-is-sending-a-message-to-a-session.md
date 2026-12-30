@@ -42,3 +42,16 @@ A Sub-Agent used to have its own way of running: its own preparation of Tools, S
 > checked again under the claim's locks. Limits, Memory and loop protection are
 > read afresh for each Turn. It still has no Inbox, and the User and A2A clients
 > still cannot write to it.
+
+> **Update (2026-12-30): A parent can correct a Sub-Agent while it works
+> (#2713).** A delegated Session now has an **Inbox**, so the last Consequence
+> above no longer holds at all. A request sent to a working Session is refused
+> for the same reasons as one to an idle Session, checked under the same locks,
+> and is then saved there. It ends in exactly one way: covered by the running
+> Turn's result, a Turn of its own, or not done. A **Trigger run** or A2A Session
+> has nobody to start a late request once it has ended, so its own Tool call
+> waits for the request, starts its Turn if it was read too late, and removes it
+> when the parent is cancelled; one left behind by a crash is removed, never
+> started. A late Turn takes its limits, Memory, loop chain and originating
+> Trigger from the stored parent, as every delegated Turn does. The User and A2A
+> clients still cannot write to it.

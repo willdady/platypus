@@ -22,7 +22,7 @@ import {
   RUN_HEARTBEAT_INTERVAL_MS,
   runHeartbeatCutoff,
 } from "../runs/agent-session-run-heartbeat.ts";
-import { runRegistry } from "../runs/run-registry.ts";
+import { RunInProgressError, runRegistry } from "../runs/run-registry.ts";
 import { describeSdkError } from "../runs/stream-error.ts";
 import type { RunStats, RunStatus } from "../runs/types.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -34,7 +34,11 @@ import {
   isA2aAgentSession,
   turnIdForLeaf,
 } from "./a2a-task-state.ts";
-import { addTaskResult, inboxChanged } from "./agent-session-inbox.ts";
+import {
+  addTaskResult,
+  inboxChanged,
+  removeWaitingRequests,
+} from "./agent-session-inbox.ts";
 import { AGENT_SESSION_BUSY_MESSAGE } from "./agent-session-messages.ts";
 import {
   AGENT_SESSION_AGENT_ARCHIVED_MESSAGE,
@@ -141,6 +145,7 @@ type HeldRun = Pick<
   // why: what a run's end owes others follows from its Session, never from the caller
   isA2a: boolean;
   isOwn: boolean;
+  isDelegated: boolean;
   recordsTurn: boolean;
   taskParent?: TaskParent;
   leafBefore?: string | null;
@@ -296,6 +301,14 @@ class SessionRun {
     // why: locks the Workspace, then the parent, then this Session, as a claim, a transfer and a delete do
     const taskParent =
       ending && followsUp ? await this.taskResultParent(tx) : undefined;
+    if (this.held.isDelegated) {
+      // why: this Session before its Inbox, as a Stop and a new request lock them
+      await tx
+        .select({ id: agentSessionTable.id })
+        .from(agentSessionTable)
+        .where(this.holdsClaim())
+        .for("update");
+    }
     await reply?.write(tx);
     const savedStatus =
       taskParent && ending?.stoppedByShutdown && status === "cancelled"
@@ -315,8 +328,14 @@ class SessionRun {
       ...(reply && reply.id !== this.savedReplyId ? { replyId: reply.id } : {}),
       ...(ending ? this.turnEnd(savedStatus, ending, now) : {}),
     });
-    if (!ending || !followsUp) return;
-    const { agentSessionId, isA2a, turnId } = this.held;
+    if (!ending) return;
+    const { agentSessionId, claimToken, isA2a, isDelegated, turnId } =
+      this.held;
+    // why: a request sent after Stop was pressed must not start the task again; a restart keeps it
+    if (isDelegated && status === "cancelled" && !ending.stoppedByShutdown) {
+      await removeWaitingRequests(tx, agentSessionId, claimToken);
+    }
+    if (!followsUp) return;
     if (isA2a && turnId) await endTurnIn(tx, agentSessionId, turnId, status);
     if (taskParent) await this.saveTaskResult(tx, taskParent, ending);
   }
@@ -407,9 +426,11 @@ class SessionRun {
   }
 
   private announceEnd(status: RunStatus): void {
-    const { agentSessionId, workspaceId, turnId, isA2a, isOwn } = this.held;
+    const { agentSessionId, workspaceId, turnId, isA2a, isOwn, taskParent } =
+      this.held;
     if (isA2a) void turnEnded({ agentSessionId, turnId, status });
-    if (isOwn) inboxChanged({ agentSessionId, workspaceId });
+    // why: a parent that waits starts its own late requests, so only a background task's Inbox is read here
+    if (isOwn || taskParent) inboxChanged({ agentSessionId, workspaceId });
   }
 
   private restoredLeaf(): { activeLeafId?: string } {
@@ -473,7 +494,35 @@ class SessionRun {
 
 export type { SessionRun };
 
-const lockTaskParent = async (
+export const lockOwnedWorkspace = async (
+  tx: Tx,
+  workspaceId: string,
+  ownerId: string,
+): Promise<void> => {
+  // why: a Workspace transfer waits on this lock, so a turn is cancelled by it or sees the new Owner
+  const [owned] = await tx
+    .select({ id: workspaceTable.id })
+    .from(workspaceTable)
+    .where(
+      and(
+        eq(workspaceTable.id, workspaceId),
+        eq(workspaceTable.ownerId, ownerId),
+      ),
+    )
+    .for("share");
+  if (!owned) throw new ConflictError(WORKSPACE_TRANSFERRED_MESSAGE);
+};
+
+// why: archive takes FOR UPDATE on the Agent, so the claim either sees it archived or blocks the archive
+export const lockAgent = async (tx: Tx, agentId: string): Promise<void> => {
+  await tx
+    .select({ id: agentTable.id })
+    .from(agentTable)
+    .where(eq(agentTable.id, agentId))
+    .for("share");
+};
+
+export const lockTaskParent = async (
   tx: Tx,
   parentAgentSessionId: string,
   workspaceId: string,
@@ -500,11 +549,7 @@ const lockTaskParent = async (
     throw new ConflictError(PARENT_AGENT_SESSION_GONE_MESSAGE);
   }
   // why: archive and detach take FOR UPDATE on the parent Agent, matching a Turn's claim lock
-  await tx
-    .select({ id: agentTable.id })
-    .from(agentTable)
-    .where(eq(agentTable.id, parentSession.agentId))
-    .for("share");
+  await lockAgent(tx, parentSession.agentId);
   const parentAgentState = await agentSessionAgentState(
     tx,
     { agentId: parentSession.agentId },
@@ -528,20 +573,7 @@ export const claimSessionRun = async (
   const held = await transactionWithFollowUp(
     db,
     async (tx): Promise<HeldRun> => {
-      // why: a Workspace transfer waits on this lock, so a turn is cancelled by it or sees the new Owner
-      const [owned] = await tx
-        .select({ id: workspaceTable.id })
-        .from(workspaceTable)
-        .where(
-          and(
-            eq(workspaceTable.id, workspaceId),
-            eq(workspaceTable.ownerId, input.ownerId),
-          ),
-        )
-        .for("share");
-      if (!owned) {
-        throw new ConflictError(WORKSPACE_TRANSFERRED_MESSAGE);
-      }
+      await lockOwnedWorkspace(tx, workspaceId, input.ownerId);
       const [stored] = newAgentSession
         ? []
         : await tx
@@ -562,18 +594,14 @@ export const claimSessionRun = async (
       const parent = parentAgentSessionId
         ? await lockTaskParent(tx, parentAgentSessionId, workspaceId)
         : undefined;
-      // why: archive takes FOR UPDATE on the Agent, so the claim either sees it archived or blocks the archive
-      await tx
-        .select({ id: agentTable.id })
-        .from(agentTable)
-        .where(eq(agentTable.id, agentId))
-        .for("share");
+      await lockAgent(tx, agentId);
       if (input.continues) {
-        await requireContinuable(
+        const { working } = await requireContinuable(
           tx,
           { ...input.continues, agentSessionId, agentId, workspaceId },
           { forUpdate: true },
         );
+        if (working) throw new RunInProgressError(AGENT_SESSION_BUSY_MESSAGE);
       }
       const found = await resolveScoped(tx, "agent", agentId, {
         orgId,
@@ -684,6 +712,7 @@ export const claimSessionRun = async (
         onLost: input.onLost,
         isA2a: isA2aAgentSession(binding),
         isOwn: isOwnInboxSession(binding),
+        isDelegated: Boolean(binding.parentAgentSessionId),
         recordsTurn,
         ...(parentAgentSessionId && parent?.isOwn
           ? {

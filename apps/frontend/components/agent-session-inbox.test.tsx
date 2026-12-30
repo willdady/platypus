@@ -248,4 +248,19 @@ describe("AgentSessionInbox", () => {
       ),
     );
   });
+
+  it("shows a parent Agent's waiting message read-only, named as its own", () => {
+    renderInbox(
+      [
+        entry("one", [{ type: "text", text: "Melbourne instead" }], {
+          delivery: "steer",
+        }),
+      ],
+      { canEdit: false, from: "Planner" },
+    );
+    expect(screen.getByRole("listitem")).toHaveTextContent(
+      "Melbourne insteadFrom Planner. Waiting for the next step",
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
 });

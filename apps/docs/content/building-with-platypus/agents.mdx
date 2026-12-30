@@ -335,15 +335,29 @@ the row.
 
 ### Continue a delegated task
 
-A parent Agent can go back to a Sub-Agent that has finished. For a follow-up or
-a correction to the same work, it sends its new request to the Session that did
-that work. The Sub-Agent still has everything it was asked and did there, so it
+A parent Agent can go back to a Sub-Agent, whether it has finished or is still
+working. For a follow-up or a correction to the same work, it sends its new
+request to the Session that does that work. The Sub-Agent still has everything it was asked and did there, so it
 doesn't start again. For anything unrelated, or work that should run at the same
 time, the parent starts a new Session instead. The parent decides; you can ask
 for one or the other in its Instructions or in a message.
 
 Continuing works after the earlier request finished, failed or was stopped, and
 after Platypus restarts. The Sub-Agent runs with its settings as they are now.
+
+While the Sub-Agent is still working, the new request is added to that work:
+
+- The Sub-Agent reads it before its next step, once the Tool call it is in the
+  middle of has finished. One result then answers both requests.
+- If the Sub-Agent finishes before it reads the request, it does the request
+  next, and the parent gets a second result.
+- If you stop the task before the Sub-Agent reads the request, the request is
+  not done. The parent is told what was left out, and that it should not ask
+  again unless you do.
+
+So asking the parent to change something in a task that is running is enough;
+you don't have to stop the task first. A waiting request is kept if Platypus
+restarts. You can't write to a Sub-Agent yourself: tell the parent Agent.
 
 The parent can't continue a Session when:
 
@@ -352,7 +366,6 @@ The parent can't continue a Session when:
 - you edited or regenerated the conversation so that any request made to it is
   no longer part of what you see. Switch back to that version and it can be
   continued again.
-- the Sub-Agent is still working there. The parent waits for that result first.
 
 In each case the parent is told why and what to do instead, which is often to
 start a new Session with the context it needs.

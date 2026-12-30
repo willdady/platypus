@@ -77,6 +77,7 @@ import {
   delegatedSessionIdFor,
   type DelegatedSessionState,
 } from "@/lib/delegated-sessions";
+import { delegatedCallKey } from "@/lib/delegated-tasks";
 import type { AlternativePosition } from "@/lib/agent-session-alternatives";
 import { isTurnInFlight as isInFlight } from "@/lib/turn-recovery";
 import { ResponseMetricsPopover } from "./response-metrics-popover";
@@ -203,12 +204,20 @@ function MessageImageContent({
   );
 }
 
+function RequestedBy({ name }: { name: string }) {
+  return (
+    <p className="text-right text-muted-foreground text-xs">From {name}</p>
+  );
+}
+
 function SteeringMessageContent({
   part,
   eagerImages,
+  requestedBy,
 }: {
   part: PartOfType<"steering-message">;
   eagerImages: boolean;
+  requestedBy?: string;
 }) {
   const nested = part.parts as unknown as Parameters<
     typeof messageDisplayText
@@ -219,7 +228,12 @@ function SteeringMessageContent({
   const imageFiles = files.filter(isImageAttachment);
   const attachmentFiles = files.filter((file) => !isImageAttachment(file));
   return (
-    <div role="group" aria-label="Your message" className="flex flex-col gap-2">
+    <div
+      role="group"
+      aria-label={requestedBy ? `Message from ${requestedBy}` : "Your message"}
+      className="flex flex-col gap-2"
+    >
+      {requestedBy && <RequestedBy name={requestedBy} />}
       {attachmentFiles.length > 0 && (
         <MessageAttachments>
           {attachmentFiles.map((file, index) => (
@@ -578,6 +592,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         key={`${message.id}-${i}`}
         part={steeringPart}
         eagerImages={isLastMessage}
+        requestedBy={requestedBy}
       />
     )),
     partRenderer(isTextPart, (textPart, i) => (
@@ -675,9 +690,13 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
           scope={artifactScope}
           delegatedSessionIds={delegatedSessionIds}
           requestStatus={request.status}
-          waitingResult={[request.turnId, delegatedSessionId].some(
-            (id) => id !== undefined && waitingResultIds?.has(id),
-          )}
+          requestJoined={request.joined}
+          waitingResult={[
+            request.turnId,
+            delegatedSessionId,
+            delegatedSessionId &&
+              delegatedCallKey(delegatedSessionId, part.toolCallId),
+          ].some((id) => id !== undefined && waitingResultIds?.has(id))}
           isAwaitedReply={isAwaitedReply}
         />
       );
@@ -781,9 +800,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
         </p>
       )}
       {message.role === "user" && requestedBy && (
-        <p className="text-right text-muted-foreground text-xs">
-          From {requestedBy}
-        </p>
+        <RequestedBy name={requestedBy} />
       )}
       {fileParts && fileParts.length > 0 && (
         <MessageAttachments key={`${message.id}-attachments`}>

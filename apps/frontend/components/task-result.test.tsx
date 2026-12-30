@@ -47,6 +47,26 @@ describe("TaskResult", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
+  it("lists what was asked and not done", () => {
+    render(
+      <TaskResult
+        data={result({
+          outcome: "stopped",
+          requests: [
+            { toolCallId: "c1", text: "Find hotels" },
+            { toolCallId: "c2", text: "Melbourne instead", notDone: true },
+          ],
+        })}
+        scope={scope}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Result from Research Bot/ }),
+    );
+    expect(screen.getByRole("listitem")).toHaveTextContent("Melbourne instead");
+    expect(screen.queryByText("Find hotels")).not.toBeInTheDocument();
+  });
+
   it("turns its chevron icon when expanded", () => {
     render(<TaskResult data={result()} scope={scope} />);
     const trigger = screen.getByRole("button", {

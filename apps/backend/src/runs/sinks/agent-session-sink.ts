@@ -327,7 +327,12 @@ export class AgentSessionSink implements RunSink {
   }
 
   private async writeReply(tx: Tx, reply: PlatypusUIMessage): Promise<void> {
-    const parts = await deliverEntriesInReply(tx, this.runId, reply.parts);
+    const parts = await deliverEntriesInReply(
+      tx,
+      this.runId,
+      reply.parts,
+      this.claimToken,
+    );
     const content = storable({ parts, metadata: reply.metadata ?? null });
     const updated = await tx
       .update(agentSessionMessage)

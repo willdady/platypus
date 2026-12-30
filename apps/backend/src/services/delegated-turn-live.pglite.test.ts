@@ -60,6 +60,8 @@ const {
   toolSet: {
     load: () => Promise.resolve(),
     work: (_signal?: AbortSignal): Promise<string> => Promise.resolve("ok"),
+    // why: a Turn closes its Tools after its last step and before its end is saved
+    close: () => Promise.resolve(),
     loads: 0,
     closes: 0,
   },
@@ -74,7 +76,7 @@ registerToolSet(TOOLSET, {
     context.registerCloser(
       () => {
         toolSet.closes += 1;
-        return Promise.resolve();
+        return toolSet.close();
       },
       { toolSetId: TOOLSET },
     );
@@ -187,6 +189,10 @@ const { default: app } = await import("../server.ts");
 const { DELEGATE_TOOL_NAME, LOAD_SKILL_TOOL_NAME } =
   await import("../tools/turn-tool-names.ts");
 const { switchActivePath } = await import("./agent-session-messages.ts");
+const { startWaitingInboxTurns } = await import("./agent-session-inbox.ts");
+const { recoverStuckAgentSessions } =
+  await import("./agent-session-run-lifecycle.ts");
+const { transferWorkspace } = await import("./workspace-transfer.ts");
 const { currentCausingAgents, currentOriginatingTrigger } =
   await import("../event-causation.ts");
 const { SUMMARY_PART_LABEL } = await import("./agent-session-summary.ts");
@@ -195,6 +201,7 @@ const { createDelegatedTaskTools } =
 const { SUB_AGENT_HANDOVER_INSTRUCTION } = await import("../system-prompt.ts");
 const {
   delegatedSessionLine,
+  SUB_AGENT_ADDED_NOTE,
   SUB_AGENT_STEP_LIMIT_NOTE,
   SUB_AGENT_STOPPED_NOTE,
   SUB_AGENT_TRUNCATION_NOTE,
@@ -336,6 +343,7 @@ beforeEach(async () => {
   Object.assign(toolSet, {
     load: () => Promise.resolve(),
     work: () => Promise.resolve("ok"),
+    close: () => Promise.resolve(),
     loads: 0,
     closes: 0,
   });
@@ -2278,13 +2286,14 @@ describe.each(["user", ...WAITING] as const)(
     let delegation: Delegation;
 
     const start = async (text: string) => {
-      const { ended } = await delegation.start({
+      const turn = await delegation.start({
         agentId: CHILD,
         text,
         toolCallId: text,
         continues: taskId,
       });
-      return ended;
+      if (!("ended" in turn)) throw new Error("It started no Turn");
+      return turn.ended;
     };
 
     const taskTurn = async (turn: number) => {
@@ -2872,70 +2881,6 @@ describe("a parent Agent that continues an idle Sub-Agent", () => {
     await refusedWith(id, "not part of this conversation", undefined, main);
   });
 
-  it("refuses while it is still working", async () => {
-    const release = Promise.withResolvers<string>();
-    toolSet.work = () => release.promise;
-    parentDelegates("Find hotels");
-    modelRuns(
-      "child-model",
-      () => calls("work", "w-1"),
-      () => says("Ten hotels."),
-    );
-    await submit();
-    await parentEnded();
-    const { id } = await child();
-    modelRuns(
-      "parent-model",
-      () => continues(id),
-      () => says("OK."),
-    );
-    const response = await startTurn({
-      scope: ownerScope(),
-      agentSessionId: SESSION,
-      request: {
-        trigger: "submit",
-        message: message("u-2"),
-        parentId: await leafOf(SESSION),
-      },
-      includeMemories: true,
-      origin: "http://backend",
-      caller: "owner",
-    });
-    void response.body?.cancel();
-    await vi.waitFor(() => expect(told()).toContain("still working"), {
-      timeout: 10_000,
-    });
-    expect(told()).not.toContain(id);
-    release.resolve("worked");
-    expect(await runRegistry.whenIdle(10_000)).toBe(true);
-    expect(await results()).toEqual([
-      { outcome: "succeeded", text: "Ten hotels." },
-    ]);
-    expect(await turnsOf(id)).toHaveLength(1);
-  });
-
-  it("lets one of two requests made at once through, and tells the other to wait", async () => {
-    const id = await firstTask();
-    modelRuns("child-model", () => says("Two have parking."));
-    const input = { subAgent: "Child", task: "More", sessionId: id };
-    await parentTurn("u-2", [
-      () =>
-        stream(
-          [
-            ...called(DELEGATE_TOOL_NAME, "call-a", input),
-            ...called(DELEGATE_TOOL_NAME, "call-b", input),
-          ],
-          "tool-calls",
-        ),
-      () => says("Asked."),
-    ]);
-    expect(told()).toContain("still working");
-    expect(told()).toContain("runs in the background");
-    expect(told()).not.toContain("already in progress");
-    expect(await turnsOf(id)).toHaveLength(2);
-    expect((await results()).at(-1)?.text).toBe("Two have parking.");
-  });
-
   it.each(["before it asks", "before its claim"])(
     "refuses once the reply that asked has ended, %s",
     async (when) => {
@@ -3019,11 +2964,6 @@ describe("a parent Agent that continues an idle Sub-Agent", () => {
         "started no Session with that id",
       ],
       [
-        "another backend starts a Turn in it",
-        `UPDATE "agent_session" SET "status" = 'running', "run_claim" = 'other', "run_heartbeat_at" = now() WHERE "parent_agent_session_id" = '${SESSION}'`,
-        "still working",
-      ],
-      [
         "the Workspace is transferred",
         `UPDATE "workspace" SET "owner_id" = 'owner-2'`,
         "transferred",
@@ -3035,7 +2975,7 @@ describe("a parent Agent that continues an idle Sub-Agent", () => {
       expect((await turnsOf(id)).length).toBeLessThan(2);
     });
 
-    it("is refused when another request came and went, which it would leave out", async () => {
+    it("goes after another request that came and went, with its answer in the history", async () => {
       const { id, start } = await startAfter(async (sessionId) => {
         const other = delegationFrom({
           parentAgentSessionId: SESSION,
@@ -3043,22 +2983,32 @@ describe("a parent Agent that continues an idle Sub-Agent", () => {
           waits: true,
         });
         modelRuns("child-model", () => says("Two have parking."));
-        const { ended } = await other.start({
+        const turn = await other.start({
           agentId: CHILD,
           text: "Between",
           toolCallId: "call-between",
           continues: sessionId,
         });
-        await ended;
+        if (!("ended" in turn)) throw new Error("It started no Turn");
+        await turn.ended;
         await pg.query(
           `UPDATE "agent_session_message" SET "metadata" = "metadata" || jsonb_build_object('delegatedSessions',
              "metadata"->'delegatedSessions' || jsonb_build_object('call-between', $1::text))
            WHERE "agent_session_id" = '${SESSION}' AND "role" = 'assistant'`,
           [sessionId],
         );
+        prompts.delete("child-model");
+        modelRuns("child-model", () => says("More."));
       });
-      await expect(start).rejects.toThrow("still working");
-      expect(await turnsOf(id)).toHaveLength(2);
+      await start;
+      await vi.waitFor(async () => expect(await turnsOf(id)).toHaveLength(3), {
+        timeout: 10_000,
+      });
+      expect(await runRegistry.whenIdle(10_000)).toBe(true);
+      expect(JSON.stringify(prompts.get("child-model")?.[0])).toContain(
+        "Two have parking.",
+      );
+      expect((await results()).at(-1)?.text).toBe("More.");
     });
   });
 
@@ -3133,39 +3083,6 @@ describe("a parent Agent that continues an idle Sub-Agent", () => {
       expect(told()).toContain("did not complete");
       expect(told()).not.toContain("Ten hotels.");
     });
-
-    it("tells the second of two requests made at once to wait, and leaves the first running", async () => {
-      await seedRoot(kind);
-      modelRuns(
-        "child-model",
-        () => says("Ten hotels."),
-        () => says("Two."),
-      );
-      modelRuns(
-        "parent-model",
-        () => delegates("Find hotels"),
-        async () => {
-          const input = {
-            subAgent: "Child",
-            task: "More",
-            sessionId: (await child()).id,
-          };
-          return stream(
-            [
-              ...called(DELEGATE_TOOL_NAME, "call-a", input),
-              ...called(DELEGATE_TOOL_NAME, "call-b", input),
-            ],
-            "tool-calls",
-          );
-        },
-        () => says("OK."),
-      );
-      await runParent(kind);
-      const answers = JSON.stringify(prompts.get("parent-model")?.at(-1));
-      expect(answers).toContain("still working");
-      expect(answers).toContain("Two.");
-      expect((await child()).status).toBe("succeeded");
-    });
   });
 
   it("has no User facts under A2A with Memory off", async () => {
@@ -3207,5 +3124,947 @@ describe("a parent Agent that continues an idle Sub-Agent", () => {
     await runParent("a2a");
     expect(prompts.get("child-model")).toHaveLength(1);
     expect(await turnsOf((await child()).id)).toHaveLength(1);
+  });
+
+  describe("while it is still working", () => {
+    type Entry = {
+      id: string;
+      state: string;
+      taken_by: string | null;
+      parent_tool_call_id: string;
+    };
+
+    const requestsIn = async (sessionId: string) =>
+      (
+        await pg.query<Entry>(
+          `SELECT * FROM "agent_session_inbox" WHERE "agent_session_id" = $1 ORDER BY "position"`,
+          [sessionId],
+        )
+      ).rows;
+
+    const savedResults = async () =>
+      (
+        await pg.query<{
+          task_outcome: string;
+          task_turn_id: string | null;
+          task_requests: { toolCallId: string; text: string; notDone?: true }[];
+          parts: { text: string }[];
+        }>(
+          `SELECT * FROM "agent_session_inbox" WHERE "agent_session_id" = '${SESSION}' ORDER BY "position"`,
+        )
+      ).rows;
+
+    const listed = async () => {
+      const response = await app.request(
+        `${BASE}?parentAgentSessionId=${SESSION}`,
+      );
+      const body = (await response.json()) as {
+        results: { requests: Record<string, unknown>[] }[];
+      };
+      return body.results[0].requests;
+    };
+
+    const send = async (id: string, steps: Step[]) => {
+      modelRuns("parent-model", ...steps);
+      const response = await startTurn({
+        scope: ownerScope(),
+        agentSessionId: SESSION,
+        request: {
+          trigger: "submit",
+          message: message(id, id),
+          parentId: await leafOf(SESSION),
+        },
+        includeMemories: true,
+        origin: "http://backend",
+        caller: "owner",
+      });
+      void response.body?.cancel();
+      await parentEnded();
+    };
+
+    const corrects = (
+      id: string,
+      task = "Melbourne instead",
+      call = "call-2",
+    ) =>
+      send(`u-${call}`, [
+        () => continues(id, task, { toolCallId: call }),
+        () => says("Passed on."),
+      ]);
+
+    // why: the child holds in its Tool, or in closing its Tools after its last step, until the test lets it go
+    const working = async (
+      hold: "work" | "close",
+      ...steps: [Step, ...Step[]]
+    ) => {
+      const held = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const holds = async () => {
+        toolSet[hold] = () => Promise.resolve("ok") as Promise<never>;
+        held.resolve();
+        await release.promise;
+        return "ok";
+      };
+      toolSet[hold] = holds as () => Promise<never>;
+      parentDelegates("Find hotels");
+      modelRuns("child-model", ...steps);
+      await submit();
+      await held.promise;
+      await parentEnded();
+      return { id: (await child()).id, release: release.resolve };
+    };
+
+    const idle = async (id: string, turns: number) => {
+      await vi.waitFor(
+        async () => {
+          const all = await turnsOf(id);
+          expect(all).toHaveLength(turns);
+          expect(all.some(({ status }) => status === "running")).toBe(false);
+          expect(runRegistry.heldRuns()).toEqual([]);
+        },
+        { timeout: 10_000 },
+      );
+      // why: a start that should not happen would come one tick after the end
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(await turnsOf(id)).toHaveLength(turns);
+    };
+
+    const stop = async (id: string) => {
+      const response = await app.request(`${BASE}/${id}/cancel`, {
+        method: "POST",
+      });
+      expect(response.status).toBe(200);
+    };
+
+    it("reads a correction sent during a Tool call at its next step, and one result covers both", async () => {
+      const { id, release } = await working(
+        "work",
+        () => calls("work", "w-1"),
+        () => says("Five in Melbourne."),
+      );
+      await corrects(id);
+      expect(told()).toContain(SUB_AGENT_ADDED_NOTE);
+      expect(told()).toContain(delegatedSessionLine(id));
+      expect(await listed()).toMatchObject([
+        { toolCallId: "call-1", status: "running", task: "Find hotels" },
+        {
+          toolCallId: "call-2",
+          status: "waiting",
+          turnId: null,
+          task: "Melbourne instead",
+        },
+      ]);
+      release();
+      await idle(id, 1);
+
+      const next = prompts.get("child-model")?.[1];
+      expect(next?.at(-1)).toMatchObject({
+        role: "user",
+        content: [{ type: "text", text: "Melbourne instead" }],
+      });
+      const [{ id: turnId }] = await turnsOf(id);
+      expect(await requestsIn(id)).toMatchObject([
+        { state: "delivered", taken_by: turnId, parent_tool_call_id: "call-2" },
+      ]);
+      expect(await savedResults()).toMatchObject([
+        {
+          task_outcome: "succeeded",
+          task_turn_id: turnId,
+          task_requests: [
+            { toolCallId: "call-1", text: "Find hotels" },
+            { toolCallId: "call-2", text: "Melbourne instead" },
+          ],
+          parts: [{ text: "Five in Melbourne." }],
+        },
+      ]);
+      expect(await listed()).toMatchObject([
+        { toolCallId: "call-1", turnId, status: "succeeded" },
+        { toolCallId: "call-2", turnId, status: "succeeded", joined: true },
+      ]);
+
+      await parentTurn("u-3", [() => says("Thanks.")]);
+      expect(JSON.stringify(prompts.get("parent-model")?.[0])).toContain(
+        String.raw`It answers what you asked in: \"Find hotels\"; \"Melbourne instead\".`,
+      );
+    });
+
+    it("starts the next Turn with a correction sent too late, and both results arrive", async () => {
+      const { id, release } = await working(
+        "close",
+        () => says("Ten in Sydney."),
+        () => says("Five in Melbourne."),
+      );
+      await corrects(id);
+      release();
+      await idle(id, 2);
+
+      expect(JSON.stringify(prompts.get("child-model")?.[1])).toContain(
+        "Ten in Sydney.",
+      );
+      expect(
+        (await savedResults()).map(({ task_requests, parts }) => [
+          task_requests.map(({ toolCallId }) => toolCallId),
+          parts[0].text,
+        ]),
+      ).toEqual([
+        [["call-1"], "Ten in Sydney."],
+        [["call-2"], "Five in Melbourne."],
+      ]);
+      const requests = await listed();
+      expect(requests).toMatchObject([
+        { toolCallId: "call-1", status: "succeeded" },
+        { toolCallId: "call-2", status: "succeeded" },
+      ]);
+      expect(requests[1].joined).toBeUndefined();
+      expect(requests[1].turnId).not.toBe(requests[0].turnId);
+    });
+
+    it("reads several in the order they were sent, the first of them opening the late Turn", async () => {
+      const { id, release } = await working(
+        "close",
+        () => says("Ten in Sydney."),
+        () => says("Done."),
+      );
+      await corrects(id, "First");
+      await corrects(id, "Second", "call-3");
+      await corrects(id, "Third", "call-4");
+      release();
+      await idle(id, 2);
+
+      const texts = JSON.stringify(prompts.get("child-model")?.[1]);
+      const order = ["First", "Second", "Third"].map((t) => texts.indexOf(t));
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(order).not.toContain(-1);
+      expect(
+        (await savedResults())[1].task_requests.map(({ text }) => text),
+      ).toEqual(["First", "Second", "Third"]);
+    });
+
+    it("goes on to a waiting correction once when its Turn fails, with no loop", async () => {
+      const { id, release } = await working(
+        "close",
+        () => Promise.reject(new Error("Child model failed")),
+        () => Promise.reject(new Error("Failed again")),
+        () => says("Never."),
+      );
+      await corrects(id);
+      release();
+      await idle(id, 2);
+      expect(await savedResults()).toMatchObject([
+        { task_outcome: "failed", task_requests: [{ toolCallId: "call-1" }] },
+        { task_outcome: "failed", task_requests: [{ toolCallId: "call-2" }] },
+      ]);
+    });
+
+    it("keeps a correction through a restart, then does it with the asking Turn's own limits and loop chain", async () => {
+      await memoryOn();
+      const { id, release } = await working(
+        "work",
+        () => calls("work", "w-1"),
+        () => says("Never saved."),
+      );
+      await corrects(id);
+      const asking = (await turnsOf(SESSION)).at(-1)!.id;
+      await pg.query(
+        `UPDATE "agent_session_turn" SET "causing_agent_ids" = '["first-agent", "${PARENT}"]',
+           "originating_trigger_id" = 'trigger-0' WHERE "id" = $1`,
+        [asking],
+      );
+      // why: the process that ran it is gone, so nothing it does from here on may count
+      await pg.query(
+        `UPDATE "agent_session" SET "run_heartbeat_at" = now() - interval '10 minutes',
+           "run_claim" = 'gone' WHERE "id" = $1`,
+        [id],
+      );
+      runRegistry.cancel(id);
+      release();
+      expect(await runRegistry.whenIdle(10_000)).toBe(true);
+      expect(await requestsIn(id)).toMatchObject([{ state: "waiting" }]);
+
+      let chain: readonly string[] = [];
+      let trigger: string | undefined;
+      toolSet.work = () => {
+        chain = [...currentCausingAgents()];
+        trigger = currentOriginatingTrigger();
+        return Promise.resolve("ok");
+      };
+      prompts.delete("child-model");
+      modelRuns(
+        "child-model",
+        () => calls("gated", "g-1"),
+        () => calls("work", "w-2"),
+        () => says("Five in Melbourne."),
+      );
+      await recoverStuckAgentSessions();
+      await startWaitingInboxTurns();
+      await idle(id, 2);
+
+      expect(await savedResults()).toMatchObject([
+        { task_outcome: "failed", task_requests: [{ toolCallId: "call-1" }] },
+        {
+          task_outcome: "succeeded",
+          task_requests: [{ toolCallId: "call-2" }],
+          parts: [{ text: "Five in Melbourne." }],
+        },
+      ]);
+      expect(chain).toEqual(["first-agent", PARENT, CHILD]);
+      expect(trigger).toBe("trigger-0");
+      expect((await turnsOf(id))[1]).toMatchObject({
+        parent_turn_id: asking,
+        causing_agent_ids: ["first-agent", PARENT, CHILD],
+        originating_trigger_id: "trigger-0",
+      });
+      expect(systemOf("child-model")).toContain(FACT);
+      expect(systemOf("child-model")).not.toContain(RECAP);
+      expect(JSON.stringify(prompts.get("child-model")?.[1])).toContain(
+        "needs a person",
+      );
+      expect(
+        offered
+          .get("child-model")
+          ?.filter((name) => /delegat|session|fact/i.test(name)),
+      ).toEqual([]);
+    });
+
+    it("works under the correction's loop chain too, once it has read it", async () => {
+      const seen: (readonly [string[], string | undefined])[] = [];
+      const { id, release } = await working(
+        "work",
+        () => calls("work", "w-1"),
+        () => calls("work", "w-2"),
+        () => says("Done."),
+      );
+      toolSet.work = () => {
+        seen.push([[...currentCausingAgents()], currentOriginatingTrigger()]);
+        return Promise.resolve("ok");
+      };
+      await send("u-2", [
+        async () => {
+          await pg.exec(
+            `UPDATE "agent_session_turn" SET "causing_agent_ids" = '["first-agent", "${PARENT}"]',
+               "originating_trigger_id" = 'trigger-0'
+             WHERE "agent_session_id" = '${SESSION}' AND "status" = 'running'`,
+          );
+          return continues(id, "Melbourne instead");
+        },
+        () => says("Passed on."),
+      ]);
+      release();
+      await idle(id, 1);
+      expect(seen).toEqual([[[PARENT, CHILD, "first-agent"], "trigger-0"]]);
+    });
+
+    it("keeps a waiting correction when the backend shuts down", async () => {
+      const { id, release } = await working(
+        "work",
+        () => calls("work", "w-1"),
+        () => says("Never."),
+      );
+      await corrects(id);
+      const stopping = vi
+        .spyOn(runRegistry, "stopping", "get")
+        .mockReturnValue(true);
+      try {
+        runRegistry.cancel(id);
+        release();
+        expect(await runRegistry.whenIdle(10_000)).toBe(true);
+      } finally {
+        stopping.mockRestore();
+      }
+      expect(await requestsIn(id)).toMatchObject([{ state: "waiting" }]);
+      expect(await savedResults()).toMatchObject([
+        { task_outcome: "failed", task_requests: [{ toolCallId: "call-1" }] },
+      ]);
+    });
+
+    describe("and is stopped", () => {
+      const STOPPED = "the user stopped this task before it finished";
+
+      it.each(["Stop", "Stop all tasks"])(
+        "by %s, does no waiting correction, and one result names it",
+        async (how) => {
+          const { id, release } = await working(
+            "work",
+            () => calls("work", "w-1"),
+            () => says("Never."),
+          );
+          await corrects(id);
+          if (how === "Stop") await stop(id);
+          else await stopAll();
+          release();
+          await idle(id, 1);
+
+          const [{ id: turnId }] = await turnsOf(id);
+          expect(await requestsIn(id)).toMatchObject([
+            { state: "removed", taken_by: turnId },
+          ]);
+          const saved = await savedResults();
+          expect(saved).toMatchObject([
+            {
+              task_outcome: "stopped",
+              task_requests: [
+                { toolCallId: "call-1" },
+                { toolCallId: "call-2", notDone: true },
+              ],
+            },
+          ]);
+          expect(saved[0].parts[0].text).toContain(STOPPED);
+          expect(await listed()).toMatchObject([
+            { toolCallId: "call-1", status: "cancelled" },
+            { toolCallId: "call-2", status: "not_done", turnId },
+          ]);
+
+          modelRuns("child-model", () => says("Back again."));
+          await parentTurn("u-3", [
+            () => continues(id, "Go on", { toolCallId: "call-3" }),
+            () => says("OK."),
+          ]);
+          expect(JSON.stringify(prompts.get("parent-model")?.[0])).toContain(
+            String.raw`The User stopped it before it read: \"Melbourne instead\".`,
+          );
+          expect((await savedResults()).at(-1)?.parts[0].text).toBe(
+            "Back again.",
+          );
+          expect(JSON.stringify(prompts.get("child-model"))).not.toContain(
+            "Melbourne instead",
+          );
+        },
+      );
+
+      it.each([
+        ["once its reply is saved", true],
+        ["before its reply is saved", false],
+      ])(
+        "counts a correction it had read as part of the stopped Turn, %s",
+        async (_when, saved) => {
+          const reading = Promise.withResolvers<void>();
+          const { id, release } = await working(
+            "work",
+            () => calls("work", "w-1"),
+            ({ abortSignal }) =>
+              Promise.resolve({
+                stream: new ReadableStream<LanguageModelV3StreamPart>({
+                  start: (controller) => {
+                    for (const part of [
+                      { type: "stream-start" as const, warnings: [] },
+                      ...written("Looking at Melbourne."),
+                    ]) {
+                      controller.enqueue(part);
+                    }
+                    abortSignal?.addEventListener("abort", () =>
+                      controller.error(abortSignal.reason),
+                    );
+                    reading.resolve();
+                  },
+                }),
+              }),
+          );
+          await corrects(id);
+          release();
+          await reading.promise;
+          if (saved) {
+            await vi.waitFor(async () =>
+              expect(JSON.stringify(await replyOf(id))).toContain(
+                "Melbourne in",
+              ),
+            );
+          }
+          await stop(id);
+          await idle(id, 1);
+          const [result] = await savedResults();
+          expect(result.task_requests).toEqual([
+            { toolCallId: "call-1", text: "Find hotels" },
+            { toolCallId: "call-2", text: "Melbourne instead" },
+          ]);
+          expect(await requestsIn(id)).toMatchObject([{ state: "delivered" }]);
+        },
+      );
+
+      it("does not do a correction that arrives after Stop and before the Turn has ended", async () => {
+        const reached = Promise.withResolvers<void>();
+        const { id, release } = await working(
+          "work",
+          () => calls("work", "w-1"),
+          () => says("Never."),
+        );
+        const closed = Promise.withResolvers<void>();
+        toolSet.close = () => {
+          reached.resolve();
+          return closed.promise;
+        };
+        await stop(id);
+        release();
+        await reached.promise;
+        await corrects(id);
+        expect(await requestsIn(id)).toMatchObject([{ state: "waiting" }]);
+        closed.resolve();
+        await idle(id, 1);
+        expect((await savedResults())[0].task_requests).toMatchObject([
+          { toolCallId: "call-1" },
+          { toolCallId: "call-2", notDone: true },
+        ]);
+      });
+
+      const stopAll = async () => {
+        const all = await app.request(`${BASE}/${SESSION}/tasks/cancel`, {
+          method: "POST",
+        });
+        expect(await all.json()).toEqual({ stopped: 1, failed: 0 });
+      };
+
+      it.each([
+        ["Stop", stop],
+        ["Stop all tasks", stopAll],
+      ])(
+        "by %s between two Turns, starts nothing and tells the parent once",
+        async (_how, press) => {
+          const { id, release } = await working(
+            "close",
+            () => says("Ten in Sydney."),
+            () => says("Never."),
+          );
+          await corrects(id);
+          // why: the late Turn has begun to start, and its claim is the next thing it does
+          checked.then = async () => {
+            checked.then = () => Promise.resolve();
+            await press(id);
+          };
+          release();
+          await idle(id, 1);
+          expect(await savedResults()).toMatchObject([
+            { task_outcome: "succeeded" },
+            {
+              task_outcome: "stopped",
+              task_turn_id: null,
+              task_requests: [{ toolCallId: "call-2", notDone: true }],
+            },
+          ]);
+          expect(await requestsIn(id)).toMatchObject([
+            { state: "removed", taken_by: null },
+          ]);
+          await startWaitingInboxTurns();
+          await idle(id, 1);
+        },
+      );
+    });
+
+    it.each<[string, string, string]>([
+      [
+        "its Sub-Agent is archived",
+        `UPDATE "agent" SET "archived_at" = now() WHERE "id" = '${CHILD}'`,
+        `UPDATE "agent" SET "archived_at" = NULL WHERE "id" = '${CHILD}'`,
+      ],
+      [
+        "its Sub-Agent is unassigned",
+        `UPDATE "agent" SET "sub_agent_ids" = '[]' WHERE "id" = '${PARENT}'`,
+        `UPDATE "agent" SET "sub_agent_ids" = '["${CHILD}"]' WHERE "id" = '${PARENT}'`,
+      ],
+    ])(
+      "tells the parent once, and stops trying, when a late correction can't start because %s",
+      async (_why, change, undo) => {
+        const { id, release } = await working("close", () => says("Ten."));
+        await corrects(id);
+        await pg.exec(change);
+        try {
+          release();
+          await vi.waitFor(
+            async () => expect(await savedResults()).toHaveLength(2),
+            { timeout: 10_000 },
+          );
+          await startWaitingInboxTurns();
+        } finally {
+          await pg.exec(undo);
+        }
+        await idle(id, 1);
+        const saved = await savedResults();
+        expect(saved).toHaveLength(2);
+        expect(saved[1]).toMatchObject({
+          task_outcome: "failed",
+          task_requests: [{ toolCallId: "call-2", notDone: true }],
+        });
+        expect(saved[1].parts[0].text).toContain("no longer assigned to you");
+      },
+    );
+
+    it("does nothing for the new Owner when the Workspace is transferred", async () => {
+      const { id, release } = await working(
+        "work",
+        () => calls("work", "w-1"),
+        () => says("Never."),
+      );
+      await corrects(id);
+      await pg.exec(
+        `INSERT INTO "organization_member" ("id", "organization_id", "user_id", "role") VALUES ('m-2', '${ORG}', 'owner-2', 'member')`,
+      );
+      try {
+        await transferWorkspace({
+          orgId: ORG,
+          workspaceId: WORKSPACE,
+          newOwnerId: "owner-2",
+          keepHistory: true,
+        } as Parameters<typeof transferWorkspace>[0]);
+        release();
+        await idle(id, 1);
+        await startWaitingInboxTurns();
+        await idle(id, 1);
+      } finally {
+        await pg.exec(`DELETE FROM "organization_member" WHERE "id" = 'm-2'`);
+      }
+      expect(await requestsIn(id)).toMatchObject([{ state: "removed" }]);
+      expect(await savedResults()).toEqual([]);
+    });
+
+    it("refuses the same as an idle one, and saves nothing", async () => {
+      const { id, release } = await working(
+        "work",
+        () => calls("work", "w-1"),
+        () => says("Ten."),
+      );
+      await send("u-2", [
+        () => continues("nowhere", "More"),
+        () => says("OK."),
+      ]);
+      expect(told()).toContain("started no Session with that id");
+
+      modelRuns(
+        "parent-model",
+        () => continues(id, "Elsewhere"),
+        () => says("OK."),
+      );
+      const aside = await startTurn({
+        scope: ownerScope(),
+        agentSessionId: SESSION,
+        request: {
+          trigger: "submit",
+          message: message("u-aside"),
+          parentId: null,
+        },
+        includeMemories: true,
+        origin: "http://backend",
+        caller: "owner",
+      });
+      void aside.body?.cancel();
+      await parentEnded();
+      expect(told()).toContain("not part of this conversation");
+      expect(await requestsIn(id)).toEqual([]);
+      release();
+      await idle(id, 1);
+    });
+
+    it("counts a correction it read when the parent's path no longer holds it", async () => {
+      const { id, release } = await working(
+        "work",
+        () => calls("work", "w-1"),
+        () => says("Five in Melbourne."),
+      );
+      const before = await leafOf(SESSION);
+      await corrects(id);
+      release();
+      await idle(id, 1);
+      prompts.delete("child-model");
+      await refusedWith(id, "not part of this conversation", undefined, before);
+    });
+
+    it("lets neither the User nor an A2A client write to its Inbox", async () => {
+      const { id, release } = await working(
+        "work",
+        () => calls("work", "w-1"),
+        () => says("Ten."),
+      );
+      await corrects(id);
+      const [entry] = await requestsIn(id);
+      const inbox = `${BASE}/${id}/inbox`;
+      const json = (method: string, body: object) => ({
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const parts = [{ type: "text", text: "Mine" }];
+      for (const [url, init] of [
+        [inbox, json("POST", { id: "mine", parts, delivery: "steer" })],
+        [`${inbox}/${entry.id}`, json("PATCH", { parts })],
+        [`${inbox}/${entry.id}`, json("PATCH", { delivery: "queue" })],
+        [`${inbox}/${entry.id}`, { method: "DELETE" }],
+      ] as const) {
+        expect((await app.request(url, init)).status).toBe(409);
+      }
+      await expect(
+        startTurn({
+          scope: ownerScope(),
+          agentSessionId: id,
+          request: {
+            trigger: "submit",
+            message: message("intruder"),
+            parentId: await leafOf(id),
+          },
+          includeMemories: true,
+          origin: "http://backend",
+          caller: "a2a",
+        }),
+      ).rejects.toThrow("belongs to a delegated task");
+      expect(await requestsIn(id)).toEqual([entry]);
+      release();
+      await idle(id, 1);
+    });
+
+    describe.each(WAITING)(
+      "under a parent that waits, in a %s chain",
+      (kind) => {
+        const twoAtOnce = (sessionId: string) =>
+          stream(
+            ["call-a", "call-b"].flatMap((call) =>
+              called(DELEGATE_TOOL_NAME, call, {
+                subAgent: "Child",
+                task: `More ${call}`,
+                sessionId,
+              }),
+            ),
+            "tool-calls",
+          );
+
+        const waitingRequest = async () => {
+          const { id } = await child();
+          await vi.waitFor(
+            async () =>
+              expect(
+                (await requestsIn(id)).some(({ state }) => state === "waiting"),
+              ).toBe(true),
+            { timeout: 10_000 },
+          );
+        };
+
+        // why: the second call is held until the first one's Turn has got as far as the test needs
+        const parentAsksTwice = (until?: Promise<void>) => {
+          let looks = 0;
+          checked.then = async () => {
+            looks += 1;
+            if (looks === 2) await until;
+          };
+          modelRuns(
+            "parent-model",
+            () => delegates("Find hotels"),
+            async () => twoAtOnce((await child()).id),
+            () => says("OK."),
+          );
+        };
+
+        const answers = () => {
+          const tool = prompts
+            .get("parent-model")
+            ?.at(-1)
+            ?.findLast(({ role }) => role === "tool");
+          return new Map(
+            tool?.role === "tool"
+              ? tool.content.flatMap((part) =>
+                  part.type === "tool-result"
+                    ? [[part.toolCallId, JSON.stringify(part.output)] as const]
+                    : [],
+                )
+              : [],
+          );
+        };
+
+        const usage = async () =>
+          JSON.stringify(
+            (await replyOf((await parentSession()).id))?.metadata?.tokenUsage,
+          );
+
+        it("ends both of two calls in one step when the second was read in time", async () => {
+          await seedRoot(kind);
+          const reached = Promise.withResolvers<void>();
+          parentAsksTwice(reached.promise);
+          modelRuns(
+            "child-model",
+            () => says("Ten hotels."),
+            () => calls("work", "w-1"),
+            () => says("Both done."),
+          );
+          toolSet.work = async () => {
+            reached.resolve();
+            await waitingRequest();
+            return "ok";
+          };
+          await runParent(kind);
+
+          const { id } = await child();
+          expect(await turnsOf(id)).toHaveLength(2);
+          const given = [...answers().values()];
+          expect(given).toHaveLength(2);
+          expect(
+            given.filter((text) => text.includes("Both done.")),
+          ).toHaveLength(1);
+          expect(
+            given.filter((text) => text.includes("covers this one too")),
+          ).toHaveLength(1);
+          // why: three model calls of the parent and three of the task, each counted once
+          expect(await usage()).toContain("60");
+        });
+
+        it("ends both of two calls made at the very same time", async () => {
+          await seedRoot(kind);
+          parentAsksTwice();
+          modelRuns(
+            "child-model",
+            () => says("Ten hotels."),
+            ...Array.from({ length: 3 }, () => () => says("Done.")),
+          );
+          await runParent(kind);
+          expect(answers().size).toBe(2);
+          expect(
+            (await requestsIn((await child()).id)).map(({ state }) => state),
+          ).toEqual(["delivered"]);
+        });
+
+        it("ends both of two calls in one step when the second came too late", async () => {
+          await seedRoot(kind);
+          const reached = Promise.withResolvers<void>();
+          parentAsksTwice(reached.promise);
+          modelRuns(
+            "child-model",
+            () => says("Ten hotels."),
+            () => says("First done."),
+            () => says("Second done."),
+          );
+          let closes = 0;
+          toolSet.close = async () => {
+            closes += 1;
+            if (closes !== 2) return;
+            reached.resolve();
+            await waitingRequest();
+          };
+          await runParent(kind);
+
+          const { id } = await child();
+          expect(await turnsOf(id)).toHaveLength(3);
+          const given = [...answers().values()];
+          for (const text of ["First done.", "Second done."]) {
+            expect(
+              given.filter((answer) => answer.includes(text)),
+            ).toHaveLength(1);
+          }
+          expect(await usage()).toContain("60");
+        });
+
+        it("ends both when the User stops the task, and does neither again", async () => {
+          await seedRoot(kind);
+          const reached = Promise.withResolvers<void>();
+          parentAsksTwice(reached.promise);
+          modelRuns(
+            "child-model",
+            () => says("Ten hotels."),
+            () => calls("work", "w-1"),
+            () => says("Never."),
+          );
+          toolSet.work = async (signal) => {
+            const stopped = abortedOnly(signal);
+            reached.resolve();
+            await waitingRequest();
+            await stop((await child()).id);
+            return stopped;
+          };
+          await runParent(kind);
+          const { id } = await child();
+          expect(await turnsOf(id)).toHaveLength(2);
+          const given = [...answers().values()].join(" ");
+          expect(given).toContain(
+            "the user stopped this task before it finished",
+          );
+          expect(given).toContain("before the sub-agent read this request");
+          expect((await parentSession()).status).toBe("succeeded");
+        });
+
+        it("removes an unread request when the parent is cancelled", async () => {
+          await seedRoot(kind);
+          const reached = Promise.withResolvers<void>();
+          parentAsksTwice(reached.promise);
+          modelRuns(
+            "child-model",
+            () => says("Ten hotels."),
+            () => calls("work", "w-1"),
+            () => says("Never."),
+          );
+          toolSet.work = async (signal) => {
+            const stopped = abortedOnly(signal);
+            reached.resolve();
+            await waitingRequest();
+            await cancelParent();
+            return stopped;
+          };
+          await runParent(kind);
+          const { id } = await child();
+          await vi.waitFor(async () =>
+            expect((await requestsIn(id)).map(({ state }) => state)).toEqual([
+              "removed",
+            ]),
+          );
+          await startWaitingInboxTurns();
+          await idle(id, 2);
+        });
+
+        it("never starts work from a request left behind once the parent has ended", async () => {
+          await seedRoot(kind);
+          modelRuns(
+            "parent-model",
+            () => delegates("Find hotels"),
+            () => says("OK."),
+          );
+          modelRuns(
+            "child-model",
+            () => says("Ten hotels."),
+            () => says("Never."),
+          );
+          await runParent(kind);
+          const { id } = await child();
+          await pg.query(
+            `INSERT INTO "agent_session_inbox" ("agent_session_id", "id", "position", "kind", "delivery", "parts", "parent_tool_call_id")
+           VALUES ($1, 'left', 1, 'user', 'steer', '[{"type":"text","text":"Left"}]', 'call-9')`,
+            [id],
+          );
+          await startWaitingInboxTurns();
+          await idle(id, 1);
+          expect(await requestsIn(id)).toMatchObject([{ state: "removed" }]);
+        });
+      },
+    );
+
+    it("leaves a late request to a parent that still waits for it", async () => {
+      await seedParent("trigger");
+      await pg.exec(`
+        UPDATE "agent_session" SET "status" = 'running', "run_claim" = 'elsewhere', "run_heartbeat_at" = now() WHERE "id" = '${SESSION}';
+        INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "parent_agent_session_id", "status")
+          VALUES ('late', '${WORKSPACE}', '${CHILD}', '${SESSION}', 'succeeded');
+        INSERT INTO "agent_session_inbox" ("agent_session_id", "id", "position", "kind", "delivery", "parts", "parent_tool_call_id")
+          VALUES ('late', 'asked', 1, 'user', 'steer', '[{"type":"text","text":"More"}]', 'call-2');
+      `);
+      await startWaitingInboxTurns();
+      expect(await requestsIn("late")).toMatchObject([{ state: "waiting" }]);
+      expect(await turnsOf("late")).toEqual([]);
+    });
+
+    it("is not held up under A2A by a request an earlier Turn left behind", async () => {
+      await seedRoot("a2a");
+      modelRuns(
+        "parent-model",
+        () => delegates("Find hotels"),
+        async () => {
+          const { id } = await child();
+          await pg.query(
+            `INSERT INTO "agent_session_inbox" ("agent_session_id", "id", "position", "kind", "delivery", "parts", "parent_tool_call_id")
+             VALUES ($1, 'left', 1, 'user', 'steer', '[{"type":"text","text":"Left"}]', 'call-1')`,
+            [id],
+          );
+          return continues(id);
+        },
+        () => says("OK."),
+      );
+      modelRuns(
+        "child-model",
+        () => says("Ten hotels."),
+        () => says("Two."),
+      );
+      await runParent("a2a");
+      expect(told()).toContain("Two.");
+      expect(JSON.stringify(prompts.get("child-model"))).not.toContain("Left");
+    });
   });
 });

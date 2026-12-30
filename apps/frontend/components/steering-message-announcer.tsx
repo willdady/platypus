@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from "react";
 export function SteeringMessageAnnouncer({
   entryIds,
   waitingIds,
+  from,
 }: {
   entryIds: ReadonlySet<string>;
   waitingIds: ReadonlySet<string>;
+  from?: string;
 }) {
   const wasWaiting = useRef(new Set<string>());
   const announced = useRef(new Set<string>());
@@ -23,11 +25,11 @@ export function SteeringMessageAnnouncer({
     setAnnouncement((current) => ({
       text:
         read.length === 1
-          ? "Your message was read by the Agent."
+          ? `${from ? `A message from ${from}` : "Your message"} was read by the Agent.`
           : `${read.length} messages were read by the Agent.`,
       sequence: current.sequence + 1,
     }));
-  }, [entryIds, waitingIds]);
+  }, [entryIds, waitingIds, from]);
 
   useEffect(() => {
     if (!announcement.text) return;

@@ -106,3 +106,16 @@ wake steering.
 > the parent's Active path. A result saved before this names only its Session and
 > follows the earlier rule. The model is told the Session id and what the result
 > answers, because results can arrive in any order.
+
+> **Update (2026-12-30): A delegated Session has an Inbox (#2713).** Where this
+> ADR says only the Workspace Owner's own Session has one, read: a delegated
+> Session has one too, and only its parent Agent writes to it. Its entries are
+> `steer` entries that also name the parent's Tool call and Turn. The running
+> Turn reads them as it reads the User's; one that is read too late opens the
+> next Turn. The entry is the only record of a request that joined a running
+> Turn, and `taken_by` stays on it to say which Turn read it, or was stopped
+> before it did. **Stop** removes the waiting entries before it ends the Turn and
+> returns none of them to a composer; the Turn's result lists them as not done.
+> `MAX_AUTOMATIC_TURNS` and the rules that pause results after a stopped or
+> failed run do not apply: each entry starts one Turn at most, and only the
+> parent's own reply, which those rules do limit, can send one.

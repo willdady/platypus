@@ -1371,6 +1371,7 @@ export function AgentSessionView({
           key={agentSessionId}
           entryIds={steeringEntryIds}
           waitingIds={inbox.entryIds}
+          from={delegatedBy?.agentName}
         />
         <div className="grid shrink-0 gap-4 p-4">
           <div className="flex justify-center min-w-0">
@@ -1404,6 +1405,7 @@ export function AgentSessionView({
               />
               <AgentSessionInbox
                 entries={inbox.waitingEntries}
+                from={delegatedBy?.agentName}
                 canEdit={canInteract}
                 onSave={handleUpdateInboxEntry}
                 onChangeDelivery={handleChangeInboxDelivery}

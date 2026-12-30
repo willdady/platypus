@@ -295,6 +295,15 @@ export type SubAgentActivity = {
   agentSessionId?: string;
   /** Which Turn of that Session this is, so its row keeps its own state. */
   turnId?: string;
+  /**
+   * Which message of that Session this is, when it was sent while the Sub-Agent
+   * worked: its Turn is not known until something reads it.
+   */
+  requestId?: string;
+  /** Set when the result of another delegation in this reply covers this one. */
+  covered?: true;
+  /** Set when the User stopped the task before it read this request. */
+  notDone?: true;
 };
 
 export const isStoppedByUser = (

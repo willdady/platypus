@@ -36,6 +36,21 @@ export type DelegatedTurn = {
   cancel: () => void;
 };
 
+// why: what a call that waits gets for a request sent to a Session that worked
+export type SettledRequest =
+  | DelegatedTurn
+  // why: another call's result answers it
+  | { covered: true }
+  | { notDone: true };
+
+export type JoinedRequest = {
+  agentSessionId: string;
+  // why: its message's id, since the Turn that reads it is not known yet
+  requestId: string;
+  // why: only a parent that waits asks
+  settled: () => Promise<SettledRequest>;
+};
+
 export type Delegation = {
   // why: a Trigger run or A2A Session waits for each task and cancels it with itself; the User's own Session does neither
   waits: boolean;
@@ -50,7 +65,7 @@ export type Delegation = {
     signal?: AbortSignal;
     events?: RunEventScope;
     onProgress?: (progress: RunProgress) => void;
-  }) => Promise<DelegatedTurn>;
+  }) => Promise<DelegatedTurn | JoinedRequest>;
 };
 
 export type ParentRunContext = {

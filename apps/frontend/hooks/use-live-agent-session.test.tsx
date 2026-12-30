@@ -41,7 +41,7 @@ const LISTS = [
   USER_FACT,
 ];
 
-type Task = { id: string; status: string };
+type Task = { id: string; status: string; requests?: object[] };
 type Entry = Record<string, unknown>;
 
 let server: {
@@ -244,6 +244,62 @@ describe("re-reading on a timer", () => {
       inbox: 6,
       tasks: 0,
     });
+  });
+
+  it("reads the Inbox of a delegated Session that runs, whose parent Agent may write to it", async () => {
+    server.session = {
+      status: "running",
+      delegatedBy: { agentName: "Planner" },
+    };
+    const opened = await open();
+    expect((await opened.readsDuring(6_000)).inbox).toBe(3);
+  });
+
+  it("shows a request that waits between two Turns as a running Task, with what was added to it", async () => {
+    const request = (id: string, status: string, joined?: true) => ({
+      messageId: id,
+      turnId: status === "waiting" ? null : "turn-1",
+      toolCallId: id,
+      status,
+      task: id,
+      joined,
+    });
+    server.tasks = [
+      {
+        id: "between",
+        status: "succeeded",
+        requests: [
+          request("old", "succeeded"),
+          request("late", "waiting"),
+          request("later", "waiting"),
+        ],
+      },
+      {
+        id: "working",
+        status: "running",
+        requests: [
+          request("first", "running"),
+          request("read", "running", true),
+        ],
+      },
+    ];
+    const opened = await open();
+    expect(opened.view.result.current.tasks.runningTasks).toMatchObject([
+      {
+        agentSessionId: "between",
+        task: "late",
+        waiting: true,
+        added: [{ task: "later", waiting: true }],
+      },
+      {
+        agentSessionId: "working",
+        id: "turn-1",
+        task: "first",
+        added: [{ task: "read", waiting: false }],
+      },
+    ]);
+    server.tasks = [server.tasks[0]];
+    expect((await opened.readsDuring(6_000)).tasks).toBeGreaterThan(0);
   });
 
   it("reads everything every 3 seconds while a Task runs", async () => {

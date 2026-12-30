@@ -43,7 +43,7 @@ export type StreamOptions = {
   frontendUrl: string;
   timeouts?: RunTimeouts;
   // why: only a Session that owns an Inbox passes this; other streams never read one
-  steering?: { claimToken: string };
+  steering?: { claimToken: string; delegated: boolean };
   delegation?: Delegation;
   // why: a delegated Turn records its work beneath the Tool call that asked for it
   events?: RunEventScope;
@@ -331,6 +331,7 @@ export class AgentRunner {
           workspaceId: params.scope.workspaceId,
           agentSessionId: input.runId,
           claimToken: options.steering.claimToken,
+          delegated: options.steering.delegated,
           origin: options.origin,
           passthroughFileTypes: turn.passthroughFileTypes,
           textBudgetChars:

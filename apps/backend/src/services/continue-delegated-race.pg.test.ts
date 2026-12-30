@@ -12,7 +12,6 @@ import {
   createScratchPostgres,
   type ScratchPostgres,
 } from "../db/postgres.test-fixtures.ts";
-import { ConflictError } from "../errors.ts";
 
 // why: test-setup installs the fake db; this test needs the real pool
 vi.unmock("../index.ts");
@@ -168,7 +167,7 @@ const turnIds = async () =>
   ).rows.map((row) => row.message_id);
 
 describe("continuing a delegated Session at the same moment as something else", () => {
-  it("lets one of two requests through and tells the other it is still working", async () => {
+  it("lets one of two requests through, and the other is told that one runs so it can join it", async () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const first = continueTask("request-a", async () => {
@@ -187,8 +186,8 @@ describe("continuing a delegated Session at the same moment as something else", 
     const refused = await settle(second.claiming);
     expect(refused.ok).toBe(false);
     if (!refused.ok) {
-      expect(refused.error).toBeInstanceOf(ConflictError);
-      expect((refused.error as Error).message).toContain("still working");
+      const { RunInProgressError } = await import("../runs/run-registry.ts");
+      expect(refused.error).toBeInstanceOf(RunInProgressError);
     }
     expect(await turnIds()).toEqual(["first-request", "request-a"]);
     await stop(first.sink);

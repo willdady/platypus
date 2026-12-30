@@ -7,7 +7,8 @@ export type DelegatedSessionState = {
 
 export type DelegatedRequestState = {
   turnId?: string;
-  status?: AgentSessionStatus;
+  status?: DelegatedRequest["status"];
+  joined?: boolean;
 };
 
 // why: one Session can answer several requests, so a row reads its own and never the Session's latest
@@ -16,19 +17,28 @@ export function delegatedRequestState(
   toolCallId: string,
   output: unknown,
 ): DelegatedRequestState {
-  const named =
-    typeof output === "object" && output !== null && "turnId" in output
-      ? output.turnId
-      : undefined;
-  const turnId = typeof named === "string" ? named : undefined;
+  const named = (
+    typeof output === "object" && output !== null ? output : {}
+  ) as { turnId?: unknown; requestId?: unknown };
+  const turnId = typeof named.turnId === "string" ? named.turnId : undefined;
   // why: a Session from before requests were recorded only ever held one
   if (!session?.requests?.length) return { turnId, status: session?.status };
   const request = turnId
-    ? session.requests.find((candidate) => candidate.turnId === turnId)
-    : session.requests.findLast(
-        (candidate) => candidate.toolCallId === toolCallId,
-      );
-  return { turnId: request?.turnId ?? turnId, status: request?.status };
+    ? session.requests.find(
+        (candidate) => candidate.turnId === turnId && !candidate.joined,
+      )
+    : typeof named.requestId === "string"
+      ? session.requests.find(
+          (candidate) => candidate.messageId === named.requestId,
+        )
+      : session.requests.findLast(
+          (candidate) => candidate.toolCallId === toolCallId,
+        );
+  return {
+    turnId: request?.turnId ?? turnId,
+    status: request?.status,
+    joined: request?.joined,
+  };
 }
 
 export function delegatedSessionIdFor(

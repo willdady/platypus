@@ -4,7 +4,10 @@ import {
   taskResultOutcomeSchema,
   type TaskResultData,
 } from "@platypus/schemas";
+import { eq } from "drizzle-orm";
 import { db } from "../index.ts";
+import { agentSession as agentSessionTable } from "../db/schema.ts";
+import { joinCausation } from "../event-causation.ts";
 import { inlineFileUrls, rewriteStorageUrls } from "../storage/utils.ts";
 import { backendBaseUrl } from "../base-urls.ts";
 import { normalizeFileParts } from "./file-gate.ts";
@@ -20,6 +23,7 @@ import {
   takeInboxEntries,
   type InboxRow,
 } from "./agent-session-inbox.ts";
+import { delegatedAuthority } from "./delegated-authority.ts";
 import { errorLogFields } from "./error-log-fields.ts";
 import { logger } from "../logger.ts";
 import type { PlatypusUIMessage } from "../types.ts";
@@ -34,6 +38,8 @@ export type InboxSteeringOptions = {
   workspaceId: string;
   agentSessionId: string;
   claimToken: string;
+  // why: each request a parent Agent sends has its own loop chain
+  delegated?: boolean;
   origin: string;
   passthroughFileTypes: readonly string[];
   textBudgetChars: number;
@@ -70,6 +76,23 @@ const messageForEntry = async (
     throw new Error("A steering entry did not convert to a user message");
   }
   return modelMessage;
+};
+
+// why: before the model reads it, so no Tool call it leads to is without its chain
+const joinRequestChain = async ({
+  agentSessionId,
+  parentTurnId,
+}: InboxRow): Promise<void> => {
+  const [session] = await db
+    .select({ parentAgentSessionId: agentSessionTable.parentAgentSessionId })
+    .from(agentSessionTable)
+    .where(eq(agentSessionTable.id, agentSessionId));
+  if (!session?.parentAgentSessionId) return;
+  const { causingAgentIds, originatingTriggerId } = await delegatedAuthority(
+    session.parentAgentSessionId,
+    parentTurnId ?? undefined,
+  );
+  joinCausation(causingAgentIds, originatingTriggerId);
 };
 
 export const createInboxSteering = (
@@ -155,6 +178,7 @@ export const createInboxSteering = (
       let message: UserModelMessage;
       try {
         message = await messageForEntry(entry, options);
+        if (options.delegated) await joinRequestChain(entry);
       } catch (error) {
         await giveBack(entry.id);
         logger.error(

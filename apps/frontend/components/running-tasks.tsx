@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDownIcon, ClockIcon } from "lucide-react";
+import { ChevronDownIcon, ClockIcon, PlusIcon } from "lucide-react";
 import { Button } from "./ui/button";
 import {
   Collapsible,
@@ -16,6 +16,12 @@ import { workspaceRoutes } from "@/lib/routes";
 import type { Scope } from "@/lib/api-write";
 import type { RunningTask } from "@/hooks/use-delegated-tasks";
 import { cn } from "@/lib/utils";
+
+function RequestState({ children }: { children: string }) {
+  return (
+    <span className="shrink-0 text-muted-foreground text-xs">{children}</span>
+  );
+}
 
 function RunningTaskRow({
   task,
@@ -42,16 +48,43 @@ function RunningTaskRow({
       : undefined;
   return (
     <li className="flex min-w-0 flex-col gap-1 rounded-md border bg-background/60 px-2.5 py-2 sm:flex-row sm:items-center sm:gap-2">
-      <div className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="shrink-0 font-medium text-foreground">
-          {task.agentName}
-        </span>
-        <span
-          className="min-w-0 flex-1 truncate text-muted-foreground"
-          title={task.task}
-        >
-          {task.task}
-        </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="shrink-0 font-medium text-foreground">
+            {task.agentName}
+          </span>
+          <span
+            className="min-w-0 flex-1 truncate text-muted-foreground"
+            title={task.task}
+          >
+            {task.task}
+          </span>
+          {task.waiting && <RequestState>Waiting</RequestState>}
+        </div>
+        {task.added && (
+          <ul
+            aria-label={`Added to ${task.agentName}'s task`}
+            className="flex min-w-0 flex-col gap-0.5"
+          >
+            {task.added.map((request) => (
+              <li
+                key={request.id}
+                className="flex min-w-0 items-baseline gap-2 text-muted-foreground"
+              >
+                <PlusIcon
+                  aria-hidden
+                  className="size-3.5 shrink-0 self-center"
+                />
+                <span className="min-w-0 flex-1 truncate" title={request.task}>
+                  {request.task}
+                </span>
+                <RequestState>
+                  {request.waiting ? "Waiting" : "Read"}
+                </RequestState>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {href && (

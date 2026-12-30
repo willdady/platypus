@@ -175,7 +175,10 @@ export function useLiveAgentSession({
     `${agentSessionEntity}/inbox`,
     scope,
     inboxPollIntervalMs({
-      waiting: inboxEntries.some((entry) => entry.kind === "user"),
+      waiting:
+        inboxEntries.some((entry) => entry.kind === "user") ||
+        // why: only its parent Agent sends to a delegated Session, so this tab learns of a message by reading
+        (Boolean(agentSessionData?.delegatedBy) && runMayBeLive(runBelief)),
       ownTurnLive: isTurnInFlight(status),
       taskRunning,
       resultWaiting,

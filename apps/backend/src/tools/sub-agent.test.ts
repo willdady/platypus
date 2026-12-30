@@ -7,6 +7,7 @@ import {
   waitingDelegation,
 } from "../runs/delegation.test-fixtures.ts";
 import type { Delegation } from "../runs/types.ts";
+import { SUB_AGENT_ADDED_NOTE } from "../services/task-result.ts";
 import { capModelToolResults } from "../services/tool-result.ts";
 import {
   COLLIDING_SUB_AGENT_NAME_REASON,
@@ -367,6 +368,42 @@ describe("what the delegation Tool tells the parent model", () => {
       expect(later).toMatchObject({ agentSessionId: "session-of-task" });
       expect(JSON.stringify(now) + JSON.stringify(later)).not.toContain("TAIL");
       if ("failed" in end) expect(later).toMatchObject({ failed: true });
+    },
+  );
+
+  it.each([
+    [
+      { started: true, requestId: "msg-secret" },
+      SUB_AGENT_ADDED_NOTE,
+      { started: true, addedToRunningTask: true },
+    ],
+    [
+      { covered: true },
+      "covers this one too",
+      { text: expect.stringContaining("covers this one too") as string },
+    ],
+    [
+      { notDone: true },
+      "Not done",
+      { text: expect.stringContaining("Not done") as string },
+    ],
+  ])(
+    "says what a request to a working Sub-Agent came to, at once and on later Turns: %#",
+    async (end, now, later) => {
+      const output = {
+        entries: [],
+        agentSessionId: "session-of-task",
+        ...end,
+      } as SubAgentActivity;
+      const said = modelText(toolFor(1_000), output);
+      expect(said).toContain(now);
+      expect(said).toContain("session-of-task");
+      const replay = await replayed(output);
+      expect(replay).toMatchObject({
+        agentSessionId: "session-of-task",
+        ...later,
+      });
+      expect(said + JSON.stringify(replay)).not.toContain("msg-secret");
     },
   );
 

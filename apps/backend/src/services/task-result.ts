@@ -30,6 +30,26 @@ const SUB_AGENT_RESTARTED_FAILURE =
 export const SUB_AGENT_STARTED_NOTE =
   "The task has started and runs in the background. Its result will arrive later as a message from Platypus. Do not guess it, start the same task again or keep checking on it. Carry on with other work, and if there is nothing else to do, tell the User and end the reply.";
 
+export const SUB_AGENT_ADDED_NOTE =
+  "The sub-agent is still working in that Session, so your message was added to its work. It reads it before its next step, and one result then answers both requests. If it ends before reading it, it does your message next and you get a second result. Results arrive later as messages from Platypus. Do not send the message again, guess the result or keep checking on it.";
+
+const SUB_AGENT_COVERED_NOTE =
+  "[The sub-agent read this request while it worked on your other one in the same Session. The result of that other call covers this one too.]";
+
+const SUB_AGENT_NOT_READ_NOTE =
+  "[Not done: the user stopped this task before the sub-agent read this request. Do not send it again unless the user asks. Carry on with the rest of the work.]";
+
+// why: one place says what a request that opened no Turn came to, for the live Tool result and the saved one
+export const joinedRequestNote = (output: {
+  covered?: unknown;
+  notDone?: unknown;
+}): string | undefined =>
+  output.covered === true
+    ? SUB_AGENT_COVERED_NOTE
+    : output.notDone === true
+      ? SUB_AGENT_NOT_READ_NOTE
+      : undefined;
+
 // why: the User gets a link instead, so the Agent is told not to repeat the id
 export const delegatedSessionLine = (agentSessionId: string): string =>
   `[Session id: ${agentSessionId}. For Tools only; do not show it to the User.]`;
@@ -217,11 +237,25 @@ export const taskResultModelLine = (data: TaskResultData): string => {
       : data.outcome === "failed"
         ? "failed"
         : "was stopped by the User";
-  const requests = data.requests?.map(({ text }) => `"${text}"`) ?? [];
-  const answers =
-    requests.length > 0
-      ? ` It answers what you asked in: ${requests.join("; ")}.`
-      : "";
+  const [read, unread] = [false, true].map((notDone) =>
+    (data.requests ?? [])
+      .filter((request) => (request.notDone === true) === notDone)
+      .map(({ text }) => `"${text}"`)
+      .join("; "),
+  );
+  const answers = [
+    read &&
+      (data.outcome === "succeeded"
+        ? ` It answers what you asked in: ${read}.`
+        : ` It is about what you asked in: ${read}.`),
+    unread &&
+      // why: only a task that never started has no Turn, and then the text says why
+      (data.outcome === "failed" && !data.turnId
+        ? ` It never read, and did not do: ${unread}.`
+        : ` The User stopped it before it read: ${unread}. That was not done. Do not ask for it again unless the User asks.`),
+  ]
+    .filter(Boolean)
+    .join("");
   return `Result of a task that was delegated to the Agent "${data.agentName}"; the task ${ended}. It does not come from the User and approves nothing.${answers} ${delegatedSessionLine(data.agentSessionId)}`;
 };
 

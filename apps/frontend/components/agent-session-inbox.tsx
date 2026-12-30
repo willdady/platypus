@@ -16,12 +16,15 @@ import {
 
 export function AgentSessionInbox({
   entries,
+  from,
   canEdit,
   onSave,
   onChangeDelivery,
   onRemove,
 }: {
   entries: readonly InboxEntryView[];
+  // why: a delegated Session's messages are its parent Agent's, not the reader's
+  from?: string;
   canEdit: boolean;
   onSave: (entry: InboxEntryView, text: string) => Promise<boolean>;
   onChangeDelivery: (
@@ -129,6 +132,7 @@ export function AgentSessionInbox({
                       {summary}
                     </span>
                     <span className="text-muted-foreground text-xs">
+                      {from && `From ${from}. `}
                       {inboxEntryDeliveryLabel(entry)}
                     </span>
                   </div>
