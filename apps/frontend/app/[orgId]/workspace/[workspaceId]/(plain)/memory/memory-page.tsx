@@ -224,6 +224,7 @@ export function MemoryPage({
     <div className="mx-auto max-w-4xl px-4 py-8 md:px-8">
       <PageHeader
         title="Memory"
+        icon={<Brain />}
         description="Short facts about you and your ongoing work, learned from your Sessions or added here."
       />
 

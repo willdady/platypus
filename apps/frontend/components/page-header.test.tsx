@@ -13,6 +13,14 @@ describe("PageHeader", () => {
     expect(heading).toHaveClass("text-2xl", "font-bold", "mb-4");
   });
 
+  it("puts the page's icon before the title without changing the heading's name", () => {
+    render(<PageHeader title="Boards" icon={<svg data-testid="icon" />} />);
+
+    const heading = screen.getByRole("heading", { level: 1, name: "Boards" });
+    expect(heading).toHaveClass("flex", "items-center", "gap-2");
+    expect(heading).toContainElement(screen.getByTestId("icon"));
+  });
+
   it("renders the description under the title", () => {
     render(
       <PageHeader
