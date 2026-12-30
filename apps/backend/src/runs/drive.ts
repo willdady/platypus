@@ -124,7 +124,6 @@ const decideTerminalStatus = (
   opts: {
     failure?: string;
     noProgress: NoProgressDetector | null;
-    failOnStreamError: boolean;
     emptyAtOutputCeiling?: boolean;
     emptyAutomaticReply?: boolean;
   },
@@ -155,7 +154,7 @@ const decideTerminalStatus = (
       ),
     };
   }
-  return status === "succeeded" && opts.failOnStreamError && opts.failure
+  return status === "succeeded" && opts.failure
     ? { status: "failed", error: new Error(opts.failure) }
     : { status, error };
 };
@@ -894,7 +893,6 @@ export const driveAgentSession = (
       const decision = decideTerminalStatus(run, {
         failure: settled.failure ?? pipelineFailure,
         noProgress,
-        failOnStreamError: delegated || pipelineFailure !== undefined,
         emptyAutomaticReply:
           startNewMessage && (!latest || hasOnlyDeliveredParts(latest)),
       });
@@ -1123,7 +1121,6 @@ export const driveOnce = async (
 
     const decision = decideTerminalStatus(run, {
       noProgress,
-      failOnStreamError: false,
       emptyAtOutputCeiling:
         !!stats.truncatedByTokenLimit && !finalOutcome.text.trim(),
     });
@@ -1140,7 +1137,6 @@ export const driveOnce = async (
     );
     const decision = decideTerminalStatus(run, {
       noProgress,
-      failOnStreamError: false,
     });
     if (run.handle.signal.aborted) {
       await run.finish(decision.status, decision.error);

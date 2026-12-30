@@ -5439,6 +5439,28 @@ it("shows the stopped line above the message box after Stop", () => {
   ).toBeInTheDocument();
 });
 
+it.each([
+  { status: "failed", shown: true },
+  { status: "succeeded", shown: false },
+  { status: "running", shown: false },
+])(
+  "says the last reply failed only once it has: $status",
+  ({ status, shown }) => {
+    harness.turn.messages = [message("u1", "Earlier")];
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, {
+      status,
+      messages: [message("u1", "Earlier")],
+      agentId: "a1",
+    });
+
+    renderAgentSession();
+
+    expect(screen.queryAllByText(/The last reply failed/)).toHaveLength(
+      shown ? 1 : 0,
+    );
+  },
+);
+
 describe("background tasks in the Session", () => {
   const LIST_SUFFIX = "sessions?parentAgentSessionId=agent-session-1&limit=100";
   const RUNNING_SUFFIX =
