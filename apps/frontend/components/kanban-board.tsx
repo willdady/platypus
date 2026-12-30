@@ -40,6 +40,9 @@ import { KanbanColumnComponent } from "@/components/kanban-column";
 import { KanbanCardComponent } from "@/components/kanban-card";
 import { KanbanCardDialog } from "@/components/kanban-card-dialog";
 import { IconAction } from "@/components/icon-action";
+import { HeaderActionsPortal } from "@/components/header-actions";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import {
   AddCardDialog,
   AddColumnDialog,
@@ -325,9 +328,80 @@ export function KanbanBoard({
     [columns, backendUrl, boardPath, scope, mutate, updateCardIdParam],
   );
 
+  const otherBoards = boards.filter((b) => b.id !== boardId);
+  const headerActions = (
+    <>
+      <HeaderActionsPortal side="start">
+        <div className="flex min-w-0 items-center gap-2 max-md:w-0 max-md:grow">
+          <Separator orientation="vertical" className="hidden h-5! md:block" />
+          {data ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 max-w-full min-w-0 shrink gap-1.5 px-2! md:max-w-[300px]"
+                >
+                  <span className="truncate">{data.board.name}</span>
+                  <ChevronDown className="size-4 shrink-0" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-64">
+                {otherBoards.map((board) => (
+                  <DropdownMenuItem key={board.id} asChild>
+                    <Link
+                      href={routes.boards.detail(board.id)}
+                      className="flex items-center gap-2"
+                    >
+                      <KanbanSquare className="size-4" />
+                      <span className="truncate">{board.name}</span>
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link
+                    href={routes.boards.create}
+                    className="flex items-center gap-2"
+                  >
+                    <Plus className="size-4" />
+                    <span>Create board</span>
+                  </Link>
+                </DropdownMenuItem>
+                {otherBoards.length === 0 && (
+                  <div className="px-2 py-4 text-center text-sm text-muted-foreground">
+                    No other boards
+                  </div>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            !error && <Skeleton className="h-5 w-32" />
+          )}
+        </div>
+      </HeaderActionsPortal>
+      <HeaderActionsPortal>
+        <div className="flex items-center gap-0 sm:gap-0.5 xl:gap-1.5">
+          <IconAction
+            label="Board settings"
+            href={routes.boards.settings(boardId)}
+            className="shrink-0"
+          >
+            <Settings className="text-muted-foreground" />
+          </IconAction>
+          <Separator
+            orientation="vertical"
+            className="mx-1 hidden h-5! sm:block"
+          />
+        </div>
+      </HeaderActionsPortal>
+    </>
+  );
+
   if (error && !data) {
     return (
       <div className="p-4">
+        {headerActions}
         <FetchErrorNotice
           error={error}
           subject="board"
@@ -344,10 +418,7 @@ export function KanbanBoard({
         label="Loading board"
         className="flex flex-col h-full min-w-0 overflow-hidden"
       >
-        <div className="flex items-center justify-between px-4 py-2 border-b shrink-0">
-          <Skeleton className="h-7 w-40" />
-          <Skeleton className="size-9 rounded-md" />
-        </div>
+        {headerActions}
         <div className="flex-1 min-h-0 min-w-0 overflow-x-auto">
           <div className="flex gap-4 p-4 h-full min-w-fit">
             {Array.from({ length: 4 }).map((_, colIndex) => (
@@ -398,59 +469,8 @@ export function KanbanBoard({
       disabled={activeId !== null}
       className="flex flex-col h-full min-w-0 overflow-hidden"
     >
-      <div className="flex items-center justify-between px-4 py-2 border-b shrink-0">
-        <div className="flex items-center gap-4 min-w-0">
-          <h1 className="sr-only">{data.board.name}</h1>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="flex items-center gap-2 text-xl font-bold truncate hover:text-muted-foreground transition-colors min-w-0 max-w-[300px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="truncate">{data.board.name}</span>
-                <ChevronDown className="size-4 shrink-0" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64">
-              {boards
-                .filter((b) => b.id !== boardId)
-                .map((board) => (
-                  <DropdownMenuItem key={board.id} asChild>
-                    <Link
-                      href={routes.boards.detail(board.id)}
-                      className="flex items-center gap-2"
-                    >
-                      <KanbanSquare className="size-4" />
-                      <span className="truncate">{board.name}</span>
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link
-                  href={routes.boards.create}
-                  className="flex items-center gap-2"
-                >
-                  <Plus className="size-4" />
-                  <span>Create board</span>
-                </Link>
-              </DropdownMenuItem>
-              {boards.filter((b) => b.id !== boardId).length === 0 && (
-                <div className="px-2 py-4 text-center text-sm text-muted-foreground">
-                  No other boards
-                </div>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-        <IconAction
-          label="Board settings"
-          href={routes.boards.settings(boardId)}
-          className="shrink-0"
-        >
-          <Settings className="size-5 text-muted-foreground" />
-        </IconAction>
-      </div>
+      {headerActions}
+      <h1 className="sr-only">{data.board.name}</h1>
       <DndContext
         accessibility={DND_ACCESSIBILITY}
         sensors={sensors}
