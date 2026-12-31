@@ -831,6 +831,75 @@ describe("a task delegated from the User's own Session", () => {
     }
   });
 
+  it("is refused past 10 unfinished tasks, and starts once one has ended", async () => {
+    const connected = Promise.withResolvers<void>();
+    toolSet.load = () => connected.promise;
+    const start = (n: number) =>
+      called(DELEGATE_TOOL_NAME, `call-${n}`, {
+        subAgent: "Child",
+        task: `Task ${n}`,
+      });
+    modelRuns(
+      "parent-model",
+      () =>
+        stream(
+          Array.from({ length: 12 }, (_, n) => start(n)).flat(),
+          "tool-calls",
+        ),
+      () => says("Started."),
+      () => stream(start(12), "tool-calls"),
+      () => says("Started one more."),
+    );
+    modelRuns(
+      "child-model",
+      ...Array.from({ length: 11 }, () => () => says("Done.")),
+    );
+    const tasks = async (status: string) =>
+      (
+        await pg.query(
+          `SELECT "id" FROM "agent_session"
+           WHERE "parent_agent_session_id" = '${SESSION}' AND "status" = $1`,
+          [status],
+        )
+      ).rows.length;
+
+    await submit();
+    await parentEnded();
+    expect(await tasks("running")).toBe(10);
+    const refused = (await replyOf(SESSION))?.parts.filter(
+      (part) => part.state === "output-error",
+    );
+    expect(refused).toHaveLength(2);
+    expect(refused?.[0].errorText).toContain("the most allowed at once");
+
+    connected.resolve();
+    await vi.waitFor(async () => expect(await tasks("succeeded")).toBe(10), {
+      timeout: 10_000,
+    });
+    await runRegistry.whenIdle(6_000);
+
+    const { rows } = await pg.query<{ active_leaf_id: string }>(
+      `SELECT "active_leaf_id" FROM "agent_session" WHERE "id" = '${SESSION}'`,
+    );
+    const response = await startTurn({
+      scope: ownerScope(),
+      agentSessionId: SESSION,
+      request: {
+        trigger: "submit",
+        agentId: PARENT,
+        message: message("u-2", "Go on"),
+        parentId: rows[0].active_leaf_id,
+      },
+      includeMemories: true,
+      origin: "http://backend",
+      caller: "owner",
+    });
+    void response.body?.cancel();
+    await vi.waitFor(async () => expect(await tasks("succeeded")).toBe(11), {
+      timeout: 10_000,
+    });
+  });
+
   it("loads the Skills of its own Agent", async () => {
     parentDelegates();
     modelRuns(

@@ -238,4 +238,62 @@ describe("continuing a delegated Session at the same moment as something else", 
     await moving;
     await stop(sink);
   });
+
+  it("gives the last free place to only one of two tasks started together", async () => {
+    await holder.query(`
+      INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "parent_agent_session_id", "status", "run_heartbeat_at")
+        SELECT 'busy-' || n, '${workspaceId}', 'child', 'asking', 'running', now()
+        FROM generate_series(1, 9) AS n
+    `);
+    const startTask = (id: string, onClaimed?: () => Promise<void>) => {
+      const message = {
+        id: `${id}-request`,
+        role: "user" as const,
+        parts: [{ type: "text" as const, text: "Start" }],
+      };
+      const sink = new AgentSessionSink({
+        orgId,
+        workspaceId,
+        ownerId: "u1",
+        message,
+        parentId: null,
+        agentId: "child",
+        turnId: message.id,
+        newAgentSession: { agentId: "child", parentAgentSessionId: "asking" },
+        ...(onClaimed ? { onClaimed } : {}),
+      });
+      return {
+        sink,
+        claiming: sink.onStart({ runId: id, messages: [message] }),
+      };
+    };
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const first = startTask("tenth", async () => {
+      entered.resolve();
+      await release.promise;
+    });
+    await entered.promise;
+    const second = startTask("eleventh");
+    try {
+      expect(await waitForLockWait(second.claiming)).toBe("blocked");
+    } finally {
+      release.resolve();
+    }
+
+    expect((await settle(first.claiming)).ok).toBe(true);
+    const refused = await settle(second.claiming);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) {
+      expect((refused.error as Error).message).toContain(
+        "the most allowed at once",
+      );
+    }
+    await first.sink.onFinish({
+      runId: "tenth",
+      status: "cancelled",
+      messages: [],
+      stats: {},
+    });
+  });
 });

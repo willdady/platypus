@@ -11,6 +11,10 @@ import {
   liveAgentSessionRun,
 } from "../runs/agent-session-run-heartbeat.ts";
 
+export const MAX_RUNNING_DELEGATED_TASKS = 10;
+
+export const TOO_MANY_DELEGATED_TASKS_MESSAGE = `This task was not started: ${MAX_RUNNING_DELEGATED_TASKS} tasks delegated from this conversation are already unfinished, which is the most allowed at once. Do not retry it until you have received a result from one of them.`;
+
 export const delegatedAgentSessionIds = async (
   database: typeof db | Tx,
   parentAgentSessionIds: readonly string[],

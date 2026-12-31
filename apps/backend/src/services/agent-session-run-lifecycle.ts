@@ -50,6 +50,11 @@ import {
   requireContinuable,
   type ContinuedRequest,
 } from "./continue-delegated.ts";
+import {
+  MAX_RUNNING_DELEGATED_TASKS,
+  TOO_MANY_DELEGATED_TASKS_MESSAGE,
+  unfinishedDelegatedAgentSessionIds,
+} from "./delegated-agent-sessions.ts";
 import { isOwnInboxSession } from "./own-inbox-session.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import {
@@ -602,6 +607,17 @@ export const claimSessionRun = async (
           { forUpdate: true },
         );
         if (working) throw new RunInProgressError(AGENT_SESSION_BUSY_MESSAGE);
+      }
+      // why: counted under the parent's lock, so parallel calls can't all pass; an accepted request was already promised to the parent
+      if (parentAgentSessionId && !input.continues?.accepted) {
+        const unfinished = await unfinishedDelegatedAgentSessionIds(
+          tx,
+          parentAgentSessionId,
+          workspaceId,
+        );
+        if (unfinished.length >= MAX_RUNNING_DELEGATED_TASKS) {
+          throw new ConflictError(TOO_MANY_DELEGATED_TASKS_MESSAGE);
+        }
       }
       const found = await resolveScoped(tx, "agent", agentId, {
         orgId,

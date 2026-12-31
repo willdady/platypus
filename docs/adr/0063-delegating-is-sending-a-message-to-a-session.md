@@ -55,3 +55,12 @@ A Sub-Agent used to have its own way of running: its own preparation of Tools, S
 > started. A late Turn takes its limits, Memory, loop chain and originating
 > Trigger from the stored parent, as every delegated Turn does. The User and A2A
 > clients still cannot write to it.
+
+> **Update (2026-12-31): A parent Session has at most 10 unfinished delegated
+> tasks.** Without a limit, one reply could start hundreds of Turns at once and
+> overload the backend for everyone. A task over the limit is refused, not
+> queued: the parent is told to wait for a result, and nothing new has to be
+> stored or restarted. The claim counts under the parent's lock, so parallel
+> calls can't pass together. A Session with a waiting request counts as
+> unfinished, and a request already accepted into its Inbox is never refused for
+> the limit. It is per parent Session, not for the whole server.
