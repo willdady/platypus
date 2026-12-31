@@ -1,5 +1,11 @@
 "use client";
 
+import { useMenuTriggerTooltip } from "@/hooks/use-menu-trigger-tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { adminRoutes, appRoutes } from "@/lib/routes";
 import { useAuth, useAuthClient } from "@/components/auth-provider";
 import { isOperator } from "@/lib/authorization";
@@ -29,6 +35,7 @@ const themes = [
 ] as const;
 
 export function UserMenu() {
+  const menuTooltip = useMenuTriggerTooltip();
   const { user, actor, isPending } = useAuth();
   const authClient = useAuthClient();
   const router = useRouter();
@@ -52,12 +59,17 @@ export function UserMenu() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label="Account menu">
-          <User />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <Tooltip delayDuration={1000}>
+        <DropdownMenuTrigger asChild>
+          <TooltipTrigger asChild {...menuTooltip.trigger}>
+            <Button variant="ghost" size="icon-xs" aria-label="Account menu">
+              <User />
+            </Button>
+          </TooltipTrigger>
+        </DropdownMenuTrigger>
+        <TooltipContent>Account menu</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" {...menuTooltip.content}>
         <DropdownMenuLabel>
           <div className="flex flex-col gap-1">
             <p className="text-sm font-medium leading-none">{user.name}</p>

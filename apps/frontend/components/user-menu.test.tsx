@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { resolveActor } from "@/lib/authorization";
 
 const { authState } = vi.hoisted(() => ({
@@ -65,6 +66,32 @@ describe("UserMenu", () => {
 
     expect(screen.getByRole("button")).toHaveClass("size-7");
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("names the trigger in a tooltip on keyboard focus", async () => {
+    authState.user = { id: "u1", name: "Ada", email: "ada@example.com" };
+    render(<UserMenu />);
+
+    await userEvent.tab();
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Account menu",
+    );
+  });
+
+  it("shows no tooltip when closing the menu hands focus back to the trigger", async () => {
+    authState.user = { id: "u1", name: "Ada", email: "ada@example.com" };
+    render(<UserMenu />);
+    const user = userEvent.setup();
+
+    await user.tab();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("menu");
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Account menu" })).toHaveFocus();
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
   const openMenu = () => {

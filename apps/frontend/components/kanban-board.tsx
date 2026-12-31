@@ -358,7 +358,7 @@ export function KanbanBoard({
                     </Link>
                   </DropdownMenuItem>
                 ))}
-                <DropdownMenuSeparator />
+                {otherBoards.length > 0 && <DropdownMenuSeparator />}
                 <DropdownMenuItem asChild>
                   <Link
                     href={routes.boards.create}
@@ -387,7 +387,7 @@ export function KanbanBoard({
             href={routes.boards.settings(boardId)}
             className="shrink-0"
           >
-            <Settings className="text-muted-foreground" />
+            <Settings />
           </IconAction>
           <Separator
             orientation="vertical"
@@ -426,7 +426,7 @@ export function KanbanBoard({
                 key={colIndex}
                 className="flex flex-col w-80 min-w-80 shrink-0 bg-muted/50 rounded-lg"
               >
-                <div className="flex items-center justify-between p-3">
+                <div className="flex items-center justify-between px-3 py-1.5">
                   <Skeleton className="h-6 w-32" />
                   <Skeleton className="size-6 rounded" />
                 </div>

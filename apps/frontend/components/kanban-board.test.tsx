@@ -287,6 +287,19 @@ describe("KanbanBoard transport", () => {
     ).toHaveAttribute("href", "/org1/workspace/ws1/boards/create");
   });
 
+  it("draws no rule above Create board when there is no other board", async () => {
+    boardState = makeBoardState([makeColumn()]);
+    renderBoard();
+
+    const trigger = screen.getByRole("button", { name: "Test Board" });
+    fireEvent.pointerDown(trigger, { pointerId: 1, button: 0 });
+    fireEvent.pointerUp(trigger, { pointerId: 1, button: 0 });
+    fireEvent.click(trigger);
+
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("separator")).not.toBeInTheDocument();
+  });
+
   const DIALOG_FLOWS: {
     name: string;
     heading: string;
