@@ -242,7 +242,7 @@ const normalizePart = async (
   if (isSteeringMessagePart(part)) {
     const nested = await Promise.all(
       part.parts.map((nestedPart) =>
-        normalizePart(nestedPart as MessagePart, passthroughFileTypes, options),
+        normalizePart(nestedPart, passthroughFileTypes, options),
       ),
     );
     return {

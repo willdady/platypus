@@ -46,7 +46,7 @@ const dockerSandboxConfigBase = z
     extraHosts: z
       .array(
         z.string().regex(EXTRA_HOST_PATTERN, {
-          message:
+          error:
             "extraHosts entries must be `hostname:target` where target is `host-gateway`, an IPv4, or an IPv6 address",
         }),
       )

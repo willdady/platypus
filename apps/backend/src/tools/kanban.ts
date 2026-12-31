@@ -187,7 +187,7 @@ export function createKanbanTools(
         ...updateCardFields,
       })
       .refine((v) => !(v.body !== undefined && v.bodyDiff !== undefined), {
-        message: "body and bodyDiff are mutually exclusive",
+        error: "body and bodyDiff are mutually exclusive",
       }),
     execute: async ({ cardId, label: _label, ...fields }) =>
       asToolResult(async () =>
@@ -398,7 +398,7 @@ export function createKanbanTools(
               data.removeLabelIds !== undefined)
           ),
         {
-          message:
+          error:
             "labelIds is mutually exclusive with addLabelIds and removeLabelIds",
         },
       ),

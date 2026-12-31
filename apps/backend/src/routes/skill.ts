@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { validate } from "../validate.ts";
 import { db } from "../index.ts";
 import { agent as agentTable } from "../db/schema.ts";
@@ -42,7 +42,7 @@ import type { Variables } from "../server.ts";
 
 const skill = new Hono<{ Variables: Variables }>();
 
-const requireSkillImport = createMiddleware<{ Variables: Variables }>(
+const requireSkillImport = defineMiddleware<{ Variables: Variables }>(
   async (c, next) => {
     if (!(await skillImportAllowed(workspaceScopeOf(c).workspaceId))) {
       return c.json(

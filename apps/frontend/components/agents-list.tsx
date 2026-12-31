@@ -510,6 +510,7 @@ export function AgentsList({
       )}
 
       <ArchivedAgentsSection
+        className="-mb-4"
         scope={scope}
         canRestore={ownsWorkspace}
         hrefOf={(agentId) =>

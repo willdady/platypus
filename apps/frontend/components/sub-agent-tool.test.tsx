@@ -356,10 +356,7 @@ describe("SubAgentTool delegated Session link", () => {
   it.each([
     [
       "running",
-      delegatedPart(
-        { state: "input-available", output: undefined },
-        undefined as unknown as Record<string, unknown>,
-      ),
+      delegatedPart({ state: "input-available", output: undefined }, undefined),
     ],
     ["finished", delegatedPart()],
     [
