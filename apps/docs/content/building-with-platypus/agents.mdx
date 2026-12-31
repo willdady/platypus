@@ -296,6 +296,19 @@ under the Agent's **Automated** tab, in **Delegated tasks**.
   Sub-Agents chosen for the same parent must not share a name — see below.
 </Callout>
 
+### How many tasks can run at once
+
+One Session can have at most 10 unfinished delegated tasks, whichever Sub-Agents
+do them. This applies to your own Sessions, Trigger runs and A2A Sessions alike,
+and can't be changed. A task over the limit doesn't start: the parent is told to
+wait for a result before it delegates that task again. It can still send a
+[correction](#continue-a-delegated-task) to a task that is running.
+
+For a long list of work, ask the parent to give each Sub-Agent several items per
+task. In your own Session, results that arrive after the reply ends start
+automatic replies, and those are
+[limited too](/building-with-platypus/sessions#opening-a-delegated-task).
+
 ### What comes back
 
 The result is the Sub-Agent's **final message**: the text of the last step in
