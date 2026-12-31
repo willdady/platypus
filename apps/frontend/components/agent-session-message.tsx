@@ -399,7 +399,10 @@ function isImageFilePart(part: MessagePart): part is FileUIPart {
   return part.type === "file" && isImageAttachment(part);
 }
 
-type PartRenderContext = { reasoningOnly?: boolean };
+type PartRenderContext = {
+  reasoningOnly?: boolean;
+  singleReasoning?: boolean;
+};
 
 type PartRenderer = {
   matches: (part: MessagePart) => boolean;
@@ -621,6 +624,8 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
     )),
     partRenderer(isReasoningPart, (reasoningPart, i, context) => {
       const reasoningOnly = context.reasoningOnly === true;
+      const singleReasoning = context.singleReasoning === true;
+      // why: ToolCallGroup already heads a lone thought, so an inner trigger duplicates it
       return (
         <Reasoning
           key={`${message.id}-${i}`}
@@ -632,8 +637,13 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
           defaultOpen={reasoningOnly}
           autoClose={!reasoningOnly}
         >
-          <ReasoningTrigger />
-          <ReasoningContent>{reasoningPart.text}</ReasoningContent>
+          {!singleReasoning && <ReasoningTrigger />}
+          <ReasoningContent
+            data-testid="reasoning-content"
+            className={singleReasoning ? "mt-0 pl-0" : undefined}
+          >
+            {reasoningPart.text}
+          </ReasoningContent>
         </Reasoning>
       );
     }),
@@ -850,6 +860,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
           .map(({ part }) => part)
           .filter(isGroupableToolPart);
         const reasoningOnly = toolParts.length === 0;
+        const singleReasoning = reasoningOnly && entries.length === 1;
         return (
           <ToolCallGroup
             key={`${message.id}-${entries[0].index}`}
@@ -858,7 +869,7 @@ export const AgentSessionMessage = memo(function AgentSessionMessage({
             active={isAwaitedReply && segmentIndex === segments.length - 1}
           >
             {entries.map(({ part, index }) =>
-              renderPart(part, index, { reasoningOnly }),
+              renderPart(part, index, { reasoningOnly, singleReasoning }),
             )}
           </ToolCallGroup>
         );

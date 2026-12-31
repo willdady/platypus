@@ -2123,7 +2123,55 @@ describe("AgentSessionMessage Tool call groups", () => {
     });
     expect(header).toHaveTextContent("Thought for a few seconds");
     fireEvent.click(header);
+    const text = screen.getByText("Weighing it over");
+    expect(text).toBeVisible();
+    expect(screen.getAllByRole("button", { name: /Thought for/ })).toHaveLength(
+      1,
+    );
+    const content = screen.getByTestId("reasoning-content");
+    expect(content).toHaveClass("mt-0", "pl-0");
+    expect(content).not.toHaveClass("mt-4");
+    expect(content).not.toHaveClass("pl-8");
+  });
+
+  it("omits the inner trigger when a blank thought accompanies a lone thought", () => {
+    renderMessage(
+      message([
+        thought("Weighing it over"),
+        thought(" \n "),
+        { type: "text", text: "Answer" },
+      ]),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Thought for a few seconds" }),
+    );
     expect(screen.getByText("Weighing it over")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: /Thought for/ })).toHaveLength(
+      1,
+    );
+  });
+
+  it("keeps inner triggers when a reasoning-only group holds multiple thoughts", () => {
+    renderMessage(
+      message([
+        thought("First thought"),
+        thought("Second thought"),
+        { type: "text", text: "Answer" },
+      ]),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Thought for a few seconds" }),
+    );
+    expect(screen.getByText("First thought")).toBeVisible();
+    expect(screen.getByText("Second thought")).toBeVisible();
+    const triggers = screen.getAllByRole("button", {
+      name: "Thought for a few seconds",
+    });
+    expect(triggers).toHaveLength(3);
+    expect(triggers[1]).toHaveAttribute("aria-expanded", "true");
+    expect(triggers[2]).toHaveAttribute("aria-expanded", "true");
   });
 
   it("hides a blank reasoning part without splitting the calls around it", () => {
@@ -2196,11 +2244,42 @@ describe("AgentSessionMessage reasoning-only group timing", () => {
     });
     fireEvent.click(header);
     expect(screen.getByText("Weighing it over")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: /Thought for/ })).toHaveLength(
+      1,
+    );
 
     act(() => {
       vi.advanceTimersByTime(5000);
     });
     expect(screen.getByText("Weighing it over")).toBeVisible();
+  });
+
+  it("restores inner triggers when a second thought joins a lone thought mid-stream", () => {
+    const { rerender } = render(ui([thought("First thought")], "streaming"));
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    rerender(
+      ui([thought("First thought"), thought("Second thought")], "streaming"),
+    );
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    rerender(
+      ui([thought("First thought"), thought("Second thought")], "ready"),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Thought for 4 seconds" }),
+    );
+    expect(screen.getByText("First thought")).toBeVisible();
+    expect(screen.getByText("Second thought")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Thought for 3 seconds" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Thought for 2 seconds" }),
+    ).toBeInTheDocument();
   });
 
   it("settles the group when text follows the thought mid-turn", () => {
