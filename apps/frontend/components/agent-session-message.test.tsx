@@ -2312,6 +2312,22 @@ describe("AgentSessionMessage reasoning-only group timing", () => {
       screen.getByRole("button", { name: "Thought for 3 seconds" }),
     ).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("reopens a lone thought when the call beside it leaves to await approval", () => {
+    const lone = thought("Weighing it over");
+    const gated = {
+      ...call("alpha"),
+      state: "approval-requested",
+      approval: { id: "a1" },
+    } as unknown as MessagePart;
+    const { rerender } = render(ui([lone], "streaming"));
+    rerender(ui([lone, call("alpha")], "streaming"));
+    rerender(ui([lone, gated], "streaming"));
+    rerender(ui([lone, gated], "ready"));
+
+    fireEvent.click(screen.getByRole("button", { name: /Thought for/ }));
+    expect(screen.getByText("Weighing it over")).toBeVisible();
+  });
 });
 
 describe("AgentSessionMessage offered files", () => {
