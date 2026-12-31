@@ -59,7 +59,7 @@ export function UserMenu() {
 
   return (
     <DropdownMenu>
-      <Tooltip delayDuration={1000}>
+      <Tooltip>
         <DropdownMenuTrigger asChild>
           <TooltipTrigger asChild {...menuTooltip.trigger}>
             <Button variant="ghost" size="icon-xs" aria-label="Account menu">

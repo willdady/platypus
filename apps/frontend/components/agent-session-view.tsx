@@ -751,49 +751,59 @@ export function AgentSessionView({
   // why: an Artifact opened from the list replaces it, so the button reads off
   const filesListShown =
     filesPanelOpen && !artifactPanelOpen && !sessionsTrayOpen && !timelineShown;
+  const filesLabel =
+    shownFilesCount === undefined
+      ? "Files in this session"
+      : `Files in this session, ${shownFilesCount} items`;
   const filesButton = (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
-      aria-pressed={filesListShown}
-      aria-label={
-        shownFilesCount === undefined
-          ? "Files in this session"
-          : `Files in this session, ${shownFilesCount} items`
-      }
-      onClick={() => {
-        if (filesListShown) {
-          setFilesPanelOpen(false);
-          closeArtifact();
-          return;
-        }
-        closeArtifact();
-        setFilesPanelOpen(true);
-      }}
-    >
-      <PaperclipIcon />
-      {shownFilesCount !== undefined && (
-        <span className="hidden lg:inline">{shownFilesCount}</span>
-      )}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
+          aria-pressed={filesListShown}
+          aria-label={filesLabel}
+          onClick={() => {
+            if (filesListShown) {
+              setFilesPanelOpen(false);
+              closeArtifact();
+              return;
+            }
+            closeArtifact();
+            setFilesPanelOpen(true);
+          }}
+        >
+          <PaperclipIcon />
+          {shownFilesCount !== undefined && (
+            <span className="hidden lg:inline">{shownFilesCount}</span>
+          )}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{filesLabel}</TooltipContent>
+    </Tooltip>
   );
 
   const timelineButton = triggerRunReadOnly ? (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
-      aria-pressed={timelineShown}
-      aria-label="Timeline"
-      onClick={() => {
-        closeArtifact();
-        if (!timelineShown) setTimelinePanelOpen(true);
-      }}
-    >
-      <ChartGantt />
-      <span className="hidden lg:inline">Timeline</span>
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
+          aria-pressed={timelineShown}
+          aria-label="Timeline"
+          onClick={() => {
+            closeArtifact();
+            if (!timelineShown) setTimelinePanelOpen(true);
+          }}
+        >
+          <ChartGantt />
+          <span className="hidden lg:inline">Timeline</span>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Timeline</TooltipContent>
+    </Tooltip>
   ) : null;
 
   const sessionsListShown = sessionsTrayOpen && !artifactPanelOpen;
@@ -868,16 +878,21 @@ export function AgentSessionView({
     isTranscriptPending ||
     (agentSessionData === null && agentsLoading);
   const newSessionDisabled = (
-    <Button
-      ref={setNewSessionButton}
-      size="sm"
-      className="size-7 p-0! lg:w-auto lg:p-2.5!"
-      disabled
-      aria-label="New session"
-    >
-      <BotMessageSquare />
-      <span className="hidden lg:inline">New session</span>
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          ref={setNewSessionButton}
+          size="sm"
+          className="size-7 p-0! lg:w-auto lg:p-2.5!"
+          disabled
+          aria-label="New session"
+        >
+          <BotMessageSquare />
+          <span className="hidden lg:inline">New session</span>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>New session</TooltipContent>
+    </Tooltip>
   );
   const newSessionButton =
     !canSendMessages ||
@@ -888,21 +903,30 @@ export function AgentSessionView({
       messages.length === 0 && canInteract ? (
         newSessionDisabled
       ) : (
-        <Button asChild size="sm" className="size-7 p-0! lg:w-auto lg:p-2.5!">
-          <SessionsTrayLink
-            ref={setNewSessionButton}
-            href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
-              agentId,
-            )}
-            agentId={agentId}
-            trayOpen={sessionsListShown}
-            aria-label="New session"
-            onClick={startRecapBeforeLeaving}
-          >
-            <BotMessageSquare />
-            <span className="hidden lg:inline">New session</span>
-          </SessionsTrayLink>
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              asChild
+              size="sm"
+              className="size-7 p-0! lg:w-auto lg:p-2.5!"
+            >
+              <SessionsTrayLink
+                ref={setNewSessionButton}
+                href={workspaceRoutes(orgId, workspaceId).sessions.forAgent(
+                  agentId,
+                )}
+                agentId={agentId}
+                trayOpen={sessionsListShown}
+                aria-label="New session"
+                onClick={startRecapBeforeLeaving}
+              >
+                <BotMessageSquare />
+                <span className="hidden lg:inline">New session</span>
+              </SessionsTrayLink>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>New session</TooltipContent>
+        </Tooltip>
       )
     ) : null;
   // why: a hidden Agent's row sits in a collapsed section and an archived or detached one has none, so only the header names it
@@ -1465,7 +1489,7 @@ export function AgentSessionView({
                           open={isAgentInfoDialogOpen}
                           onOpenChange={setIsAgentInfoDialogOpen}
                         >
-                          <Tooltip delayDuration={1000}>
+                          <Tooltip>
                             <DialogTrigger asChild>
                               <TooltipTrigger asChild>
                                 <PromptInputButton aria-label="Agent info">
@@ -1555,6 +1579,7 @@ export function AgentSessionView({
                     <PromptInputSubmit
                       status={composerStatus}
                       disabled={compacting}
+                      tooltip={turnInFlight ? false : undefined}
                       {...(turnInFlight && {
                         type: "button",
                         onClick: (

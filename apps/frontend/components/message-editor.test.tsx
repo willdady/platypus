@@ -141,6 +141,15 @@ describe("MessageEditor", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent("Cancel");
   });
 
+  it("names the Save action with a tooltip", () => {
+    renderEditor();
+    const save = screen.getByRole("button", { name: "Save" });
+
+    act(() => save.focus());
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Save");
+  });
+
   it("saves on Enter", async () => {
     const { onSubmit } = renderEditor();
 

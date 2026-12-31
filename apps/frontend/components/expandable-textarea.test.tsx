@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { useState } from "react";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -85,6 +86,30 @@ describe("ExpandableTextarea field", () => {
 });
 
 describe("ExpandableTextarea expanded editor", () => {
+  it("names Expand and Collapse with tooltips", async () => {
+    render(<Harness />);
+    const expand = screen.getByRole("button", { name: "Expand" });
+
+    act(() => expand.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Expand");
+
+    fireEvent.click(expand);
+    const dialog = await screen.findByRole("dialog");
+    const collapse = within(dialog).getByRole("button", {
+      name: "Collapse",
+    });
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerMove(collapse, { pointerType: "mouse" });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Collapse");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("opens as a modal dialog named after the field", async () => {
     render(<Harness />);
     expand();

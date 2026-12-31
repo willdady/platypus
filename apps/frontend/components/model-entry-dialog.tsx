@@ -78,9 +78,8 @@ function InfoHint({
   label: string;
   children: React.ReactNode;
 }) {
-  // why: 400ms, so sweeping a row of fields doesn't fire a tooltip per icon
   return (
-    <Tooltip delayDuration={400}>
+    <Tooltip>
       <TooltipTrigger
         type="button"
         aria-label={`About ${label}`}

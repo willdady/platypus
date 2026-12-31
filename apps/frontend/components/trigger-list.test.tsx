@@ -27,7 +27,6 @@ import {
   toastError,
   menuItemLabels,
 } from "@/test/list-test-harness";
-import userEvent from "@testing-library/user-event";
 import {
   expectSentBodyToMatchSchema,
   openDropdownMenu,
@@ -538,10 +537,20 @@ describe("TriggerList inbound triggers", () => {
       }),
     ]);
 
-    await userEvent.hover(screen.getByText("2 inputs"));
-    const tooltip = await screen.findByRole("tooltip");
-    expect(tooltip).toHaveTextContent("issueKey");
-    expect(tooltip).toHaveTextContent("summary");
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerMove(screen.getByText("2 inputs"), {
+        pointerType: "mouse",
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      const tooltip = screen.getByRole("tooltip");
+      expect(tooltip).toHaveTextContent("issueKey");
+      expect(tooltip).toHaveTextContent("summary");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("draws no summary line for an input-less Trigger with a healthy token", async () => {
@@ -590,10 +599,20 @@ describe("TriggerList event triggers", () => {
   it("counts several events and lists them in a tooltip", async () => {
     await renderTriggers([eventTrigger(["card.created", "card.moved"])]);
 
-    await userEvent.hover(screen.getByText("2 events"));
-    const tooltip = await screen.findByRole("tooltip");
-    expect(tooltip).toHaveTextContent("card.created");
-    expect(tooltip).toHaveTextContent("card.moved");
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerMove(screen.getByText("2 events"), {
+        pointerType: "mouse",
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      const tooltip = screen.getByRole("tooltip");
+      expect(tooltip).toHaveTextContent("card.created");
+      expect(tooltip).toHaveTextContent("card.moved");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

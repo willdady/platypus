@@ -22,7 +22,7 @@ export function AgentSessionSaveButton({ kind }: { kind: "queue" | "steer" }) {
   const label = kind === "queue" ? "Queue" : "Send";
 
   return (
-    <Tooltip delayDuration={1000}>
+    <Tooltip>
       <TooltipTrigger asChild>
         <PromptInputButton
           aria-label={label}

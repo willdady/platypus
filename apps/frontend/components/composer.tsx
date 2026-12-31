@@ -126,7 +126,7 @@ export function Composer({
       <PromptInputFooter className="flex-wrap">
         <PromptInputTools className="min-w-0 flex-1 sm:flex-none">
           <PromptInputActionMenu>
-            <Tooltip delayDuration={1000}>
+            <Tooltip>
               <TooltipTrigger asChild>
                 <PromptInputActionMenuTrigger aria-label="Add attachments" />
               </TooltipTrigger>
@@ -137,7 +137,7 @@ export function Composer({
               {canUploadToSandbox && <PromptInputActionAddSandboxUploads />}
             </PromptInputActionMenuContent>
           </PromptInputActionMenu>
-          <Tooltip delayDuration={1000}>
+          <Tooltip>
             <TooltipTrigger asChild>
               <PromptInputSpeechButton
                 aria-label="Microphone"

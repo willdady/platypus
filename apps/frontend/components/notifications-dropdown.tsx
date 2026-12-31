@@ -165,7 +165,7 @@ export function NotificationsDropdown({
         if (open) void mutateUnreadCount();
       }}
     >
-      <Tooltip delayDuration={1000}>
+      <Tooltip>
         <DropdownMenuTrigger asChild>
           <TooltipTrigger asChild {...menuTooltip.trigger}>
             <Button
@@ -301,17 +301,22 @@ export function NotificationsDropdown({
                           </span>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="absolute top-2 right-2 p-0.5 rounded-sm hover:bg-muted-foreground/20 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDismiss(notif.id);
-                        }}
-                        aria-label="Dismiss notification"
-                      >
-                        <X className="size-3.5" />
-                      </button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            className="absolute top-2 right-2 p-0.5 rounded-sm hover:bg-muted-foreground/20 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDismiss(notif.id);
+                            }}
+                            aria-label="Dismiss notification"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>Dismiss notification</TooltipContent>
+                      </Tooltip>
                     </DropdownMenuItem>
                     {href && (
                       <DropdownMenuItem

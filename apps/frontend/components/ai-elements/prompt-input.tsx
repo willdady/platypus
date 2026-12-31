@@ -13,6 +13,11 @@ import {
   HoverCardTrigger,
 } from "@/components/ui/hover-card";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
@@ -188,19 +193,24 @@ export function PromptInputAttachment({
 
           <span className="flex-1 truncate">{attachmentLabel}</span>
 
-          <Button
-            aria-label="Remove attachment"
-            className="absolute left-1.5 top-1/2 size-5 -translate-y-1/2 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:translate-y-0 pointer-coarse:opacity-100 [&>svg]:size-2.5"
-            onClick={(e) => {
-              e.stopPropagation();
-              attachments.remove(data.id);
-            }}
-            type="button"
-            variant="ghost"
-          >
-            <XIcon />
-            <span className="sr-only">Remove</span>
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                aria-label="Remove attachment"
+                className="absolute left-1.5 top-1/2 size-5 -translate-y-1/2 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:translate-y-0 pointer-coarse:opacity-100 [&>svg]:size-2.5"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  attachments.remove(data.id);
+                }}
+                type="button"
+                variant="ghost"
+              >
+                <XIcon />
+                <span className="sr-only">Remove</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Remove attachment</TooltipContent>
+          </Tooltip>
         </div>
       </HoverCardTrigger>
       <HoverCardContent align="start" className="w-auto p-2">
@@ -256,18 +266,23 @@ export function PromptInputSandboxUpload({ data }: { data: SandboxChip }) {
       <span className="rounded bg-muted px-1 text-muted-foreground text-xs">
         Sandbox
       </span>
-      <Button
-        aria-label="Remove Sandbox upload"
-        className="absolute left-1.5 top-1/2 size-5 -translate-y-1/2 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:translate-y-0 pointer-coarse:opacity-100 [&>svg]:size-2.5"
-        onClick={(e) => {
-          e.stopPropagation();
-          attachments.remove(data.id);
-        }}
-        type="button"
-        variant="ghost"
-      >
-        <XIcon />
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            aria-label="Remove Sandbox upload"
+            className="absolute left-1.5 top-1/2 size-5 -translate-y-1/2 rounded p-0 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:translate-y-0 pointer-coarse:opacity-100 [&>svg]:size-2.5"
+            onClick={(e) => {
+              e.stopPropagation();
+              attachments.remove(data.id);
+            }}
+            type="button"
+            variant="ghost"
+          >
+            <XIcon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Remove Sandbox upload</TooltipContent>
+      </Tooltip>
     </div>
   );
 }
@@ -1049,6 +1064,7 @@ export function PromptInputActionMenuContent({
 
 export type PromptInputSubmitProps = ComponentProps<typeof InputGroupButton> & {
   status?: ChatStatus;
+  tooltip?: string | false;
 };
 
 export function PromptInputSubmit({
@@ -1056,6 +1072,7 @@ export function PromptInputSubmit({
   variant = "default",
   size = "icon-sm",
   status,
+  tooltip,
   children,
   ...props
 }: PromptInputSubmitProps) {
@@ -1069,7 +1086,7 @@ export function PromptInputSubmit({
     Icon = <XIcon className="size-4" />;
   }
 
-  return (
+  const button = (
     <InputGroupButton
       aria-label="Submit"
       className={cn(className)}
@@ -1080,6 +1097,18 @@ export function PromptInputSubmit({
     >
       {children ?? Icon}
     </InputGroupButton>
+  );
+  const tooltipText =
+    tooltip === false
+      ? undefined
+      : (tooltip ?? props["aria-label"] ?? "Submit");
+  if (!tooltipText) return button;
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent>{tooltipText}</TooltipContent>
+    </Tooltip>
   );
 }
 

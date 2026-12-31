@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { cn } from "@/lib/utils";
 import { ArrowLeft } from "lucide-react";
 
@@ -28,14 +29,9 @@ export function BackButton({
 
   if (variant === "header") {
     return (
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        onClick={handleClick}
-        aria-label="Back"
-      >
+      <IconAction label="Back" size="icon-xs" onClick={handleClick}>
         <ArrowLeft />
-      </Button>
+      </IconAction>
     );
   }
 

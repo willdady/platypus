@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -44,12 +44,11 @@ export function CopyRow({
             className="font-mono text-xs"
           />
         )}
-        <Button
-          type="button"
+        <IconAction
+          label={`Copy ${label.toLowerCase()}`}
           variant="outline"
           size="icon"
           className="shrink-0"
-          aria-label={`Copy ${label.toLowerCase()}`}
           onClick={async () => {
             if (await copyToClipboard(value)) {
               toast.success(copiedMessage);
@@ -66,7 +65,7 @@ export function CopyRow({
           }}
         >
           <Copy />
-        </Button>
+        </IconAction>
       </div>
     </Field>
   );

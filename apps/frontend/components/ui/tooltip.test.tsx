@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Tooltip,
@@ -45,6 +45,27 @@ describe("TooltipTrigger", () => {
     fireEvent.focus(button);
 
     expect(screen.getByRole("tooltip")).toHaveTextContent("Artifacts list");
+  });
+
+  it("waits the shared 1000ms hover delay before opening", () => {
+    vi.useFakeTimers();
+    try {
+      renderTooltip();
+      const button = screen.getByRole("button", { name: "Artifacts" });
+
+      fireEvent.pointerMove(button, { pointerType: "mouse" });
+      act(() => {
+        vi.advanceTimersByTime(999);
+      });
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Artifacts list");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("closes on Escape without hiding the press from page handlers", () => {
