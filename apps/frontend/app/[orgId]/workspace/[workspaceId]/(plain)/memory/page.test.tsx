@@ -272,6 +272,9 @@ describe("MemoryPage", () => {
     await setupUser().click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Delete fact")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      "a session you're already using keeps it until that session has been quiet for an hour.",
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(mutate).toHaveBeenCalled());
@@ -321,7 +324,7 @@ describe("MemoryPage", () => {
     expect(within(dialog).getByText("Delete all memory?")).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        "This deletes every User fact and session recap in this workspace. Your sessions stay, but agents won't remember anything said before now. This can't be undone.",
+        "This deletes every User fact and session recap in this workspace. Your sessions stay, but agents won't remember anything said before now. Every existing session is affected: its prompt cache is reset, so its next reply may be slower and cost more. This can't be undone.",
       ),
     ).toBeInTheDocument();
 

@@ -270,7 +270,8 @@ count, such as "12 of 100".
 
 The Workspace Owner can add, edit and delete facts. Editing a fact written by an
 Agent or background job makes the Owner its author. Deleting one asks for
-confirmation. An Org Admin who does not own the Workspace can view the page but
+confirmation. New Sessions don't include a deleted fact, but a Session already in
+use keeps it until that Session has been quiet for an hour. An Org Admin who does not own the Workspace can view the page but
 gets no add, edit or delete controls.
 
 The Workspace Owner also sees **Delete all** beside **Add fact**, even when
@@ -280,7 +281,8 @@ and every Session recap in the Workspace, including recaps of Trigger runs and
 A2A Sessions. Your Sessions and their messages stay, but Agents won't remember
 anything said before now: a reply already in progress finishes with what it
 started with, an existing Session has no memories on its next Turn, and only
-messages sent afterwards are remembered. This works while Memory is off, and
+messages sent afterwards are remembered. That next Turn may be slower and cost
+more, because the Provider's prompt cache for the Session is reset. This works while Memory is off, and
 turning Memory on later does not rebuild what was deleted. Deleting a single
 Session still keeps its facts and removes its recap.
 
