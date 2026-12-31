@@ -254,15 +254,8 @@ describe("ARTIFACT_SCRIPT_ORIGINS", () => {
 });
 
 describe("removed tuning variables", () => {
-  const removed = [
-    "MEMORY_EXTRACTION_INTERVAL_MS",
-    "SCHEDULE_SCHEDULER_INTERVAL_MS",
-    "TRIGGER_BREAKER_WINDOW_SECONDS",
-    "TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP",
-    "INBOUND_TRIGGER_MAX_BODY_BYTES",
-    "A2A_MAX_BODY_BYTES",
-    "A2A_MAX_CONCURRENT_STREAMS",
-  ];
+  // why: one representative proves the mechanism; boot-env.test.ts covers every removed variable
+  const removed = ["MEMORY_EXTRACTION_INTERVAL_MS"];
 
   it.each(removed)(
     "%s is ignored even when malformed, and is reported once for the boot warning",
