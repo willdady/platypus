@@ -1,5 +1,92 @@
 # Changelog
 
+## [5.0.0](https://github.com/willdady/platypus/compare/v4.13.0...v5.0.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* Back up the database and stored files, then read the upgrade guide before upgrading: https://docs.platypus.chat/self-hosting/upgrading. Restoring the previous image tag does not undo the upgrade. Upgrading permanently deletes every Chat that has no Agent, or whose Agent was deleted, with its messages and stored files. Conversations run only against an Agent: the message box has no model or Agent picker, and a request that sends providerId, modelId or per-Chat model settings is refused.
+* A Session cannot switch Agent; a Turn that names another Agent is refused with 409. Existing conversations stay with the Agent they last used.
+* Chat titles, renaming, title search and Chat pins are gone, and every stored title is dropped. Pin Agents instead.
+* The /chat API paths are now /sessions, chatId is now agentSessionId, sourceChatId is now sourceAgentSessionId, and the chats Tool set and listChats Tool are now sessions and listSessions. The tables chat, chat_message and chat_summary are now agent_session, agent_session_message and agent_session_summary. Old app links redirect; nothing else is aliased, so update scripts, log searches and Instructions that use the old names.
+* Every Workspace Provider becomes an Organization Provider that Org Admins control, and Workspace Owners can no longer add, edit, test or delete Providers. Any Organization member can read a Provider's name and non-secret settings through the API. To keep a personal key out of the Organization, move everything that uses it to another Provider, delete it before upgrading and revoke the key with the vendor.
+* DELETE on an Agent is removed from the API; use PUT and DELETE on its /archive path to archive and restore it. The archiveAgent Tool replaces deleteAgent. Only the Workspace Owner can archive a Workspace's Agents; an Org Admin who doesn't own the Workspace can no longer remove them. An A2A endpoint whose Agent is archived answers 404 until the Agent is restored.
+* Upgrading deletes daily Memory summaries, with their embeddings, without converting them. User facts start empty and are learned only from messages sent after the upgrade; recent Sessions still get a recap. The Memory Tool set and Memory Summary Retention are gone; Agents get past-Session search on their own while Memory is on.
+* Delegating no longer holds up the parent Agent's reply. When a task ends, the Agent can write an automatic reply, billed like any other Turn. It writes at most 10 in a row; set MAX_AUTOMATIC_TURNS to change that, or to 0 to turn automatic replies off.
+* The Search toggle in the message box and the Web search switch on Triggers are gone. An Agent starts with Web search on only if it has Triggers and all of them had it on, so some Triggers and A2A endpoints stop searching until you turn it on for their Agent. The upgrade guide has a query that lists the affected Triggers; run it before upgrading.
+* Every Agent now sends Tools, so its model or server must accept them; vLLM needs its tool-calling flags and Ollama needs a model with tool support. The Math Conversions and Identifiers Tool sets are removed with no replacement.
+* The Task Model, its Job settings and the Task Model Provider are gone. Summaries are billed to the Agent's own model.
+* Upgrading deletes every User's per-Workspace context. Copy any you want to keep before upgrading. Global contexts are kept.
+* The Workspace Owner can read, stop and delete a Session that an A2A client started, but can no longer continue or change it; the API refuses it with 409.
+* An Agent's Input placeholder is removed and saved text is lost. A request that sends inputPlaceholder is refused.
+* A Provider request that sends embeddingDimensions is refused.
+* MEMORY_EXTRACTION_INTERVAL_MS, SCHEDULE_SCHEDULER_INTERVAL_MS, TRIGGER_BREAKER_WINDOW_SECONDS, TRIGGER_BREAKER_SUPPRESSED_RUNS_TO_KEEP, INBOUND_TRIGGER_MAX_BODY_BYTES, A2A_MAX_BODY_BYTES and A2A_MAX_CONCURRENT_STREAMS no longer have any effect and are fixed at their former defaults.
+* Detaching a Shared Agent from a Workspace is refused with 409 while the Agent is replying there, a task it delegated there is running, or a Trigger in that Workspace uses it.
+
+### Features
+
+* archive Agents instead of deleting them ([#2539](https://github.com/willdady/platypus/issues/2539)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* ask for a Context window when adding a model ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* attach what a Shared Agent needs along with it ([#2695](https://github.com/willdady/platypus/issues/2695)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* **backend:** limit a Session to 10 unfinished delegated tasks ([#2732](https://github.com/willdady/platypus/issues/2732)) ([59fc750](https://github.com/willdady/platypus/commit/59fc750bb5f7aa5efaf5c3546c3b93941414c24a))
+* **frontend:** explain what deleting memory does to existing Sessions ([#2733](https://github.com/willdady/platypus/issues/2733)) ([feb95a0](https://github.com/willdady/platypus/commit/feb95a04f15e36ad5c9795b989755e47515a4667))
+* **frontend:** list pinned Agents first in one list, each marked with a pin ([#2729](https://github.com/willdady/platypus/issues/2729)) ([a3392cd](https://github.com/willdady/platypus/commit/a3392cd69bf3bbb15073d8fb084e3282c3524295))
+* **frontend:** move the Board switcher and Board settings into the top bar ([#2728](https://github.com/willdady/platypus/issues/2728)) ([c02f91a](https://github.com/willdady/platypus/commit/c02f91aa4dc68390b063fe44981e3ade22a2ecb1))
+* **frontend:** show each page's icon before the Boards, Artifacts and Memory headings ([#2730](https://github.com/willdady/platypus/issues/2730)) ([0dfe6a5](https://github.com/willdady/platypus/commit/0dfe6a5a900f1bb7fd9510bc4541ae01e4b5a69c))
+* give delegated Agents their own Skills and full context ([#2582](https://github.com/willdady/platypus/issues/2582)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* give every Agent the time without a Tool set ([#2690](https://github.com/willdady/platypus/issues/2690)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* hide Agents from the sidebar ([#2538](https://github.com/willdady/platypus/issues/2538)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* keep a detached Shared Agent's Sessions readable ([#2540](https://github.com/willdady/platypus/issues/2540)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* keep each Session with one Agent, and list an Agent's Sessions beside it ([#2533](https://github.com/willdady/platypus/issues/2533), [#2541](https://github.com/willdady/platypus/issues/2541)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* keep facts about the User on a new Memory page, learned from Sessions or added by hand ([#2561](https://github.com/willdady/platypus/issues/2561), [#2565](https://github.com/willdady/platypus/issues/2565), [#2569](https://github.com/willdady/platypus/issues/2569), [#2572](https://github.com/willdady/platypus/issues/2572)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* label Sessions by date and first line ([#2519](https://github.com/willdady/platypus/issues/2519)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* let a parent Agent continue a Sub-Agent or correct it while it works ([#2722](https://github.com/willdady/platypus/issues/2722), [#2723](https://github.com/willdady/platypus/issues/2723)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* let every Agent search its own past Sessions while Memory is on ([#2566](https://github.com/willdady/platypus/issues/2566)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* list Trigger runs, delegated tasks and A2A Sessions under Automated ([#2678](https://github.com/willdady/platypus/issues/2678)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* make A2A Sessions read-only to the Workspace Owner ([#2532](https://github.com/willdady/platypus/issues/2532)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* make Providers belong to the Organization only ([#2704](https://github.com/willdady/platypus/issues/2704)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* make Web search an Agent setting ([#2696](https://github.com/willdady/platypus/issues/2696)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* move your Global context to About me on your Profile ([#2673](https://github.com/willdady/platypus/issues/2673)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* queue a message while an Agent replies, or steer the reply ([#2604](https://github.com/willdady/platypus/issues/2604), [#2605](https://github.com/willdady/platypus/issues/2605), [#2606](https://github.com/willdady/platypus/issues/2606), [#2609](https://github.com/willdady/platypus/issues/2609)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* remember each Session with a recap instead of daily summaries ([#2560](https://github.com/willdady/platypus/issues/2560), [#2564](https://github.com/willdady/platypus/issues/2564), [#2567](https://github.com/willdady/platypus/issues/2567)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* remove seven tuning variables and make ALLOWED_ORIGINS optional ([#2692](https://github.com/willdady/platypus/issues/2692)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* remove the Embedding dimensions setting ([#2703](https://github.com/willdady/platypus/issues/2703)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* rename Chats to Sessions everywhere ([#2525](https://github.com/willdady/platypus/issues/2525), [#2527](https://github.com/willdady/platypus/issues/2527), [#2528](https://github.com/willdady/platypus/issues/2528)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* run delegated tasks in the background in your own Sessions ([#2608](https://github.com/willdady/platypus/issues/2608)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* save each delegated task as a Session you can open, follow and stop ([#2585](https://github.com/willdady/platypus/issues/2585), [#2586](https://github.com/willdady/platypus/issues/2586), [#2587](https://github.com/willdady/platypus/issues/2587), [#2610](https://github.com/willdady/platypus/issues/2610), [#2612](https://github.com/willdady/platypus/issues/2612)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* shorten the Agent form ([#2697](https://github.com/willdady/platypus/issues/2697)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* show a Trigger run's status, details and Stop on its Session ([#2677](https://github.com/willdady/platypus/issues/2677), [#2679](https://github.com/willdady/platypus/issues/2679), [#2681](https://github.com/willdady/platypus/issues/2681)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* shrink both Docker images ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* start a new Session from the command menu ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* talk to Agents instead of Chats, with the Workspace's Agents in the sidebar ([#2520](https://github.com/willdady/platypus/issues/2520), [#2523](https://github.com/willdady/platypus/issues/2523), [#2537](https://github.com/willdady/platypus/issues/2537)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* write Transcript summaries with the Agent's own model ([#2524](https://github.com/willdady/platypus/issues/2524)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+
+
+### Bug Fixes
+
+* **backend:** stop learning User facts about what the Workspace contains ([#2727](https://github.com/willdady/platypus/issues/2727)) ([dd9c69f](https://github.com/willdady/platypus/commit/dd9c69f5df8da40739c86d68cb2815a482dbcf74))
+* check Session responses against their schema and use switches in the Share dialog ([#2726](https://github.com/willdady/platypus/issues/2726)) ([9a5281e](https://github.com/willdady/platypus/commit/9a5281eedc08236e8a8ea59d09b617a33bb4788b))
+* downscale an oversized image on the Turn it is attached ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* draw Mermaid diagrams in the app's theme ([#2671](https://github.com/willdady/platypus/issues/2671)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* **frontend:** match loading skeletons to the loaded pages ([#2736](https://github.com/willdady/platypus/issues/2736)) ([2e7caed](https://github.com/willdady/platypus/commit/2e7caed9a168e65908c08baf361f037857a6d339))
+* **frontend:** polish the top bar icons, Board switcher and column headers ([#2731](https://github.com/willdady/platypus/issues/2731)) ([2303dd0](https://github.com/willdady/platypus/commit/2303dd043282727727bfda0257a80dc9dac4f6b8))
+* improve contrast and screen reader labels ([#2652](https://github.com/willdady/platypus/issues/2652)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* keep the first admin's password out of the server log ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* let an Agent read the files of a Skill its User invoked ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* open long Sessions faster ([#2640](https://github.com/willdady/platypus/issues/2640), [#2643](https://github.com/willdady/platypus/issues/2643)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* put a card back when a Board drag is cancelled ([#2542](https://github.com/willdady/platypus/issues/2542)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* refuse a Board column order that leaves columns out ([#2637](https://github.com/willdady/platypus/issues/2637)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* save a card whose assignee is no longer valid ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* save a reply as failed when its Provider returns an error ([#2719](https://github.com/willdady/platypus/issues/2719)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* send webhooks and fire Event Triggers only after the change that caused them is saved ([#2536](https://github.com/willdady/platypus/issues/2536)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* show accounts past the first 100 in Instance administration ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* show failed loads with a Retry button instead of an empty list ([#2647](https://github.com/willdady/platypus/issues/2647)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* sign a person out when an Operator resets their password ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* stop a late Tool call from timing out the next Turn ([#2705](https://github.com/willdady/platypus/issues/2705)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* stop a reply that is still being prepared ([#2635](https://github.com/willdady/platypus/issues/2635)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* stop the Artifacts page crashing when its last page empties ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+* stop tooltips opening when you return to the browser tab ([#2616](https://github.com/willdady/platypus/issues/2616)) ([befc568](https://github.com/willdady/platypus/commit/befc568a5a997f4c8fa7784ea0d88585fa7588b3))
+
 ## [4.13.0](https://github.com/willdady/platypus/compare/v4.12.0...v4.13.0) (2026-12-24)
 
 
