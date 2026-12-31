@@ -381,7 +381,7 @@ export function KanbanBoard({
         </div>
       </HeaderActionsPortal>
       <HeaderActionsPortal>
-        <div className="flex items-center gap-0 sm:gap-0.5 xl:gap-1.5">
+        <div className="flex items-center gap-1 xl:gap-1.5">
           <IconAction
             label="Board settings"
             href={routes.boards.settings(boardId)}

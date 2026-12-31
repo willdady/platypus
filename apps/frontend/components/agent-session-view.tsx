@@ -943,7 +943,7 @@ export function AgentSessionView({
     <>
       <HeaderActionsPortal side="start">{agentHeader}</HeaderActionsPortal>
       <HeaderActionsPortal>
-        <div className="flex min-w-0 items-center gap-0 sm:gap-0.5 xl:gap-1.5">
+        <div className="flex min-w-0 items-center gap-1 xl:gap-1.5">
           {newSessionButton}
           {sessionsButton}
           {filesButton}

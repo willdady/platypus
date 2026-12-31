@@ -443,14 +443,14 @@ describe("AgentSessionsPanel automated", () => {
     ).toBeInTheDocument();
   });
 
-  it("caps the Automated tab's count at 99+", async () => {
+  it("shows the Automated tab's full count past 99", async () => {
     sessions = [
       row("c1"),
       ...Array.from({ length: 100 }, (_, index) => delegatedRow(`d${index}`)),
     ];
     renderFresh(tray({ agentId: "many-automated" }));
     expect(
-      await screen.findByRole("tab", { name: "Automated 99+" }),
+      await screen.findByRole("tab", { name: "Automated 100" }),
     ).toBeInTheDocument();
   });
 
@@ -1158,7 +1158,7 @@ describe("AgentSessionsButton", () => {
     });
   });
 
-  it("shows the count, capped at 99+, with the full number for screen readers", async () => {
+  it("shows the full count past 99", async () => {
     sessions = Array.from({ length: 120 }, (_, index) => row(`c${index}`));
     renderFresh(button());
 
@@ -1166,7 +1166,7 @@ describe("AgentSessionsButton", () => {
       await screen.findByRole("button", {
         name: "Sessions with this agent, 120",
       }),
-    ).toHaveTextContent("99+");
+    ).toHaveTextContent("120");
   });
 
   it("spins only while another Session is replying", async () => {
