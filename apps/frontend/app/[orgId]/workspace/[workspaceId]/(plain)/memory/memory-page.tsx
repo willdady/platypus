@@ -347,13 +347,14 @@ export function MemoryPage({
       <DeleteConfirmDialog
         noun="fact"
         name={deleteFlow.target?.text}
+        consequence="New sessions won't include it, but a session you're already using keeps it until that session has been quiet for an hour."
         {...deleteFlow.dialogProps}
       />
 
       <ConfirmDialog
         {...deleteAllFlow.dialogProps}
         title="Delete all memory?"
-        description="This deletes every User fact and session recap in this workspace. Your sessions stay, but agents won't remember anything said before now. This can't be undone."
+        description="This deletes every User fact and session recap in this workspace. Your sessions stay, but agents won't remember anything said before now. Every existing session is affected: its prompt cache is reset, so its next reply may be slower and cost more. This can't be undone."
         confirmPhrase="Delete all memory"
         confirmLabel="Delete all"
         loadingLabel="Deleting..."
