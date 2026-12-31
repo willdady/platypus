@@ -345,6 +345,28 @@ describe("the Queue shortcut", () => {
   });
 });
 
+describe("focus on opening", () => {
+  it("focuses the message box with a mouse", () => {
+    setup();
+    expect(screen.getByLabelText("Message")).toHaveFocus();
+  });
+
+  it("leaves the message box unfocused on a touch screen, so the keyboard stays closed", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query === "(pointer: coarse)",
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    setup();
+    expect(screen.getByLabelText("Message")).not.toHaveFocus();
+  });
+});
+
 describe("restoring messages returned by Stop", () => {
   it("puts returned text before the draft and returned attachments back in the box", async () => {
     const onSubmit = vi.fn();

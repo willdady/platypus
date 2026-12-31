@@ -45,7 +45,6 @@ import { canChangeAgentSession } from "@/lib/authorization";
 import { withSessionsTray, workspaceRoutes } from "@/lib/routes";
 
 const PAGE_SIZE = AGENT_SESSION_PAGE_SIZE;
-const MAX_SHOWN_COUNT = 99;
 
 type SessionList = { results: AgentSessionListItem[]; totalCount: number };
 type TrayTab = "sessions" | "automated";
@@ -122,16 +121,10 @@ function trayTabFor({
   return openIsAutomated ? "automated" : "sessions";
 }
 
-function shownCount(count: number) {
-  return count > MAX_SHOWN_COUNT ? `${MAX_SHOWN_COUNT}+` : count;
-}
-
 function TabCount({ count }: { count: number | undefined }) {
   if (count === undefined) return null;
   return (
-    <span className="ml-1.5 text-muted-foreground tabular-nums">
-      {shownCount(count)}
-    </span>
+    <span className="ml-1.5 text-muted-foreground tabular-nums">{count}</span>
   );
 }
 
@@ -231,9 +224,7 @@ export function AgentSessionsButton({
       ) : (
         <MessageSquare aria-hidden="true" />
       )}
-      {count !== undefined && (
-        <span className="hidden lg:inline">{shownCount(count)}</span>
-      )}
+      {count !== undefined && <span className="hidden lg:inline">{count}</span>}
     </Button>
   );
 }

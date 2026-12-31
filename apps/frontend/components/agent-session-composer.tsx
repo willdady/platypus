@@ -69,6 +69,12 @@ export function AgentSessionComposer({
     const typedEarly = textareaRef.current?.value;
     if (typedEarly) setInputValue(typedEarly);
   }, []);
+
+  // why: on a touch screen focus opens the keyboard over the conversation and the top bar; the autoFocus attribute would fire from the server's HTML, before this check
+  useEffect(() => {
+    if (!window.matchMedia("(pointer: coarse)").matches)
+      textareaRef.current?.focus();
+  }, []);
   const [appliedRestoreId, setAppliedRestoreId] = useState<number | null>(null);
 
   if (restore && appliedRestoreId !== restore.id) {
@@ -135,7 +141,6 @@ export function AgentSessionComposer({
           ...slash.combobox,
           className,
           placeholder,
-          autoFocus: true,
           status,
           replyInFlight,
           disabled,

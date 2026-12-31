@@ -213,7 +213,8 @@ export function AgentSessionArtifactSplit({
         fullScreen
           ? "fixed inset-0 z-50"
           : cn(
-              "h-full rounded-tl-xl border-t border-l",
+              // why: above the top bar's blurred edge, which would hide the top border
+              "relative z-10 h-full rounded-tl-xl border-t border-l",
               slideWidth === null && "w-full",
             ),
       )}
