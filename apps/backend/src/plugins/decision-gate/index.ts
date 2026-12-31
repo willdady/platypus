@@ -32,13 +32,13 @@ const configSchema = z
   })
   .strict()
   .refine((c) => c.provider === "gateway" || c.model !== undefined, {
-    message: "model is required for every provider but gateway",
+    error: "model is required for every provider but gateway",
     path: ["model"],
   })
   .refine(
     (c) => c.askThreshold === undefined || c.askThreshold <= c.denyThreshold,
     {
-      message: "askThreshold must not be above denyThreshold",
+      error: "askThreshold must not be above denyThreshold",
       path: ["askThreshold"],
     },
   );

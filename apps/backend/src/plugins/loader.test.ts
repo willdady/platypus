@@ -700,7 +700,7 @@ describe("loadPlugins — sandbox backends", () => {
         const { allowed } = plugin.config as { allowed: string[] };
         return z
           .object({ net: z.string() })
-          .refine((c) => allowed.includes(c.net), { message: "not allowed" });
+          .refine((c) => allowed.includes(c.net), { error: "not allowed" });
       },
       credentialsSchema: z.object({}),
       create: () => ({}) as unknown as SandboxBackend,

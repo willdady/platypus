@@ -41,7 +41,7 @@ const UTILITY_EXEC: Omit<SandboxExecOptions, "signal"> = {
 
 const listEntry = z
   .string()
-  .regex(/^[^,\s]+$/, { message: "must not contain a comma or whitespace" });
+  .regex(/^[^,\s]+$/, { error: "must not contain a comma or whitespace" });
 
 export const daytonaPluginConfigSchema = z
   .object({

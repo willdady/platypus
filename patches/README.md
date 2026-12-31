@@ -30,7 +30,7 @@ apply to another version). After upgrading, run `pnpm drizzle-kit-push` twice
 against an up-to-date database; the second run must print "No changes
 detected". If it doesn't, re-create the patch for the new version.
 
-## `streamdown@2.7.1.patch`
+## `streamdown@2.8.4.patch`
 
 **Fixes:** scrolling over a Mermaid diagram zooming far too fast, especially
 on a trackpad.
@@ -44,6 +44,6 @@ stronger factor for a pinch, which browsers report as much smaller distances.
 **Upstream:** not reported. `2.8.4` still uses the fixed step.
 
 **Drop when:** a Streamdown release zooms by scroll distance. The patch is
-pinned to `2.7.1` and won't apply to another version, so re-create it on
+pinned to `2.8.4` and won't apply to another version, so re-create it on
 upgrade; "zooms a diagram by how far the wheel moves" in
 `apps/frontend/components/ai-elements/message.test.tsx` fails without it.

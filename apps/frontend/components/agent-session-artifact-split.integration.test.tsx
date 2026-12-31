@@ -127,10 +127,16 @@ describe("the Session's place in the row", () => {
   });
 });
 
-describe("the row's sizes", () => {
-  const panelFlex = (id: string) =>
-    parseFloat(screen.getByTestId(id).style.flexGrow);
+function flexGrow(id: string) {
+  return parseFloat(screen.getByTestId(id).style.flexGrow);
+}
 
+function rowPercent(id: string) {
+  const total = flexGrow("agent-session") + flexGrow("artifact");
+  return (flexGrow(id) / total) * 100;
+}
+
+describe("the row's sizes", () => {
   async function settle() {
     await act(async () => {
       await new Promise(requestAnimationFrame);
@@ -149,8 +155,8 @@ describe("the row's sizes", () => {
       </AgentSessionArtifactSplit>,
     );
 
-    expect(panelFlex("agent-session")).toBeCloseTo(62.22, 1);
-    expect(panelFlex("artifact")).toBeCloseTo(37.78, 1);
+    expect(rowPercent("agent-session")).toBeCloseTo(62.22, 1);
+    expect(rowPercent("artifact")).toBeCloseTo(37.78, 1);
 
     rerender(
       <AgentSessionArtifactSplit
@@ -163,10 +169,12 @@ describe("the row's sizes", () => {
     );
 
     // why: the split's old minimum must not clamp the closed panel back open
-    await waitFor(() => expect(panelFlex("agent-session")).toBeCloseTo(100, 1));
+    await waitFor(() =>
+      expect(rowPercent("agent-session")).toBeCloseTo(100, 1),
+    );
     await settle();
-    expect(panelFlex("agent-session")).toBeCloseTo(100, 1);
-    expect(panelFlex("artifact")).toBeCloseTo(0, 1);
+    expect(rowPercent("agent-session")).toBeCloseTo(100, 1);
+    expect(rowPercent("artifact")).toBeCloseTo(0, 1);
   });
 });
 
@@ -190,9 +198,7 @@ describe("the panel on a phone", () => {
     render(<PhoneSplit />);
 
     expect(screen.getByRole("dialog")).toHaveTextContent("Artifact");
-    expect(
-      parseFloat(screen.getByTestId("agent-session").style.flexGrow),
-    ).toBeCloseTo(100, 1);
+    expect(rowPercent("agent-session")).toBeCloseTo(100, 1);
 
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
 

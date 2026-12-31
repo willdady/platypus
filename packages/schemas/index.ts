@@ -652,7 +652,7 @@ export const agentSessionInboxUpdateSchema = strictRequest(
     delivery: agentSessionInboxDeliverySchema.optional(),
   }),
 ).refine((data) => data.parts !== undefined || data.delivery !== undefined, {
-  message: "Provide the parts or the delivery to change.",
+  error: "Provide the parts or the delivery to change.",
 });
 
 export const agentSessionListItemSchema = agentSessionSchema
@@ -842,7 +842,7 @@ export const agentSchema = agentBaseSchema
       return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
     },
     {
-      message:
+      error:
         "Agent must have either organizationId or workspaceId, but not both",
       path: ["organizationId"],
     },
@@ -1036,8 +1036,7 @@ export const skillSchema = skillBaseSchema.refine(
     return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
   },
   {
-    message:
-      "Skill must have either organizationId or workspaceId, but not both",
+    error: "Skill must have either organizationId or workspaceId, but not both",
     path: ["organizationId"],
   },
 );
@@ -1451,8 +1450,7 @@ export const mcpSchema = mcpBaseSchema
       return (hasOrg || hasWorkspace) && !(hasOrg && hasWorkspace);
     },
     {
-      message:
-        "MCP must have either organizationId or workspaceId, but not both",
+      error: "MCP must have either organizationId or workspaceId, but not both",
       path: ["organizationId"],
     },
   );
@@ -1562,7 +1560,7 @@ export const mcpTestSchema = strictRequest(
   mcpTestBaseSchema
     .extend({ name: z.string().min(1, tooShort("Name")) })
     .refine((data) => data.authType !== "OAuth", {
-      message: "OAuth requires a saved MCP",
+      error: "OAuth requires a saved MCP",
       path: ["authType"],
     }),
 );
@@ -1884,7 +1882,7 @@ const pointerModelIdSchema = z
   // merely looks like a reference — `Alias:flagship` would otherwise slip
   // through as a bogus concrete id and fail the turn far from the typo.
   .refine((value) => !value.toLowerCase().startsWith(MODEL_ALIAS_PREFIX), {
-    message: "Must be a concrete model id, not a Model alias",
+    error: "Must be a concrete model id, not a Model alias",
   });
 
 /**
@@ -2342,7 +2340,7 @@ export const modelConfigSchema = z.object({
     .trim()
     .min(1, "Alias cannot be empty")
     .refine((value) => !value.toLowerCase().startsWith(MODEL_ALIAS_PREFIX), {
-      message: `Alias cannot begin with "${MODEL_ALIAS_PREFIX}"`,
+      error: `Alias cannot begin with "${MODEL_ALIAS_PREFIX}"`,
     })
     .optional(),
   passthroughFileTypes: z.array(z.string()).default([]),
@@ -2708,7 +2706,7 @@ const providerHeadersSchema = z
   .refine(
     (headers) => Object.values(headers).every(headerValuePlaceholdersValid),
     {
-      message: `Header values may only use the ${SESSION_ID_HEADER_PLACEHOLDER} placeholder`,
+      error: `Header values may only use the ${SESSION_ID_HEADER_PLACEHOLDER} placeholder`,
     },
   );
 
@@ -3054,7 +3052,7 @@ const providerRequestSchema = providerBaseSchema.extend({
 
 export const providerSchema = providerBaseSchema.refine(
   (data) => !providerUsesRegion(data.providerType) || Boolean(data.region),
-  { message: BEDROCK_REGION_REQUIRED_MESSAGE, path: ["region"] },
+  { error: BEDROCK_REGION_REQUIRED_MESSAGE, path: ["region"] },
 );
 
 export type Provider = z.infer<typeof providerSchema>;
@@ -3411,20 +3409,19 @@ const SANDBOX_ENV_KEY_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const sandboxEnvSchema = z
   .record(
     z.string().regex(SANDBOX_ENV_KEY_REGEX, {
-      message:
-        "env keys must match POSIX env var rules: [A-Za-z_][A-Za-z0-9_]*",
+      error: "env keys must match POSIX env var rules: [A-Za-z_][A-Za-z0-9_]*",
     }),
     z
       .string()
       .refine(
         (v) => Buffer.byteLength(v, "utf8") <= SANDBOX_ENV_MAX_VALUE_BYTES,
         {
-          message: `env values must be at most ${SANDBOX_ENV_MAX_VALUE_BYTES} bytes`,
+          error: `env values must be at most ${SANDBOX_ENV_MAX_VALUE_BYTES} bytes`,
         },
       ),
   )
   .refine((rec) => Object.keys(rec).length <= SANDBOX_ENV_MAX_ENTRIES, {
-    message: `at most ${SANDBOX_ENV_MAX_ENTRIES} env entries are allowed`,
+    error: `at most ${SANDBOX_ENV_MAX_ENTRIES} env entries are allowed`,
   });
 
 const sandboxBaseSchema = z.object({
@@ -3824,7 +3821,7 @@ export const timezoneSchema = z.string().refine(
       return false;
     }
   },
-  { message: "Invalid timezone" },
+  { error: "Invalid timezone" },
 );
 
 // Trigger
@@ -4792,7 +4789,7 @@ export const webhookSchema = z.object({
   workspaceId: z.string(),
   name: z.string().min(1, tooShort("Name")).max(WEBHOOK_NAME_MAX_LENGTH),
   url: z.url().refine((url) => url.startsWith("https://"), {
-    message: "Webhook URL must use HTTPS",
+    error: "Webhook URL must use HTTPS",
   }),
   signingSecret: z.string(),
   headers: z.record(z.string(), z.string()).nullable().optional(),
@@ -4810,7 +4807,7 @@ export type Webhook = z.infer<typeof webhookSchema>;
 const webhookWriteSchema = z.object({
   name: z.string().min(1, tooShort("Name")).max(WEBHOOK_NAME_MAX_LENGTH),
   url: z.url().refine((url) => url.startsWith("https://"), {
-    message: "Webhook URL must use HTTPS",
+    error: "Webhook URL must use HTTPS",
   }),
   headers: z.record(z.string(), z.string()).nullable().optional(),
   enabled: z.boolean(),
@@ -5278,7 +5275,7 @@ export const artifactContentSchema = z
   .refine(
     (content) =>
       artifactContentByteLength(content) <= ARTIFACT_CONTENT_MAX_BYTES,
-    { message: ARTIFACT_CONTENT_TOO_LARGE_MESSAGE },
+    { error: ARTIFACT_CONTENT_TOO_LARGE_MESSAGE },
   );
 
 export const artifactSchema = z.object({

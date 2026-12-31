@@ -19,11 +19,13 @@ export function ArchivedAgentsSection({
   canRestore,
   hrefOf,
   onRestored,
+  className,
 }: {
   scope: Scope;
   canRestore: boolean;
   hrefOf?: (agentId: string) => string;
   onRestored: () => Promise<unknown>;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const {
@@ -39,7 +41,7 @@ export function ArchivedAgentsSection({
 
   if (error && !data) {
     return (
-      <section className="mt-8" aria-label="Archived agents">
+      <section className={className} aria-label="Archived agents">
         <ListError
           error={error}
           subject="archived agents"
@@ -52,11 +54,11 @@ export function ArchivedAgentsSection({
   if (agents.length === 0) return null;
 
   return (
-    <section className="mt-8" aria-label="Archived agents">
+    <section className={className} aria-label="Archived agents">
       <Button
         variant="ghost"
         size="sm"
-        className="mb-2 -ml-2 h-7 px-2! text-muted-foreground"
+        className="-ml-2 h-7 px-2! text-muted-foreground"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
@@ -70,7 +72,7 @@ export function ArchivedAgentsSection({
         Archived
       </Button>
       {open && (
-        <ul className="border rounded-lg divide-y" aria-label="Archived">
+        <ul className="mt-2 border rounded-lg divide-y" aria-label="Archived">
           {agents.map((agent) => {
             const detached = agent.reason === "detached";
             return (

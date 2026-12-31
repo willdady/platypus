@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { eq, and } from "drizzle-orm";
 import { db } from "../index.ts";
 import {
@@ -73,7 +73,7 @@ const isSuperAdmin = (user: AuthUser | undefined): boolean => {
 };
 
 export const requireOrgAccess = (requiredRoles?: OrgRole[]) =>
-  createMiddleware<Env>(async (c, next) => {
+  defineMiddleware<Env>(async (c, next) => {
     const user = userOf(c);
     const parentScope = userScope(user);
     const orgId = c.req.param("orgId");
@@ -157,7 +157,7 @@ export const resolveOrgMembership = async (
   return { allowed: true, membership };
 };
 
-export const requireWorkspaceAccess = createMiddleware<Env>(async (c, next) => {
+export const requireWorkspaceAccess = defineMiddleware<Env>(async (c, next) => {
   const user = userOf(c);
   const orgMembership = orgMembershipOf(c);
 
@@ -323,7 +323,7 @@ export const mcpConfigOrgId = async (
 export const requireWorkspaceConfigAccess = (
   delegationFlag: DelegationFlag | null,
 ) =>
-  createMiddleware<Env>(async (c, next) => {
+  defineMiddleware<Env>(async (c, next) => {
     const access = await workspaceConfigAccess(c, delegationFlag);
 
     if (!access.allowed) {
@@ -390,7 +390,7 @@ export const workspaceCredentialsVisible = async (
 export const orgCredentialsVisible = (c: Context<Env>): boolean =>
   c.get("orgMembership")?.role === "admin";
 
-export const requireSuperAdmin = createMiddleware<Env>(async (c, next) => {
+export const requireSuperAdmin = defineMiddleware<Env>(async (c, next) => {
   const user = c.get("user");
 
   if (!isSuperAdmin(user)) {
@@ -401,7 +401,7 @@ export const requireSuperAdmin = createMiddleware<Env>(async (c, next) => {
   return;
 });
 
-export const requireWorkspaceOwner = createMiddleware<Env>(async (c, next) => {
+export const requireWorkspaceOwner = defineMiddleware<Env>(async (c, next) => {
   if (!workspaceScopeOf(c).isWorkspaceOwner) {
     return c.json(
       { error: "Only the workspace owner can perform this action" },

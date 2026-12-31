@@ -45,6 +45,9 @@ export const lazyCode: CodeHighlighterPlugin = {
   },
 };
 
+// why: the themes are tuned to these; Mermaid 12 defaults to "elk" and "neo"
+const MERMAID_STYLE: MermaidConfig = { layout: "dagre", look: "classic" };
+
 let mermaidLoad: Promise<DiagramPlugin> | undefined;
 function loadMermaid() {
   return (mermaidLoad ??=
@@ -65,13 +68,16 @@ function lazyMermaid(
     getMermaid: (config) => ({
       initialize: (next) => {
         void loadMermaid().then((plugin) =>
-          plugin.getMermaid().initialize({ ...theme, ...next }),
+          plugin
+            .getMermaid()
+            .initialize({ ...MERMAID_STYLE, ...theme, ...next }),
         );
       },
       render: async (id, source) => {
         const plugin = await loadMermaid();
         const { svg } = await plugin
           .getMermaid({
+            ...MERMAID_STYLE,
             ...(namesStockTheme(source) ? stockTheme : theme),
             ...config,
           })

@@ -147,6 +147,7 @@ export function OrgAgentsList({ orgId }: { orgId: string }) {
       />
 
       <ArchivedAgentsSection
+        className="mt-4"
         scope={scope}
         canRestore={canManage}
         onRestored={() => mutate()}
