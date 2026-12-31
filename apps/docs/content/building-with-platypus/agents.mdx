@@ -77,8 +77,7 @@ an Agent runs.
 
 The Fallback model must resolve to a model (or [Model
 alias](/concepts/providers#model-aliases)) the Agent's scope can reach, and it
-must differ from the primary model. A Shared Agent's fallback must be a Shared
-Provider. Deleting a Provider an Agent uses as its fallback is refused, just
+must differ from the primary model. Deleting a Provider an Agent uses as its fallback is refused, just
 like its primary.
 
 ### Save it
@@ -233,7 +232,8 @@ remove buttons disabled.
   again if you change back. Choose another Provider or set up a search backend
   on it (see [Providers & models](/concepts/providers#web-search)). Under it is
   the list of chosen tool sets. **Add** opens the dialog of tool sets available
-  in your Workspace, grouped by category, with each one's name and description.
+  in your Workspace, grouped by category. Each shows its name, and a
+  description unless it is an MCP server.
   Both Plugin-contributed tool sets and any [MCP
   servers](/building-with-platypus/mcp) you've registered appear there — an MCP
   shows up under the **MCP** category. What's in the dialog depends on which
@@ -331,14 +331,16 @@ all hands back its last tool result instead. A Sub-Agent that is
 so the parent gets every note it wrote as a partial answer, marked as cut short.
 Those notes then appear once, in the result.
 
-In your own Session, the task's row shows the state of its own request —
-**Running**, **Finished**, **Failed**, **Stopped** or **Deleted** — with
-**Open session** in every state except **Deleted**, and **Stop** while it runs
-for the Workspace Owner. It does not repeat the task's activity or answer; open
+In your own Session, the task's row shows the state of its own request, with
+**Open session** unless the task's Session was deleted, and **Stop** for the
+Workspace Owner until it ends. [Opening a delegated
+task](/building-with-platypus/sessions#opening-a-delegated-task) lists every
+state. The row does not repeat the task's activity or answer; open
 the task's Session or read the result block instead. While any task runs, a
 line above the message box counts them and opens to a list of each with its
-Agent, the start of the task, **Open session** and **Stop**. A Trigger run, an
-A2A Session and an older reply show the task's **Activity** and **Response** in
+Agent, the start of the task, **Open session** and **Stop**. In a Trigger run or an A2A Session, the row shows the task's
+latest **Activity** while it runs and its **Response** once it ends; use **Open
+session** for every step. An older reply can still show the full **Activity** in
 the row.
 
 <Callout type="warning">

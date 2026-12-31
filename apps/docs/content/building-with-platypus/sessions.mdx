@@ -14,7 +14,8 @@ Most of the screen explains itself. This page covers the parts that don't.
 
 ## Reading a Session's recap
 
-When a Session has a recap, it appears at the end of its Transcript, below the
+With [Memory](/concepts/memory-and-context#turning-memory-on) on, Platypus writes
+a short recap of a Session. When a Session has one, it appears at the end of its Transcript, below the
 last message, as a single line: **Session recap** with the date it was written.
 Click the line, or focus it and press **Enter** or **Space**, to read the recap.
 
@@ -246,8 +247,8 @@ The panel has two groups:
 
 **Open** on an Artifact shows it in the panel, replacing the list. Closing the
 Artifact closes the panel; click the paperclip again to return to the list.
-**Open** on an attached file opens it in a new browser tab;
-Markdown and HTML files open there as plain text. An attachment with no **Open**
+**Open** on an attached file opens it in a new browser tab, except an SVG, which
+downloads instead; Markdown and HTML files open there as plain text. An attachment with no **Open**
 can only be downloaded. The paperclip is highlighted while the list is
 showing; click it again to close the panel. Each row's download icon saves an
 Artifact's latest version, an attached file, an offered file or a Sandbox
@@ -463,8 +464,10 @@ states of its own:
 In your own Session, the row shows the task's **Task** description, its state,
 **Open session** and, while it runs for the Workspace Owner, **Stop**. **Open
 session** opens the task's own Session in the same tab, where the full record
-of every step is kept. A Trigger run, an A2A Session and an older reply show
-the task's **Activity** and **Response** in the row.
+of every step is kept. In a Trigger run or an A2A Session, the row shows the task's
+latest **Activity** while it runs and its **Response** once it ends; use **Open
+session** for every step. An older reply can still show the full **Activity** in
+the row.
 
 While a finished task's result has not been delivered yet, its row says **The
 Agent will get this result with the next message.** The waiting list above the
@@ -596,8 +599,10 @@ into whichever of these it has a reading for:
   that was mostly cache stays a big Input, and the breakdown is how you read
   that it was cheap.
 - **Preparation** — how long it took to get ready to ask the model at all:
-  opening Tool connections, loading Skills, Memories and Context, and turning
-  any attached files into something the model can read.
+  opening Tool connections, loading Skills, Memories and Context, and turning any attached files into something the
+  model can read. It includes [condensing older
+  messages](#when-a-long-conversation-is-condensed) when that has to happen
+  first.
 - **Model** — how long the model itself took, from the request going out to
   the reply finishing. Running a Tool happens inside this time, and where at
   least one Tool ran locally, a second line underneath shows how much of it
@@ -636,9 +641,9 @@ is stored with the message, so it is still there when you reload the Session.
 The ceiling itself is **Max output tokens** on the Provider's model, which
 whoever manages that Provider sets — see
 [Capping a single reply](/self-hosting/providers-and-auth#capping-a-single-reply)
-if replies keep stopping short of what the model can write. A model's **Max
-output tokens** is shown on its card in the Provider's settings, so you can see
-it before you send.
+if replies keep stopping short of what the model can write. An Org Admin can see a
+model's **Max output tokens**, where one is set, on its card in the
+Organization's Provider settings.
 
 <Callout type="warning">
   **Nothing resumes a cut-short reply.** **Regenerate** re-runs the whole turn
@@ -715,9 +720,9 @@ reply yet, the Provider does not report token usage, or the model has no
 nothing than a number you cannot interpret.
 
 Where nobody has declared a **Context window** for the model, a notice explains
-that long Sessions use a text budget. If you can edit that Provider, select **Add a Context
-window in Provider settings** to open its settings and declare the window on
-the model entry — see [Declaring a Context
+that long Sessions use a text budget. If you are an Org Admin, select **Add a Context
+window in Provider settings** to open the Organization's Providers, then open the
+Provider and declare the window on the model entry — see [Declaring a Context
 window](/self-hosting/providers-and-auth#declaring-a-context-window). If you
 cannot, the notice asks you to contact an Org Admin instead.
 
@@ -898,20 +903,22 @@ model has a bigger window.
 </Callout>
 
 Triggers and Sub-Agents stop with the same error when their run outgrows the
-model, and they have no earlier conversation to condense: give the Agent a
+model. A Trigger run, or a Sub-Agent on its first task, has no earlier
+conversation to condense: give the Agent a
 model with a bigger window, or ask it to do less in one run.
 
 ## Fixing a conversation instead of restarting it
 
 Each message's actions sit beneath it:
 
-| Action         | On                                | Does                                              |
-| -------------- | --------------------------------- | ------------------------------------------------- |
-| **Edit**       | Your own messages                 | Reopens the message for rewriting — see below     |
-| **Copy**       | Any message                       | Copies the message text to the clipboard          |
-| **Delete**     | Any message                       | Removes it from the Session for good              |
-| **Regenerate** | Any reply to one of your messages | Runs the turn again, same message, fresh response |
-| **‹ 2/3 ›**    | Any message that has Alternatives | Moves between its Alternatives — see below        |
+| Action               | On                                | Does                                                                                 |
+| -------------------- | --------------------------------- | ------------------------------------------------------------------------------------ |
+| **Edit**             | Your own messages                 | Reopens the message for rewriting — see below                                        |
+| **Copy**             | Any message                       | Copies the message text to the clipboard                                             |
+| **Delete**           | Any message                       | Removes it from the Session for good                                                 |
+| **Regenerate**       | Any reply to one of your messages | Runs the turn again, same message, fresh response                                    |
+| **‹ 2/3 ›**          | Any message that has Alternatives | Moves between its Alternatives — see below                                           |
+| **Response metrics** | Replies                           | Shows [where the reply's time and tokens went](#where-a-replys-time-and-tokens-went) |
 
 The actions are hidden on a reply that is still streaming, and **Regenerate**
 and the arrows on the rest of the Session wait until it finishes. **Delete**
@@ -1011,8 +1018,8 @@ Agents used recently with the most recent first, then the rest by name. Each
 Pinned Agent has a pin icon after its name. The Workspace Owner can **Pin** or **Unpin** an Agent
 from the ⋮ menu on its row, and **Hide** it or **Unhide** it. Hidden Agents
 move to a **Hidden** section after the main list, sorted by name; it starts
-collapsed on every page load, and its rows offer **Unhide** and **Pin**. A
-**Pinned** or **Hidden** heading with nothing under it is left out. **Filter agents** above the list matches any part
+collapsed on every page load, and its rows offer **Unhide** and **Pin**. The
+**Hidden** heading is left out when nothing is under it. **Filter agents** above the list matches any part
 of the name, ignoring case, and keeps that order. While it has text, a Hidden
 section with matches is shown expanded and one with none is left out. When
 nothing in either list matches it reads **No agents match.** If every Agent is
@@ -1029,8 +1036,8 @@ another quiet hour.
 On a phone, the rail and the sidebar give way to a menu button in the top bar,
 with a Home button beside it that returns to the Workspace home from anywhere in
 the Workspace. The menu's sheet holds the Organization and Workspace switcher,
-then **Boards**, **Artifacts**, **Memory** and **Workspace settings**, then **Filter agents**
-and the Agent list. Picking anything closes the sheet.
+then **Boards**, **Artifacts**, **Memory** and **Workspace settings**. Beside a Session it
+also holds **Filter agents** and the Agent list. Picking anything closes the sheet.
 
 A Session is labelled by the date it was last active, or the date it was created
 if it has had no turn, in your own time zone and locale, and the first line of

@@ -501,9 +501,11 @@ to make up for the gap, you can shorten them.
 
 ### Delegated tasks have their own Sessions
 
-Each task an Agent delegates to a Sub-Agent is now saved as its own Session
+Each new task an Agent delegates to a Sub-Agent is now saved as its own Session
 of that Sub-Agent, from the moment it starts, including when it fails or is
-stopped. Its row in the parent Session has an **Open session** link to it, for
+stopped. A follow-up to the same work can continue that Session instead of
+starting another. One Session can have at most 10 unfinished delegated tasks; the
+Agent has to wait for a result before it delegates more. A task's row in the parent Session has an **Open session** link to it, for
 running, finished, failed and stopped tasks. The link opens the delegated
 Session in the same tab: it names the Agent that delegated the task and links
 back to its parent Session or Trigger run, has no message box or editing

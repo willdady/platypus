@@ -368,8 +368,7 @@ registered.
 - **A Task that has already ended** when a URL is registered on it is pushed
   straight away, so a run that finishes before the client registers is not
   missed.
-- **A run lost to a server crash** ends `failed` within a couple of minutes at the
-  default scheduler interval, once
+- **A run lost to a server crash** ends `failed` within a couple of minutes, once
   Platypus notices it has gone quiet, and that is pushed like any other end. A
   run stopped by a server shutting down cleanly ends `canceled`. An end that
   a crash kept from being pushed is pushed within about a minute. A push a crash
