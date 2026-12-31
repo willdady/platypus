@@ -7,7 +7,10 @@ import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { EmptyCard } from "@/components/empty-card";
 import { EntityCardList } from "@/components/entity-card-list";
 import { ListState } from "@/components/list-state";
-import { CardGridSkeleton } from "@/components/list-skeletons";
+import {
+  ButtonRowSkeleton,
+  CardGridSkeleton,
+} from "@/components/list-skeletons";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
 import { ListToolbar } from "@/components/list-toolbar";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -97,7 +100,12 @@ export function BoardsList({
         data={data}
         subject="boards"
         onRetry={() => void mutate()}
-        skeleton={<CardGridSkeleton descriptionLines={1} />}
+        skeleton={
+          <>
+            <CardGridSkeleton descriptionLines={1} />
+            <ButtonRowSkeleton className="mt-4" widths={["w-36"]} />
+          </>
+        }
         empty={
           rows.length === 0 ? (
             <EmptyCard

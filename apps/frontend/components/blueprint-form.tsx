@@ -39,6 +39,7 @@ import {
   TextareaSkeleton,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SkeletonLine } from "@/components/list-skeletons";
 import { AttachmentNeedsList } from "@/components/attachment-needs-list";
 import { orgRoutes } from "@/lib/routes";
 
@@ -164,8 +165,9 @@ function SectionHeadingSkeleton() {
       <div className="mb-1 flex h-7 items-center">
         <Skeleton className="h-5 w-40" />
       </div>
-      <div className="mb-4 flex h-5 items-center">
-        <Skeleton className="h-3.5 w-3/4" />
+      <div className="mb-4">
+        <SkeletonLine className="w-3/4" />
+        <SkeletonLine lineClassName="h-5 sm:hidden" className="w-1/3" />
       </div>
     </>
   );
@@ -193,10 +195,9 @@ function BlueprintFormSkeleton({
       <SectionHeadingSkeleton />
       <FormSkeletonSet>
         <FormSkeletonGroup className="gap-4">
-          <TextareaSkeleton counter description={1} />
-          <FieldSkeleton description={1} />
-          <FieldSkeleton description={1} />
-          <FieldSkeleton description={1} />
+          <TextareaSkeleton counter description={[2, 1]} />
+          <FieldSkeleton description={[3, 1]} />
+          <FieldSkeleton description={[2, 1]} />
         </FormSkeletonGroup>
       </FormSkeletonSet>
       <FooterSkeleton buttons={editing ? 2 : 1} />

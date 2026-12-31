@@ -398,7 +398,10 @@ export function SkillsList({
             />
             {!workspaceId && (
               // why: only the Organization footer needs reserving; the other shows always
-              <ButtonRowSkeleton className="mt-4" widths={["w-32"]} />
+              <ButtonRowSkeleton
+                className="mt-4"
+                widths={importAllowed ? ["w-32", "w-32", "w-48"] : ["w-32"]}
+              />
             )}
           </>
         }

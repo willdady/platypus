@@ -18,6 +18,17 @@ import { FormSwitchField } from "@/components/form-switch-field";
 import { FieldWarning } from "@/components/field-warning";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import { DetailFormState } from "@/components/detail-form-state";
+import {
+  DescriptionSkeleton,
+  EmptyListSkeleton,
+  FieldSkeleton,
+  FooterSkeleton,
+  FormSkeletonGroup,
+  FormSkeletonSet,
+  LabelSkeleton,
+  SwitchRowSkeleton,
+} from "@/components/form-skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { A2aEndpointNotices } from "@/components/a2a-endpoint-notices";
@@ -44,6 +55,40 @@ const INITIAL_DATA = {
   includeMemories: false,
   extractMemories: false,
 };
+
+function A2aEndpointFormSkeleton({ editing }: { editing: boolean }) {
+  return (
+    <div>
+      <FormSkeletonSet>
+        <FormSkeletonGroup>
+          <FieldSkeleton description={1} />
+          <FieldSkeleton description={1} />
+          <FieldSkeleton boxClassName="h-16" description={[2, 1]} />
+          <SwitchRowSkeleton description={[2, 1]} />
+          <SwitchRowSkeleton description={[3, 1]} />
+          <SwitchRowSkeleton description={[2, 1]} />
+          <SwitchRowSkeleton description={[2, 1]} />
+          {editing && (
+            <>
+              <FieldSkeleton />
+              <div className="flex flex-col gap-3">
+                <LabelSkeleton className="w-14" />
+                <DescriptionSkeleton lines={[3, 1]} />
+                <EmptyListSkeleton />
+                <div className="flex gap-2">
+                  <Skeleton className="h-9 flex-1" />
+                  <Skeleton className="h-9 w-32" />
+                  <Skeleton className="h-9 w-28" />
+                </div>
+              </div>
+            </>
+          )}
+        </FormSkeletonGroup>
+      </FormSkeletonSet>
+      <FooterSkeleton buttons={editing ? 2 : 1} />
+    </div>
+  );
+}
 
 function A2aEndpointForm({
   orgId,
@@ -291,6 +336,7 @@ function A2aEndpointForm({
     <DetailFormState
       {...loadState}
       subject="A2A endpoint"
+      skeleton={<A2aEndpointFormSkeleton editing={isEditMode} />}
       backHref={routes.a2aEndpoints}
       backLabel="Back to A2A endpoints"
     >

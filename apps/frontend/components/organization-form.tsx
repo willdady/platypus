@@ -90,7 +90,7 @@ function OrganizationForm({ classNames, orgId }: OrganizationFormProps) {
           <FormSkeletonSet>
             <FormSkeletonGroup>
               <FieldSkeleton />
-              {orgId && <TextareaSkeleton counter description={3} />}
+              {orgId && <TextareaSkeleton counter description={[4, 3]} />}
             </FormSkeletonGroup>
           </FormSkeletonSet>
           <FooterSkeleton buttons={orgId ? 2 : 1} />

@@ -102,7 +102,7 @@ export function AgentCardsSkeleton({ cards }: { cards?: number }) {
           data-testid="skeleton-card-actions"
           className={agentCardActionsClassName}
         >
-          <Skeleton className="h-8 w-24" />
+          <Skeleton className="h-8 w-15" />
           <IconButtonSkeleton />
         </ItemActions>
       }

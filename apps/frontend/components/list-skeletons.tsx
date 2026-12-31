@@ -84,7 +84,7 @@ export function ButtonRowSkeleton({
   className?: string;
 }) {
   return widths.length ? (
-    <div className={cn("flex gap-2", className)}>
+    <div className={cn("flex flex-wrap gap-2", className)}>
       {widths.map((width, i) => (
         <ButtonSkeleton key={i} className={width} />
       ))}
@@ -101,12 +101,10 @@ function at(widths: string[], i: number) {
 export function ItemRowsSkeleton({
   rows = 3,
   badge = false,
-  secondLine = false,
   extra,
 }: {
   rows?: number;
   badge?: boolean;
-  secondLine?: boolean;
   extra?: ReactNode;
 }) {
   return (
@@ -119,7 +117,6 @@ export function ItemRowsSkeleton({
                 <SkeletonLine className={at(TITLE_WIDTHS, i)} />
                 {badge && i === 0 && <BadgeSkeleton className="w-24" />}
               </div>
-              {secondLine && <SkeletonLine className="w-64 max-w-full" />}
               {extra}
             </ItemContent>
             <ItemActions>

@@ -7,18 +7,34 @@ import { HeaderHomeButton } from "@/components/header-home-button";
 import { OrgHome } from "@/components/org-home";
 import { OrgListSidebar } from "@/components/org-list-sidebar";
 import { resourcePageLayout } from "@/components/resource-page";
-import { LoadingRegion } from "@/components/list-skeletons";
+import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
+import {
+  SidebarGroup,
+  SidebarMenu,
+  SidebarMenuItem,
+  SidebarSeparator,
+} from "@/components/ui/sidebar";
+import { orgSettingsLinks } from "@/lib/settings-links";
 import { Skeleton } from "@/components/ui/skeleton";
 import { orgRoutes } from "@/lib/routes";
 import WorkspaceLoading from "./workspace/loading";
 
-function MenuSkeleton() {
+function MenuSkeleton({ orgId }: { orgId: string }) {
   return (
-    <div className="flex flex-col gap-2">
-      {Array.from({ length: 8 }, (_, i) => (
-        <Skeleton key={i} className="h-8 w-full" />
-      ))}
-    </div>
+    <SidebarGroup>
+      <SkeletonLine lineClassName="h-8 px-2" className="w-28" />
+      <SidebarSeparator className="mx-0 my-1" />
+      <SidebarMenu>
+        {orgSettingsLinks(orgId).map(({ href }) => (
+          <SidebarMenuItem key={href}>
+            <div className="flex h-8 items-center gap-2 px-2">
+              <Skeleton className="size-4 shrink-0" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+          </SidebarMenuItem>
+        ))}
+      </SidebarMenu>
+    </SidebarGroup>
   );
 }
 
@@ -93,7 +109,7 @@ export default function OrganizationLoading() {
   if (section === "settings") {
     return (
       <SettingsShell
-        menu={<MenuSkeleton />}
+        menu={<MenuSkeleton orgId={orgId} />}
         headerLeft={
           <div className="flex items-center gap-2">
             <BackButton

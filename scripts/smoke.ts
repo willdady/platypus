@@ -106,24 +106,36 @@ try {
   const orgName = `Smoke ${suffix}`;
   const workspaceName = `Smoke workspace ${suffix}`;
   orgId = (await post<{ id: string }>("/organizations", { name: orgName })).id;
-  await post(`/organizations/${orgId}/workspaces`, {
-    name: workspaceName,
-    provider: {
-      name: "Smoke stub",
-      providerType: "OpenAI",
-      apiKey: "smoke",
-      baseUrl: stubUrl,
-      apiMode: "chat",
-      searchSource: "none",
-      modelIds: [{ id: MODEL }],
-      memoryExtractionModelId: MODEL,
+  const { id: workspaceId } = await post<{ id: string }>(
+    `/organizations/${orgId}/workspaces`,
+    {
+      name: workspaceName,
+      provider: {
+        name: "Smoke stub",
+        providerType: "OpenAI",
+        apiKey: "smoke",
+        baseUrl: stubUrl,
+        apiMode: "chat",
+        searchSource: "none",
+        modelIds: [{ id: MODEL }],
+        memoryExtractionModelId: MODEL,
+      },
     },
+  );
+  const workspacePath = `/organizations/${orgId}/workspaces/${workspaceId}`;
+  const providers = await page.request.get(api(`${workspacePath}/providers`));
+  const { results } = (await providers.json()) as { results: { id: string }[] };
+  await post(`${workspacePath}/agents`, {
+    name: "Smoke agent",
+    description: "Answers the smoke test",
+    providerId: results[0].id,
+    modelId: MODEL,
   });
 
   await page.goto(FRONTEND_URL);
   await page.getByRole("link", { name: orgName }).click();
   await page.getByRole("link", { name: workspaceName }).click();
-  await page.getByRole("button", { name: "Create agent" }).click();
+  await page.getByRole("link", { name: "Open" }).click();
 
   const composer = page.getByPlaceholder("What would you like to know?");
   await composer.fill("Say hello");

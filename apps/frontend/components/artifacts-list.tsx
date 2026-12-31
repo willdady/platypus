@@ -11,7 +11,11 @@ import { EmptyCard } from "@/components/empty-card";
 import { Badge } from "@/components/ui/badge";
 import { EntityCardList } from "@/components/entity-card-list";
 import { ListState } from "@/components/list-state";
-import { CardGridSkeleton, SkeletonLine } from "@/components/list-skeletons";
+import {
+  ButtonRowSkeleton,
+  CardGridSkeleton,
+  SkeletonLine,
+} from "@/components/list-skeletons";
 import {
   ListFooter,
   ListPagination,
@@ -181,13 +185,18 @@ export function ArtifactsList({
         subject="artifacts"
         onRetry={() => void mutate()}
         skeleton={
-          <CardGridSkeleton
-            descriptionLines={1}
-            titleBadges={["w-16"]}
-            extra={
-              <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-32" />
-            }
-          />
+          <>
+            <CardGridSkeleton
+              descriptionLines={1}
+              titleBadges={["w-16"]}
+              extra={
+                <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-32" />
+              }
+            />
+            {canManage && (
+              <ButtonRowSkeleton className="mt-4" widths={["w-24"]} />
+            )}
+          </>
         }
         descriptionLines={1}
         empty={

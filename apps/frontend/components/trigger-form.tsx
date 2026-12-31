@@ -21,7 +21,6 @@ import {
   SwitchRowSkeleton,
   TextareaSkeleton,
 } from "@/components/form-skeleton";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useCallback, useState } from "react";
 import { deepEqual } from "@/lib/deep-equal";
@@ -141,16 +140,15 @@ function TriggerFormSkeleton({ editing }: { editing: boolean }) {
           <FieldSkeleton />
           <FieldSkeleton />
           <TextareaSkeleton counter description={1} />
-          <div className="flex w-full flex-col gap-3">
-            <Skeleton className="h-3.5 w-28" />
-            <Skeleton className="h-9 w-44" />
-          </div>
+          <FieldSkeleton boxClassName="w-44" />
           <FieldSkeleton />
           <div className="flex gap-4">
             <FieldSkeleton className="flex-1" />
             <FieldSkeleton className="flex-1" />
           </div>
           <FieldSkeleton />
+          <FieldSkeleton />
+          <SwitchRowSkeleton />
           {editing && <SwitchRowSkeleton />}
           <CollapsibleSkeleton />
         </FormSkeletonGroup>

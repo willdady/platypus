@@ -36,14 +36,16 @@ import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import {
+  DescriptionSkeleton,
   FieldSkeleton,
   FooterSkeleton,
   FormSkeletonGroup,
   FormSkeletonSet,
+  LabelSkeleton,
   SwitchRowSkeleton,
-  SwitchToggleSkeleton,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SkeletonLine } from "@/components/list-skeletons";
 import { useEffect, useRef, useState } from "react";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
 import { useConfirmFlow } from "@/hooks/use-delete-flow";
@@ -82,15 +84,6 @@ const INITIAL_DATA = {
   headers: [] as KeyValueRow[],
 };
 
-function InlineSwitchSkeleton() {
-  return (
-    <div className="flex items-center gap-3">
-      <SwitchToggleSkeleton />
-      <Skeleton className="h-3.5 w-32" />
-    </div>
-  );
-}
-
 function WebhookFormSkeleton({ editing }: { editing: boolean }) {
   return (
     <div>
@@ -100,19 +93,26 @@ function WebhookFormSkeleton({ editing }: { editing: boolean }) {
           <FieldSkeleton description={1} />
           <SwitchRowSkeleton />
           <div className="flex flex-col gap-3">
-            <Skeleton className="h-3.5 w-16" />
-            <Skeleton className="mb-3 h-3.5 w-1/2" />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {ALL_EVENTS.map((event) => (
-                <InlineSwitchSkeleton key={event} />
+            <LabelSkeleton className="w-14" />
+            <DescriptionSkeleton className="-mt-1 mb-3" />
+            <div className="flex flex-col gap-5">
+              {WEBHOOK_EVENT_GROUPS.map((group) => (
+                <div key={group.label}>
+                  <SkeletonLine lineClassName="mb-3 h-5" className="w-24" />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {group.events.map((event) => (
+                      <SwitchRowSkeleton key={event} description={0} />
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           </div>
           {editing && <FieldSkeleton description={1} />}
           <div className="flex flex-col gap-3">
-            <Skeleton className="h-3.5 w-28" />
-            <Skeleton className="mb-3 h-3.5 w-1/2" />
-            <Skeleton className="h-9 w-32" />
+            <LabelSkeleton className="w-28" />
+            <DescriptionSkeleton className="-mt-1 mb-3" />
+            <Skeleton className="h-8 w-28" />
           </div>
         </FormSkeletonGroup>
       </FormSkeletonSet>

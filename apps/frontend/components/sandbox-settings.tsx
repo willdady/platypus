@@ -65,9 +65,13 @@ import { ListError } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  CollapsibleSkeleton,
+  DescriptionSkeleton,
   FieldSkeleton,
+  FooterSkeleton,
   FormSkeletonGroup,
   FormSkeletonSet,
+  LabelSkeleton,
 } from "@/components/form-skeleton";
 import { SandboxDockerFields } from "@/components/sandbox-docker-fields";
 import { SandboxSchemaFields } from "@/components/sandbox-schema-fields";
@@ -174,6 +178,16 @@ function isForceRetry(outcome: WriteOutcome<unknown>): boolean {
   );
 }
 
+function VariablesSkeleton() {
+  return (
+    <div className="flex flex-col gap-3">
+      <LabelSkeleton className="w-40" />
+      <DescriptionSkeleton lines={[3, 2]} className="-mt-1" />
+      <Skeleton className="h-8 w-32" />
+    </div>
+  );
+}
+
 function SandboxSettingsSkeleton({ canConfigure }: { canConfigure: boolean }) {
   return (
     <LoadingRegion label="Loading sandbox">
@@ -181,11 +195,12 @@ function SandboxSettingsSkeleton({ canConfigure }: { canConfigure: boolean }) {
         <FormSkeletonGroup>
           <FieldSkeleton />
           <FieldSkeleton description={1} />
-          {canConfigure && <FieldSkeleton description={1} />}
-          <FieldSkeleton description={1} />
+          {canConfigure && <VariablesSkeleton />}
+          <VariablesSkeleton />
+          {canConfigure && <CollapsibleSkeleton />}
         </FormSkeletonGroup>
       </FormSkeletonSet>
-      <Skeleton className="h-9 w-16" />
+      <FooterSkeleton buttons={canConfigure ? 2 : 1} />
     </LoadingRegion>
   );
 }

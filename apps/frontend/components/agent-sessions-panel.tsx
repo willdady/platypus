@@ -431,9 +431,13 @@ export function AgentSessionsPanel({
         onRetry={() => void paging.mutate()}
       />
     ) : !paging.loaded ? (
-      <LoadingRegion label={loadingLabel} className="flex flex-col gap-5 px-2">
+      <LoadingRegion
+        label={loadingLabel}
+        className="flex flex-col gap-0.5 px-2"
+      >
+        <SkeletonLine lineClassName="mb-1.5 h-4" className="h-3 w-24" />
         {Array.from({ length: 6 }, (_, index) => (
-          <SkeletonLine key={index} />
+          <SkeletonLine key={index} lineClassName="h-9" className="w-48" />
         ))}
       </LoadingRegion>
     ) : (

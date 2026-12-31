@@ -945,7 +945,7 @@ describe("TriggerForm loading gate", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("draws the Enabled switch skeleton only when editing", () => {
+  it("draws the One-off switch skeleton always, and Enabled only when editing", () => {
     const switchSkeletons = (region: HTMLElement) => {
       /* eslint-disable testing-library/no-node-access */
       return region.querySelectorAll('[data-slot="skeleton"].rounded-full')
@@ -955,7 +955,7 @@ describe("TriggerForm loading gate", () => {
     setLoading("/boards");
 
     const creating = render(<TriggerForm orgId="org1" workspaceId="ws1" />);
-    expect(switchSkeletons(screen.getByLabelText("Loading trigger"))).toBe(0);
+    expect(switchSkeletons(screen.getByLabelText("Loading trigger"))).toBe(1);
     creating.unmount();
 
     setLoading("/boards");
@@ -963,7 +963,7 @@ describe("TriggerForm loading gate", () => {
     render(
       <TriggerForm orgId="org1" workspaceId="ws1" triggerId="trigger-1" />,
     );
-    expect(switchSkeletons(screen.getByLabelText("Loading trigger"))).toBe(1);
+    expect(switchSkeletons(screen.getByLabelText("Loading trigger"))).toBe(2);
   });
 });
 

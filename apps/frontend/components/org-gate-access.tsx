@@ -21,7 +21,7 @@ import { Switch } from "@/components/ui/switch";
 import { Field, FieldDescription, FieldTitle } from "@/components/ui/field";
 import { SelectItem } from "@/components/ui/select";
 import { FormSelectField } from "@/components/form-select-field";
-import { FieldSkeleton } from "@/components/form-skeleton";
+import { FieldSkeleton, FooterSkeleton } from "@/components/form-skeleton";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { ListError, ListState } from "@/components/list-state";
 import { useBackendUrl } from "@/components/auth-provider";
@@ -51,6 +51,7 @@ type GateCopy = {
   selectLabel: string;
   selectName: string;
   selectDescription: string;
+  descriptionLines: readonly [phone: number, desktop: number];
   allowedDescription: string;
   countHeader: string;
   cutOffMessage?: (cutOff: GateWorkspace[]) => string;
@@ -113,7 +114,10 @@ export function OrgGateAccess({
   if (isLoading) {
     return (
       <LoadingRegion label={`Loading ${copy.subject}`}>
-        <FieldSkeleton description={2} />
+        <div className="flex flex-col gap-4">
+          <FieldSkeleton description={copy.descriptionLines} />
+          <FooterSkeleton />
+        </div>
       </LoadingRegion>
     );
   }
@@ -234,6 +238,7 @@ const INBOUND_TRIGGER_GATE: GateCopy = {
   selectName: "inboundTriggerGate",
   selectDescription:
     "Which Workspaces can use Inbound Triggers. Changes apply immediately; no Triggers are deleted.",
+  descriptionLines: [2, 1],
   allowedDescription:
     "Only Workspaces switched on here accept calls. Saved with the setting above; Workspace settings show the same switch.",
   countHeader: "Inbound Triggers",
@@ -255,6 +260,7 @@ const A2A_GATE: GateCopy = {
   selectName: "a2aGate",
   selectDescription:
     "Which Workspaces can expose Agents over A2A. Changes apply immediately; no endpoints are deleted.",
+  descriptionLines: [3, 1],
   allowedDescription:
     "Only Workspaces switched on here answer A2A calls. Saved with the setting above.",
   countHeader: "A2A endpoints",
@@ -276,6 +282,7 @@ const SKILL_IMPORT_GATE: GateCopy = {
   selectName: "skillImportGate",
   selectDescription:
     "Which Workspaces can import Skills from a zip or GitHub, or replace a bundle. Imported Skills stay, and anyone can still write one by hand.",
+  descriptionLines: [3, 2],
   allowedDescription:
     "Only Workspaces switched on here can import Skills. Saved with the setting above.",
   countHeader: "Skills",

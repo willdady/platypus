@@ -18,7 +18,7 @@ import { FormSelectField } from "@/components/form-select-field";
 import { ListState } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { ReadErrorAlert } from "@/components/read-error-alert";
-import { Skeleton } from "@/components/ui/skeleton";
+import { FieldSkeleton } from "@/components/form-skeleton";
 import type { Workspace } from "@platypus/schemas";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { scopedUrl, writeAt } from "@/lib/api-write";
@@ -117,12 +117,8 @@ export function ApplyBlueprintDialog({
             </AlertDescription>
           </Alert>
         ) : workspacesLoading && !workspacesData ? (
-          <LoadingRegion
-            label="Loading workspaces"
-            className="flex flex-col gap-2"
-          >
-            <Skeleton className="h-3.5 w-16" />
-            <Skeleton className="h-9 w-full" />
+          <LoadingRegion label="Loading workspaces">
+            <FieldSkeleton />
           </LoadingRegion>
         ) : workspacesFailed ? (
           <ReadErrorAlert

@@ -6,7 +6,8 @@ import type { PlatypusUIMessage, SandboxUpload } from "@platypus/schemas";
 import { Button } from "@/components/ui/button";
 import { IconAction } from "@/components/icon-action";
 import { ListError, ListState } from "@/components/list-state";
-import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
+import { LoadingRegion } from "@/components/list-skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { type Scope, type Serialized } from "@/lib/api-write";
 import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { attachmentKind, messageAttachments } from "@/lib/message-parts";
@@ -283,10 +284,10 @@ export function AgentSessionFilesPanel({
                 {loading && (
                   <LoadingRegion
                     label="Loading Artifacts"
-                    className="flex flex-col gap-2 py-2"
+                    className="flex flex-col gap-2"
                   >
-                    <SkeletonLine className="w-full" />
-                    <SkeletonLine className="w-2/3" />
+                    <Skeleton className="h-16.5 rounded-lg" />
+                    <Skeleton className="h-16.5 rounded-lg" />
                   </LoadingRegion>
                 )}
                 {Boolean(artifactsError) && (
