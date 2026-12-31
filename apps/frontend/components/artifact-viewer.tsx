@@ -38,7 +38,7 @@ import { ArtifactCreatedBy } from "./artifact-created-by";
 import { isFramedArtifactType } from "@/lib/artifact-frame";
 import { ListError, ListState } from "./list-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LoadingRegion } from "./list-skeletons";
+import { BadgeSkeleton, LoadingRegion } from "./list-skeletons";
 import type { ArtifactTab } from "@/lib/artifact-params";
 export type { ArtifactTab } from "@/lib/artifact-params";
 
@@ -344,13 +344,19 @@ export function ArtifactViewer({
         className={className}
         onClose={onClose}
         title="Artifact"
+        subtitle={
+          <>
+            <BadgeSkeleton className="w-20" />
+            <Skeleton className="h-6 w-24" />
+            <Skeleton className="ml-auto h-7 w-28 rounded-lg" />
+          </>
+        }
       >
         <LoadingRegion
           label="Loading artifact"
-          className="flex flex-col gap-3 p-4"
+          className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-4"
         >
-          <Skeleton className="h-5 w-2/3" />
-          <Skeleton className="h-4 w-1/3" />
+          <Skeleton className="h-7 w-1/2" />
           <Skeleton className="h-40 w-full" />
         </LoadingRegion>
       </ArtifactFrame>

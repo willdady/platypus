@@ -1,25 +1,46 @@
 import type { ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+} from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 // why: each block mirrors its atom's box, so the swap never shifts the page
 
-function LabelSkeleton({ className }: { className?: string }) {
+export function LabelSkeleton({ className }: { className?: string }) {
   return (
-    <div className="flex h-5 items-center">
+    <div className="flex h-[1lh] items-center text-sm leading-snug">
       <Skeleton className={cn("h-3.5 w-24", className)} />
     </div>
   );
 }
 
-function DescriptionSkeleton({ lines = 1 }: { lines?: number }) {
+// why: help text wraps sooner on a phone, so a pair reads [phone, desktop]
+type Lines = number | readonly [phone: number, desktop: number];
+
+export function DescriptionSkeleton({
+  lines = 1,
+  className,
+}: {
+  lines?: Lines;
+  className?: string;
+}) {
+  const [phone, desktop] = typeof lines === "number" ? [lines, lines] : lines;
   return (
-    <div className="flex flex-col gap-1.5">
-      {Array.from({ length: lines }, (_, i) => (
-        <div key={i} className="flex h-5 items-center">
+    <div className={cn("flex flex-col text-sm leading-normal", className)}>
+      {Array.from({ length: phone }, (_, i) => (
+        <div
+          key={i}
+          className={cn(
+            "flex h-[1lh] items-center",
+            i >= desktop && "sm:hidden",
+          )}
+        >
           <Skeleton
-            className={cn("h-3.5", i === lines - 1 ? "w-2/3" : "w-full")}
+            className={cn("h-3.5", i === phone - 1 ? "w-2/3" : "w-full")}
           />
         </div>
       ))}
@@ -55,20 +76,25 @@ export function FormSkeletonGroup({
 
 export function FieldSkeleton({
   className,
-  labelClassName,
+  boxClassName,
   description = 0,
   counter = false,
 }: {
   className?: string;
-  labelClassName?: string;
-  description?: number;
+  boxClassName?: string;
+  description?: Lines;
   counter?: boolean;
 }) {
   return (
     <div className={cn("flex w-full flex-col gap-3", className)}>
-      <LabelSkeleton className={labelClassName} />
-      <Skeleton className="h-9 w-full" />
-      {description > 0 && <DescriptionSkeleton lines={description} />}
+      <LabelSkeleton />
+      <Skeleton className={cn("h-9 w-full", boxClassName)} />
+      {description !== 0 && (
+        <DescriptionSkeleton
+          lines={description}
+          className={counter ? "-mt-1" : undefined}
+        />
+      )}
       {counter && <CounterSkeleton />}
     </div>
   );
@@ -87,23 +113,25 @@ export function TextareaSkeleton({
   heightClassName = "h-16",
   counter = false,
   description = 0,
+  expandable = true,
 }: {
   className?: string;
   heightClassName?: string;
   counter?: boolean;
-  description?: number;
+  description?: Lines;
+  expandable?: boolean;
 }) {
   return (
     // why: ExpandableTextarea's label sits in its own mb-2 row, not the gap
     <div className={cn("flex w-full flex-col gap-3", className)}>
       <div className="flex flex-col">
-        <div className="mb-2 flex h-6 items-center">
-          <Skeleton className="h-3.5 w-24" />
+        <div className={cn("mb-2 flex items-center", expandable && "h-6")}>
+          <LabelSkeleton />
         </div>
         <Skeleton className={cn("w-full", heightClassName)} />
         {counter && <CounterSkeleton />}
       </div>
-      {description > 0 && <DescriptionSkeleton lines={description} />}
+      {description !== 0 && <DescriptionSkeleton lines={description} />}
     </div>
   );
 }
@@ -114,26 +142,25 @@ export function SwitchToggleSkeleton() {
 
 export function SwitchRowSkeleton({
   className,
-  description = true,
+  description = 1,
   align = "start",
+  leading,
 }: {
   className?: string;
-  description?: boolean;
+  description?: Lines;
   align?: "start" | "end";
+  leading?: ReactNode;
 }) {
   const toggle = <SwitchToggleSkeleton />;
   return (
     <div className={cn("flex w-full items-center gap-3", className)}>
       {align === "start" && toggle}
-      <div className="flex flex-1 flex-col gap-1">
-        <div className="flex h-5 items-center">
-          <Skeleton className="h-3.5 w-28" />
+      <div className="flex flex-1 items-center gap-2">
+        {leading}
+        <div className="flex flex-1 flex-col gap-1">
+          <LabelSkeleton className="w-28" />
+          {description !== 0 && <DescriptionSkeleton lines={description} />}
         </div>
-        {description && (
-          <div className="flex h-5 items-center">
-            <Skeleton className="h-3.5 w-3/4" />
-          </div>
-        )}
       </div>
       {align === "end" && toggle}
     </div>
@@ -144,54 +171,55 @@ export function SwitchCardSkeleton({
   className,
   rows = 4,
   description = false,
+  leading,
 }: {
   className?: string;
   rows?: number;
   description?: boolean;
+  leading?: ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "bg-card flex flex-col gap-6 rounded-xl border py-6 shadow-sm",
-        className,
-      )}
-    >
-      <div className="px-6">
+    <Card className={className}>
+      <CardHeader>
         <Skeleton className="h-4 w-24" />
-      </div>
-      <div className="px-6">
-        {description && (
-          <div className="mb-4">
-            <DescriptionSkeleton lines={1} />
-          </div>
-        )}
-        <SwitchGridSkeleton rows={rows} />
-      </div>
-    </div>
+      </CardHeader>
+      <CardContent>
+        {description && <DescriptionSkeleton className="mb-4" />}
+        <SwitchGridSkeleton rows={rows} leading={leading} />
+      </CardContent>
+    </Card>
   );
+}
+
+// why: ListState's dashed frame around one line of text
+export function EmptyListSkeleton() {
+  return <Skeleton className="h-22 w-full rounded-lg" />;
 }
 
 export function ReferenceCardSkeleton({
   className,
   description = false,
+  children,
 }: {
   className?: string;
   description?: boolean;
+  children?: ReactNode;
 }) {
   return (
     <Card className={className}>
-      <div className="px-6">
+      <CardHeader>
         <Skeleton className="h-4 w-24" />
-      </div>
-      <div className="flex flex-col gap-3 px-6">
         {description && (
-          <div className="h-5">
-            <Skeleton className="h-3.5 w-3/4" />
-          </div>
+          <CardDescription className="flex h-10 flex-col sm:h-5">
+            <Skeleton className="my-[3px] h-3.5 w-3/4" />
+          </CardDescription>
         )}
-        <Skeleton className="h-16 w-full rounded-lg" />
-        <Skeleton className="h-8 w-20" />
-      </div>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {children}
+        <EmptyListSkeleton />
+        <Skeleton className="h-8 w-18" />
+      </CardContent>
     </Card>
   );
 }
@@ -199,14 +227,16 @@ export function ReferenceCardSkeleton({
 export function SwitchGridSkeleton({
   className,
   rows = 4,
+  leading,
 }: {
   className?: string;
   rows?: number;
+  leading?: ReactNode;
 }) {
   return (
     <div className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2", className)}>
       {Array.from({ length: rows }, (_, i) => (
-        <SwitchRowSkeleton key={i} />
+        <SwitchRowSkeleton key={i} leading={leading} />
       ))}
     </div>
   );
@@ -214,9 +244,9 @@ export function SwitchGridSkeleton({
 
 export function CollapsibleSkeleton({ className }: { className?: string }) {
   return (
-    <div className={cn("flex h-8 items-center justify-between", className)}>
-      <Skeleton className="h-3.5 w-32" />
-      <Skeleton className="size-8" />
+    <div className={cn("flex h-7 items-center gap-1.5", className)}>
+      <Skeleton className="h-3 w-24" />
+      <Skeleton className="size-3.5" />
     </div>
   );
 }
@@ -253,17 +283,11 @@ export function SkillBundleSkeleton() {
         <Skeleton className="h-4 w-20" />
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Skeleton className="h-3.5 w-full" />
-          <Skeleton className="h-3.5 w-2/3" />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
-        </div>
-        <div className="flex gap-2">
+        <DescriptionSkeleton lines={[4, 2]} />
+        <EmptyListSkeleton />
+        <div className="flex flex-wrap gap-2">
           <Skeleton className="h-9 w-24" />
-          <Skeleton className="h-9 w-32" />
+          <Skeleton className="h-9 w-36" />
         </div>
       </CardContent>
     </Card>

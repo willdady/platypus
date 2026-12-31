@@ -31,6 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import Link from "next/link";
 import {
+  DescriptionSkeleton,
   FieldSkeleton,
   FooterSkeleton,
   FormSkeletonGroup,
@@ -63,31 +64,46 @@ type WorkspaceFormData = {
   inboundTriggersAllowed: boolean;
 };
 
-function WorkspaceFormSkeleton({ delegation }: { delegation: boolean }) {
+function WorkspaceFormSkeleton({
+  delegation,
+  transfer,
+}: {
+  delegation: boolean;
+  transfer: boolean;
+}) {
   return (
     <div>
       <FormSkeletonSet>
         <FormSkeletonGroup>
           <FieldSkeleton />
-          <TextareaSkeleton counter description={1} />
-          <FieldSkeleton description={2} />
-          <FieldSkeleton description={2} />
-          <FieldSkeleton description={2} />
-          <FieldSkeleton description={1} />
+          <TextareaSkeleton counter description={[2, 1]} />
+          <FieldSkeleton description={[2, 1]} />
+          <FieldSkeleton description={[2, 1]} />
         </FormSkeletonGroup>
         {delegation && (
-          <FormSkeletonGroup>
-            <div className="flex flex-col gap-1.5">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-3.5 w-56" />
+          <div className="flex flex-col gap-6">
+            <div>
+              <div className="mb-1.5 flex h-6 items-center">
+                <Skeleton className="h-4 w-32" />
+              </div>
+              <DescriptionSkeleton />
             </div>
-            <SwitchRowSkeleton align="end" />
-            <SwitchRowSkeleton align="end" />
-            <SwitchRowSkeleton align="end" />
-          </FormSkeletonGroup>
+            <FormSkeletonGroup>
+              <SwitchRowSkeleton align="end" description={[4, 2]} />
+              <SwitchRowSkeleton align="end" description={[3, 2]} />
+            </FormSkeletonGroup>
+          </div>
         )}
       </FormSkeletonSet>
-      <FooterSkeleton buttons={2} />
+      <div className="flex flex-col items-start gap-4">
+        <FooterSkeleton buttons={2} />
+        {transfer && (
+          <>
+            <Separator />
+            <Skeleton className="h-9 w-28" />
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -180,7 +196,12 @@ function WorkspaceForm({ orgId, workspaceId }: WorkspaceFormProps) {
       // why: the provider selects resolve against this list, or render blank
       isLoading={providersLoading || loadState.isLoading}
       subject="workspace"
-      skeleton={<WorkspaceFormSkeleton delegation={canManageDelegation} />}
+      skeleton={
+        <WorkspaceFormSkeleton
+          delegation={canManageDelegation}
+          transfer={canTransfer}
+        />
+      }
       backHref={workspaceRoutes(orgId, workspaceId).root}
       backLabel="Back to Workspace"
     >

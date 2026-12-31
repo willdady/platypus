@@ -169,7 +169,8 @@ describe("SkillForm loading", () => {
 
     const loading = screen.getByLabelText("Loading skill");
     /* eslint-disable testing-library/no-node-access */
-    expect(loading.querySelector("[data-slot='card']")).not.toBeNull();
+    // why: the Agents card, then the Bundle card
+    expect(loading.querySelectorAll("[data-slot='card']")).toHaveLength(2);
     /* eslint-enable testing-library/no-node-access */
   });
 
@@ -179,7 +180,7 @@ describe("SkillForm loading", () => {
 
     const loading = screen.getByLabelText("Loading skill");
     /* eslint-disable testing-library/no-node-access */
-    expect(loading.querySelector("[data-slot='card']")).toBeNull();
+    expect(loading.querySelectorAll("[data-slot='card']")).toHaveLength(1);
     /* eslint-enable testing-library/no-node-access */
   });
 });

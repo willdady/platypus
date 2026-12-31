@@ -173,8 +173,8 @@ function UserSettingsPage() {
             maxLength={CONTEXT_MAX_LENGTH}
           />
         ) : (
-          <div className="flex flex-col gap-2">
-            <p className="flex h-6 items-center text-sm font-medium leading-none">
+          <div className="flex flex-col gap-3">
+            <p className="-mb-1 flex h-6 items-center text-sm font-medium leading-none">
               About me
             </p>
             {isContextLoading || !contextError ? (
@@ -191,7 +191,7 @@ function UserSettingsPage() {
                 onRetry={() => void mutateContext()}
               />
             )}
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm leading-normal text-muted-foreground">
               {GLOBAL_CONTEXT_HELP}
             </p>
           </div>

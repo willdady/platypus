@@ -47,11 +47,14 @@ import { DetailFormState } from "@/components/detail-form-state";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import {
   CollapsibleSkeleton,
+  DescriptionSkeleton,
   FieldSkeleton,
   FooterSkeleton,
   FormSkeletonGroup,
   FormSkeletonSet,
+  LabelSkeleton,
 } from "@/components/form-skeleton";
+import { SkeletonLine } from "@/components/list-skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -384,11 +387,12 @@ function headersPayload(data: ProviderFormData): Record<string, string> {
 function ModelCardSkeleton() {
   return (
     <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
-      <div className="flex flex-col gap-1.5">
-        <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-3 w-48" />
+      <div>
+        <SkeletonLine className="w-32" />
+        <SkeletonLine lineClassName="h-4" className="h-3 w-40" />
       </div>
       <div className="flex shrink-0 gap-2">
+        <Skeleton className="size-9" />
         <Skeleton className="size-9" />
         <Skeleton className="size-9" />
       </div>
@@ -412,15 +416,12 @@ function ProviderFormSkeleton({
           <FieldSkeleton />
           <FieldSkeleton description={1} />
           <div className="flex w-full flex-col gap-3">
-            <div className="flex h-5 items-center">
-              <Skeleton className="h-3.5 w-16" />
-            </div>
+            <LabelSkeleton className="w-14" />
             <ModelCardSkeleton />
-            <Skeleton className="mt-2 h-8 w-28" />
-            <Skeleton className="h-3.5 w-2/3" />
+            <Skeleton className="mt-2 h-8 w-full" />
+            <DescriptionSkeleton lines={[2, 1]} />
           </div>
-          <FieldSkeleton description={1} />
-          <FieldSkeleton description={1} />
+          <FieldSkeleton description={[2, 1]} />
           <FieldSkeleton description={1} />
         </FormSkeletonGroup>
         <CollapsibleSkeleton />

@@ -27,6 +27,7 @@ import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import {
+  CollapsibleSkeleton,
   FieldSkeleton,
   FooterSkeleton,
   FormSkeletonGroup,
@@ -128,13 +129,7 @@ function McpFormSkeleton({
           <div className="grid grid-cols-3 gap-4">
             <FieldSkeleton className="col-span-1" />
           </div>
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <Skeleton className="h-3.5 w-28" />
-              <Skeleton className="h-3.5 w-2/3" />
-            </div>
-            <Skeleton className="h-8 w-28" />
-          </div>
+          <CollapsibleSkeleton />
         </FormSkeletonGroup>
         <Skeleton className="h-9 w-40" />
       </FormSkeletonSet>

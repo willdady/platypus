@@ -16,7 +16,12 @@ import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { EmptyCard } from "@/components/empty-card";
 import { FormTextareaField } from "@/components/form-textarea-field";
 import { ListError } from "@/components/list-state";
-import { ItemRowsSkeleton, LoadingRegion } from "@/components/list-skeletons";
+import {
+  ButtonSkeleton,
+  IconButtonSkeleton,
+  LoadingRegion,
+  SkeletonLine,
+} from "@/components/list-skeletons";
 import { PageHeader } from "@/components/page-header";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -244,13 +249,18 @@ export function MemoryPage({
         )}
 
         <div className="flex items-center justify-between gap-4">
-          {data && (
+          {data ? (
             <p className="text-sm text-muted-foreground">
               {facts.length} of {USER_FACT_MAX_PER_WORKSPACE}
             </p>
+          ) : (
+            isLoading && <SkeletonLine className="w-16" />
           )}
           <div className="ml-auto flex items-center gap-2">
             {deleteAllButton}
+            {isLoading && !data && canManage && (
+              <ButtonSkeleton className="w-28" />
+            )}
             {hasRows && addButton}
           </div>
         </div>
@@ -266,7 +276,23 @@ export function MemoryPage({
 
         {isLoading && !data ? (
           <LoadingRegion label="Loading facts">
-            <ItemRowsSkeleton rows={3} secondLine />
+            <ul className="flex flex-col gap-2">
+              {[0, 1, 2].map((i) => (
+                <li key={i}>
+                  <Item variant="outline">
+                    <ItemContent>
+                      <SkeletonLine className="w-64 max-w-full" />
+                      <SkeletonLine lineClassName="h-4" className="h-3 w-48" />
+                    </ItemContent>
+                    {canManage && (
+                      <ItemActions>
+                        <IconButtonSkeleton />
+                      </ItemActions>
+                    )}
+                  </Item>
+                </li>
+              ))}
+            </ul>
           </LoadingRegion>
         ) : error && !data ? (
           <ListError

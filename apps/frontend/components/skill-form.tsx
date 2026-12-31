@@ -19,6 +19,7 @@ import {
   SwitchRowSkeleton,
   TextareaSkeleton,
 } from "@/components/form-skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useState } from "react";
 import Link from "next/link";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
@@ -84,10 +85,16 @@ function SkillFormSkeleton({
           <FieldSkeleton counter />
           <TextareaSkeleton counter />
           <TextareaSkeleton heightClassName="h-[200px]" counter />
-          <FieldSkeleton description={1} counter />
-          <SwitchRowSkeleton />
+          <FieldSkeleton description={[2, 1]} counter />
+          <SwitchRowSkeleton description={[2, 1]} />
         </FormSkeletonGroup>
-        {agents && <SwitchCardSkeleton rows={2} description />}
+        {agents && (
+          <SwitchCardSkeleton
+            rows={2}
+            description
+            leading={<Skeleton className="size-6 shrink-0 rounded-full" />}
+          />
+        )}
         {editing && <SkillBundleSkeleton />}
       </FormSkeletonSet>
       <FooterSkeleton buttons={editing ? 2 : 1} />

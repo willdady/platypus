@@ -80,9 +80,6 @@ function AgentsSkeleton() {
   return (
     <LoadingRegion label="Loading agents">
       <SidebarGroup>
-        <SidebarGroupLabel>
-          <Skeleton className="h-3 w-16" />
-        </SidebarGroupLabel>
         <SidebarGroupContent>
           <SidebarMenu>
             {Array.from({ length: 5 }, (_, i) => (
@@ -314,6 +311,11 @@ export function AppSidebar() {
               className="w-full"
               inputClassName="h-8"
             />
+          </SidebarHeader>
+        )}
+        {!hasNoProviders && !showError && !agentsData && (
+          <SidebarHeader>
+            <Skeleton className="h-8 w-full" />
           </SidebarHeader>
         )}
         <SidebarSeparator className="mx-0" />

@@ -14,7 +14,7 @@ import { DetailFormState } from "@/components/detail-form-state";
 import {
   FieldSkeleton,
   FooterSkeleton,
-  TextareaSkeleton,
+  LabelSkeleton,
 } from "@/components/form-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBackendUrl } from "@/components/auth-provider";
@@ -136,10 +136,10 @@ export function KanbanBoardForm({
       skeleton={
         <div className="flex flex-col gap-4">
           <FieldSkeleton />
-          <TextareaSkeleton />
+          <FieldSkeleton boxClassName="h-16" />
           <div className="flex flex-col gap-2">
-            <Skeleton className="h-3.5 w-16" />
-            <Skeleton className="h-8 w-28" />
+            <LabelSkeleton className="w-14" />
+            <Skeleton className="mt-1 h-8 w-28" />
           </div>
           <FooterSkeleton buttons={isEditing && onDelete ? 2 : 1} />
         </div>

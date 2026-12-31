@@ -6,6 +6,7 @@ import {
   FormSkeletonGroup,
   FormSkeletonSet,
   ReferenceCardSkeleton,
+  SwitchRowSkeleton,
   TextareaSkeleton,
 } from "@/components/form-skeleton";
 
@@ -22,19 +23,21 @@ export function AgentFormSkeleton({
         <AvatarSkeleton />
         <FormSkeletonGroup>
           <FieldSkeleton />
-          <TextareaSkeleton counter />
+          <TextareaSkeleton expandable={false} counter description={[4, 2]} />
           <TextareaSkeleton
             heightClassName={editing ? "h-52" : "h-16"}
-            description={2}
+            description={[3, 2]}
           />
           <FieldSkeleton />
         </FormSkeletonGroup>
-        <ReferenceCardSkeleton />
+        <ReferenceCardSkeleton>
+          <SwitchRowSkeleton description={[2, 1]} />
+        </ReferenceCardSkeleton>
         <ReferenceCardSkeleton />
         <ReferenceCardSkeleton description />
         <CollapsibleSkeleton />
       </FormSkeletonSet>
-      <FooterSkeleton buttons={editing ? 2 : 1} />
+      <FooterSkeleton />
     </div>
   );
 }

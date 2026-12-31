@@ -33,14 +33,19 @@ const SECTION_KEYS = {
 function SectionHeaderSkeleton({
   titleWidth,
   descriptionWidth,
+  wraps = false,
 }: {
   titleWidth: string;
   descriptionWidth: string;
+  wraps?: boolean;
 }) {
   return (
-    <div className="flex flex-col">
+    <div className="flex min-w-0 flex-1 flex-col">
       <SkeletonLine lineClassName="h-7" className={cn("h-6", titleWidth)} />
       <SkeletonLine className={cn("h-4 max-w-full", descriptionWidth)} />
+      {wraps && (
+        <SkeletonLine lineClassName="h-5 sm:hidden" className="h-4 w-28" />
+      )}
     </div>
   );
 }
@@ -63,8 +68,9 @@ function CollapsibleSectionSkeleton({
         <SectionHeaderSkeleton
           titleWidth={titleWidth}
           descriptionWidth={descriptionWidth}
+          wraps
         />
-        <Skeleton className="mt-1 size-5 shrink-0" />
+        <Skeleton className="mt-0.5 size-5 shrink-0" />
       </div>
       {open && <div className="flex flex-col gap-4 pt-4">{children}</div>}
     </div>
@@ -79,19 +85,15 @@ function WorkspaceSkeleton() {
     >
       <div className="flex flex-col">
         <SkeletonLine lineClassName="h-5 mb-1" className="w-24" />
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Skeleton className="size-8 rounded" />
-            <Skeleton className="h-9 w-48" />
-          </div>
-          <div className="flex size-9 shrink-0 items-center justify-center">
-            <Skeleton className="size-5" />
-          </div>
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-8 rounded" />
+          <Skeleton className="h-9 w-48" />
         </div>
       </div>
 
       <div className="flex flex-col gap-4">
         <SectionHeaderSkeleton titleWidth="w-28" descriptionWidth="w-80" />
+        <Skeleton className="h-9 w-full sm:w-64" />
         <div>
           <AgentCardsSkeleton cards={2} />
           <ButtonRowSkeleton className="mt-4" widths={["w-32"]} />
@@ -105,6 +107,7 @@ function WorkspaceSkeleton() {
         titleWidth="w-24"
         descriptionWidth="w-96"
       >
+        <Skeleton className="h-9 w-full sm:w-64" />
         <SkillCardsSkeleton cards={2} agentLine />
         <ButtonRowSkeleton widths={["w-32"]} />
       </CollapsibleSectionSkeleton>
@@ -116,6 +119,7 @@ function WorkspaceSkeleton() {
         titleWidth="w-28"
         descriptionWidth="w-80"
       >
+        <Skeleton className="h-9 w-44" />
         <TriggerCardsSkeleton cards={2} />
         <ButtonRowSkeleton className="flex-wrap" widths={["w-36", "w-32"]} />
       </CollapsibleSectionSkeleton>

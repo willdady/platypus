@@ -58,7 +58,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LoadingRegion } from "@/components/list-skeletons";
+import { IconButtonSkeleton, LoadingRegion } from "@/components/list-skeletons";
 import { workspaceRoutes } from "@/lib/routes";
 import { replaceSearchParam } from "@/lib/search-params";
 
@@ -427,8 +427,8 @@ export function KanbanBoard({
                 className="flex flex-col w-80 min-w-80 shrink-0 bg-muted/50 rounded-lg"
               >
                 <div className="flex items-center justify-between px-3 py-1.5">
-                  <Skeleton className="h-6 w-32" />
-                  <Skeleton className="size-6 rounded" />
+                  <Skeleton className="h-5 w-32" />
+                  <IconButtonSkeleton />
                 </div>
                 <div className="flex-1 overflow-y-hidden p-2 flex flex-col gap-2 min-h-[100px]">
                   {Array.from({
