@@ -45,33 +45,6 @@ Where an item is a good contribution opportunity, it says so.
 
 ## Now
 
-### Agent-first Platypus — 5.0
-
-Making Agents, not Sessions, the thing people talk to. The sidebar becomes a list of
-Agents, and opening one takes you straight to your conversation with it. The design is
-in [ADR-0059](docs/adr/0059-users-talk-to-agents-and-a-session-belongs-to-one-agent.md),
-and the work is tracked under the
-[v5.0.0 milestone](https://github.com/willdady/platypus/milestone/2).
-
-- **Chats become Sessions.** Each belongs to one Agent for good. You can have several with
-  an Agent, and go back to any of them from that Agent's screen.
-- **Models are reached only through Agents.** Talking directly to a Provider's model goes
-  away, and creating a first Agent gets much quicker.
-- **Delegated work is visible.** A task handed to another Agent gets its own Session, which
-  you can open, watch and stop.
-- **Delegated work runs in the background.** In your own Sessions, a Sub-Agent task
-  starts and the Agent carries on; its result arrives later as a message from Platypus.
-  Trigger runs and A2A Sessions still wait for their tasks.
-- **Memory follows the Agent.** Each Agent recalls its own past Sessions, and all Agents in
-  a Workspace share what they know about you, which you can see and edit. See
-  [ADR-0060](docs/adr/0060-an-agent-remembers-by-session-recap-and-shares-user-facts.md).
-
-> **This is a breaking release.** Upgrading will delete Chats that have no Agent.
-> Platypus warns about it from 4.13.0.
-
-> **Coordinate first.** If you're planning a PR that touches Sessions, the sidebar, Memory or
-> Sub-Agents, open a discussion before you start.
-
 ### Additional Sandbox backends
 
 The Sandbox interface is pluggable. Three backends ship today: **Docker**
@@ -128,10 +101,10 @@ still wanted here.
 ### Agents over A2A — 3.16.0
 
 An Owner can expose an Agent as an **A2A server**, so other agents and chat platforms
-can hold a conversation with it. Every conversation is an ordinary Session the Owner can
-read and continue in the UI. Runs are long, so callers follow them by polling, by
-streaming or by push notification, not by holding a request open. See the
-[A2A endpoints guide](https://docs.platypus.chat/building-with-platypus/a2a-endpoints).
+can hold a conversation with it. Every conversation is a Session the Owner can read, stop
+and delete in the UI; only the client can continue it. Runs are long, so callers follow
+them by polling, by streaming or by push notification, not by holding a request open. See
+the [A2A endpoints guide](https://docs.platypus.chat/building-with-platypus/a2a-endpoints).
 
 - **Chat platforms are reached through other projects' gateways**, such as Hermes Agent
   and OpenClaw, which call the Agent over A2A. Platypus does not maintain an adapter for
@@ -148,6 +121,28 @@ streaming or by push notification, not by holding a request open. See the
 ### Daytona Sandbox backend — 3.29.0
 
 The first hosted sandbox-as-a-service backend.
+
+### Agent-first Platypus — 5.0.0
+
+Agents, not Chats, are the thing people talk to. The sidebar lists Agents, and opening
+one takes you straight to your conversation with it. The design is in
+[ADR-0059](docs/adr/0059-users-talk-to-agents-and-a-session-belongs-to-one-agent.md).
+
+- **Chats become Sessions.** Each belongs to one Agent for good. You can have several with
+  an Agent, and go back to any of them from that Agent's screen.
+- **Models are reached only through Agents.** You can no longer talk directly to a
+  Provider's model.
+- **Delegated work is visible.** A task handed to another Agent gets its own Session, which
+  you can open, watch and stop.
+- **Delegated work runs in the background.** In your own Sessions, a Sub-Agent task
+  starts and the Agent carries on; its result arrives later as a message from Platypus.
+  Trigger runs and A2A Sessions still wait for their tasks.
+- **Memory follows the Agent.** Each Agent recalls its own past Sessions, and all Agents in
+  a Workspace share what they know about you, which you can see and edit. See
+  [ADR-0060](docs/adr/0060-an-agent-remembers-by-session-recap-and-shares-user-facts.md).
+
+> **This was a breaking release.** Read the
+> [upgrade guide](https://docs.platypus.chat/self-hosting/upgrading) before upgrading from 4.x.
 
 ## Later / Exploring
 

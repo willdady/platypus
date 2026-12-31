@@ -298,8 +298,9 @@ const turnCount = async (sessionId: string) =>
     )
   ).rowCount;
 
+// why: heldRuns drops a cancelled run before its end is saved; whenIdle waits until it is
 const isQuiet = async (sessionId: string) =>
-  backend.runRegistry.heldRuns().length === 0 &&
+  (await backend.runRegistry.whenIdle(0)) &&
   (await inbox(sessionId)).every(({ state }) => state !== "waiting");
 
 // why: asked twice, because a late start that a Stop overtook still holds its run until its claim refuses it

@@ -166,8 +166,8 @@ teardown happens while the reader is still waiting on the reply.
 
 A Web-search backend serves an Agent's **Web search** for Providers without
 working native search (self-hosted OpenAI-compatible servers: vLLM, LiteLLM,
-SGLang…). An Operator selects one **per Provider**; its tools are injected only
-while the toggle is on, and gone when it is off.
+SGLang…). An Org Admin selects one **per Provider**; its tools are injected only
+when the Agent's **Web search** switch is on.
 
 Your backend supplies **executors** — plain functions — not tools. Core builds the
 `web_search` / `read_url` tools around them and owns the input schemas, the
