@@ -1,5 +1,11 @@
 "use client";
 
+import { useMenuTriggerTooltip } from "@/hooks/use-menu-trigger-tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Fragment, useState } from "react";
 import { useBackendUrl } from "@/components/auth-provider";
 import { Bell, Mail, ChevronDown, ChevronUp, X } from "lucide-react";
@@ -47,6 +53,7 @@ export function NotificationsDropdown({
 }: NotificationsDropdownProps) {
   const backendUrl = useBackendUrl();
   const [isOpen, setIsOpen] = useState(false);
+  const menuTooltip = useMenuTriggerTooltip();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const scope = orgId && workspaceId ? { orgId, workspaceId } : null;
 
@@ -158,24 +165,35 @@ export function NotificationsDropdown({
         if (open) void mutateUnreadCount();
       }}
     >
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="relative"
-          aria-label={
-            totalCount > 0 ? `Notifications (${totalCount})` : "Notifications"
-          }
-        >
-          <Bell />
-          {totalCount > 0 && (
-            <span className="absolute -top-0 -right-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-2xs font-medium text-destructive-foreground dark:text-background">
-              {totalCount}
-            </span>
-          )}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <Tooltip delayDuration={1000}>
+        <DropdownMenuTrigger asChild>
+          <TooltipTrigger asChild {...menuTooltip.trigger}>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="relative"
+              aria-label={
+                totalCount > 0
+                  ? `Notifications (${totalCount})`
+                  : "Notifications"
+              }
+            >
+              <Bell />
+              {totalCount > 0 && (
+                <span className="absolute -top-0 -right-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-2xs font-medium text-destructive-foreground dark:text-background">
+                  {totalCount}
+                </span>
+              )}
+            </Button>
+          </TooltipTrigger>
+        </DropdownMenuTrigger>
+        <TooltipContent>Notifications</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        align="end"
+        className="w-80"
+        {...menuTooltip.content}
+      >
         <DropdownMenuLabel>Notifications</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {!hasContent ? (

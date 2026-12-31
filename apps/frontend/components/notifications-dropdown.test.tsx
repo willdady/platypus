@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import {
   act,
@@ -86,6 +87,16 @@ const unread = {
 };
 
 describe("NotificationsDropdown trigger", () => {
+  it("names the bell in a tooltip on keyboard focus", async () => {
+    render(<NotificationsDropdown orgId="org1" workspaceId="ws1" />);
+
+    await userEvent.tab();
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Notifications",
+    );
+  });
+
   it("uses the header's icon-xs size on the bell", () => {
     render(<NotificationsDropdown orgId="org1" workspaceId="ws1" />);
 

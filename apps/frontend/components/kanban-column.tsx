@@ -74,7 +74,7 @@ function ColumnContent({
     <>
       <div
         className={cn(
-          "flex items-center justify-between p-3",
+          "flex items-center justify-between px-3 py-1.5",
           draggable && "cursor-grab",
         )}
         {...(dragHandleProps ?? {})}
