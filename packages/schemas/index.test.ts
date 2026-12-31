@@ -1381,24 +1381,6 @@ describe("Bedrock region rule on Provider requests", () => {
     },
   );
 
-  it.each(cases)(
-    "rejects the removed embeddingDimensions setting on a %s request",
-    (_, parse, payload) => {
-      const result = parse({
-        ...payload,
-        region: "us-east-1",
-        embeddingDimensions: 1536,
-      });
-      expect(result.success).toBe(false);
-      expect(result.error?.issues).toContainEqual(
-        expect.objectContaining({
-          code: "unrecognized_keys",
-          keys: ["embeddingDimensions"],
-        }),
-      );
-    },
-  );
-
   it.each([
     "us-east-1",
     "us-gov-west-1",

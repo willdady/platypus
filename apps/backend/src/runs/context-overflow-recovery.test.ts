@@ -74,6 +74,8 @@ const scriptedModel = (...script: Reply[]) => {
             url: "https://provider.example/v1/messages",
             requestBodyValues: {},
             statusCode: 429,
+            // why: retry-after-ms makes the SDK retry re-send at once, not after its 2s backoff sleep
+            responseHeaders: { "retry-after-ms": "0" },
           }),
         );
       }

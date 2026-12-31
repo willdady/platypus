@@ -49,6 +49,8 @@ const apiError = (statusCode: number, message = "provider failed") =>
     url: "https://provider.example/v1/chat",
     requestBodyValues: {},
     statusCode,
+    // why: retry-after-ms makes the SDK retry re-send at once, not after its 2s backoff sleep
+    responseHeaders: { "retry-after-ms": "0" },
     isRetryable: statusCode === 429 || statusCode >= 500,
   });
 

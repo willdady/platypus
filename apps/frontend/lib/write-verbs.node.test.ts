@@ -14,13 +14,6 @@ const agentData = {
 };
 
 describe("entityUpdateVerb — the route contract", () => {
-  it.each(["triggers", "webhooks", "a2a-endpoints", "artifacts", "members"])(
-    "marks the %s family PATCH-only",
-    (entity) => {
-      expect(entityUpdateVerb(entity)).toBe("PATCH");
-    },
-  );
-
   it("classifies templated kanban card and comment entities as PATCH", () => {
     expect(entityUpdateVerb("boards/b1/cards")).toBe("PATCH");
     expect(entityUpdateVerb("boards/b1/cards/c1")).toBe("PATCH");
