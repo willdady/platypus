@@ -135,7 +135,7 @@ function AgentRowMenu({
             </SidebarMenuAction>
           </TooltipTrigger>
         </DropdownMenuTrigger>
-        <TooltipContent>{`Actions for ${agent.name}`}</TooltipContent>
+        <TooltipContent>Actions</TooltipContent>
       </Tooltip>
       <DropdownMenuContent
         className="max-w-3xs"

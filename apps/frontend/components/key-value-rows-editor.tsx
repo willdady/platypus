@@ -69,12 +69,14 @@ export type RowAriaLabels = {
   key: (n: number) => string;
   value: (n: number) => string;
   remove: (n: number) => string;
+  removeTooltip: string;
 };
 
 export const HEADER_ROW_LABELS: RowAriaLabels = {
   key: (n) => `Header ${n} name`,
   value: (n) => `Header ${n} value`,
   remove: () => "Remove header",
+  removeTooltip: "Remove header",
 };
 
 export function KeyValueRowsEditor({
@@ -106,6 +108,7 @@ export function KeyValueRowsEditor({
     key: (n: number) => `${keyPlaceholder} ${n}`,
     value: (n: number) => `${valuePlaceholder} ${n}`,
     remove: (n: number) => `Remove row ${n}`,
+    removeTooltip: "Remove row",
   };
   const update = (row: KeyValueRow, field: "key" | "value", text: string) =>
     onChange(
@@ -143,6 +146,7 @@ export function KeyValueRowsEditor({
               {!readOnly && (
                 <IconAction
                   label={ariaLabels.remove(idx + 1)}
+                  tooltip={ariaLabels.removeTooltip}
                   className="shrink-0"
                   disabled={disabled}
                   onClick={() =>

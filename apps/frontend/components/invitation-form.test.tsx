@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -146,6 +147,14 @@ describe("InvitationForm Blueprints", () => {
 
     fireEvent.click(screen.getByRole("switch", { name: "Alpha" }));
     fireEvent.click(screen.getByRole("switch", { name: "Beta" }));
+    for (const [name, tooltip] of [
+      ["Move Alpha later", /^Move later$/],
+      ["Remove Alpha", /^Remove$/],
+      ["Move Beta earlier", /^Move earlier$/],
+    ] as const) {
+      act(() => screen.getByRole("button", { name }).focus());
+      expect(screen.getByRole("tooltip")).toHaveTextContent(tooltip);
+    }
     fireEvent.click(
       screen.getAllByRole("button", { name: /^Move .* earlier$/ })[1],
     );

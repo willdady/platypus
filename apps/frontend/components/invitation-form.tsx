@@ -218,6 +218,7 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
                             </span>
                             <IconAction
                               label={`Move ${blueprintName} earlier`}
+                              tooltip="Move earlier"
                               size="icon-xs"
                               disabled={isSubmitting || index === 0}
                               onClick={() => moveBlueprint(index, -1)}
@@ -226,6 +227,7 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
                             </IconAction>
                             <IconAction
                               label={`Move ${blueprintName} later`}
+                              tooltip="Move later"
                               size="icon-xs"
                               disabled={
                                 isSubmitting ||
@@ -237,6 +239,7 @@ export function InvitationForm({ orgId, onSuccess }: InvitationFormProps) {
                             </IconAction>
                             <IconAction
                               label={`Remove ${blueprintName}`}
+                              tooltip="Remove"
                               size="icon-xs"
                               disabled={isSubmitting}
                               onClick={() => toggleBlueprint(id, false)}

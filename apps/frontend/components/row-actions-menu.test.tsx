@@ -16,7 +16,7 @@ describe("RowActionsMenu", () => {
 
     act(() => trigger.focus());
 
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Actions for Bot");
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Actions$/);
   });
 
   it("orders Edit, actions, Clone, Enable/Disable, separator, Delete", async () => {

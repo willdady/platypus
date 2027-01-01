@@ -166,6 +166,7 @@ export function A2aTokens({
                   <div className="flex shrink-0 gap-2">
                     <IconAction
                       label={`Regenerate token ${token.name}`}
+                      tooltip="Regenerate token"
                       variant="outline"
                       onClick={() => regenerateToken.request(token)}
                     >
@@ -173,6 +174,7 @@ export function A2aTokens({
                     </IconAction>
                     <IconAction
                       label={`Delete token ${token.name}`}
+                      tooltip="Delete token"
                       variant="outline"
                       onClick={() => tokenDelete.request(token)}
                     >

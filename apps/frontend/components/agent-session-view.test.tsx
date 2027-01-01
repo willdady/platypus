@@ -3023,6 +3023,10 @@ describe("Session files panel", () => {
     });
     expect(control).toHaveTextContent("9");
     expect(control).toHaveAccessibleName("Files in this session, 9 items");
+    act(() => control.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      /^Files in this session$/,
+    );
   });
 
   it("holds the last count while the same Session reloads its files", () => {
