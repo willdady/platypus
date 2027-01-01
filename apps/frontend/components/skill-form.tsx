@@ -1,25 +1,22 @@
 "use client";
 
-import { FieldGroup, FieldSet, FieldDescription } from "@/components/ui/field";
+import { FieldGroup, FieldSet } from "@/components/ui/field";
 import { FormTextField } from "@/components/form-text-field";
 import { ExpandableTextarea } from "@/components/expandable-textarea";
 import { FormSwitchField } from "@/components/form-switch-field";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog";
 import { DetailFormState } from "@/components/detail-form-state";
-import { ListError } from "@/components/list-state";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import {
   FieldSkeleton,
   FooterSkeleton,
   FormSkeletonGroup,
   FormSkeletonSet,
+  ReferenceCardSkeleton,
   SkillBundleSkeleton,
-  SwitchCardSkeleton,
   SwitchRowSkeleton,
   TextareaSkeleton,
 } from "@/components/form-skeleton";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useState } from "react";
 import Link from "next/link";
 import { useEntityDelete, useEntityForm } from "@/hooks/use-entity-form";
@@ -39,10 +36,15 @@ import { toastGuidanceOrError } from "@/lib/apply-write-outcome";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { SkillBundleCard } from "@/components/skill-bundle";
 import type { Serialized } from "@/lib/api-write";
-import { toggleInList } from "@/lib/toggle-in-list";
 import { ReadOnlyAlert } from "@/components/read-only-alert";
+import { ReadErrorAlert } from "@/components/read-error-alert";
+import {
+  ReferenceSection,
+  type ReferenceOption,
+} from "@/components/reference-picker";
 import { useAuth } from "@/components/auth-provider";
 import { canManageOrgSharedResource } from "@/lib/authorization";
+import { sortByName } from "@/lib/utils";
 
 const RETRACTABLE_FIELDS = [
   "name",
@@ -88,13 +90,7 @@ function SkillFormSkeleton({
           <FieldSkeleton description={[2, 1]} counter />
           <SwitchRowSkeleton description={[2, 1]} />
         </FormSkeletonGroup>
-        {agents && (
-          <SwitchCardSkeleton
-            rows={2}
-            description
-            leading={<Skeleton className="size-6 shrink-0 rounded-full" />}
-          />
-        )}
+        {agents && <ReferenceCardSkeleton description />}
         {editing && <SkillBundleSkeleton />}
       </FormSkeletonSet>
       <FooterSkeleton buttons={editing ? 2 : 1} />
@@ -180,8 +176,18 @@ function SkillForm({
     guidanceOnForbidden: true,
   });
 
-  const assignableAgents = agents.filter(
-    (agent) => agent.scope !== "organization",
+  const assignableAgents = sortByName(
+    agents.filter((agent) => agent.scope !== "organization"),
+  );
+  const agentOptions: ReferenceOption[] = assignableAgents.map((agent) => ({
+    id: agent.id,
+    name: agent.name,
+    description: agent.description || "No description",
+    leading: <AgentAvatar agent={agent} className="size-6" decorative />,
+  }));
+  const offeredAgentIds = new Set(assignableAgents.map((agent) => agent.id));
+  const shownAgentIds = selectedAgentIds.filter((id) =>
+    offeredAgentIds.has(id),
   );
 
   const readOnly = !!workspaceId && record?.scope === "organization";
@@ -191,6 +197,26 @@ function SkillForm({
   const agentsDirty =
     savedAgentIds.length !== selectedAgentIds.length ||
     savedAgentIds.some((id) => !selectedAgentIds.includes(id));
+
+  const agentsReadNote = `The agents for this Workspace are unavailable. ${
+    skillId
+      ? "You can still edit and save this Skill; its existing Agent choices are left unchanged."
+      : "You can still create this Skill, then choose Agents once they load."
+  }`;
+
+  const addAgents = (ids: string[]) => {
+    setSelectedAgentIds((prev) => {
+      const next = [...prev];
+      for (const id of ids) {
+        if (!next.includes(id)) next.push(id);
+      }
+      return next;
+    });
+  };
+
+  const removeAgent = (id: string) => {
+    setSelectedAgentIds((prev) => prev.filter((item) => item !== id));
+  };
 
   const form = (
     <form
@@ -291,52 +317,39 @@ function SkillForm({
         </FieldGroup>
       </FieldSet>
 
-      {agentsFailed ? (
+      {workspaceId && (
         <div className="mb-6">
-          <ListError
-            error={agentsError}
-            subject="agents"
-            onRetry={() => void mutateAgents()}
+          <ReferenceSection
+            title="Agents"
+            description="Agents this Skill is enabled for."
+            emptyText="No agents chosen."
+            addLabel="agents"
+            dialogTitle="Add agents"
+            dialogDescription="Choose one or more Agents to enable this Skill for."
+            searchLabel="Search agents"
+            searchPlaceholder="Search agents..."
+            dialogEmptyText="No Workspace Agents to add."
+            allChosenText="Every Workspace Agent is already chosen."
+            noMatchesText="No agents match your search."
+            unavailableNoun="Agent"
+            place="Workspace"
+            options={agentOptions}
+            selectedIds={shownAgentIds}
+            disabled={isSubmitting || readOnly}
+            onAdd={addAgents}
+            onRemove={removeAgent}
+            error={
+              agentsFailed ? (
+                <ReadErrorAlert
+                  error={agentsError}
+                  subject="agents"
+                  note={agentsReadNote}
+                  onRetry={() => void mutateAgents()}
+                />
+              ) : undefined
+            }
           />
         </div>
-      ) : (
-        assignableAgents.length > 0 && (
-          <Card className="mb-6">
-            <CardHeader>
-              <CardTitle>Agents</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <FieldDescription className="mb-4">
-                Agents this Skill is enabled for.
-              </FieldDescription>
-              <FieldGroup className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {assignableAgents.map((agent) => (
-                  <FormSwitchField
-                    key={agent.id}
-                    name={`agent-${agent.id}`}
-                    label={agent.name}
-                    description={agent.description || "No description"}
-                    descriptionClassName="line-clamp-6"
-                    leading={
-                      <AgentAvatar
-                        agent={agent}
-                        className="size-6"
-                        decorative
-                      />
-                    }
-                    checked={selectedAgentIds.includes(agent.id)}
-                    onCheckedChange={(checked) =>
-                      setSelectedAgentIds((prev) =>
-                        toggleInList(prev, agent.id, checked),
-                      )
-                    }
-                    disabled={isSubmitting || readOnly}
-                  />
-                ))}
-              </FieldGroup>
-            </CardContent>
-          </Card>
-        )
       )}
 
       {record && (

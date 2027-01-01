@@ -323,21 +323,22 @@ Workspace's Sandbox.**
 A Skill does nothing until an Agent can use it. There are two equivalent ways to
 wire them up:
 
-- **From the Skill form** — the **Agents** card lists the Agents in your
-  Workspace, once there is one. Shared Organization Agents aren't listed because
-  a Workspace Skill can only be assigned to a Workspace Agent. Flip a switch to
-  enable this Skill for that Agent. On a Shared Skill opened in a Workspace the
-  switches are disabled; attach it from the Agent form instead.
+- **From the Skill form** — the **Agents** card lists the Agents this Skill is
+  enabled for. Shared Organization Agents aren't listed because a Workspace
+  Skill can only be assigned to a Workspace Agent. Click **Add**, turn on one or
+  more Agents in the searchable dialog, then click **Add**. Each chosen Agent is
+  listed in the card with a remove button. On a Shared Skill opened in a
+  Workspace, Add and remove are disabled; attach it from the Agent form instead.
 - **From the [Agent form](/building-with-platypus/agents)** — in the **Skills**
   card, click **Add**, turn on one or more Skills in the searchable dialog, then
   click **Add**. Each chosen Skill is listed in the card with a remove button.
 
 You can't delete a Skill while any Agent still has it enabled. Turn it off for
-those Agents and click **Update** first. An archived Agent still counts and has
-no switch here: [restore
+those Agents and click **Update** first. An archived Agent still counts, but
+isn't listed in the **Agents** card: [restore
 it](/building-with-platypus/agents#archive-and-restore-an-agent) first, then
-turn the Skill off. **Delete** stays unavailable while the **Agents** switches
-have changes you haven't saved.
+remove it from the card and click **Update**. **Delete** stays unavailable while
+the **Agents** choices have unsaved changes.
 
 An Agent can improve your Skills: grant it **Sessions** and **Skill Management**,
 and it reads past Sessions and updates a Skill by name. It can change any Skill
