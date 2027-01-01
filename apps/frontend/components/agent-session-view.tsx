@@ -42,19 +42,14 @@ import type {
   ArtifactList,
 } from "@platypus/schemas";
 import {
-  BUILT_IN_AGENT_SESSION_COMMANDS,
-  isBuiltInAgentSessionCommandName,
   nextTurnOccupancy,
-  SANDBOX_TOOLSET_ID,
   type AgentSessionInboxDelivery,
-  type Sandbox,
 } from "@platypus/schemas";
-import { cn, optionalFetcher } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { orgRoutes, SESSIONS_TRAY_PARAM, workspaceRoutes } from "@/lib/routes";
 import { agentSessionColumnClass } from "@/lib/artifact-panel-split";
 import { awaitsToolApproval } from "@/lib/turn-recovery";
-import { scopedUrl } from "@/lib/api-write";
-import { useSandboxUploads } from "@/hooks/use-sandbox-uploads";
+import { useComposerSetup } from "@/hooks/use-composer-setup";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -170,11 +165,7 @@ import { agentSessionLabel } from "@/lib/agent-session-label";
 import { AgentSessionSkeleton } from "./agent-session-skeleton";
 import { ListError } from "./list-state";
 import { SessionNotFound } from "./session-not-found";
-import {
-  builtInCommandOf,
-  skillsForAgent,
-  type SlashCommand,
-} from "@/lib/slash-commands";
+import { builtInCommandOf } from "@/lib/slash-commands";
 
 const ESCAPE_OWNERS =
   '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
@@ -330,13 +321,6 @@ export function AgentSessionView({
   const agentsIfLoaded = agentsData?.results;
 
   const { results: toolSets } = useScopedList<ToolSet>("tools", scope);
-
-  const { data: sandbox } = useScopedSWR<Sandbox | null>("sandbox", scope, {
-    fetcher: optionalFetcher,
-  });
-  const sandboxUploads = useSandboxUploads(
-    scopedUrl(backendUrl || "", "sandbox/file", scope),
-  );
 
   const { results: skills } = useScopedList<Skill>("skills", scope);
 
@@ -568,10 +552,14 @@ export function AgentSessionView({
     />
   ) : null;
 
-  const agentSkills = useMemo(
-    () => skillsForAgent(skills, selectedAgent ? selectedAgent.skillIds : []),
-    [selectedAgent, skills],
-  );
+  const composerSetup = useComposerSetup({
+    scope,
+    agent: selectedAgent,
+    providers,
+    includeBuiltInCommands: messages.length > 0,
+  });
+  const { agentSkills, canUploadToSandbox, slashCommands, toTurnMessage } =
+    composerSetup;
 
   const resolvedModel = resolveModel({
     providers,
@@ -609,7 +597,7 @@ export function AgentSessionView({
       running: turnInFlight,
       onStopped: refreshAgentSession,
     });
-  const composerStatus = sandboxUploads.uploading
+  const composerStatus = composerSetup.uploading
     ? "submitted"
     : effectiveStatus;
 
@@ -633,7 +621,7 @@ export function AgentSessionView({
       isOwner: ownsWorkspace,
       agentAvailable: Boolean(agentId && selectedAgent),
       contextWindow,
-      maxExtractedTextChars: resolvedModel?.maxExtractedTextChars,
+      maxExtractedTextChars: composerSetup.maxExtractedTextChars,
     },
   );
 
@@ -1094,29 +1082,6 @@ export function AgentSessionView({
       ? agentSessionData.recap
       : null;
 
-  const canUploadToSandbox = Boolean(
-    sandbox?.transfer.upload &&
-    (selectedAgent?.toolSetIds.includes(SANDBOX_TOOLSET_ID) ?? false),
-  );
-
-  const slashCommands: SlashCommand[] = [
-    ...(messages.length > 0 ? BUILT_IN_AGENT_SESSION_COMMANDS : []),
-    ...agentSkills.filter(
-      (skill) => !isBuiltInAgentSessionCommandName(skill.name),
-    ),
-  ];
-
-  const messageSandboxFiles = (message: PromptInputMessage) => ({
-    files: message.files ?? [],
-    sandboxFiles: message.sandboxFiles ?? [],
-    existingUploads: message.sandboxUploads ?? [],
-  });
-
-  const sendableUploads = async (message: PromptInputMessage) => {
-    const { sandboxFiles, existingUploads } = messageSandboxFiles(message);
-    return [...existingUploads, ...(await sandboxUploads.upload(sandboxFiles))];
-  };
-
   const handleSubmit = async (message: PromptInputMessage) => {
     if (compacting) {
       throw silentSubmitError();
@@ -1124,23 +1089,16 @@ export function AgentSessionView({
     if (turnInFlight) {
       throw new Error("A reply is still running");
     }
-    const { files, sandboxFiles, existingUploads } =
-      messageSandboxFiles(message);
-    const builtIn = files.length ? null : builtInCommandOf(message.text);
+    const builtIn = message.files.length
+      ? null
+      : builtInCommandOf(message.text);
     if (builtIn?.name === "compact") {
       await compactAgentSession(builtIn.argument);
       return;
     }
-    if (
-      !message.text &&
-      !files.length &&
-      !sandboxFiles.length &&
-      !existingUploads.length
-    ) {
-      return;
-    }
-    const uploads = await sendableUploads(message);
-    if (!turn.send({ ...message, sandboxUploads: uploads })) {
+    const turnMessage = await toTurnMessage(message);
+    if (!turnMessage) return;
+    if (!turn.send(turnMessage)) {
       if (runHeldElsewhere) {
         throw new Error("A reply is still running");
       }
@@ -1154,14 +1112,11 @@ export function AgentSessionView({
     message: PromptInputMessage,
     delivery: AgentSessionInboxDelivery,
   ) => {
-    const { files, sandboxFiles, existingUploads } =
-      messageSandboxFiles(message);
     const hasAttachments = Boolean(
-      files.length || sandboxFiles.length || existingUploads.length,
+      message.files.length ||
+      message.sandboxFiles?.length ||
+      message.sandboxUploads?.length,
     );
-    if (!message.text && !hasAttachments) {
-      return;
-    }
     const refusal = inboxCommandRefusal({
       delivery,
       text: message.text,
@@ -1171,10 +1126,14 @@ export function AgentSessionView({
     if (refusal) {
       throw new Error(refusal);
     }
-    const uploads = await sendableUploads(message);
+    const turnMessage = await toTurnMessage(message);
+    if (!turnMessage) return;
     const outcome = await inbox.saveEntry({
       id: nanoid(),
-      parts: inboxPartsFromMessage(message, uploads),
+      parts: inboxPartsFromMessage(
+        turnMessage,
+        turnMessage.sandboxUploads ?? [],
+      ),
       delivery,
     });
     if (outcome.outcome !== "success") {
@@ -1341,10 +1300,10 @@ export function AgentSessionView({
                                 initialText={editing.text}
                                 initialAttachments={editing.attachments}
                                 passthroughFileTypes={
-                                  resolvedModel?.passthroughFileTypes ?? []
+                                  composerSetup.passthroughFileTypes
                                 }
                                 maxExtractedTextChars={
-                                  resolvedModel?.maxExtractedTextChars
+                                  composerSetup.maxExtractedTextChars
                                 }
                                 onSubmit={handleMessageEditSubmit}
                                 onCancel={handleMessageEditCancel}
@@ -1481,10 +1440,8 @@ export function AgentSessionView({
                   }
                   status={composerStatus}
                   disabled={compacting}
-                  passthroughFileTypes={
-                    resolvedModel?.passthroughFileTypes ?? []
-                  }
-                  maxExtractedTextChars={resolvedModel?.maxExtractedTextChars}
+                  passthroughFileTypes={composerSetup.passthroughFileTypes}
+                  maxExtractedTextChars={composerSetup.maxExtractedTextChars}
                   tools={
                     <>
                       {agentId && selectedAgent && (
@@ -1646,7 +1603,7 @@ export function AgentSessionView({
 
         <ConversationOpenAtEnd />
 
-        {sandboxUploads.dialog}
+        {composerSetup.dialog}
 
         <AgentSessionErrorDialog
           isOpen={showErrorDialog}
