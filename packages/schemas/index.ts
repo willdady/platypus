@@ -561,6 +561,14 @@ export const agentSessionCompactSchema = z.strictObject({
 
 export type TurnSubmitData = z.infer<typeof turnSubmitSchema>;
 
+/**
+ * What a rename may change on a Session; a title within the same bound as a
+ * first-line label, trimmed, never cut.
+ */
+export const agentSessionUpdateSchema = z.strictObject({
+  title: z.string().trim().min(1).max(AGENT_SESSION_LABEL_TEXT_MAX_LENGTH),
+});
+
 // A delegated task's result, delivered to its parent Session as a message from
 // Platypus rather than as a User message.
 

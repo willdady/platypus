@@ -33,6 +33,8 @@ vi.mock("@/lib/format-date", () => ({
   formatDateTime: () => "4 Mar 2026, 8:00 am",
 }));
 
+import { toastError, toastSuccess } from "@/test/test-utils";
+import { useScopedSWR } from "@/hooks/use-scoped-swr";
 import { SidePanelCoversSessionContext } from "@/hooks/use-side-panel-covers-session";
 import {
   AgentSessionsButton,
@@ -45,6 +47,7 @@ const BASE = "/org1/workspace/ws1";
 type Row = {
   id: string;
   status: string;
+  labelText?: string;
   lastActiveAt?: string;
   triggerName?: string;
   a2aClientName?: string | null;
@@ -57,6 +60,7 @@ type Row = {
 };
 let sessions: Row[] = [];
 let deleteResponse: () => Response;
+let renameResponse: ((title: string) => Response | undefined) | undefined;
 const requests: string[] = [];
 const intersect = vi.hoisted(() => ({ reveal: () => {} }));
 
@@ -98,6 +102,34 @@ function respond(input: RequestInfo | URL, init?: RequestInit) {
       sessions = sessions.filter((session) => session.id !== id);
     }
     return Promise.resolve(response);
+  }
+  const detailId = /\/sessions\/([^/]+)$/.exec(url.pathname)?.[1];
+  if ((init?.method ?? "GET") === "GET" && detailId) {
+    const session = sessions.find((entry) => entry.id === detailId);
+    return Promise.resolve(
+      session
+        ? Response.json({
+            createdAt: "2026-03-04T00:00:00.000Z",
+            updatedAt: "2026-03-04T00:00:00.000Z",
+            lastActiveAt: "2026-03-04T00:00:00.000Z",
+            ...session,
+            labelText: session.labelText ?? `Label ${session.id}`,
+          })
+        : Response.json({ error: "Session not found" }, { status: 404 }),
+    );
+  }
+  if (init?.method === "PATCH") {
+    const id = url.pathname.split("/").at(-1);
+    const raw = typeof init.body === "string" ? init.body : "{}";
+    const body = JSON.parse(raw) as { title?: string };
+    const refused = renameResponse?.(body.title ?? "");
+    if (refused) return Promise.resolve(refused);
+    sessions = sessions.map((session) =>
+      session.id === id
+        ? { ...session, labelText: body.title ?? session.labelText }
+        : session,
+    );
+    return Promise.resolve(Response.json({ message: "Session updated" }));
   }
   const parentAgentSessionId = url.searchParams.get("parentAgentSessionId");
   if (parentAgentSessionId) {
@@ -198,6 +230,7 @@ beforeEach(() => {
   push.mockClear();
   auth.ownsWorkspace = true;
   deleteResponse = () => Response.json({});
+  renameResponse = undefined;
   vi.stubGlobal("fetch", vi.fn(respond));
   vi.stubGlobal(
     "IntersectionObserver",
@@ -402,6 +435,167 @@ describe("AgentSessionsPanel", () => {
       "A reply is still being written in this Session",
     );
     expect(push).not.toHaveBeenCalled();
+  });
+
+  async function openRowMenuFor(name: RegExp) {
+    const trigger = await screen.findByRole("button", {
+      name: new RegExp(`^Actions for .*${name.source}`),
+    });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    return screen.getByRole("menu");
+  }
+
+  async function openRenameDialog(id: string) {
+    const menu = await openRowMenuFor(new RegExp(`Label ${id}$`));
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent?.trim()),
+    ).toEqual(["Rename", "Delete"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Rename" }));
+    return screen.getByRole("dialog");
+  }
+
+  it("renames a Session from its row menu, keeping the date and refreshing the list", async () => {
+    sessions = [row("c1"), row("c2")];
+    renderFresh(tray());
+    const dialog = await openRenameDialog("c2");
+
+    expect(
+      within(dialog).getByRole("heading", { name: "Rename Session" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Give it a name you'll recognise later."),
+    ).toBeInTheDocument();
+    const field = within(dialog).getByRole("textbox", { name: "Name" });
+    expect(field).toHaveValue("Label c2");
+    expect(field).toHaveAttribute("placeholder", "Session name");
+    expect((field as HTMLInputElement).maxLength).toBe(120);
+
+    fireEvent.change(field, { target: { value: "Budget review" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(requests).toContain(
+        "PATCH /organizations/org1/workspaces/ws1/sessions/c2",
+      ),
+    );
+    expect(toastSuccess).toHaveBeenCalledWith("Session renamed");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByRole("link", { name: /Budget review/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Label c2/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Label c1/ })).toBeInTheDocument();
+  });
+
+  it("refreshes the open Session after a rename", async () => {
+    function OpenSessionHeading() {
+      const { data } = useScopedSWR<{ labelText?: string }>(
+        "sessions/c2",
+        SCOPE,
+      );
+      return <h1>Open: {data?.labelText ?? "loading"}</h1>;
+    }
+    sessions = [row("c1"), row("c2")];
+    renderFresh(
+      <>
+        {tray()}
+        <OpenSessionHeading />
+      </>,
+    );
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(
+      "Open: Label c2",
+    );
+    await openRenameDialog("c2");
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), {
+      target: { value: "Budget review" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+        "Open: Budget review",
+      ),
+    );
+  });
+
+  it("keeps Rename enabled while the Session is replying, while Delete stays disabled", async () => {
+    sessions = [row("c1", { status: "running" })];
+    renderFresh(tray());
+    const menu = await openRowMenuFor(/Label c1$/);
+
+    expect(
+      within(menu).getByRole("menuitem", { name: "Rename" }),
+    ).toBeEnabled();
+    expect(
+      within(menu).getByRole("menuitem", { name: "Delete" }),
+    ).toHaveAttribute("data-disabled");
+  });
+
+  it("keeps the dialog open with the typed text when the rename fails", async () => {
+    renameResponse = () =>
+      Response.json(
+        { error: "This Session's Agent is archived" },
+        { status: 409 },
+      );
+    sessions = [row("c1")];
+    renderFresh(tray());
+    const dialog = await openRenameDialog("c1");
+    const field = within(dialog).getByRole("textbox", { name: "Name" });
+
+    fireEvent.change(field, { target: { value: "Still typed" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith(
+        "This Session's Agent is archived",
+      ),
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(field).toHaveValue("Still typed");
+  });
+
+  it("offers no Rename while the Session's Agent is archived or detached", async () => {
+    sessions = [row("c1")];
+    renderFresh(tray({ canRename: false }));
+    const menu = await openRowMenuFor(/Label c1$/);
+
+    expect(
+      within(menu).queryByRole("menuitem", { name: "Rename" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(menu).getByRole("menuitem", { name: "Delete" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no Rename on automated Sessions, delegated tasks or A2A Sessions", async () => {
+    sessions = [
+      delegatedRow("d1"),
+      row("a1", { a2aClientName: "Hermes" }),
+      triggerRow("t1"),
+    ];
+    renderFresh(tray({ openSessionIsAutomated: true }));
+    await screen.findByRole("link", { name: /Label d1/ });
+
+    for (const id of ["d1", "a1"]) {
+      const menu = await openRowMenuFor(new RegExp(`Label ${id}$`));
+      expect(
+        within(menu).queryByRole("menuitem", { name: "Rename" }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(menu).getByRole("menuitem", { name: "Delete" }),
+      ).toBeInTheDocument();
+      fireEvent.keyDown(menu, { key: "Escape" });
+    }
+    expect(
+      screen.queryByRole("button", { name: /Actions for Nightly digest/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("offers no delete to someone who does not own the Workspace", async () => {

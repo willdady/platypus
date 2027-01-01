@@ -14,6 +14,10 @@ A scoped environment inside an Organization that contains Sessions, Agents, MCPs
 A persisted conversation in a Workspace, composed of its messages, which may hold **Alternatives**. It belongs to one **Agent**, set when it is created and never changed. A **Trigger run**'s Transcript is one too, bound to its run, read-only, and listed under that Agent's **Automated** tab apart from the Owner's own Sessions. Not a sign-in session, which Better Auth stores in its own table.
 _Avoid_: Chat, conversation, thread.
 
+**Session title**:
+A name the Workspace Owner gave one of their own Sessions, stored on the Session and shown in place of the first line of its first message, after the date. A Session without a title keeps its first-line label, and Trigger runs, delegated tasks and A2A Sessions cannot be renamed.
+_Avoid_: chat title.
+
 **Turn**:
 A single round of running the model: given the prior messages and a Workspace + Agent selection, produce the assistant's next streamed response. A Turn starts from a User message, a Tool approval answer, a Regenerate, or an **Automatic Turn** started when a background **Sub-Agent** task's result is waiting on an idle own **Session**. An Automatic Turn has no User message above its reply, records `automatic` on that reply, runs as the Workspace Owner with Memory, Context and Tools and with Web search following the Agent's switch, and is not regenerable. At most `MAX_AUTOMATIC_TURNS` Automatic Turns run in a row (10 by default; `0` turns them off); results wait after a cancelled or stopped last run, and after a failed Automatic Turn until a newer result or a User message arrives. Distinct from one-shot Provider executions like memory extraction.
 _Avoid_: Chat turn, chat request.

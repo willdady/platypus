@@ -349,6 +349,7 @@ export const readSessionTranscript = async ({
       id: agentSessionTable.id,
       status: agentSessionTable.status,
       activeLeafId: agentSessionTable.activeLeafId,
+      title: agentSessionTable.title,
       agentId: agentSessionTable.agentId,
       triggerRunId: agentSessionTable.triggerRunId,
       parentAgentSessionId: agentSessionTable.parentAgentSessionId,
@@ -559,6 +560,7 @@ export const createAgentSessionTools = (
         .select({
           id: agentSessionTable.id,
           activeLeafId: agentSessionTable.activeLeafId,
+          title: agentSessionTable.title,
           createdAt: agentSessionTable.createdAt,
           lastTurnAt: agentSessionTable.lastTurnAt,
           agentName: agentTable.name,
@@ -589,6 +591,7 @@ export const createAgentSessionTools = (
         rows.map((row) => ({
           id: row.id,
           activeLeafId: row.activeLeafId,
+          title: row.title,
           createdAt: row.createdAt,
           lastTurnAt: row.lastTurnAt,
           triggerLabel:

@@ -66,6 +66,7 @@ type SessionSeed = {
   workspaceId?: string;
   agentId?: string;
   status?: string;
+  title?: string | null;
   createdAt?: string;
   lastTurnAt?: string | null;
   triggerRunId?: string | null;
@@ -77,9 +78,9 @@ type SessionSeed = {
 const seedSession = async (seed: SessionSeed) => {
   await pg.query(
     `INSERT INTO "agent_session"
-       ("id", "workspace_id", "agent_id", "status", "created_at", "updated_at",
+       ("id", "workspace_id", "agent_id", "status", "title", "created_at", "updated_at",
         "trigger_run_id", "a2a_endpoint_id", "a2a_client_name", "parent_agent_session_id", "last_turn_at")
-     VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10)`,
+     VALUES ($1, $2, $3, $4, $11, $5, $5, $6, $7, $8, $9, $10)`,
     [
       seed.id,
       seed.workspaceId ?? "ws-1",
@@ -91,6 +92,7 @@ const seedSession = async (seed: SessionSeed) => {
       seed.a2aClientName ?? null,
       seed.parentAgentSessionId ?? null,
       seed.lastTurnAt ?? null,
+      seed.title ?? null,
     ],
   );
 };
@@ -263,6 +265,21 @@ describe("listDelegatedTasks", () => {
       expect(task).not.toHaveProperty("workspaceId");
       expect(task).not.toHaveProperty("parentAgentSessionId");
     }
+  });
+
+  it("labels a task and its Transcript header by the delegated Session's title", async () => {
+    await pg.exec(`
+      UPDATE "agent_session" SET "title" = 'Invoice chase'
+      WHERE "id" = 'del-earlier';
+    `);
+
+    const { tasks } = await callOkTool(tool().listDelegatedTasks, {});
+    expect(tasks.find((task) => task.id === "del-earlier")?.task).toBe(
+      "Invoice chase",
+    );
+
+    const result = await readPage("del-earlier");
+    expect(result.session.label).toBe("2026-03-10 · Invoice chase");
   });
 
   it("pages with limit and offset, and defaults to twenty", async () => {

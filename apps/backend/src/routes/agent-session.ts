@@ -21,6 +21,7 @@ import {
   agentSessionListQuerySchema,
   agentSessionListSchema,
   agentSessionSchema,
+  agentSessionUpdateSchema,
   turnSubmitSchema,
   type AgentSessionDelegatedBy,
 } from "@platypus/schemas";
@@ -149,6 +150,7 @@ const agentSessionResponse = (
     memoryClaim: _memoryClaim,
     memoryClaimedAt: _memoryClaimedAt,
     activeLeafId: _activeLeafId,
+    title: _title,
     a2aTokenId: _a2aTokenId,
     a2aEndpointId,
     a2aClientName,
@@ -244,6 +246,7 @@ agentSession.get(
         id: agentSessionTable.id,
         status: agentSessionTable.status,
         activeLeafId: agentSessionTable.activeLeafId,
+        title: agentSessionTable.title,
         agentId: agentSessionTable.agentId,
         a2aClientName: agentSessionTable.a2aClientName,
         a2aEndpointId: agentSessionTable.a2aEndpointId,
@@ -307,6 +310,7 @@ agentSession.get(
           triggerStartedAt: _triggerStartedAt,
           parentAgentSessionId,
           lastTurnAt,
+          title: _title,
           ...record
         }) => {
           const by = parentAgentSessionId
@@ -396,6 +400,31 @@ agentSession.get(
       summaries,
       recap: recap ?? null,
     });
+  },
+);
+
+agentSession.patch(
+  "/:agentSessionId",
+  requireAuth,
+  requireOrgAccess(),
+  requireWorkspaceAccess,
+  requireWorkspaceOwner,
+  validate("json", agentSessionUpdateSchema),
+  async (c) => {
+    const agentSessionId = c.req.param("agentSessionId");
+    const { workspaceId } = workspaceScopeOf(c);
+    await requireWritableAgentSession(db, {
+      id: agentSessionId,
+      workspaceId,
+    });
+    const { title } = c.req.valid("json");
+
+    await db
+      .update(agentSessionTable)
+      .set({ title })
+      .where(ownedWhere("agentSession", { id: agentSessionId, workspaceId }));
+
+    return c.json({ message: "Session updated" });
   },
 );
 

@@ -95,6 +95,7 @@ type SessionSeed = {
   id: string;
   workspaceId?: string;
   agentId?: string;
+  title?: string | null;
   lastTurnAt?: string | null;
   createdAt?: string;
   triggerRunId?: string | null;
@@ -115,10 +116,10 @@ type RecapSeed = {
 const seedSession = async (seed: SessionSeed) => {
   await pg.query(
     `INSERT INTO "agent_session"
-       ("id", "workspace_id", "agent_id", "last_turn_at", "created_at",
+       ("id", "workspace_id", "agent_id", "title", "last_turn_at", "created_at",
         "trigger_run_id", "a2a_endpoint_id", "parent_agent_session_id",
         "a2a_token_id", "a2a_client_name")
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+     VALUES ($1, $2, $3, $11, $4, $5, $6, $7, $8, $9, $10)`,
     [
       seed.id,
       seed.workspaceId ?? "ws-1",
@@ -132,6 +133,7 @@ const seedSession = async (seed: SessionSeed) => {
       seed.parentAgentSessionId ?? null,
       seed.a2aTokenId ?? null,
       seed.a2aClientName ?? null,
+      seed.title ?? null,
     ],
   );
 };
@@ -591,6 +593,20 @@ describe("readPastSession", () => {
     });
     expect(result.messages).toHaveLength(1);
     expect(result.nextCursor).toBeNull();
+  });
+
+  it("uses a stored title in the readPastSession header label", async () => {
+    await seedSession({
+      id: "titled",
+      title: "Release notes",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      lastTurnAt: "2026-02-02T00:00:00.000Z",
+    });
+    await seedMessages("titled", "m1", "hello");
+
+    const result = await readPage({}, "titled");
+
+    expect(result.session.label).toBe("2026-02-02 · Release notes");
   });
 
   it("reports a delegated Session as not found", async () => {

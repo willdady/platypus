@@ -145,6 +145,7 @@ export const triggerAgentSessionLabel = ({
 export type AgentSessionLabelSource = AgentSessionActivity & {
   id: string;
   activeLeafId: string | null;
+  title: string | null;
   triggerLabel?: { triggerName: string; startedAt?: Date | null } | null;
 };
 
@@ -171,7 +172,7 @@ export const loadAgentSessionLabels = async (
 ): Promise<Map<string, AgentSessionLabelEntry>> => {
   const labels = new Map<string, AgentSessionLabelEntry>();
   const needsMessageLabel = agentSessions.filter(
-    (agentSession) => !agentSession.triggerLabel,
+    (agentSession) => !agentSession.triggerLabel && agentSession.title == null,
   );
   for (const agentSession of agentSessions) {
     if (agentSession.triggerLabel) {
@@ -181,6 +182,14 @@ export const loadAgentSessionLabels = async (
           agentSession.createdAt,
         ),
       });
+    } else if (agentSession.title != null) {
+      labels.set(
+        agentSession.id,
+        labelEntry(agentSession.title, {
+          createdAt: agentSession.createdAt,
+          lastTurnAt: agentSession.lastTurnAt,
+        }),
+      );
     }
   }
   if (needsMessageLabel.length === 0) return labels;
@@ -283,7 +292,10 @@ export const agentSessionLabelForLoaded = async ({
   agentSession,
   messages,
 }: {
-  agentSession: AgentSessionActivity & { triggerRunId: string | null };
+  agentSession: AgentSessionActivity & {
+    triggerRunId: string | null;
+    title: string | null;
+  };
   messages: AgentSessionLabelMessage[];
 }): Promise<AgentSessionLabelEntry> => {
   if (agentSession.triggerRunId) {
@@ -291,6 +303,12 @@ export const agentSessionLabelForLoaded = async ({
     if (info) {
       return { label: triggerLabelOf(info, agentSession.createdAt) };
     }
+  }
+  if (agentSession.title != null) {
+    return labelEntry(agentSession.title, {
+      createdAt: agentSession.createdAt,
+      lastTurnAt: agentSession.lastTurnAt,
+    });
   }
   return labelEntry(agentSessionLabelTextFromMessages(messages), {
     createdAt: agentSession.createdAt,
