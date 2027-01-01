@@ -11,7 +11,7 @@ import { ReadErrorAlert } from "@/components/read-error-alert";
 import {
   ReferenceSection,
   type ReferenceOption,
-} from "@/components/agent-reference-picker";
+} from "@/components/reference-picker";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import { AgentFormSkeleton } from "@/components/agent-form-skeleton";
 import { useState, useEffect, useRef, useCallback } from "react";

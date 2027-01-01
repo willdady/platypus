@@ -6,7 +6,11 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { skillCreateSchema, SKILL_NAME_MAX_LENGTH } from "@platypus/schemas";
+import {
+  skillCreateSchema,
+  skillUpdateSchema,
+  SKILL_NAME_MAX_LENGTH,
+} from "@platypus/schemas";
 import { expectSentBodyToMatchSchema } from "@/test/test-utils";
 import {
   authMock,
@@ -43,7 +47,10 @@ function renderEditForm() {
     agentIds: ["a1"],
   });
   setDataFor("/agents", {
-    results: [{ id: "a1", name: "Helper", description: "" }],
+    results: [
+      { id: "a1", name: "Helper", description: "" },
+      { id: "a2", name: "Reviewer", description: "" },
+    ],
   });
   return render(<SkillForm orgId="o1" workspaceId="ws1" skillId="s1" />);
 }
@@ -90,7 +97,7 @@ describe("SkillForm Agent choices", () => {
     resetFormHarness();
   });
 
-  it("keeps a hidden Workspace Agent in the Agent choices", () => {
+  it("keeps a hidden Workspace Agent in the Agent choices", async () => {
     setDataFor("/agents", {
       results: [
         {
@@ -105,12 +112,13 @@ describe("SkillForm Agent choices", () => {
 
     render(<SkillForm orgId="o1" workspaceId="ws1" />);
 
+    await setupUser().click(screen.getByRole("button", { name: "Add agents" }));
     expect(
-      screen.getByRole("switch", { name: /Hidden Helper/ }),
+      await screen.findByRole("switch", { name: /Hidden Helper/ }),
     ).toBeInTheDocument();
   });
 
-  it("offers only Workspace Agents, not Shared Organization Agents", () => {
+  it("offers only Workspace Agents, not Shared Organization Agents", async () => {
     setDataFor("/agents", {
       results: [
         {
@@ -130,12 +138,157 @@ describe("SkillForm Agent choices", () => {
 
     render(<SkillForm orgId="o1" workspaceId="ws1" />);
 
+    await setupUser().click(screen.getByRole("button", { name: "Add agents" }));
     expect(
-      screen.getByRole("switch", { name: /Workspace Helper/ }),
+      await screen.findByRole("switch", { name: /Workspace Helper/ }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("switch", { name: /Shared Helper/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows an empty Agents card and dialog-empty text when the Workspace has no Agents", async () => {
+    setDataFor("/agents", { results: [] });
+
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    expect(screen.getByText("Agents")).toBeInTheDocument();
+    expect(screen.getByText("No agents chosen.")).toBeInTheDocument();
+
+    await setupUser().click(screen.getByRole("button", { name: "Add agents" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByText("No Workspace Agents to add."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no Agents card on the Organization settings form", () => {
+    render(<SkillForm orgId="o1" />);
+
+    expect(screen.queryByText("Agents")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add agents" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no unavailable note for a selected Agent that isn't offered, and keeps it in the payload", async () => {
+    const fetchMock = stubAcceptedSave({ id: "s1" });
+    setDataFor("/skills/s1", {
+      id: "s1",
+      workspaceId: "ws1",
+      name: "my-skill",
+      description: "A long enough description for the skill.",
+      body: "A long enough body for the skill.",
+      argumentHint: null,
+      disableModelInvocation: false,
+      agentIds: ["a1"],
+    });
+    setDataFor("/agents", {
+      results: [
+        { id: "a2", name: "Helper", description: "", scope: "workspace" },
+      ],
+    });
+
+    render(<SkillForm orgId="o1" workspaceId="ws1" skillId="s1" />);
+
+    expect(screen.queryByText(/it can't use/)).not.toBeInTheDocument();
+    expect(screen.getByText("No agents chosen.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, skillUpdateSchema),
+    ).toMatchObject({ agentIds: ["a1"] });
+  });
+
+  it("sorts Workspace Agents by name in the Add dialog", async () => {
+    setDataFor("/agents", {
+      results: [
+        { id: "a1", name: "Zebra", description: "", scope: "workspace" },
+        { id: "a2", name: "Alpha", description: "", scope: "workspace" },
+      ],
+    });
+
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    await setupUser().click(screen.getByRole("button", { name: "Add agents" }));
+    const dialog = await screen.findByRole("dialog");
+    const names = within(dialog)
+      .getAllByRole<HTMLButtonElement>("switch")
+      .map((box) => box.labels?.[0]?.textContent ?? "");
+    expect(names).toHaveLength(2);
+    expect(names[0]).toContain("Alpha");
+    expect(names[1]).toContain("Zebra");
+  });
+});
+
+describe("SkillForm Agent payload", () => {
+  beforeEach(() => {
+    resetFormHarness();
+  });
+
+  it("sends chosen Agents as agentIds when saving", async () => {
+    const fetchMock = stubAcceptedSave({ id: "s1" });
+    setDataFor("/agents", {
+      results: [
+        { id: "a1", name: "Helper", description: "", scope: "workspace" },
+        { id: "a2", name: "Reviewer", description: "", scope: "workspace" },
+      ],
+    });
+    render(<SkillForm orgId="o1" workspaceId="ws1" />);
+
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "new-skill" },
+    });
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "A long enough description for the skill." },
+    });
+    fireEvent.change(screen.getByLabelText("Body"), {
+      target: { value: "A long enough body for the skill." },
+    });
+    await setupUser().click(screen.getByRole("button", { name: "Add agents" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("switch", { name: /Helper/ }));
+    fireEvent.click(within(dialog).getByRole("switch", { name: /Reviewer/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, skillCreateSchema),
+    ).toMatchObject({ agentIds: ["a1", "a2"] });
+  });
+
+  it("omits a removed Agent from the saved agentIds", async () => {
+    const fetchMock = stubAcceptedSave({ id: "s1" });
+    setDataFor("/skills/s1", {
+      id: "s1",
+      workspaceId: "ws1",
+      name: "my-skill",
+      description: "A long enough description for the skill.",
+      body: "A long enough body for the skill.",
+      argumentHint: null,
+      disableModelInvocation: false,
+      agentIds: ["a1", "a2"],
+    });
+    setDataFor("/agents", {
+      results: [
+        { id: "a1", name: "Helper", description: "", scope: "workspace" },
+        { id: "a2", name: "Reviewer", description: "", scope: "workspace" },
+      ],
+    });
+    render(<SkillForm orgId="o1" workspaceId="ws1" skillId="s1" />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Remove Helper" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Update" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(
+      expectSentBodyToMatchSchema(fetchMock, skillUpdateSchema),
+    ).toMatchObject({ agentIds: ["a2"] });
   });
 });
 
@@ -182,24 +335,6 @@ describe("SkillForm loading", () => {
     /* eslint-disable testing-library/no-node-access */
     expect(loading.querySelectorAll("[data-slot='card']")).toHaveLength(1);
     /* eslint-enable testing-library/no-node-access */
-  });
-});
-
-describe("SkillForm Agent descriptions", () => {
-  beforeEach(() => {
-    resetFormHarness();
-  });
-
-  it("clamps an Agent's description to six lines", () => {
-    setDataFor("/agents", {
-      results: [
-        { id: "a1", name: "Helper", description: "A long description" },
-      ],
-    });
-
-    render(<SkillForm orgId="o1" workspaceId="ws1" />);
-
-    expect(screen.getByText("A long description")).toHaveClass("line-clamp-6");
   });
 });
 
@@ -281,7 +416,7 @@ describe("SkillForm read-only", () => {
     return render(<SkillForm orgId="o1" workspaceId="ws1" skillId="s1" />);
   }
 
-  it("is read-only for a Shared Skill, including the Agent switches and bundle", async () => {
+  it("is read-only for a Shared Skill, including the Agents picker and bundle", async () => {
     renderSharedSkill();
 
     expect(await screen.findByDisplayValue("shared-skill")).toBeInTheDocument();
@@ -296,7 +431,10 @@ describe("SkillForm read-only", () => {
     expect(
       screen.getByRole("switch", { name: "User-invocable only" }),
     ).toBeDisabled();
-    expect(screen.getByRole("switch", { name: /Helper/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add agents" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Remove Helper" }),
+    ).toBeDisabled();
     expect(screen.getByTestId("skill-bundle")).toHaveAttribute(
       "data-readonly",
       "true",
@@ -334,10 +472,13 @@ describe("SkillForm Delete", () => {
     expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
   });
 
-  it("is blocked, saying why, while agent changes are unsaved", () => {
+  it("is blocked, saying why, while agent changes are unsaved", async () => {
     renderEditForm();
 
-    fireEvent.click(screen.getByRole("switch", { name: /Helper/ }));
+    await setupUser().click(screen.getByRole("button", { name: "Add agents" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("switch", { name: /Reviewer/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add 1" }));
 
     expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
     expect(
