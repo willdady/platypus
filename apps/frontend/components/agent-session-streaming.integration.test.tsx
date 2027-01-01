@@ -144,9 +144,7 @@ describe("Session streaming", () => {
     renderSession();
 
     const user = setupUser();
-    const input = await screen.findByPlaceholderText(
-      "What would you like to know?",
-    );
+    const input = await screen.findByPlaceholderText("Message Writer...");
     await user.type(input, "Hi there{Enter}");
 
     expect(await screen.findByText("Hello")).toBeInTheDocument();
