@@ -51,7 +51,7 @@ point at them.
 
 A Session whose Agent is no longer attached to this Workspace can still be read
 and deleted, and **Escape** stops a reply that is still running, but it cannot
-be continued. It has no message box, and a notice explains that its Agent is no
+be continued. It has no message composer, and a notice explains that its Agent is no
 longer attached to this workspace and an organization admin must attach it again
 to continue the session. An Org Admin attaches the Shared Agent again to make it
 continuable.
@@ -431,7 +431,7 @@ next message, which starts the count again. Results also wait after you press
 and after a failed reply until a newer result or your next message arrives. An
 automatic reply that ends before the Agent writes anything counts as failed.
 While results wait because automatic replies reached the limit or you pressed
-**Stop**, a line above the message box says so and that the Agent will read them
+**Stop**, a line above the message composer says so and that the Agent will read them
 with your next message.
 
 An Agent can send a later request to a Sub-Agent's Session instead of starting a
@@ -471,7 +471,7 @@ the row.
 
 While a finished task's result has not been delivered yet, its row says **The
 Agent will get this result with the next message.** The waiting list above the
-message box lists only your own queued messages, never task results.
+message composer lists only your own queued messages, never task results.
 
 A result is drawn in the reply where the Agent received it, as a collapsed
 block naming the Agent, how the task ended — **Finished**, **Failed** or
@@ -480,7 +480,7 @@ Markdown, and under **Not done** any request the Sub-Agent never read. It is not
 its own, and **Copy** on the reply leaves it out.
 
 While at least one task of the Session is running, a line directly above the
-waiting list and the message box says how many are running — for example **2
+waiting list and the message composer says how many are running — for example **2
 tasks running**. Open it to list each task with its Agent's name, the start of
 the task, **Open session** and **Stop**. A request added to a task while it runs
 is listed under that task, marked **Waiting** until the Sub-Agent reads it and
@@ -501,7 +501,7 @@ request sent while the Sub-Agent works waits above the bottom line, and moves
 into the reply at the point where the Sub-Agent read it. You can't edit or
 remove it. At the top it says **Delegated by \{Agent
 name\}**, linking back to the Session that asked for the task, or to the Trigger
-run's Session when a Trigger run asked. The message box is replaced by a line
+run's Session when a Trigger run asked. The message composer is replaced by a line
 reading **This task was delegated by \{Agent name\}, so you can't reply to it.**
 A failed task adds **It did not finish.** and a stopped one adds **It was
 stopped.** There are no editing, regenerating, message delete, `/compact` or Tool
@@ -516,7 +516,7 @@ it names. Only the Workspace Owner can use any of them.
 
 - **Stop one task.** A **Stop** button sits beside **Open session** on the
   task's row in the parent Session while it runs, and in each row of the running
-  tasks line above the message box. Both stop only the task they belong to; the
+  tasks line above the message composer. Both stop only the task they belong to; the
   buttons are named **Stop \{Agent name\}** so several running tasks can be told
   apart. You can also open the task's Session and press **Stop** or **Escape**
   there. After you press one, it stays disabled until that task ends.
@@ -527,7 +527,7 @@ it names. Only the Workspace Owner can use any of them.
   shown and the button works again. A task that starts after you press it is not
   stopped. If one task cannot be stopped the others still are; an error is shown
   only when none could be stopped.
-- **Stop the reply.** The message box's **Stop** button and **Escape** stop the
+- **Stop the reply.** The message composer's **Stop** button and **Escape** stop the
   reply and leave its tasks running. The running tasks line stays until they
   end, and each still finishes and saves its result, which joins a reply still
   being written or the first model call of your next message.
@@ -1027,7 +1027,7 @@ hidden, the main list reads **All agents are hidden.** An Agent that is
 replying has a ring pulsing out from its avatar.
 
 When you return to a long Session after an hour or more, a notice above the
-message box suggests starting a new one, because continuing resends the whole
+message composer suggests starting a new one, because continuing resends the whole
 conversation. It appears when the Session loads and when you switch back to its
 tab. Its **New session** link does the same as the button in the header. It
 blocks nothing: ignore it and carry on, or send a message and it goes away until
@@ -1134,21 +1134,21 @@ closes only that, and leaves the reply running.
 
 ## Sending another message while an Agent replies
 
-While a reply is running, the message box stays usable. While it is empty the only button is **Stop**; once it has text or files, **Send** and **Queue** appear beside **Stop**. **Stop** stays in the same place throughout the reply. A new Session that has not been sent yet has no **Send** or **Queue** button.
+While a reply is running, the message composer stays usable. While it is empty the only button is **Stop**; once it has text or files, **Send** and **Queue** appear beside **Stop**. **Stop** stays in the same place throughout the reply. A new Session that has not been sent yet has no **Send** or **Queue** button.
 
 Press **Send**, or **Enter** on a full-width screen, to send the message with the reply. This is a steering message: it waits in the waiting list marked **Waiting for the next step**. After the current step and the Tool calls it started finish, the Agent reads it and the reply carries it exactly where it was read, styled as your own message and with its files. If the reply ends before the Agent reads it, the message is answered as an ordinary next message in its own **Turn**.
 
 Press **Queue**, or **⌘+Enter** (**Ctrl+Enter** on Windows and Linux), to save the message for after the reply ends. While a reply runs the shortcut queues; when nothing is running it sends as usual, like **Enter**. On a phone **Enter** still adds a new line, and **Send**, **Queue** and **Stop** are icons only with their names read out to screen readers.
 
-A message sent either way keeps its text, attached files and **Upload to Sandbox** files. The message box clears only once the message is saved. If saving fails, everything stays in the box and the error is shown. Built-in commands such as `/compact` can't be queued or sent during a reply, and Skill commands can't be sent during a reply: the text stays in the box and Platypus tells you what to do.
+A message sent either way keeps its text, attached files and **Upload to Sandbox** files. The message composer clears only once the message is saved. If saving fails, everything stays in the box and the error is shown. Built-in commands such as `/compact` can't be queued or sent during a reply, and Skill commands can't be sent during a reply: the text stays in the box and Platypus tells you what to do.
 
-Saved messages appear in a waiting list directly above the message box, separate from the conversation, with steering messages first. Each row shows the start of its text, or its file names when it has no text, and says whether it is **Waiting for the next step** or **Queued**. Its ⋮ menu can switch it between the two: **Queue** changes a steering message to queued, and **Send with next step** changes a queued message back. The Workspace Owner can also **Edit** a row in place or **Remove** it. While editing, **Enter** adds a line break, **⌘+Enter** (**Ctrl+Enter** on Windows and Linux) saves, and **Escape** cancels. Someone who is not the Owner sees the list without those buttons or the menu. If a message was answered before you save or remove it, Platypus says so and refreshes the list.
+Saved messages appear in a waiting list directly above the message composer, separate from the conversation, with steering messages first. Each row shows the start of its text, or its file names when it has no text, and says whether it is **Waiting for the next step** or **Queued**. Its ⋮ menu can switch it between the two: **Queue** changes a steering message to queued, and **Send with next step** changes a queued message back. The Workspace Owner can also **Edit** a row in place or **Remove** it. While editing, **Enter** adds a line break, **⌘+Enter** (**Ctrl+Enter** on Windows and Linux) saves, and **Escape** cancels. Someone who is not the Owner sees the list without those buttons or the menu. If a message was answered before you save or remove it, Platypus says so and refreshes the list.
 
 A message the Agent has read moves into the reply and leaves the waiting list. It shows where it was read and appears in one place only, without **Edit**, **Delete** or **Regenerate** of its own. The reply's text and Tool groups do not continue across it, and **Copy** on the reply leaves your words out. **Regenerate** leaves the steering message out too. Its files are listed in the [Files panel](#finding-every-file-in-a-session) with the Session's other attachments. A running Tool finishes before the Agent reads the message.
 
-Queued messages are answered in order after the reply ends, each as its own **Turn**. If the reply stops to ask for a [Tool approval](#approving-a-tool-call), waiting messages stay in the list until you answer it. A reply started by a queued message, a finished task or another tab was not started by this one, so it appears in chunks every few seconds rather than word by word. While a Task runs, or a newer result waits after a failed reply, the Session keeps re-reading, so the automatic reply appears without a reload. If you reload while a reply is running, the waiting list is still there, any message the Agent has read is still in its reply, and the message box still works.
+Queued messages are answered in order after the reply ends, each as its own **Turn**. If the reply stops to ask for a [Tool approval](#approving-a-tool-call), waiting messages stay in the list until you answer it. A reply started by a queued message, a finished task or another tab was not started by this one, so it appears in chunks every few seconds rather than word by word. While a Task runs, or a newer result waits after a failed reply, the Session keeps re-reading, so the automatic reply appears without a reload. If you reload while a reply is running, the waiting list is still there, any message the Agent has read is still in its reply, and the message composer still works.
 
-Pressing **Stop**, or **Escape**, ends the reply and puts any unread waiting messages back in the message box, in order and separated by a blank line, before whatever you had already typed. Attached files and Sandbox uploads come back with them as attachments. They are not sent. A steering message already saved in the reply stays there. One the Agent was only just reading comes back to the message box and is left out of the reply, so it is never in both places.
+Pressing **Stop**, or **Escape**, ends the reply and puts any unread waiting messages back in the message composer, in order and separated by a blank line, before whatever you had already typed. Attached files and Sandbox uploads come back with them as attachments. They are not sent. A steering message already saved in the reply stays there. One the Agent was only just reading comes back to the message composer and is left out of the reply, so it is never in both places.
 
 ## Losing the connection mid-run
 
@@ -1171,16 +1171,16 @@ is nothing to press and no need to reload.
 
 While a run is still going and this tab isn't the one receiving it — a second tab
 on the same Session, a tab that arrived mid-run, or one whose connection dropped —
-the message box reads **Run in progress...** and stays usable: you can type, send,
+the message composer reads **Run in progress...** and stays usable: you can type, send,
 queue a message or stop the reply. There is still only one run at a time on a Session, so
 a second one sent from another tab is refused rather than accepted, and the
 running turn is left untouched.
 
 A message that is refused, or that never reaches the server, is not added to the
 Session. The Session goes back to what is saved, and the message returns to the
-message box with its files so you can send it again. The same goes for an edit:
+message composer with its files so you can send it again. The same goes for an edit:
 the original message and its replies come back, and your new wording is in the
-message box. Sending it from there adds it as a new message.
+message composer. Sending it from there adds it as a new message.
 
 <Callout type="warning">
   **A lost connection is not a failed turn, and the difference is visible.** The
@@ -1191,7 +1191,7 @@ message box. Sending it from there adds it as a new message.
   nothing.
 </Callout>
 
-After a reply fails, a line above the message box says so and stays until the
+After a reply fails, a line above the message composer says so and stays until the
 next reply starts, so you still see it after a reload. The part of the reply that
 arrived is kept.
 
@@ -1204,7 +1204,7 @@ arrived is kept.
   run carries on and finishes. A tool call that was mid-way can take up to five
   seconds to wind down. You can send your next message straight away. If the run
   has not finished stopping, the message waits for it, or comes back to the
-  message box to send again.
+  message composer to send again.
 </Callout>
 
 ## Trying another model
@@ -1244,7 +1244,7 @@ actions and the arrows between Alternatives are not offered. They can read the
 whole conversation, including tool calls, and copy from it; they cannot change
 it or continue it. A waiting list is visible to them, without **Edit**,
 **Remove** or the row menu. An Org Admin who does not own the Workspace still sees the
-Agent list and its Sessions, but gets no message box, **New session**,
+Agent list and its Sessions, but gets no message composer, **New session**,
 pinning or delete.
 
 <Callout type="info">

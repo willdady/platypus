@@ -43,7 +43,7 @@ A file a User attached to a message in a Session, carried alongside the message'
 _Avoid_: attachment (an **Attachment** is the Shared-resource reference), upload (a file placed in the Sandbox is a **Sandbox upload**).
 
 **Sandbox upload**:
-A file a User placed in the Workspace's Sandbox from the Session composer, recorded as a part of the message. The model sees its path and size, never its bytes. Distinct from a **File part**, which is routed to the model.
+A file a User placed in the Workspace's Sandbox from the **Message composer**, recorded as a part of the message. The model sees its path and size, never its bytes. Distinct from a **File part**, which is routed to the model.
 _Avoid_: attachment, File part.
 
 **Passthrough file type**:
@@ -132,7 +132,7 @@ How full a model's **Context window** was on a single model call — the input-t
 _Avoid_: context size, context usage, tokens used, running total.
 
 **Projected occupancy**:
-Where the next model call starts from: the last call's **Context occupancy** plus the output-token count the vendor reported for that same call, since the reply it produced joins the **Transcript** and is re-sent with it. Both figures are the vendor's; an unsent draft is never counted, because tokenising locally is the estimate Platypus refuses. Close to the next call's real input but not identical to it: it reads high on a turn whose reasoning tokens were billed as output and then not re-sent, and low by whatever the next message turns out to be. Shown wherever a reader is about to send — the Session composer's meter — and used to gate **Tool-result clearing** on a turn's first call, before that turn has reported anything of its own. A retrospective display of a finished run shows plain **Context occupancy** instead, which is why a **Trigger** run's stats and the composer meter legitimately differ.
+Where the next model call starts from: the last call's **Context occupancy** plus the output-token count the vendor reported for that same call, since the reply it produced joins the **Transcript** and is re-sent with it. Both figures are the vendor's; an unsent draft is never counted, because tokenising locally is the estimate Platypus refuses. Close to the next call's real input but not identical to it: it reads high on a turn whose reasoning tokens were billed as output and then not re-sent, and low by whatever the next message turns out to be. Shown wherever a reader is about to send — the message composer's meter — and used to gate **Tool-result clearing** on a turn's first call, before that turn has reported anything of its own. A retrospective display of a finished run shows plain **Context occupancy** instead, which is why a **Trigger** run's stats and the composer meter legitimately differ.
 _Avoid_: estimated occupancy, projected usage, next-turn tokens.
 
 **Transcript**:
@@ -232,12 +232,16 @@ _Avoid_: score, confidence (a decision model's output, which a gate turns into a
 **Skill**:
 A named capability with a description, attached to an Agent. A Skill is a bundle: its instructions plus any reference files, scripts and assets that travel with them. Its instructions are loaded on demand rather than carried in the prompt, by either of two routes: the model requests it through the `loadSkill` Tool, or a User names it with a **Slash command**. Its other files are read on demand too, or, where the Agent has a **Sandbox**, copied into it so scripts can run. A Skill marked user-invocable only is left out of the catalogue the model is shown and stays reachable by the second route alone. A Skill may be installed from a GitHub repository, which records where it came from so it can be checked for updates. Lives at Workspace scope, or — as a Shared resource — at Organization scope.
 
+**Message composer**:
+Where the User writes a message to an Agent in a Session. It holds the text, files and slash commands. ADR-0064 also puts one on Home and ADR-0065 adds the Session's Effort; neither is built yet.
+_Avoid_: message box, chat input.
+
 **Slash command**:
 A User naming a **Skill** from the Session input: a message whose first text part opens with `/<skill-name>`, at position 0, which is what makes one command per message a property of the grammar rather than a rule. The token stays in the message text and that text is its only carrier — no structured part rides alongside it — so the Transcript shows what was typed and an edit round-trips it. Resolution appends a `loadSkill` call and its result as a trailing assistant message, so the body reaches the model as Tool content with a Tool's provenance, never as words the User said. A name that resolves to no Skill is ordinary text, not an error.
 _Avoid_: slash skill, command part (there is no part), trigger (that names the scheduled/event kind).
 
 **Sandbox**:
-A configured, isolated execution environment registered in a Workspace, providing shell and filesystem tools that operate inside it. Resolves to a Tool set at Turn time. The Sandbox interface is an Extension point: different backends (local container, remote VM, hosted sandbox-as-a-service, …) are contributed by Plugins. A Sandbox also carries workspace-default environment variables that are merged into every shell execution without transiting the model. A User can upload a file into a Sandbox from the Session composer (a **Sandbox upload**), or download one out of it through the Agent, without the bytes passing through the model; bytes move unaltered, up to a fixed size. The exception is `fsView`, which sends a file to the model for one turn so it can see an image or document it made; only the file's path, size and media type are kept.
+A configured, isolated execution environment registered in a Workspace, providing shell and filesystem tools that operate inside it. Resolves to a Tool set at Turn time. The Sandbox interface is an Extension point: different backends (local container, remote VM, hosted sandbox-as-a-service, …) are contributed by Plugins. A Sandbox also carries workspace-default environment variables that are merged into every shell execution without transiting the model. A User can upload a file into a Sandbox from the **Message composer** (a **Sandbox upload**), or download one out of it through the Agent, without the bytes passing through the model; bytes move unaltered, up to a fixed size. The exception is `fsView`, which sends a file to the model for one turn so it can see an image or document it made; only the file's path, size and media type are kept.
 
 **Board**:
 A Kanban board scoped to a Workspace: ordered **Columns**, **Cards**, and Board-level colour-coded Labels. A shared working surface — Users and Agents read and update the same Board, Agents through the Kanban Cards and Kanban Boards Tool sets. Board activity is the source of the `card.*` **Webhook events**. Deleting a Label removes it from every Card using it; everything else on the Card survives.

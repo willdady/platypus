@@ -11,7 +11,7 @@ implemented-by: "#2240"
 The same Agent is used for a quick question and for hours of work, and how hard
 it should think depends on the task, not the Agent. Until now the only way to
 change **Effort** was to edit the Agent for every Session, or keep a copy of it
-for each step. The User can now choose Effort in the message box. The Agent still
+for each step. The User can now choose Effort in the message composer. The Agent still
 decides everything else: what it can do, which model runs and how it behaves.
 
 ## The rules

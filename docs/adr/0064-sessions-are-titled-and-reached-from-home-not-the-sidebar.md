@@ -23,8 +23,9 @@ These cover the User's own Sessions. Trigger runs, delegated tasks and A2A Sessi
 
 - **A title is generated once,** from the first message, alongside the first reply. It is a small request of its own to the Agent's model. The User can rename a Session, and a name they typed is never overwritten. If generation fails, the first-line label stays.
 - **Two signals mark one of the User's own Sessions that needs them.** A delegated Session never has either, and its Agent gets no dot for it: its result goes to the parent Session, whose reply is the one marked. **New reply** clears when the User opens the Session. **Waiting for you** means a Tool call needs approval, and clears when it is answered. Both show on the Session's row and as a dot on its Agent in the sidebar.
-- **Home leads with conversations:** a message box, **Needs you**, recent Sessions across all Agents, then Agents, Skills and Triggers.
-- **The message box names its Agent,** the last one the User talked to, and lets them pick another. There is no default Agent to set.
+- **Opening an Agent goes to the Session that needs the User.** One that is **Waiting for you** comes first, then the latest with a **New reply**, then the most recently active, as today. Opening the Agent from a waiting Session skips that one, so an unanswered approval does not trap the User there. A dot on the Agent's Sessions button says another of its Sessions needs them. This order is a first design, to be refined once it can be tried.
+- **Home leads with conversations:** a message composer, **Needs you**, recent Sessions across all Agents, then Agents, Skills and Triggers.
+- **The message composer names its Agent,** the last one the User talked to, and lets them pick another. There is no default Agent to set.
 - **Search covers titles and message text** across every Agent in the Workspace.
 
 ## Considered Options

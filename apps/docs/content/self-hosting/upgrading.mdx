@@ -53,7 +53,7 @@ entered a personal Provider key, read [Workspace Providers become Organization
 Providers](#workspace-providers-become-organization-providers) before upgrading.
 
 **Sessions are no longer run against a bare model.** A Turn runs only against an
-Agent, and the message box no longer has a model or Agent picker. A new
+Agent, and the message composer no longer has a model or Agent picker. A new
 Session's first Turn sent to `POST …/sessions/<agent-session-id>/turns` must
 carry an `agentId`; without one, or with a `providerId` or `modelId`, it is
 refused with a `400`. The per-Chat model settings are gone too — their dialog,
@@ -99,7 +99,7 @@ User facts are new in 5.0. There is no export, and deleted notes cannot be
 recovered.
 
 **The sidebar lists Agents, not Sessions,** and shows only beside a Session. Opening an Agent shows its most
-recently active Session, or an empty one. The Agent picker in the message box is
+recently active Session, or an empty one. The Agent picker in the message composer is
 gone; open the Agent you want from the sidebar. Sessions are reached from the
 speech bubble button in their Agent's Session header.
 
@@ -380,8 +380,8 @@ had no deployment configuration, so there is nothing to change.
 
 **Web search moves from each message and Trigger to the Agent.** An Agent has a
 new **Web search** switch in its **Tools** section, off by default; Sessions,
-Trigger runs, delegated tasks and automatic replies all use it. The composer's
-**Search** toggle and its stored inbox field, and a Trigger's **Web search**
+Trigger runs, delegated tasks and automatic replies all use it. The message
+composer's **Search** toggle and its stored inbox field, and a Trigger's **Web search**
 switch and stored `search` field, are removed. A turn request no longer accepts
 `search`, and a Trigger or inbox request that sends it is refused. The **Agent
 Management** Tool set can set it; the **Triggers** tools no longer can. Only an
@@ -508,7 +508,7 @@ starting another. One Session can have at most 10 unfinished delegated tasks; th
 Agent has to wait for a result before it delegates more. A task's row in the parent Session has an **Open session** link to it, for
 running, finished, failed and stopped tasks. The link opens the delegated
 Session in the same tab: it names the Agent that delegated the task and links
-back to its parent Session or Trigger run, has no message box or editing
+back to its parent Session or Trigger run, has no message composer or editing
 actions, and refreshes while the task runs. Deleting the delegated Session
 removes the link once the parent's Session list has refreshed.
 
