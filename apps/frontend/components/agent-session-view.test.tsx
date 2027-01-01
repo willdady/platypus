@@ -6200,6 +6200,22 @@ describe("queueing a message while a reply runs", () => {
     expect(textarea).toHaveValue("/compact");
   });
 
+  it("uploads nothing to the Sandbox when it refuses to steer a command", async () => {
+    const fetchMock = stubAcceptedSave({}, 201);
+    harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
+    harness.turn.status = "streaming";
+    harness.sandboxFiles = [new File(["a,b"], "a.csv")];
+    renderAgentSession();
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "/compact" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(harness.toastError).toHaveBeenCalled());
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("does not steer a Skill command during a reply and tells you to use Queue", async () => {
     const fetchMock = stubAcceptedSave({ id: "steered" }, 201);
     harness.data.set(`/sessions/${AGENT_SESSION_ID}`, sessionRow());
