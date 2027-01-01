@@ -1,5 +1,22 @@
 # Changelog
 
+## [5.1.0](https://github.com/willdady/platypus/compare/v5.0.0...v5.1.0) (2027-01-01)
+
+
+### Features
+
+* **frontend:** use the reference picker for Skill Agents ([#2748](https://github.com/willdady/platypus/issues/2748)) ([db7d610](https://github.com/willdady/platypus/commit/db7d6109bf707a6e59a36cea63a2ee1c62023136))
+
+
+### Bug Fixes
+
+* **backend:** accept an invitation only through its own link ([113a840](https://github.com/willdady/platypus/commit/113a840da55c38474e27d3ea9cd876b943e923c8))
+* **frontend:** add missing icon button tooltips and unify hover delay ([#2746](https://github.com/willdady/platypus/issues/2746)) ([5e33886](https://github.com/willdady/platypus/commit/5e338867d34c26a3377c3ee915755641ec9f127d))
+* **frontend:** fix Session tray border, counts, and phone top bar and focus ([#2745](https://github.com/willdady/platypus/issues/2745)) ([095230f](https://github.com/willdady/platypus/commit/095230fd40753a6262b5be7d6e1f18c1b481ad74))
+* **frontend:** name the Agent in the message composer's placeholder ([#2765](https://github.com/willdady/platypus/issues/2765)) ([2687d2a](https://github.com/willdady/platypus/commit/2687d2adaf7e62036a784e72023eaa19f7f30e59))
+* **frontend:** omit duplicate thinking header for a single thought ([#2742](https://github.com/willdady/platypus/issues/2742)) ([dc901e7](https://github.com/willdady/platypus/commit/dc901e76d8775fa9c9a26db4cf4d09f4c9abb04d))
+* **frontend:** uncover the drag handle, widen the agents sidebar, and keep tooltips static ([#2747](https://github.com/willdady/platypus/issues/2747)) ([e671b9a](https://github.com/willdady/platypus/commit/e671b9a76959dd0179f8e6d1c15c613974dc7c04))
+
 ## [5.0.0](https://github.com/willdady/platypus/compare/v4.13.0...v5.0.0) (2026-12-31)
 
 
