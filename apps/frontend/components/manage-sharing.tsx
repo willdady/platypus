@@ -76,20 +76,25 @@ function AttachedWorkspaceChip({
         />
       )}
       {workspace.workspaceName}
-      <button
-        type="button"
-        aria-label={`Detach ${workspace.workspaceName}`}
-        aria-busy={busy || undefined}
-        disabled={busy}
-        onClick={onDetach}
-        className="rounded-sm hover:text-destructive disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {busy ? (
-          <Loader2 className="size-3 animate-spin" />
-        ) : (
-          <X className="size-3" />
-        )}
-      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Detach ${workspace.workspaceName}`}
+            aria-busy={busy || undefined}
+            disabled={busy}
+            onClick={onDetach}
+            className="rounded-sm hover:text-destructive disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {busy ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : (
+              <X className="size-3" />
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>{`Detach ${workspace.workspaceName}`}</TooltipContent>
+      </Tooltip>
     </Badge>
   );
 }

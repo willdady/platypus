@@ -35,6 +35,12 @@ import { SearchInput } from "@/components/search-input";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { Button } from "@/components/ui/button";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useMenuTriggerTooltip } from "@/hooks/use-menu-trigger-tooltip";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -94,6 +100,98 @@ function AgentsSkeleton() {
         </SidebarGroupContent>
       </SidebarGroup>
     </LoadingRegion>
+  );
+}
+
+function AgentRowMenu({
+  agent,
+  settingsHref,
+  canManageMarks,
+  closeSheet,
+  markPending,
+  onTogglePin,
+  onToggleHidden,
+}: {
+  agent: SidebarAgent;
+  settingsHref?: string;
+  canManageMarks: boolean;
+  closeSheet: () => void;
+  markPending: boolean;
+  onTogglePin: (agent: SidebarAgent) => void;
+  onToggleHidden: (agent: SidebarAgent) => void;
+}) {
+  const menuTooltip = useMenuTriggerTooltip();
+  return (
+    <DropdownMenu modal={false}>
+      <Tooltip>
+        <DropdownMenuTrigger asChild>
+          <TooltipTrigger asChild {...menuTooltip.trigger}>
+            <SidebarMenuAction
+              showOnHover
+              className={agentRowActionClassName}
+              aria-label={`Actions for ${agent.name}`}
+            >
+              <EllipsisVertical className="size-4" />
+            </SidebarMenuAction>
+          </TooltipTrigger>
+        </DropdownMenuTrigger>
+        <TooltipContent>{`Actions for ${agent.name}`}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        className="max-w-3xs"
+        side="right"
+        align="start"
+        {...menuTooltip.content}
+      >
+        {settingsHref && (
+          <DropdownMenuItem asChild>
+            <Link href={settingsHref} onClick={closeSheet}>
+              <Settings className="size-4" />
+              Settings
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {!canManageMarks ? null : agent.isHidden ? (
+          <>
+            <DropdownMenuItem
+              disabled={markPending}
+              onSelect={() => onToggleHidden(agent)}
+            >
+              <Eye className="size-4" />
+              Unhide
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={markPending}
+              onSelect={() => onTogglePin(agent)}
+            >
+              <Pin className="size-4" />
+              Pin
+            </DropdownMenuItem>
+          </>
+        ) : (
+          <>
+            <DropdownMenuItem
+              disabled={markPending}
+              onSelect={() => onTogglePin(agent)}
+            >
+              {agent.isPinned ? (
+                <PinOff className="size-4" />
+              ) : (
+                <Pin className="size-4" />
+              )}
+              {agent.isPinned ? "Unpin" : "Pin"}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={markPending}
+              onSelect={() => onToggleHidden(agent)}
+            >
+              <EyeOff className="size-4" />
+              Hide
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -222,70 +320,15 @@ export function AppSidebar() {
           </Link>
         </SidebarMenuButton>
         {(canManageMarks || settingsHref) && (
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <SidebarMenuAction
-                showOnHover
-                className={agentRowActionClassName}
-                aria-label={`Actions for ${agent.name}`}
-              >
-                <EllipsisVertical className="size-4" />
-              </SidebarMenuAction>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              className="max-w-3xs"
-              side="right"
-              align="start"
-            >
-              {settingsHref && (
-                <DropdownMenuItem asChild>
-                  <Link href={settingsHref} onClick={closeSheet}>
-                    <Settings className="size-4" />
-                    Settings
-                  </Link>
-                </DropdownMenuItem>
-              )}
-              {!canManageMarks ? null : agent.isHidden ? (
-                <>
-                  <DropdownMenuItem
-                    disabled={marks.isPending(agent.id)}
-                    onSelect={() => toggleHidden(agent)}
-                  >
-                    <Eye className="size-4" />
-                    Unhide
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={marks.isPending(agent.id)}
-                    onSelect={() => togglePin(agent)}
-                  >
-                    <Pin className="size-4" />
-                    Pin
-                  </DropdownMenuItem>
-                </>
-              ) : (
-                <>
-                  <DropdownMenuItem
-                    disabled={marks.isPending(agent.id)}
-                    onSelect={() => togglePin(agent)}
-                  >
-                    {agent.isPinned ? (
-                      <PinOff className="size-4" />
-                    ) : (
-                      <Pin className="size-4" />
-                    )}
-                    {agent.isPinned ? "Unpin" : "Pin"}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={marks.isPending(agent.id)}
-                    onSelect={() => toggleHidden(agent)}
-                  >
-                    <EyeOff className="size-4" />
-                    Hide
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <AgentRowMenu
+            agent={agent}
+            settingsHref={settingsHref}
+            canManageMarks={canManageMarks}
+            closeSheet={closeSheet}
+            markPending={marks.isPending(agent.id)}
+            onTogglePin={togglePin}
+            onToggleHidden={toggleHidden}
+          />
         )}
       </SidebarMenuItem>
     );

@@ -94,7 +94,7 @@ export function IconAction({
   }
 
   return (
-    <Tooltip delayDuration={1000}>
+    <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>

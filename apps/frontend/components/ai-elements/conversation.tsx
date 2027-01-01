@@ -1,6 +1,11 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ArrowDownIcon } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -54,20 +59,25 @@ export function ConversationScrollButton({
 
   return (
     !isAtBottom && (
-      <Button
-        className={cn(
-          "absolute bottom-4 left-[50%] translate-x-[-50%] rounded-full",
-          className,
-        )}
-        onClick={handleScrollToBottom}
-        size="icon"
-        aria-label="Scroll to bottom"
-        type="button"
-        variant="outline"
-        {...props}
-      >
-        <ArrowDownIcon />
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            className={cn(
+              "absolute bottom-4 left-[50%] translate-x-[-50%] rounded-full",
+              className,
+            )}
+            onClick={handleScrollToBottom}
+            size="icon"
+            aria-label="Scroll to bottom"
+            type="button"
+            variant="outline"
+            {...props}
+          >
+            <ArrowDownIcon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Scroll to bottom</TooltipContent>
+      </Tooltip>
     )
   );
 }

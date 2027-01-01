@@ -9,6 +9,11 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 function RevealableInput({
   revealLabel = "password",
@@ -18,6 +23,7 @@ function RevealableInput({
   revealLabel?: string;
 }) {
   const [revealed, setRevealed] = React.useState(false);
+  const toggleLabel = revealed ? `Hide ${revealLabel}` : `Show ${revealLabel}`;
 
   return (
     <InputGroup>
@@ -27,15 +33,20 @@ function RevealableInput({
         type={revealed ? "text" : "password"}
       />
       <InputGroupAddon align="inline-end">
-        <InputGroupButton
-          type="button"
-          size="icon-xs"
-          onClick={() => setRevealed(!revealed)}
-          disabled={disabled}
-          aria-label={revealed ? `Hide ${revealLabel}` : `Show ${revealLabel}`}
-        >
-          {revealed ? <EyeOff /> : <Eye />}
-        </InputGroupButton>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <InputGroupButton
+              type="button"
+              size="icon-xs"
+              onClick={() => setRevealed(!revealed)}
+              disabled={disabled}
+              aria-label={toggleLabel}
+            >
+              {revealed ? <EyeOff /> : <Eye />}
+            </InputGroupButton>
+          </TooltipTrigger>
+          <TooltipContent>{toggleLabel}</TooltipContent>
+        </Tooltip>
       </InputGroupAddon>
     </InputGroup>
   );

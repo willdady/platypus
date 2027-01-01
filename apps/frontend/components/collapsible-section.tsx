@@ -7,6 +7,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useSectionOpen } from "@/hooks/use-section-open";
 
 type CollapsibleSectionProps = {
@@ -60,15 +65,22 @@ export function CollapsibleSection({
             </p>
           )}
         </div>
-        <CollapsibleTrigger
-          aria-labelledby={
-            description ? `${headingId} ${descriptionId}` : headingId
-          }
-          // why: the stretched ::after keeps the whole header clickable
-          className="group mt-0.5 rounded-sm after:absolute after:inset-0 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ChevronDown className="size-5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-0 group-data-[state=closed]:-rotate-90" />
-        </CollapsibleTrigger>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <CollapsibleTrigger
+              aria-labelledby={
+                description ? `${headingId} ${descriptionId}` : headingId
+              }
+              // why: the stretched ::after keeps the whole header clickable
+              className="group mt-0.5 rounded-sm after:absolute after:inset-0 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ChevronDown className="size-5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-0 group-data-[state=closed]:-rotate-90" />
+            </CollapsibleTrigger>
+          </TooltipTrigger>
+          <TooltipContent>
+            {open ? "Collapse section" : "Expand section"}
+          </TooltipContent>
+        </Tooltip>
       </div>
       <CollapsibleContent className="data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up overflow-hidden">
         <div className="flex flex-col gap-4 pt-4">{children}</div>

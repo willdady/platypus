@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { FormTextField } from "@/components/form-text-field";
 import { FormTextareaField } from "@/components/form-textarea-field";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { FieldTitle, FieldError } from "@/components/ui/field";
 import { FormFooterButtons } from "@/components/form-footer-buttons";
 import { DetailFormState } from "@/components/detail-form-state";
@@ -221,16 +222,14 @@ export function KanbanBoardForm({
                     />
                   ))}
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
+                <IconAction
+                  label={`Delete label ${labelName}`}
                   size="icon"
-                  aria-label={`Delete label ${labelName}`}
                   onClick={() => handleDeleteLabel(label.id)}
                   disabled={isSubmitting}
                 >
                   <Trash2 />
-                </Button>
+                </IconAction>
               </div>
             );
           })}

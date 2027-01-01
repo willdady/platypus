@@ -7,7 +7,12 @@ import { Textarea } from "./ui/textarea";
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field";
 import { formFieldIds } from "@/components/form-field-ids";
 import { Button } from "./ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { cn } from "@/lib/utils";
 
@@ -70,17 +75,22 @@ function ExpandableTextarea({
     );
 
   const expandButton = expandable && (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-2xs"
-      className="text-muted-foreground"
-      onClick={openExpanded}
-      ref={expandButtonRef}
-    >
-      <Maximize2 className="size-3.5" />
-      <span className="sr-only">Expand</span>
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-2xs"
+          className="text-muted-foreground"
+          onClick={openExpanded}
+          ref={expandButtonRef}
+        >
+          <Maximize2 className="size-3.5" />
+          <span className="sr-only">Expand</span>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Expand</TooltipContent>
+    </Tooltip>
   );
 
   return (
@@ -129,17 +139,25 @@ function ExpandableTextarea({
               <DialogTitle className="text-sm font-medium text-muted-foreground">
                 {label}
               </DialogTitle>
-              <DialogClose asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-2xs"
-                  className="text-muted-foreground"
+              <Tooltip>
+                <TooltipTrigger
+                  asChild
+                  // why: the dialog focuses Collapse on open, and a tooltip there would intercept Escape
+                  onFocus={(event) => event.preventDefault()}
                 >
-                  <Minimize2 className="size-3.5" />
-                  <span className="sr-only">Collapse</span>
-                </Button>
-              </DialogClose>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-2xs"
+                    className="text-muted-foreground"
+                    onClick={() => handleOpenChange(false)}
+                  >
+                    <Minimize2 className="size-3.5" />
+                    <span className="sr-only">Collapse</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Collapse</TooltipContent>
+              </Tooltip>
             </div>
             <Tabs
               value={activeTab}

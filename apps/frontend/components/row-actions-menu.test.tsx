@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Pin } from "lucide-react";
 import { openDropdownMenu } from "@/test/test-utils";
 import { menuItemLabels } from "@/test/list-test-harness";
@@ -10,6 +10,15 @@ function noop() {}
 const pin = { label: "Pin", icon: <Pin />, onSelect: noop };
 
 describe("RowActionsMenu", () => {
+  it("names its trigger with a tooltip", () => {
+    render(<RowActionsMenu name="Bot" remove={{ onSelect: noop }} />);
+    const trigger = screen.getByRole("button", { name: "Actions for Bot" });
+
+    act(() => trigger.focus());
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Actions for Bot");
+  });
+
   it("orders Edit, actions, Clone, Enable/Disable, separator, Delete", async () => {
     render(
       <RowActionsMenu

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -583,8 +584,18 @@ describe("AgentsList reference counts", () => {
     expect(screen.getByText("2 tool sets")).toBeInTheDocument();
     expect(screen.getByText("1 skill")).toBeInTheDocument();
     expect(screen.getByText("0 sub-agents")).toBeInTheDocument();
-    await userEvent.hover(screen.getByText("2 tool sets"));
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Search");
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerMove(screen.getByText("2 tool sets"), {
+        pointerType: "mouse",
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Search");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("suppresses only the loading tool-set and skill counts, keeping the meta line", async () => {

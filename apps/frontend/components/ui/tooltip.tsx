@@ -5,8 +5,11 @@ import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 
 import { cn } from "@/lib/utils";
 
+// why: one hover delay everywhere, long enough that a pointer crossing controls never opens a tooltip by accident
+export const TOOLTIP_DELAY_MS = 1000;
+
 function TooltipProvider({
-  delayDuration = 0,
+  delayDuration = TOOLTIP_DELAY_MS,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (

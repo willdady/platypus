@@ -4,6 +4,11 @@ import type * as React from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 function Select({
@@ -142,16 +147,22 @@ function SelectScrollUpButton({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>) {
   return (
-    <SelectPrimitive.ScrollUpButton
-      data-slot="select-scroll-up-button"
-      className={cn(
-        "flex cursor-default items-center justify-center py-1",
-        className,
-      )}
-      {...props}
-    >
-      <ChevronUpIcon className="size-4" />
-    </SelectPrimitive.ScrollUpButton>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <SelectPrimitive.ScrollUpButton
+          aria-label="Scroll up"
+          data-slot="select-scroll-up-button"
+          className={cn(
+            "flex cursor-default items-center justify-center py-1",
+            className,
+          )}
+          {...props}
+        >
+          <ChevronUpIcon className="size-4" />
+        </SelectPrimitive.ScrollUpButton>
+      </TooltipTrigger>
+      <TooltipContent>Scroll up</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -160,16 +171,22 @@ function SelectScrollDownButton({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>) {
   return (
-    <SelectPrimitive.ScrollDownButton
-      data-slot="select-scroll-down-button"
-      className={cn(
-        "flex cursor-default items-center justify-center py-1",
-        className,
-      )}
-      {...props}
-    >
-      <ChevronDownIcon className="size-4" />
-    </SelectPrimitive.ScrollDownButton>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <SelectPrimitive.ScrollDownButton
+          aria-label="Scroll down"
+          data-slot="select-scroll-down-button"
+          className={cn(
+            "flex cursor-default items-center justify-center py-1",
+            className,
+          )}
+          {...props}
+        >
+          <ChevronDownIcon className="size-4" />
+        </SelectPrimitive.ScrollDownButton>
+      </TooltipTrigger>
+      <TooltipContent>Scroll down</TooltipContent>
+    </Tooltip>
   );
 }
 

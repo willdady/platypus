@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { CollapsibleSection } from "./collapsible-section";
 
 const KEY = "section:test:open";
@@ -65,5 +65,14 @@ describe("CollapsibleSection", () => {
 
     expect(screen.getByText("Section body")).toBeInTheDocument();
     expect(localStorage.getItem(KEY)).toBe("true");
+  });
+
+  it("names the chevron trigger with a tooltip", () => {
+    renderSection();
+    const trigger = screen.getByRole("button", { name: /Skills/ });
+
+    act(() => trigger.focus());
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Expand section");
   });
 });

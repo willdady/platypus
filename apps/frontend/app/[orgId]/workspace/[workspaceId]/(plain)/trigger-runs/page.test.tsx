@@ -6,7 +6,6 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { Suspense } from "react";
 import type { TriggerRunStats, TriggerRunWithTrigger } from "@platypus/schemas";
 
@@ -573,14 +572,23 @@ describe("Trigger runs stats", () => {
       ]);
 
       expect(screen.getByText(/100 in \/ 4\.1K out/)).toBeInTheDocument();
-      await userEvent.hover(screen.getByText(/100 in \/ 4\.1K out/));
-
-      expect(
-        await screen.findByText("of which 2.7K read from cache"),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText("of which 150 written to cache"),
-      ).toBeInTheDocument();
+      vi.useFakeTimers();
+      try {
+        fireEvent.pointerMove(screen.getByText(/100 in \/ 4\.1K out/), {
+          pointerType: "mouse",
+        });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1000);
+        });
+        expect(
+          screen.getByText("of which 2.7K read from cache"),
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText("of which 150 written to cache"),
+        ).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("keeps the token figures unchanged beside the breakdown", async () => {

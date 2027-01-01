@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { RevealableInput } from "./revealable-input";
 
 describe("RevealableInput", () => {
@@ -110,5 +110,19 @@ describe("RevealableInput", () => {
 
     const button = screen.getByRole("button", { name: "Show password" });
     expect(button).toBeDisabled();
+  });
+
+  it("names the Show/Hide toggle with a tooltip in both states", () => {
+    render(<RevealableInput aria-label="Secret" />);
+    const show = screen.getByRole("button", { name: "Show password" });
+
+    act(() => show.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Show password");
+
+    fireEvent.click(show);
+    const hide = screen.getByRole("button", { name: "Hide password" });
+    act(() => hide.blur());
+    act(() => hide.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Hide password");
   });
 });

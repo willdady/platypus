@@ -22,6 +22,11 @@ import Link from "next/link";
 import { ImageIcon, Camera, X } from "lucide-react";
 import { ReadOnlyAlert } from "@/components/read-only-alert";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   AGENT_DESCRIPTION_MAX_LENGTH,
   AGENT_MAX_STEPS_MIN,
   DEFAULT_AGENT_MAX_STEPS,
@@ -559,35 +564,40 @@ function AgentForm({
       <FieldSet className="mb-6">
         <div className="flex flex-col items-center">
           <div className="relative">
-            <button
-              type="button"
-              onClick={() => avatarInputRef.current?.click()}
-              className="relative group flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label="Choose avatar image"
-              disabled={isSubmitting || readOnly}
-            >
-              <div className="size-20 rounded-full bg-muted flex items-center justify-center overflow-hidden border-2 border-dashed border-muted-foreground/20 hover:border-muted-foreground/40 transition-colors">
-                {avatarPreviewUrl ? (
-                  // why: object URL — the Next image optimizer cannot process it
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={avatarPreviewUrl}
-                    alt="Avatar"
-                    className="size-full object-cover"
-                    width={80}
-                    height={80}
-                    decoding="async"
-                  />
-                ) : (
-                  <ImageIcon className="size-8 text-muted-foreground" />
-                )}
-              </div>
-              {avatarPreviewUrl && (
-                <div className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity gap-2">
-                  <Camera className="size-6 text-white" />
-                </div>
-              )}
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="relative group flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label="Choose avatar image"
+                  disabled={isSubmitting || readOnly}
+                >
+                  <div className="size-20 rounded-full bg-muted flex items-center justify-center overflow-hidden border-2 border-dashed border-muted-foreground/20 hover:border-muted-foreground/40 transition-colors">
+                    {avatarPreviewUrl ? (
+                      // why: object URL — the Next image optimizer cannot process it
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={avatarPreviewUrl}
+                        alt="Avatar"
+                        className="size-full object-cover"
+                        width={80}
+                        height={80}
+                        decoding="async"
+                      />
+                    ) : (
+                      <ImageIcon className="size-8 text-muted-foreground" />
+                    )}
+                  </div>
+                  {avatarPreviewUrl && (
+                    <div className="absolute inset-0 bg-black/50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity gap-2">
+                      <Camera className="size-6 text-white" />
+                    </div>
+                  )}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Choose avatar image</TooltipContent>
+            </Tooltip>
           </div>
           <div className="h-7 flex items-center justify-center">
             {avatarPreviewUrl && (

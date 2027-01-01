@@ -27,6 +27,11 @@ import {
 import { LoadingRegion, SkeletonLine } from "@/components/list-skeletons";
 import { ListError, ListState } from "@/components/list-state";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { IconAction } from "@/components/icon-action";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -201,31 +206,38 @@ export function AgentSessionsButton({
     (session) => session.id !== agentSessionId,
   );
 
+  const label =
+    count === undefined
+      ? "Sessions with this agent"
+      : `Sessions with this agent, ${count}`;
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
-      aria-pressed={pressed}
-      aria-label={
-        count === undefined
-          ? "Sessions with this agent"
-          : `Sessions with this agent, ${count}`
-      }
-      disabled={!agentId}
-      onClick={onClick}
-    >
-      {othersReplying ? (
-        <Loader2
-          data-testid="agent-sessions-spinner"
-          className="animate-spin text-muted-foreground"
-          aria-hidden="true"
-        />
-      ) : (
-        <MessageSquare aria-hidden="true" />
-      )}
-      {count !== undefined && <span className="hidden lg:inline">{count}</span>}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
+          aria-pressed={pressed}
+          aria-label={label}
+          disabled={!agentId}
+          onClick={onClick}
+        >
+          {othersReplying ? (
+            <Loader2
+              data-testid="agent-sessions-spinner"
+              className="animate-spin text-muted-foreground"
+              aria-hidden="true"
+            />
+          ) : (
+            <MessageSquare aria-hidden="true" />
+          )}
+          {count !== undefined && (
+            <span className="hidden lg:inline">{count}</span>
+          )}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 

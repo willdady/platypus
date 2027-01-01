@@ -14,6 +14,12 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { useMenuTriggerTooltip } from "@/hooks/use-menu-trigger-tooltip";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -78,6 +84,7 @@ export function RowActionsMenu({
   remove?: { onSelect: () => void; label?: string; disabled?: boolean };
   stopTriggerClick?: boolean;
 }) {
+  const menuTooltip = useMenuTriggerTooltip();
   if (!edit && !actions.length && !clone && !archive && !toggle && !remove)
     return null;
   const beforeArchive = Boolean(edit || actions.length > 0 || clone);
@@ -87,21 +94,29 @@ export function RowActionsMenu({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          className="text-muted-foreground"
-          variant="ghost"
-          size={size}
-          aria-label={`Actions for ${name}`}
-          onClick={(e) => {
-            e.preventDefault();
-            if (stopTriggerClick) e.stopPropagation();
-          }}
-        >
-          <EllipsisVertical />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent onClick={(e) => e.stopPropagation()}>
+      <Tooltip>
+        <DropdownMenuTrigger asChild>
+          <TooltipTrigger asChild {...menuTooltip.trigger}>
+            <Button
+              className="text-muted-foreground"
+              variant="ghost"
+              size={size}
+              aria-label={`Actions for ${name}`}
+              onClick={(e) => {
+                e.preventDefault();
+                if (stopTriggerClick) e.stopPropagation();
+              }}
+            >
+              <EllipsisVertical />
+            </Button>
+          </TooltipTrigger>
+        </DropdownMenuTrigger>
+        <TooltipContent>{`Actions for ${name}`}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        onClick={(e) => e.stopPropagation()}
+        {...menuTooltip.content}
+      >
         {edit && (
           <RowMenuItem target={edit}>
             <Pencil /> {shared && edit.href ? "Edit in org settings" : "Edit"}

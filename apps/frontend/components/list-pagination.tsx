@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/icon-action";
 import { replaceSearchParam } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
@@ -95,27 +95,25 @@ export function ListPagination({
     replaceSearchParam(param, next > 1 ? String(next) : null);
   return (
     <nav aria-label={label} className="flex items-center gap-2">
-      <Button
-        variant="ghost"
+      <IconAction
+        label="Previous page"
         size="icon"
-        aria-label="Previous page"
         disabled={page <= 1}
         onClick={() => setPage(page - 1)}
       >
         <ChevronLeft />
-      </Button>
+      </IconAction>
       <span className="text-sm text-muted-foreground">
         Page {page} of {pageCount}
       </span>
-      <Button
-        variant="ghost"
+      <IconAction
+        label="Next page"
         size="icon"
-        aria-label="Next page"
         disabled={page >= pageCount}
         onClick={() => setPage(page + 1)}
       >
         <ChevronRight />
-      </Button>
+      </IconAction>
     </nav>
   );
 }
