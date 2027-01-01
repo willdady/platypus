@@ -15,6 +15,9 @@ the answer in Platypus is a second Agent, and that is the intended shape.
 > an Agent, and a Chat is now called a Session. The per-Chat model and sampling
 > settings, and the `agent-plan.ts` fork quoted below, are gone. The decision is
 > unchanged: a Session cannot override its Agent's model.
+>
+> **Update (ADR-0065):** a Session will be able to change its Agent's **Effort**,
+> the one exception to the rule below. The model stays with the Agent.
 
 ## Why it is out of scope
 
@@ -86,3 +89,4 @@ only how much of the observed growth it explains.
   reach\", and make a large catalogue affordable" (step 6 of six; steps 4 and 5
   are recorded in
   [`capability-discovery-for-ad-hoc-chats.md`](./capability-discovery-for-ad-hoc-chats.md))
+- #2743: feedback on 5.0, asking to choose the model when starting a Session
