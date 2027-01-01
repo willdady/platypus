@@ -28,4 +28,5 @@ BEGIN
   END LOOP;
 END $$;--> statement-breakpoint
 ALTER TABLE "agent" ALTER COLUMN "avatar_color" SET NOT NULL;--> statement-breakpoint
-ALTER TABLE "agent" ADD CONSTRAINT "agent_avatar_color_allowed" CHECK ("agent"."avatar_color" >= 0 and "agent"."avatar_color" <= 11);
+ALTER TABLE "agent" ADD CONSTRAINT "agent_avatar_color_allowed" CHECK ("agent"."avatar_color" >= 0 and "agent"."avatar_color" <= 11);--> statement-breakpoint
+ALTER TABLE "agent_session" ADD COLUMN "title" text;

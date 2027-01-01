@@ -5,7 +5,7 @@ import {
   migratedPglite,
 } from "./migrated-pglite.test-fixtures.ts";
 
-const MIGRATION = "0117_furry_darkhawk";
+const MIGRATION = "0117_agent_color_and_session_title";
 
 let pg: PGlite;
 

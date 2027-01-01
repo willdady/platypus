@@ -76,7 +76,7 @@ beforeAll(async () => {
   `);
   await applyMigration(pg, MIGRATION);
   // why: current queries also select columns from later migrations
-  await applyMigration(pg, "0118_orange_switch");
+  await applyMigration(pg, "0117_agent_color_and_session_title");
   // why: recaps are new in 5.0, so no upgraded database already has one
   await pg.exec(`
     INSERT INTO "agent_session"
