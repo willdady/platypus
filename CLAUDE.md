@@ -11,6 +11,7 @@ Platypus builds and manages AI agents with tool support across model providers. 
 - Default admin: `admin@example.com` / `admin123`.
 - Postgres 18 is not supported (Drizzle ORM incompatibility).
 - Run `pnpm typecheck` before pushing: ESLint does not catch type errors.
+- Run the tests for what you changed before opening a PR: CI runs tests only on `main`, after the merge.
 - For a `[orgId]`-style path, pass vitest a bracket-free substring filter.
 - Use your own database and ports. Unless the user asks, never migrate, seed or write to their database, and never stop or restart a server you didn't start.
 - Touch only what the ticket needs; leave other agents' areas and unrelated code alone, and keep shared-file edits small.
