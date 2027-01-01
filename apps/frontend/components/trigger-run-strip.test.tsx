@@ -55,9 +55,12 @@ beforeEach(() => {
 
 describe("TriggerRunStrip", () => {
   it("shows the Trigger, status and every detail the run row shows", () => {
+    const startedAt = new Date(Date.now() - 120_000);
     render(
       strip({
         run: serialized({
+          startedAt,
+          completedAt: new Date(startedAt.getTime() + 90_000),
           eventType: "card.created",
           stats: {
             steps: 3,
@@ -74,7 +77,7 @@ describe("TriggerRunStrip", () => {
       screen.getByRole("link", { name: "Nightly digest" }),
     ).toHaveAttribute("href", "/org-1/workspace/ws-1/triggers/trigger-1");
     expect(screen.getByText("Success")).toBeInTheDocument();
-    expect(screen.getByText(formatDateTime(T0))).toBeInTheDocument();
+    expect(screen.getByText(formatDateTime(startedAt))).toBeInTheDocument();
     expect(screen.getByText(/ago$/)).toBeInTheDocument();
     expect(screen.getByText("Event: card.created")).toBeInTheDocument();
     expect(screen.getByText("Duration: 1m 30s")).toBeInTheDocument();
