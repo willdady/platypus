@@ -1,5 +1,5 @@
 {
-  "id": "abceff2e-1cd4-49a0-a990-caaeb760fd30",
+  "id": "0c769929-29d7-4b0c-b673-5903e5faa719",
   "prevId": "e35c3962-8ff3-4c00-a940-3dca1cd267e1",
   "version": "7",
   "dialect": "postgresql",
@@ -745,6 +745,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "avatar_color": {
+          "name": "avatar_color",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
         "archived_at": {
           "name": "archived_at",
           "type": "timestamp",
@@ -898,6 +904,10 @@
         "agent_scope_exclusive": {
           "name": "agent_scope_exclusive",
           "value": "(\"agent\".\"organization_id\" is null) <> (\"agent\".\"workspace_id\" is null)"
+        },
+        "agent_avatar_color_allowed": {
+          "name": "agent_avatar_color_allowed",
+          "value": "\"agent\".\"avatar_color\" >= 0 and \"agent\".\"avatar_color\" <= 11"
         }
       },
       "isRLSEnabled": false
@@ -920,12 +930,6 @@
         },
         "active_leaf_id": {
           "name": "active_leaf_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "title": {
-          "name": "title",
           "type": "text",
           "primaryKey": false,
           "notNull": false

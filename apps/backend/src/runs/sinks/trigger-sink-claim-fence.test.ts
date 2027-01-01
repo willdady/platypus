@@ -37,8 +37,8 @@ beforeAll(async () => {
       VALUES ('p1', 'org-1', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || 'ws-1', 'ws-1', 'provider', 'p1');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm', 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config", "next_run_at")
       VALUES ('t1', 'ws-1', 'agent-1', 'cron', 'Once', 'Do it',
         '{"cronExpression":"0 * * * *","timezone":"UTC","isOneOff":true}', now());

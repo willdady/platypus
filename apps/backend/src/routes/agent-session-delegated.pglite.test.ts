@@ -60,13 +60,13 @@ beforeAll(async () => {
       VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1'),
              ('att-' || 'p-2' || '-' || 'ws-2', 'ws-2', 'provider', 'p-2');
     INSERT INTO "agent"
-      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('parent-agent', 'ws-1', NULL, 'p-1', 'Parent Agent', 'Helps', 'model-x'),
-             ('trigger-parent-agent', 'ws-1', NULL, 'p-1', 'Trigger Parent Agent', 'Helps', 'model-x'),
-             ('a2a-parent-agent', 'ws-1', NULL, 'p-1', 'A2A Parent Agent', 'Helps', 'model-x'),
-             ('child-agent', 'ws-1', NULL, 'p-1', 'Delegated Agent', 'Helps', 'model-x'),
-             ('child-agent-2', 'ws-1', NULL, 'p-1', 'Second Delegated Agent', 'Helps', 'model-x'),
-             ('ws-2-agent', 'ws-2', NULL, 'p-2', 'Other Workspace Agent', 'Helps', 'model-x');
+      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('parent-agent', 'ws-1', NULL, 'p-1', 'Parent Agent', 'Helps', 'model-x', 0),
+             ('trigger-parent-agent', 'ws-1', NULL, 'p-1', 'Trigger Parent Agent', 'Helps', 'model-x', 0),
+             ('a2a-parent-agent', 'ws-1', NULL, 'p-1', 'A2A Parent Agent', 'Helps', 'model-x', 0),
+             ('child-agent', 'ws-1', NULL, 'p-1', 'Delegated Agent', 'Helps', 'model-x', 0),
+             ('child-agent-2', 'ws-1', NULL, 'p-1', 'Second Delegated Agent', 'Helps', 'model-x', 0),
+             ('ws-2-agent', 'ws-2', NULL, 'p-2', 'Other Workspace Agent', 'Helps', 'model-x', 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('t1', 'ws-1', 'trigger-parent-agent', 'cron', 'Digest', 'Go', '{}');
   `);
@@ -489,8 +489,8 @@ describe("delegated Sessions API", () => {
       await pg.exec(`
         UPDATE "agent" SET "archived_at" = now() WHERE "id" = 'child-agent';
         INSERT INTO "agent"
-          ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
-          VALUES ('detached-agent', NULL, 'org-1', 'p-1', 'Detached Agent', 'Helps', 'model-x');
+          ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+          VALUES ('detached-agent', NULL, 'org-1', 'p-1', 'Detached Agent', 'Helps', 'model-x', 0);
       `);
       await session("del-detached", {
         agentId: "detached-agent",

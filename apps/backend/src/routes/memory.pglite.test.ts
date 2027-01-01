@@ -69,8 +69,8 @@ beforeEach(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p-local' || '-' || 'ws-1', 'ws-1', 'provider', 'p-local');
     INSERT INTO "agent"
-      ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-shared', 'org-1', NULL, 'p-shared', 'Shared Agent', 'Helps', 'model-x');
+      ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-shared', 'org-1', NULL, 'p-shared', 'Shared Agent', 'Helps', 'model-x', 0);
     INSERT INTO "agent_session"
       ("id", "workspace_id", "agent_id", "status", "active_leaf_id",
        "memory_snapshot", "memory_claim", "memory_claimed_at",

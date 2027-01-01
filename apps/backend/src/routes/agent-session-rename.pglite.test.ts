@@ -52,10 +52,10 @@ beforeAll(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-p-1-ws-1', 'ws-1', 'provider', 'p-1');
     INSERT INTO "agent"
-      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('active-agent', 'ws-1', NULL, 'p-1', 'Active', 'Helps', 'model-x'),
-             ('archived-agent', 'ws-1', NULL, 'p-1', 'Archived', 'Helps', 'model-x'),
-             ('detached-agent', NULL, 'org-1', 'p-1', 'Detached', 'Helps', 'model-x');
+      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('active-agent', 'ws-1', NULL, 'p-1', 'Active', 'Helps', 'model-x', 0),
+             ('archived-agent', 'ws-1', NULL, 'p-1', 'Archived', 'Helps', 'model-x', 1),
+             ('detached-agent', NULL, 'org-1', 'p-1', 'Detached', 'Helps', 'model-x', 2);
     UPDATE "agent" SET "archived_at" = '2026-01-01T00:00:00Z' WHERE "id" = 'archived-agent';
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('t1', 'ws-1', 'active-agent', 'cron', 'Digest', 'Go', '{}');

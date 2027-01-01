@@ -15,8 +15,8 @@ beforeAll(async () => {
       VALUES ('p1', 'org-1', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || 'ws-1', 'ws-1', 'provider', 'p1');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm', 0);
     INSERT INTO "a2a_endpoint" ("id", "workspace_id", "agent_id", "name", "description")
       VALUES ('ep-1', 'ws-1', 'agent-1', 'Helper', 'Helps');
     INSERT INTO "a2a_token" ("id", "endpoint_id", "name", "token_hash", "token_created_at", "token_expires_at")

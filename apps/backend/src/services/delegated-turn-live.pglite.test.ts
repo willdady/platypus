@@ -323,10 +323,10 @@ beforeAll(async () => {
     INSERT INTO "skill" ("id", "workspace_id", "name", "description", "body")
       VALUES ('skill-1', '${WORKSPACE}', 'pirate', 'Talks like a pirate', 'Say arr.');
     INSERT INTO "agent"
-      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "sub_agent_ids", "skill_ids", "search")
-      VALUES ('grandchild', '${WORKSPACE}', 'p1', 'Grandchild', 'Helps', 'child-model', '[]', '[]', false),
-             ('${CHILD}', '${WORKSPACE}', 'p1', 'Child', 'Works', 'child-model', '["grandchild"]', '["skill-1"]', true),
-             ('${PARENT}', '${WORKSPACE}', 'p1', 'Parent', 'Coordinates', 'parent-model', '["${CHILD}"]', '[]', false);
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "sub_agent_ids", "skill_ids", "search", "avatar_color")
+      VALUES ('grandchild', '${WORKSPACE}', 'p1', 'Grandchild', 'Helps', 'child-model', '[]', '[]', false, 0),
+             ('${CHILD}', '${WORKSPACE}', 'p1', 'Child', 'Works', 'child-model', '["grandchild"]', '["skill-1"]', true, 0),
+             ('${PARENT}', '${WORKSPACE}', 'p1', 'Parent', 'Coordinates', 'parent-model', '["${CHILD}"]', '[]', false, 0);
     INSERT INTO "user_fact" ("id", "workspace_id", "text", "author")
       VALUES ('fact-1', '${WORKSPACE}', '${FACT}', 'user');
   `);

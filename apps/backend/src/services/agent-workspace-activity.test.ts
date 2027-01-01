@@ -51,15 +51,15 @@ beforeAll(async () => {
       VALUES ('p1', 'org-1', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || 'ws-1', 'ws-1', 'provider', 'p1');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('fresh', 'ws-1', 'p1', 'Fresh', 'Helps', 'm'),
-             ('stale', 'ws-1', 'p1', 'Stale', 'Helps', 'm'),
-             ('a2a-only', 'ws-1', 'p1', 'A2A', 'Helps', 'm'),
-             ('trigger-only', 'ws-1', 'p1', 'Trigger', 'Helps', 'm'),
-             ('no-sessions', 'ws-1', 'p1', 'Idle', 'Helps', 'm'),
-             ('other-workspace', 'ws-2', 'p1', 'Elsewhere', 'Helps', 'm');
-    INSERT INTO "agent" ("id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('shared', 'org-1', 'p1', 'Shared', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('fresh', 'ws-1', 'p1', 'Fresh', 'Helps', 'm', 0),
+             ('stale', 'ws-1', 'p1', 'Stale', 'Helps', 'm', 0),
+             ('a2a-only', 'ws-1', 'p1', 'A2A', 'Helps', 'm', 0),
+             ('trigger-only', 'ws-1', 'p1', 'Trigger', 'Helps', 'm', 0),
+             ('no-sessions', 'ws-1', 'p1', 'Idle', 'Helps', 'm', 0),
+             ('other-workspace', 'ws-2', 'p1', 'Elsewhere', 'Helps', 'm', 0);
+    INSERT INTO "agent" ("id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('shared', 'org-1', 'p1', 'Shared', 'Helps', 'm', 0);
   `);
 }, 60_000);
 
@@ -78,8 +78,8 @@ beforeEach(async () => {
         ('stale-interactive', 'ws-1', 'stale', 'running', NULL, '2026-03-01 00:00:00', now() - interval '10 minutes'),
         ('running-a2a-only', 'ws-1', 'a2a-only', 'running', '2026-04-01 00:00:00', '2026-03-01 00:00:00', now());
     UPDATE "agent_session" SET "a2a_endpoint_id" = 'ep-1' WHERE "id" IN ('fresh-a2a', 'running-a2a-only');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('delegated-only', 'ws-1', 'p1', 'Delegated Only', 'Helps', 'm')
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('delegated-only', 'ws-1', 'p1', 'Delegated Only', 'Helps', 'm', 0)
       ON CONFLICT ("id") DO NOTHING;
   `);
 });

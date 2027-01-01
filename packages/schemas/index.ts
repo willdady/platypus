@@ -712,6 +712,7 @@ export const AGENT_NAME_MAX_LENGTH = 30;
 export const AGENT_DESCRIPTION_MIN_LENGTH = 1;
 export const AGENT_DESCRIPTION_MAX_LENGTH = 1024;
 export const AGENT_MAX_STEPS_MIN = 1;
+export const AGENT_AVATAR_COLOR_COUNT = 12;
 
 // An Agent is scoped to either a Workspace or an Organization (mutually
 // exclusive), mirroring the dual-scope shape of `provider`/`mcp`/`skill`.
@@ -765,6 +766,7 @@ export const agentBaseSchema = z.object({
   skillIds: z.array(z.string()).optional(),
   subAgentIds: z.array(z.string()).optional(),
   avatarUrl: z.string().optional(),
+  avatarColor: z.number().int().min(0).max(11),
   // Whether the Workspace Owner pinned this Agent in the Workspace being
   // listed. Per-Workspace, so present only on a Workspace's agents list.
   isPinned: z.boolean().optional(),
@@ -878,6 +880,7 @@ export const archivedAgentSchema = z.object({
   id: z.string(),
   name: z.string(),
   avatarUrl: z.string().optional(),
+  avatarColor: z.number().int().min(0).max(11),
   reason: z.enum(["archived", "detached"]),
 });
 
@@ -4452,6 +4455,7 @@ export const notificationSchema = z.object({
 export const notificationListItemSchema = notificationSchema.extend({
   agentName: z.string().nullable(),
   agentAvatarUrl: z.string().optional(),
+  agentAvatarColor: z.number().int().min(0).max(11).optional(),
   isRead: z.boolean(),
 });
 
@@ -4583,6 +4587,7 @@ export const kanbanResolvedAssigneeSchema = z.object({
   id: z.string(),
   name: z.string(),
   image: z.string().nullable().optional(),
+  avatarColor: z.number().int().min(0).max(11).nullable().optional(),
 });
 
 export type KanbanResolvedAssignee = z.infer<

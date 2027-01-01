@@ -62,6 +62,8 @@
   --warning-foreground: oklch(0.35 0.12 75);
   --success: oklch(0.627 0.194 149.214);
   --success-foreground: oklch(0.448 0.119 151.328);
+  --avatar-bg: 0.8 0.11;
+  --avatar-fg: 0.35 0.09;
 }
 
 .dark {
@@ -103,6 +105,8 @@
   --warning-foreground: oklch(0.9 0.1 75);
   --success: oklch(0.792 0.209 151.711);
   --success-foreground: oklch(0.871 0.15 154.449);
+  --avatar-bg: 0.45 0.1;
+  --avatar-fg: 0.92 0.05;
 }
 
 @keyframes collapsible-down {

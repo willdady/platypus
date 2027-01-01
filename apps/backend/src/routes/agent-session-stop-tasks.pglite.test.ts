@@ -53,9 +53,9 @@ beforeAll(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1');
     INSERT INTO "agent"
-      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('parent-agent', 'ws-1', NULL, 'p-1', 'Parent Agent', 'Helps', 'model-x'),
-             ('child-agent', 'ws-1', NULL, 'p-1', 'Child Agent', 'Helps', 'model-x');
+      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('parent-agent', 'ws-1', NULL, 'p-1', 'Parent Agent', 'Helps', 'model-x', 0),
+             ('child-agent', 'ws-1', NULL, 'p-1', 'Child Agent', 'Helps', 'model-x', 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('t1', 'ws-1', 'parent-agent', 'cron', 'Digest', 'Go', '{}');
   `);

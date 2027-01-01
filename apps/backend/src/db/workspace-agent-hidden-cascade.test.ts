@@ -13,8 +13,8 @@ beforeEach(async () => {
       VALUES ('ws-1', 'org-1', 'u1', 'Support'), ('ws-2', 'org-1', 'u1', 'Sales');
     INSERT INTO "provider" ("id", "organization_id", "name", "provider_type", "api_key", "memory_extraction_model_id", "modelIds")
       VALUES ('p1', 'org-1', 'P', 'openai', 'k', 'm', '[]');
-    INSERT INTO "agent" ("id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('shared-1', 'org-1', 'p1', 'Helper', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('shared-1', 'org-1', 'p1', 'Helper', 'Helps', 'm', 0);
     INSERT INTO "workspace_agent_hidden" ("workspace_id", "agent_id")
       VALUES ('ws-1', 'shared-1'), ('ws-2', 'shared-1');
   `);

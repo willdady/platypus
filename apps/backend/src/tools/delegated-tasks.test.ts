@@ -47,11 +47,11 @@ beforeAll(async () => {
       VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1'),
              ('att-' || 'p-2' || '-' || 'ws-2', 'ws-2', 'provider', 'p-2');
     INSERT INTO "agent"
-      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('parent-agent', 'ws-1', NULL, 'p-1', 'Parent Agent', 'Coordinates', 'model-x'),
-             ('child-agent', 'ws-1', NULL, 'p-1', 'Researcher', 'Looks things up', 'model-x'),
-             ('other-agent', 'ws-1', NULL, 'p-1', 'Other Agent', 'Does other work', 'model-x'),
-             ('ws2-parent-agent', 'ws-2', NULL, 'p-2', 'Elsewhere Agent', 'Coordinates there', 'model-x');
+      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('parent-agent', 'ws-1', NULL, 'p-1', 'Parent Agent', 'Coordinates', 'model-x', 0),
+             ('child-agent', 'ws-1', NULL, 'p-1', 'Researcher', 'Looks things up', 'model-x', 0),
+             ('other-agent', 'ws-1', NULL, 'p-1', 'Other Agent', 'Does other work', 'model-x', 0),
+             ('ws2-parent-agent', 'ws-2', NULL, 'p-2', 'Elsewhere Agent', 'Coordinates there', 'model-x', 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('tr-1', 'ws-1', 'parent-agent', 'cron', 'Nightly', 'Go', '{}');
     INSERT INTO "trigger_run" ("id", "trigger_id", "status")

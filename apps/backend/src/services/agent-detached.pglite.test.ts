@@ -42,18 +42,18 @@ beforeAll(async () => {
       VALUES ('p1', 'org-1', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || 'ws-1', 'ws-1', 'provider', 'p1');
-    INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_key", "archived_at")
+    INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_key", "archived_at", "avatar_color")
       VALUES
-        ('det', NULL, 'org-1', 'p1', 'Beta Detached', 'Helps', 'm', 'avatar-det', NULL),
-        ('det-a2a', NULL, 'org-1', 'p1', 'Alpha A2A', 'Helps', 'm', NULL, NULL),
-        ('det-arch', NULL, 'org-1', 'p1', 'Gamma Detached Archived', 'Helps', 'm', NULL, now()),
-        ('ws-arch', 'ws-1', NULL, 'p1', 'Delta Archived', 'Helps', 'm', NULL, now()),
-        ('ws-live', 'ws-1', NULL, 'p1', 'Live Workspace', 'Helps', 'm', NULL, NULL),
-        ('attached', NULL, 'org-1', 'p1', 'Attached', 'Helps', 'm', NULL, NULL),
-        ('det-trigger', NULL, 'org-1', 'p1', 'Trigger Only', 'Helps', 'm', NULL, NULL),
-        ('det-delegated', NULL, 'org-1', 'p1', 'Zeta Delegated', 'Helps', 'm', NULL, NULL),
-        ('det-none', NULL, 'org-1', 'p1', 'No Sessions', 'Helps', 'm', NULL, NULL),
-        ('foreign', NULL, 'org-2', 'p1', 'Foreign', 'Helps', 'm', NULL, NULL);
+        ('det', NULL, 'org-1', 'p1', 'Beta Detached', 'Helps', 'm', 'avatar-det', NULL, 0),
+        ('det-a2a', NULL, 'org-1', 'p1', 'Alpha A2A', 'Helps', 'm', NULL, NULL, 0),
+        ('det-arch', NULL, 'org-1', 'p1', 'Gamma Detached Archived', 'Helps', 'm', NULL, now(), 0),
+        ('ws-arch', 'ws-1', NULL, 'p1', 'Delta Archived', 'Helps', 'm', NULL, now(), 0),
+        ('ws-live', 'ws-1', NULL, 'p1', 'Live Workspace', 'Helps', 'm', NULL, NULL, 0),
+        ('attached', NULL, 'org-1', 'p1', 'Attached', 'Helps', 'm', NULL, NULL, 0),
+        ('det-trigger', NULL, 'org-1', 'p1', 'Trigger Only', 'Helps', 'm', NULL, NULL, 0),
+        ('det-delegated', NULL, 'org-1', 'p1', 'Zeta Delegated', 'Helps', 'm', NULL, NULL, 0),
+        ('det-none', NULL, 'org-1', 'p1', 'No Sessions', 'Helps', 'm', NULL, NULL, 0),
+        ('foreign', NULL, 'org-2', 'p1', 'Foreign', 'Helps', 'm', NULL, NULL, 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('trig-1', 'ws-1', 'det-trigger', 'event', 'Digest', 'Run', '{}');
     INSERT INTO "trigger_run" ("id", "trigger_id") VALUES ('run-1', 'trig-1');
@@ -129,9 +129,11 @@ describe("detached Agents on the migrated schema", () => {
       id: "det",
       name: "Beta Detached",
       avatarUrl: "http://test/files/avatar-det",
+      avatarColor: 0,
       reason: "detached",
     });
     expect(Object.keys(rows[1] ?? {}).sort()).toEqual([
+      "avatarColor",
       "avatarUrl",
       "id",
       "name",

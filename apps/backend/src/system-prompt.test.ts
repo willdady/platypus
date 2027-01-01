@@ -55,6 +55,7 @@ const agentRecord = (
   skillIds: [],
   subAgentIds: [],
   avatarKey: null,
+  avatarColor: 0,
   archivedAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),

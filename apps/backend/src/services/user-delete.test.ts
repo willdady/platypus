@@ -53,11 +53,11 @@ beforeEach(async () => {
       VALUES ('att-' || 'ws-1-p' || '-' || 'ws-1', 'ws-1', 'provider', 'ws-1-p'),
              ('att-' || 'ws-2-p' || '-' || 'ws-2', 'ws-2', 'provider', 'ws-2-p'),
              ('att-' || 'ws-3-p' || '-' || 'ws-3', 'ws-3', 'provider', 'ws-3-p');
-    INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('ws-1-a', NULL, 'ws-1', 'ws-1-p', 'Own', 'Helps', 'm'),
-             ('ws-1-shared', NULL, 'ws-1', 'shared-p', 'Shared', 'Helps', 'm'),
-             ('ws-2-a', NULL, 'ws-2', 'ws-2-p', 'Own', 'Helps', 'm'),
-             ('ws-3-a', NULL, 'ws-3', 'ws-3-p', 'Own', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('ws-1-a', NULL, 'ws-1', 'ws-1-p', 'Own', 'Helps', 'm', 0),
+             ('ws-1-shared', NULL, 'ws-1', 'shared-p', 'Shared', 'Helps', 'm', 0),
+             ('ws-2-a', NULL, 'ws-2', 'ws-2-p', 'Own', 'Helps', 'm', 0),
+             ('ws-3-a', NULL, 'ws-3', 'ws-3-p', 'Own', 'Helps', 'm', 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('t1', 'ws-1', 'ws-1-a', 'cron', 'Nightly', 'Go', '{}');
   `);

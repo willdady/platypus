@@ -103,12 +103,12 @@ beforeAll(async () => {
       VALUES ('s-needs', '${ORG}', 'Needs Skill', 'A skill', 'Do it');
     INSERT INTO "agent"
       ("id", "organization_id", "provider_id", "name", "description", "model_id",
-       "skill_ids", "sub_agent_ids")
+       "skill_ids", "sub_agent_ids", "avatar_color")
       VALUES
         ('${AGENT}', '${ORG}', '${PROVIDER}', 'Needs Root', 'Helps', 'm',
-         '["s-needs"]'::jsonb, '["a-needs-child"]'::jsonb),
+         '["s-needs"]'::jsonb, '["a-needs-child"]'::jsonb, 0),
         ('a-needs-child', '${ORG}', '${PROVIDER}', 'Needs Child', 'Helps', 'm',
-         '[]'::jsonb, '["${AGENT}"]'::jsonb);
+         '[]'::jsonb, '["${AGENT}"]'::jsonb, 0);
     INSERT INTO "blueprint" ("id", "organization_id", "name")
       VALUES ('bp-needs', '${ORG}', 'Needs kit');
     INSERT INTO "blueprint_item" ("id", "blueprint_id", "resource_type", "resource_id")

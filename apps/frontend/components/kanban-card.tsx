@@ -180,6 +180,7 @@ function KanbanCardComponentInner({
                     agent={{
                       name: assignee.name,
                       avatarUrl: assignee.image ?? undefined,
+                      avatarColor: assignee.avatarColor ?? undefined,
                     }}
                     className="size-5 border border-background"
                   />

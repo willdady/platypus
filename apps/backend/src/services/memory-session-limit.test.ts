@@ -33,10 +33,10 @@ beforeAll(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1'),
              ('att-' || 'p-2' || '-' || 'ws-1', 'ws-1', 'provider', 'p-2');
-    INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('a-1', 'ws-1', NULL, 'p-1', 'Agent 1', 'Helps', 'm'),
-             ('a-2', 'ws-1', NULL, 'p-1', 'Agent 2', 'Helps', 'm'),
-             ('a-shared', NULL, 'org-1', 'p-org', 'Shared', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('a-1', 'ws-1', NULL, 'p-1', 'Agent 1', 'Helps', 'm', 0),
+             ('a-2', 'ws-1', NULL, 'p-1', 'Agent 2', 'Helps', 'm', 0),
+             ('a-shared', NULL, 'org-1', 'p-org', 'Shared', 'Helps', 'm', 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('t-1', 'ws-1', 'a-1', 'cron', 'Digest', 'Summarise', '{}');
     INSERT INTO "trigger_run" ("id", "trigger_id", "status") VALUES ('run-1', 't-1', 'success');

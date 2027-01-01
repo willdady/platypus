@@ -55,10 +55,10 @@ beforeAll(async () => {
       SET "memory_extraction_provider_id" = 'p-extract'
       WHERE "id" = 'ws-1';
     INSERT INTO "agent"
-      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', 'ws-1', NULL, 'p-extract', 'Researcher', 'Helps', 'gpt-4o-mini'),
-             ('agent-2', 'ws-1', NULL, 'p-extract', 'Writer', 'Writes', 'gpt-4o-mini'),
-             ('agent-other', 'ws-2', NULL, 'p-extract', 'Sales', 'Sells', 'gpt-4o-mini');
+      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', 'ws-1', NULL, 'p-extract', 'Researcher', 'Helps', 'gpt-4o-mini', 0),
+             ('agent-2', 'ws-1', NULL, 'p-extract', 'Writer', 'Writes', 'gpt-4o-mini', 0),
+             ('agent-other', 'ws-2', NULL, 'p-extract', 'Sales', 'Sells', 'gpt-4o-mini', 0);
   `);
 }, 60_000);
 

@@ -60,6 +60,7 @@ describe("Notification Routes", () => {
     organizationId: null,
     name: "My Agent",
     avatarKey: null,
+    avatarColor: 0,
     ...over,
   });
 
@@ -112,12 +113,14 @@ describe("Notification Routes", () => {
           agentName: string;
           isRead: boolean;
           agentAvatarUrl?: string;
+          agentAvatarColor?: number;
         }[];
       };
       expect(body.results).toHaveLength(1);
       expect(body.results[0].agentName).toBe("My Agent");
       expect(body.results[0].isRead).toBe(false);
       expect(body.results[0].agentAvatarUrl).toBeUndefined();
+      expect(body.results[0].agentAvatarColor).toBe(0);
     });
 
     it("returns each notification's source, null when it has none", async () => {

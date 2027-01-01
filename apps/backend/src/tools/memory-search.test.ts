@@ -57,11 +57,11 @@ beforeAll(async () => {
           "memory_embedding_provider_id" = 'p-embed'
       WHERE "id" = 'ws-1';
     INSERT INTO "agent"
-      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', 'ws-1', NULL, 'p-extract', 'Researcher', 'Helps', 'gpt-4o-mini'),
-             ('agent-2', 'ws-1', NULL, 'p-extract', 'Writer', 'Writes', 'gpt-4o-mini'),
-             ('agent-shared', NULL, 'org-1', 'p-extract', 'Shared', 'Shared', 'gpt-4o-mini'),
-             ('agent-other', 'ws-2', NULL, 'p-other', 'Sales', 'Sells', 'gpt-4o-mini');
+      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', 'ws-1', NULL, 'p-extract', 'Researcher', 'Helps', 'gpt-4o-mini', 0),
+             ('agent-2', 'ws-1', NULL, 'p-extract', 'Writer', 'Writes', 'gpt-4o-mini', 0),
+             ('agent-shared', NULL, 'org-1', 'p-extract', 'Shared', 'Shared', 'gpt-4o-mini', 0),
+             ('agent-other', 'ws-2', NULL, 'p-other', 'Sales', 'Sells', 'gpt-4o-mini', 0);
     INSERT INTO "a2a_endpoint" ("id", "workspace_id", "agent_id", "name", "description")
       VALUES ('ep-1', 'ws-1', 'agent-1', 'A2A', 'Helps');
     INSERT INTO "a2a_token" ("id", "endpoint_id", "name", "token_hash", "token_created_at", "token_expires_at")

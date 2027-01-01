@@ -208,6 +208,7 @@ export type ResolvedAssignee = {
   id: string;
   name: string;
   image: string | null;
+  avatarColor?: number | null;
 };
 
 export type ResolvedCard = Omit<CardRow, "dueDate"> & {
@@ -264,6 +265,7 @@ export const resolveBoardState = async (
             id: agentTable.id,
             name: agentTable.name,
             avatarKey: agentTable.avatarKey,
+            avatarColor: agentTable.avatarColor,
           })
           .from(agentTable)
           .where(inArray(agentTable.id, Array.from(agentIds)))
@@ -301,6 +303,7 @@ export const resolveBoardState = async (
           id: assignee.id,
           name: found.name,
           image: avatarKeyToUrl(found.avatarKey, baseUrl),
+          avatarColor: found.avatarColor,
         }
       : null;
   };

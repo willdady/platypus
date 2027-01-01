@@ -69,8 +69,8 @@ beforeEach(async () => {
     DELETE FROM "workspace";
     INSERT INTO "workspace" ("id", "organization_id", "owner_id", "name")
       VALUES ('ws-1', 'org-1', 'u1', 'Support'), ('ws-2', 'org-1', 'u1', 'Other');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('a1', 'ws-1', 'p1', 'Auditor', 'Helps', 'm'), ('a2', 'ws-1', 'p1', 'Writer', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('a1', 'ws-1', 'p1', 'Auditor', 'Helps', 'm', 0), ('a2', 'ws-1', 'p1', 'Writer', 'Helps', 'm', 0);
   `);
 });
 

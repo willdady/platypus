@@ -21,11 +21,11 @@ beforeEach(async () => {
       VALUES ('ws-p', 'org-1', 'Workspace P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'ws-p' || '-' || 'ws-1', 'ws-1', 'provider', 'ws-p');
-    INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('shared-a', 'org-1', NULL, 'shared-p', 'Shared', 'Helps', 'm'),
-             ('ws-a', NULL, 'ws-1', 'shared-p', 'Local', 'Helps', 'm'),
-             ('ws-a2', NULL, 'ws-1', 'ws-p', 'Own', 'Helps', 'm'),
-             ('other-a', NULL, 'ws-2', 'other-p', 'Other', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('shared-a', 'org-1', NULL, 'shared-p', 'Shared', 'Helps', 'm', 0),
+             ('ws-a', NULL, 'ws-1', 'shared-p', 'Local', 'Helps', 'm', 0),
+             ('ws-a2', NULL, 'ws-1', 'ws-p', 'Own', 'Helps', 'm', 0),
+             ('other-a', NULL, 'ws-2', 'other-p', 'Other', 'Helps', 'm', 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('t-ws', 'ws-1', 'ws-a', 'cron', 'Nightly', 'Go', '{}'),
              ('t-shared', 'ws-1', 'shared-a', 'cron', 'Hourly', 'Go', '{}'),

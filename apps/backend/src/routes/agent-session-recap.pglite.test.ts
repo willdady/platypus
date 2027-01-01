@@ -43,8 +43,8 @@ beforeAll(async () => {
       VALUES ('p-1', 'org-1', 'P1', 'OpenAI', 'k1', '[]', 'model-x');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', 'ws-1', 'p-1', 'Agent 1', 'Helps', 'model-x');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', 'ws-1', 'p-1', 'Agent 1', 'Helps', 'model-x', 0);
   `);
 }, 60_000);
 

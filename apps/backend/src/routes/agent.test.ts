@@ -38,6 +38,7 @@ describe("Agent Routes", () => {
     skillIds: [],
     subAgentIds: [],
     toolSetIds: [],
+    avatarColor: 0,
     ...over,
   });
 
@@ -420,6 +421,28 @@ describe("Agent Routes", () => {
         expect.objectContaining({
           code: "unrecognized_keys",
           keys: ["inputPlaceholder"],
+        }),
+      );
+      expect(fake.tables.agent).toEqual([]);
+    });
+
+    it("refuses an avatarColor on Agent create", async () => {
+      mockSession();
+      const fake = world({ rows: { agent: [] } });
+
+      const res = await send("POST", baseUrl, {
+        ...createBody,
+        avatarColor: 5,
+      });
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as {
+        error: Array<{ code: string; keys?: string[] }>;
+      };
+      expect(body.error).toContainEqual(
+        expect.objectContaining({
+          code: "unrecognized_keys",
+          keys: ["avatarColor"],
         }),
       );
       expect(fake.tables.agent).toEqual([]);
@@ -815,6 +838,28 @@ describe("Agent Routes", () => {
         }),
       );
       expect(agentOf(fake, "agent-1")).toMatchObject({ name: "Agent 1" });
+    });
+
+    it("refuses an avatarColor on Agent update", async () => {
+      mockSession();
+      const fake = world({ rows: { agent: [workspaceAgent()] } });
+
+      const res = await put("agent-1", { ...updateBody, avatarColor: 5 });
+
+      expect(res.status).toBe(400);
+      const body = (await res.json()) as {
+        error: Array<{ code: string; keys?: string[] }>;
+      };
+      expect(body.error).toContainEqual(
+        expect.objectContaining({
+          code: "unrecognized_keys",
+          keys: ["avatarColor"],
+        }),
+      );
+      expect(agentOf(fake, "agent-1")).toMatchObject({
+        name: "Agent 1",
+        avatarColor: 0,
+      });
     });
 
     const rows = (agents: Store[string] = []) => ({

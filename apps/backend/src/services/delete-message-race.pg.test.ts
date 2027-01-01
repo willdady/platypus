@@ -44,8 +44,8 @@ it("refuses to delete a message while a turn is part-way through taking the Sess
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || 'ws-1', 'ws-1', 'provider', 'p1');
     INSERT INTO "agent"
-      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('a1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('a1', 'ws-1', 'p1', 'Helper', 'Helps', 'm', 0);
     INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status")
       VALUES ('s1', 'ws-1', 'a1', 'succeeded');
     INSERT INTO "agent_session_message"

@@ -678,6 +678,7 @@ export const agent = pgTable(
       .notNull()
       .default([]),
     avatarKey: t.text("avatar_key"),
+    avatarColor: t.integer("avatar_color").notNull(),
     archivedAt: t.timestamp("archived_at"),
     createdAt: t.timestamp("created_at").notNull().defaultNow(),
     updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -686,6 +687,10 @@ export const agent = pgTable(
     check(
       "agent_scope_exclusive",
       sql`(${t.organizationId} is null) <> (${t.workspaceId} is null)`,
+    ),
+    check(
+      "agent_avatar_color_allowed",
+      sql`${t.avatarColor} >= 0 and ${t.avatarColor} <= 11`,
     ),
     index("idx_agent_workspace_id").on(t.workspaceId),
     index("idx_agent_organization_id").on(t.organizationId),

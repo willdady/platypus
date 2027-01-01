@@ -147,8 +147,8 @@ beforeAll(async () => {
   pg = await migratedPglite();
   await seedA2aWorkspace(pg);
   await pg.exec(`
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-2', 'ws-1', 'p1', 'Other', 'Other agent', 'm');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-2', 'ws-1', 'p1', 'Other', 'Other agent', 'm', 0);
   `);
   holder.db = drizzle(pg);
 }, 60_000);
