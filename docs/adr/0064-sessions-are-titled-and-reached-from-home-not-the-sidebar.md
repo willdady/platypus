@@ -1,6 +1,6 @@
 ---
 status: accepted-pending-implementation
-implemented-by: "TBD: the spec issue for finding and returning to Sessions"
+implemented-by: "#2751"
 ---
 
 # Sessions are titled, and reached from Home, not the sidebar
