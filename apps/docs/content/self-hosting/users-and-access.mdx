@@ -135,10 +135,11 @@ What they see depends on whether they're signed in, and as whom:
 
 Each of the first three provisions the Workspace, with any Blueprints applied.
 
-Redeeming a link also confirms the account's address. From then on, later
-invitations to that address appear under **Account menu → My settings → My
-invitations** and in the notification bell. The recipient can accept or decline
-them in the app. For a recipient with an unverified address, send the link.
+Each invitation is accepted through its own link, including for someone who
+already has an account or belongs to another Organization, so always send it.
+Only a Super Admin also sees invitations to their address in the notification bell
+and under **Account menu → My settings → My invitations**, and can accept or
+decline them there.
 
 </Steps>
 
@@ -208,8 +209,7 @@ lists every account on the deployment, sorted by email, with its role
 
 **Verified** means the account redeemed an invitation link, or is the admin
 seeded on first boot. A self-registered account reads **Unverified** until it
-redeems one. Until then, invitations don't appear in the app for that person, so
-send the link.
+redeems one. It doesn't show that the person controls the email address.
 
 A row's **⋮** menu offers **Change password** and **Delete**. Deleting a User
 also deletes any Workspace they own, stopping any running Session reply, Trigger

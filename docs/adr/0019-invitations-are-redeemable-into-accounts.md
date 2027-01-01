@@ -92,3 +92,12 @@ unchanged.
   defaulted off, the deployment's admission posture depends on configuration and can no
   longer be stated as one flat claim. The default is expected to flip at the next major
   version, at which point the documentation returns to stating one thing.
+
+## Amended: only the link accepts an invitation
+
+Withdrawn: "In-app acceptance remains", and the fallback to it in "Redemption may
+leave an account behind". An account holder now signs in and accepts through the
+Invitation link too. The address on an account is never checked, so matching it
+to an invitation does not show who the invitation was meant for; holding that
+invitation's link does. In-app acceptance stays for the Operator alone, who
+already has Org Admin rights in every Organization.

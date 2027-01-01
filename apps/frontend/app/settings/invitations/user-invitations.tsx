@@ -99,7 +99,7 @@ function UserInvitationsPage() {
           <EmptyCard
             icon={<Mail />}
             title="No invitations yet"
-            description="Invitations to join an organization appear here."
+            description="To join an organization, open the invitation link you were sent."
           />
         }
         meta={(invite) => (

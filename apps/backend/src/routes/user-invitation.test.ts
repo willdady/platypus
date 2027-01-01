@@ -22,8 +22,7 @@ describe("User Invitation Routes", () => {
     id: "u1",
     email: "user@example.com",
     name: "Jane",
-    role: "user",
-    emailVerified: true,
+    role: "admin",
   };
 
   const invite = (over: Row = {}): Row => ({
@@ -114,17 +113,17 @@ describe("User Invitation Routes", () => {
     });
   });
 
-  describe("an account whose email is unverified", () => {
-    const unverified = () =>
+  describe("an account that is not the Super Admin", () => {
+    const member = () =>
       mockSession({
         id: "u1",
         email: "user@example.com",
         role: "user",
-        emailVerified: false,
+        emailVerified: true,
       });
 
     it("lists no invitations", async () => {
-      unverified();
+      member();
       seedInvitations();
 
       const res = await app.request(baseUrl);
@@ -136,7 +135,7 @@ describe("User Invitation Routes", () => {
     it.each(["accept", "decline"])(
       "cannot %s an invitation addressed to it",
       async (action) => {
-        unverified();
+        member();
         const fake = seedInvitations();
 
         const res = await app.request(`${baseUrl}/inv-live/${action}`, {
