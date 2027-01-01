@@ -77,3 +77,9 @@ sends nothing. Three choices bound it:
   `reasoning` call option, so the level is sent as
   `providerOptions.openrouter.reasoning.effort`, with `max` capped at `xhigh`,
   OpenRouter's highest step.
+
+## Amended by ADR-0065
+
+ADR-0065 lets the User's own Session change its Agent's Effort. Withdrawn, for
+Effort only: the rejection of letting a Chat amend an Agent's reasoning choice.
+Thinking and the Thinking budget still come from the Agent alone.

@@ -95,3 +95,11 @@ project does not have.
 > - A Session's label cannot be edited. A Trigger run's Session is labelled with its Trigger and start time instead of a first message.
 > - The suggestion to start a new Session appears after an hour of quiet, once the conversation fills half the model's context window, or half the text budget when the window is unknown.
 > - An archived Agent can be restored. Deleting its Workspace or Organization still deletes it.
+
+## Amended by ADR-0064
+
+ADR-0064 brings back generated titles and lets the User rename and search their
+own Sessions. Withdrawn: "Generated titles go" and its first-message label, and
+the built note that a Session's label cannot be edited. Home also lists recent
+Sessions, so an Agent's screen is no longer the only way to reach one. The
+sidebar still lists Agents and never Sessions.
