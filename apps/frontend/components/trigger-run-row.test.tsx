@@ -179,7 +179,16 @@ describe("TriggerRunRow", () => {
   });
 
   it("shows the status under the Trigger name, before the start time, in the same column", () => {
-    render(<TriggerRunRow run={run()} orgId="org-1" workspaceId="ws-1" />);
+    render(
+      <TriggerRunRow
+        run={run({
+          startedAt: new Date(Date.now() - 120_000).toISOString(),
+          completedAt: new Date(Date.now() - 30_000).toISOString(),
+        })}
+        orgId="org-1"
+        workspaceId="ws-1"
+      />,
+    );
 
     const name = screen.getByText("Nightly digest");
     const badge = screen.getByText("Success");
