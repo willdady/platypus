@@ -37,6 +37,16 @@ Reach for the shared primitive before building the need by hand (empty states ha
 | An inline warning, error or success message             | `Alert` (`variant`) + `AlertTitle` / `AlertDescription`                       |
 | A notice inside the composer, above the textarea   | `ComposerNotice`                                                              |
 
+### Icon button tooltips
+
+An icon button's tooltip is fixed text naming the action: **Sessions with this
+agent**, **Actions**, **Delete label**. Never put a dynamic value in it: no
+count, item name or index. Put those in `aria-label`, so screen readers still
+tell the buttons apart (`Actions for Bot`). On `IconAction`, `label` is the
+accessible name; pass a fixed `tooltip` beside it when `label` carries a value.
+A tooltip that swaps between fixed texts with the button's state
+(**Show** / **Hide**) is fine.
+
 ## Empty states
 
 Every empty state renders through one of three components, picked by what the

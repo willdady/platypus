@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, screen, fireEvent, waitFor } from "@testing-library/react";
 import { attachmentCreateSchema } from "@platypus/schemas";
 import {
   expectSentBodyToMatchSchema,
@@ -245,6 +245,8 @@ describe("ManageAttachmentsDialog detach", () => {
     });
 
     const detach = screen.getByLabelText("Detach Engineering");
+    act(() => detach.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Detach$/);
     fireEvent.click(detach);
 
     await waitFor(() => expect(detach).toHaveAttribute("aria-busy", "true"));

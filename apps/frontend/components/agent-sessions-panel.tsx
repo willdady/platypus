@@ -206,10 +206,7 @@ export function AgentSessionsButton({
     (session) => session.id !== agentSessionId,
   );
 
-  const label =
-    count === undefined
-      ? "Sessions with this agent"
-      : `Sessions with this agent, ${count}`;
+  const label = "Sessions with this agent";
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -218,7 +215,7 @@ export function AgentSessionsButton({
           size="sm"
           className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
           aria-pressed={pressed}
-          aria-label={label}
+          aria-label={count === undefined ? label : `${label}, ${count}`}
           disabled={!agentId}
           onClick={onClick}
         >

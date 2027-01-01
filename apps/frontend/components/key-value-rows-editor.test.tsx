@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { useState } from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 
 import {
   KeyValueRowsEditor,
@@ -37,7 +37,10 @@ describe("KeyValueRowsEditor", () => {
     });
     const thirdKey = screen.getByLabelText("KEY 3");
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove row 2" }));
+    const remove = screen.getByRole("button", { name: "Remove row 2" });
+    act(() => remove.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Remove row$/);
+    fireEvent.click(remove);
 
     expect(screen.getByLabelText("KEY 1")).toHaveValue("A");
     expect(screen.getByLabelText("KEY 2")).toHaveValue("C");

@@ -111,7 +111,7 @@ export function RowActionsMenu({
             </Button>
           </TooltipTrigger>
         </DropdownMenuTrigger>
-        <TooltipContent>{`Actions for ${name}`}</TooltipContent>
+        <TooltipContent>Actions</TooltipContent>
       </Tooltip>
       <DropdownMenuContent
         onClick={(e) => e.stopPropagation()}

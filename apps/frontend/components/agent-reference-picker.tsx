@@ -325,6 +325,7 @@ export function ReferenceSection({
                     </div>
                     <IconAction
                       label={`Remove ${option.name}`}
+                      tooltip="Remove"
                       onClick={() => remove(option.id)}
                       disabled={disabled}
                     >

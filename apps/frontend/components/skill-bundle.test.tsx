@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import type { Skill } from "@platypus/schemas";
 import {
   authMock,
@@ -91,6 +91,14 @@ describe("SkillBundleCard", () => {
   it("does not badge one that doesn't", () => {
     renderCard(skill({ files: [file("references/a.md", true)] }));
     expect(screen.queryByText("Needs Sandbox")).not.toBeInTheDocument();
+  });
+
+  it("keeps the file path out of the download tooltip", () => {
+    renderCard(skill({ files: [file("references/a.md", true)] }));
+    act(() =>
+      screen.getByRole("link", { name: "Download references/a.md" }).focus(),
+    );
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Download$/);
   });
 
   it("badges a Modified Skill and offers its update check behind the gate", () => {

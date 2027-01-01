@@ -751,10 +751,7 @@ export function AgentSessionView({
   // why: an Artifact opened from the list replaces it, so the button reads off
   const filesListShown =
     filesPanelOpen && !artifactPanelOpen && !sessionsTrayOpen && !timelineShown;
-  const filesLabel =
-    shownFilesCount === undefined
-      ? "Files in this session"
-      : `Files in this session, ${shownFilesCount} items`;
+  const filesLabel = "Files in this session";
   const filesButton = (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -763,7 +760,11 @@ export function AgentSessionView({
           size="sm"
           className="size-7 p-0! aria-pressed:bg-accent aria-pressed:text-accent-foreground dark:aria-pressed:hover:bg-accent lg:w-auto lg:px-2.5!"
           aria-pressed={filesListShown}
-          aria-label={filesLabel}
+          aria-label={
+            shownFilesCount === undefined
+              ? filesLabel
+              : `${filesLabel}, ${shownFilesCount} items`
+          }
           onClick={() => {
             if (filesListShown) {
               setFilesPanelOpen(false);

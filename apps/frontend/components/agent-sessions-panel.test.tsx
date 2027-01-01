@@ -1100,9 +1100,13 @@ describe("AgentSessionsButton", () => {
     expect(
       screen.queryByRole("button", { name: "Sessions with this agent, 0" }),
     ).not.toBeInTheDocument();
-    await screen.findByRole("button", {
+    const counted = await screen.findByRole("button", {
       name: "Sessions with this agent, 1",
     });
+    act(() => counted.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(
+      /^Sessions with this agent$/,
+    );
   });
 
   it("does not show another Agent's cached count while its count loads", async () => {

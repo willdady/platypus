@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -984,7 +985,12 @@ describe("AgentForm Skills", () => {
     renderEdit();
     await screen.findByDisplayValue("Bot");
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove Analysis" }));
+    const removeAnalysis = screen.getByRole("button", {
+      name: "Remove Analysis",
+    });
+    act(() => removeAnalysis.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Remove$/);
+    fireEvent.click(removeAnalysis);
     expect(screen.queryByText("Analysis")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Update" }));
 
