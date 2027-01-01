@@ -84,9 +84,9 @@ beforeEach(async () => {
       VALUES ('att-' || 'p-a' || '-' || 'ws-a', 'ws-a', 'provider', 'p-a'),
              ('att-' || 'p-b' || '-' || 'ws-b', 'ws-b', 'provider', 'p-b');
     INSERT INTO "agent"
-      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-a', 'ws-a', 'p-a', 'A', 'Helps', 'm'),
-             ('agent-b', 'ws-b', 'p-b', 'B', 'Helps', 'm');
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-a', 'ws-a', 'p-a', 'A', 'Helps', 'm', 0),
+             ('agent-b', 'ws-b', 'p-b', 'B', 'Helps', 'm', 0);
 
     INSERT INTO "agent_session"
       ("id", "workspace_id", "agent_id", "status")

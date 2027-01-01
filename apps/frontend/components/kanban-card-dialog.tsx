@@ -100,7 +100,12 @@ type CardSaveData = {
   priority?: KanbanCardPriority;
 };
 
-type AgentOption = { id: string; name: string; avatarUrl?: string };
+type AgentOption = {
+  id: string;
+  name: string;
+  avatarUrl?: string;
+  avatarColor?: number;
+};
 
 type CardFields = {
   title: string;
@@ -156,6 +161,7 @@ function AssigneePicker({
   const assigned = selectedAssignees[0] ?? null;
   let assignedName = "Unknown";
   let assignedImage: string | null = null;
+  let assignedColor: number | undefined;
   if (assigned) {
     const resolved = resolvedAssignees?.find(
       (assignee) =>
@@ -164,6 +170,7 @@ function AssigneePicker({
     if (resolved) {
       assignedName = resolved.name;
       assignedImage = resolved.image ?? null;
+      assignedColor = resolved.avatarColor ?? undefined;
     } else if (assigned.type === "user" && user && user.id === assigned.id) {
       assignedName = user.name;
       assignedImage = user.image ?? null;
@@ -172,6 +179,7 @@ function AssigneePicker({
       if (agent) {
         assignedName = agent.name;
         assignedImage = agent.avatarUrl ?? null;
+        assignedColor = agent.avatarColor;
       }
     }
   }
@@ -200,6 +208,7 @@ function AssigneePicker({
                     agent={{
                       name: assignedName,
                       avatarUrl: assignedImage ?? undefined,
+                      avatarColor: assignedColor,
                     }}
                     className="size-5"
                   />

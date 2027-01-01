@@ -83,7 +83,7 @@ export function createGetAgentTool(
   return shareTool(
     "getAgent",
     tool({
-      description: "Get full agent details by ID (excludes avatar).",
+      description: "Get full agent details by ID (excludes avatar key).",
       inputSchema: z.object({
         agentId: z.string().describe("The ID of the agent to retrieve"),
         label: z.string().describe("The agent name (for display purposes)"),

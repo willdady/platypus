@@ -51,8 +51,8 @@ beforeAll(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || 'ws-1', 'ws-1', 'provider', 'p1');
     INSERT INTO "agent"
-      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', 'ws-1', NULL, 'p1', 'Researcher', 'Helps', 'm');
+      ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', 'ws-1', NULL, 'p1', 'Researcher', 'Helps', 'm', 0);
   `);
 }, 60_000);
 

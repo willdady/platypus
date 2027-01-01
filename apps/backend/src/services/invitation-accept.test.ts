@@ -127,10 +127,10 @@ describe("acceptInvitationForUser", () => {
         VALUES ('p-needs', 'org-1', 'Needs Provider', 'OpenAI', 'test-key', '[]', 'm');
       INSERT INTO "skill" ("id", "organization_id", "name", "description", "body")
         VALUES ('s-needs', 'org-1', 'Needs Skill', 'A skill', 'Do it');
-      INSERT INTO "agent" ("id", "organization_id", "provider_id", "name", "description", "model_id", "skill_ids", "sub_agent_ids")
+      INSERT INTO "agent" ("id", "organization_id", "provider_id", "name", "description", "model_id", "skill_ids", "sub_agent_ids", "avatar_color")
         VALUES
-          ('a-needs-root', 'org-1', 'p-needs', 'Needs Root', 'Helps', 'm', '["s-needs"]'::jsonb, '["a-needs-child"]'::jsonb),
-          ('a-needs-child', 'org-1', 'p-needs', 'Needs Child', 'Helps', 'm', '[]'::jsonb, '["a-needs-root"]'::jsonb);
+          ('a-needs-root', 'org-1', 'p-needs', 'Needs Root', 'Helps', 'm', '["s-needs"]'::jsonb, '["a-needs-child"]'::jsonb, 0),
+          ('a-needs-child', 'org-1', 'p-needs', 'Needs Child', 'Helps', 'm', '[]'::jsonb, '["a-needs-root"]'::jsonb, 0);
       INSERT INTO "blueprint" ("id", "organization_id", "name")
         VALUES ('bp-needs', 'org-1', 'Needs kit');
       INSERT INTO "blueprint_item" ("id", "blueprint_id", "resource_type", "resource_id")

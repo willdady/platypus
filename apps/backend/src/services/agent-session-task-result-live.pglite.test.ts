@@ -245,11 +245,11 @@ beforeAll(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || '${WORKSPACE}', '${WORKSPACE}', 'provider', 'p1');
     INSERT INTO "agent"
-      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('${PARENT_AGENT}', '${WORKSPACE}', 'p1', 'Parent', 'Coordinates', 'parent-model');
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('${PARENT_AGENT}', '${WORKSPACE}', 'p1', 'Parent', 'Coordinates', 'parent-model', 0);
     INSERT INTO "agent"
-      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('${CHILD_AGENT}', '${WORKSPACE}', 'p1', 'Child', 'Works', 'child-model');
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('${CHILD_AGENT}', '${WORKSPACE}', 'p1', 'Child', 'Works', 'child-model', 0);
     UPDATE "agent" SET "sub_agent_ids" = '["${CHILD_AGENT}"]'::jsonb WHERE "id" = '${PARENT_AGENT}';
   `);
 }, 60_000);

@@ -35,6 +35,7 @@ describe("Organization Agent Routes", () => {
     organizationId: orgId,
     workspaceId: null,
     avatarKey: null,
+    avatarColor: 0,
     subAgentIds: [],
     ...over,
   });

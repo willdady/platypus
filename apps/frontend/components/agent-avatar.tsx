@@ -1,7 +1,12 @@
-import type { Agent } from "@platypus/schemas";
 import { Bot } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
+
+type AgentAvatarAgent = {
+  name: string;
+  avatarUrl?: string;
+  avatarColor?: number;
+};
 
 export function AgentAvatar({
   agent,
@@ -10,12 +15,18 @@ export function AgentAvatar({
   decorative = false,
   replying = false,
 }: {
-  agent: Pick<Agent, "name" | "avatarUrl">;
+  agent: AgentAvatarAgent;
   className?: string;
   alt?: string;
   decorative?: boolean;
   replying?: boolean;
 }) {
+  const avatarColor =
+    agent.avatarColor !== undefined && !agent.avatarUrl
+      ? agent.avatarColor
+      : undefined;
+  const hue =
+    avatarColor === undefined ? undefined : (15 + avatarColor * 150) % 360;
   const avatar = (
     <Avatar className={replying ? "relative size-full" : className}>
       {agent.avatarUrl && (
@@ -31,8 +42,21 @@ export function AgentAvatar({
           decorative ? undefined : `${agent.name || "Assistant"} avatar`
         }
         aria-hidden={decorative || undefined}
+        style={
+          hue === undefined
+            ? undefined
+            : {
+                backgroundColor: `oklch(var(--avatar-bg) ${hue})`,
+                color: `oklch(var(--avatar-fg) ${hue})`,
+              }
+        }
       >
-        <Bot className="size-3/5 text-muted-foreground" />
+        <Bot
+          className={cn(
+            "size-3/5",
+            hue === undefined && "text-muted-foreground",
+          )}
+        />
       </AvatarFallback>
     </Avatar>
   );

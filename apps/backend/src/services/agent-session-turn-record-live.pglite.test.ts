@@ -234,9 +234,9 @@ beforeAll(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-1', '${WORKSPACE}', 'provider', 'p1');
     INSERT INTO "agent"
-      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "sub_agent_ids")
-      VALUES ('${CHILD}', '${WORKSPACE}', 'p1', 'Child', 'Works', 'child-model', '[]'),
-             ('${PARENT}', '${WORKSPACE}', 'p1', 'Parent', 'Coordinates', 'parent-model', '["${CHILD}"]');
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "sub_agent_ids", "avatar_color")
+      VALUES ('${CHILD}', '${WORKSPACE}', 'p1', 'Child', 'Works', 'child-model', '[]', 0),
+             ('${PARENT}', '${WORKSPACE}', 'p1', 'Parent', 'Coordinates', 'parent-model', '["${CHILD}"]', 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('${TRIGGER}', '${WORKSPACE}', '${PARENT}', 'cron', 'Nightly', 'Go',
               '{"cronExpression":"0 * * * *","timezone":"UTC","isOneOff":false}');

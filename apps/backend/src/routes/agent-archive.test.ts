@@ -32,6 +32,7 @@ const agentRow = (over: Row = {}): Row => ({
   subAgentIds: [],
   toolSetIds: [],
   avatarKey: null,
+  avatarColor: 0,
   archivedAt: null,
   ...over,
 });
@@ -156,12 +157,18 @@ describe("Agent archive API", () => {
         ["agent-1", "Zeta"],
       ]);
       expect(keysOf(body.results[1])).toEqual([
+        "avatarColor",
         "avatarUrl",
         "id",
         "name",
         "reason",
       ]);
-      expect(keysOf(body.results[0])).toEqual(["id", "name", "reason"]);
+      expect(keysOf(body.results[0])).toEqual([
+        "avatarColor",
+        "id",
+        "name",
+        "reason",
+      ]);
       for (const row of body.results) {
         expect(row.reason).toBe("archived");
         expect(row).not.toHaveProperty("description");
@@ -646,7 +653,12 @@ describe("Agent archive API", () => {
         ["shared-2", "Alpha"],
         ["shared-1", "Zeta"],
       ]);
-      expect(keysOf(body.results[0])).toEqual(["id", "name", "reason"]);
+      expect(keysOf(body.results[0])).toEqual([
+        "avatarColor",
+        "id",
+        "name",
+        "reason",
+      ]);
 
       expect((await request("PUT", `${orgBase}/shared-2/archive`)).status).toBe(
         200,

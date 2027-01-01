@@ -50,6 +50,7 @@ const agentRow = (
   workspaceId,
   organizationId,
   avatarKey: null,
+  avatarColor: 0,
   ...extra,
 });
 
@@ -130,6 +131,7 @@ describe("agent module", () => {
       const stored = {
         id: "new-agent",
         ...createFields,
+        avatarColor: 1,
         toolSetIds: ["t1"],
         skillIds: ["s1"],
         subAgentIds: ["sub1"],

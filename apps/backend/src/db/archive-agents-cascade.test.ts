@@ -31,11 +31,11 @@ const seedOrg = (orgId: string) =>
              ('${orgId}-op', '${orgId}', 'Org P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || '${orgId}-p' || '-' || '${orgId}-ws', '${orgId}-ws', 'provider', '${orgId}-p');
-    INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "archived_at")
-      VALUES ('${orgId}-active', '${orgId}-ws', NULL, '${orgId}-p', 'Active', 'Helps', 'm', NULL),
-             ('${orgId}-archived', '${orgId}-ws', NULL, '${orgId}-p', 'Archived', 'Helps', 'm', now()),
-             ('${orgId}-shared', NULL, '${orgId}', '${orgId}-op', 'Shared', 'Helps', 'm', NULL),
-             ('${orgId}-shared-archived', NULL, '${orgId}', '${orgId}-op', 'Shared Archived', 'Helps', 'm', now());
+    INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "archived_at", "avatar_color")
+      VALUES ('${orgId}-active', '${orgId}-ws', NULL, '${orgId}-p', 'Active', 'Helps', 'm', NULL, 0),
+             ('${orgId}-archived', '${orgId}-ws', NULL, '${orgId}-p', 'Archived', 'Helps', 'm', now(), 0),
+             ('${orgId}-shared', NULL, '${orgId}', '${orgId}-op', 'Shared', 'Helps', 'm', NULL, 0),
+             ('${orgId}-shared-archived', NULL, '${orgId}', '${orgId}-op', 'Shared Archived', 'Helps', 'm', now(), 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('${orgId}-t-active', '${orgId}-ws', '${orgId}-active', 'cron', 'Active', 'Go', '{}'),
              ('${orgId}-t-archived', '${orgId}-ws', '${orgId}-archived', 'cron', 'Archived', 'Go', '{}');

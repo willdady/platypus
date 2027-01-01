@@ -72,9 +72,9 @@ beforeEach(async () => {
       VALUES ('p1', '${orgId}', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || '${workspaceId}', '${workspaceId}', 'provider', 'p1');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "sub_agent_ids")
-      VALUES ('child', '${workspaceId}', 'p1', 'Child', 'Works', 'm', '[]'),
-             ('parent', '${workspaceId}', 'p1', 'Parent', 'Asks', 'm', '["child"]');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "sub_agent_ids", "avatar_color")
+      VALUES ('child', '${workspaceId}', 'p1', 'Child', 'Works', 'm', '[]', 0),
+             ('parent', '${workspaceId}', 'p1', 'Parent', 'Asks', 'm', '["child"]', 0);
     INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status", "run_claim", "run_heartbeat_at")
       VALUES ('asking', '${workspaceId}', 'parent', 'running', 'asking-turn', now());
     INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "parent_agent_session_id", "status")

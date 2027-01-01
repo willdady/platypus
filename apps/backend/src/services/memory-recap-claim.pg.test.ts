@@ -53,8 +53,8 @@ describe("waitForRecapClaimToEnd on real Postgres", () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p-extract' || '-' || 'ws-1', 'ws-1', 'provider', 'p-extract');
       INSERT INTO "agent"
-        ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-        VALUES ('agent-1', 'ws-1', 'p-extract', 'Agent', 'Helps', 'gpt-4o-mini');
+        ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+        VALUES ('agent-1', 'ws-1', 'p-extract', 'Agent', 'Helps', 'gpt-4o-mini', 0);
       INSERT INTO "agent_session"
         ("id", "workspace_id", "agent_id", "status",
          "memory_extraction_status", "memory_claim", "memory_claimed_at")

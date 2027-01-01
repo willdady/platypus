@@ -268,6 +268,7 @@ export const listWorkspaceNotifications = (
       updatedAt: notificationTable.updatedAt,
       agentName: agentTable.name,
       agentAvatarKey: agentTable.avatarKey,
+      agentAvatarColor: agentTable.avatarColor,
       readAt: notificationReadTable.readAt,
     })
     .from(notificationTable)

@@ -178,6 +178,7 @@ const baseAgent = {
   subAgentIds: [],
   description: "Test agent",
   avatarKey: null,
+  avatarColor: 0,
   archivedAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),

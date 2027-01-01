@@ -2,11 +2,22 @@ import { nanoid } from "nanoid";
 import type { z } from "zod";
 import type { agentBaseSchema } from "@platypus/schemas";
 import {
+  AGENT_AVATAR_COLOR_COUNT,
   FALLBACK_PAIR_MESSAGE,
   FALLBACK_SAME_MODEL_MESSAGE,
 } from "@platypus/schemas";
-import { asc, and, eq, isNotNull, isNull, or, type SQL } from "drizzle-orm";
-import { db, type Tx } from "../index.ts";
+import {
+  asc,
+  and,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+} from "drizzle-orm";
+import { db, type Executor, type Tx } from "../index.ts";
 import {
   agent as agentTable,
   agentSession as agentSessionTable,
@@ -59,6 +70,7 @@ export type AgentCreateFields = Omit<
   | "organizationId"
   | "workspaceId"
   | "avatarUrl"
+  | "avatarColor"
   | "createdAt"
   | "updatedAt"
 >;
@@ -72,6 +84,54 @@ export type AgentWriteResult = { row: AgentRow } | AgentWriteError;
 export type AgentScope =
   | { kind: "workspace"; ctx: ScopeContext }
   | { kind: "organization"; orgId: string };
+
+export async function leastUsedAvatarColor(
+  database: Executor,
+  scope: AgentScope,
+): Promise<number> {
+  const peers =
+    scope.kind === "workspace"
+      ? or(
+          eq(agentTable.workspaceId, scope.ctx.workspaceId),
+          and(
+            eq(agentTable.organizationId, scope.ctx.orgId),
+            inArray(
+              agentTable.id,
+              database
+                .select({ id: attachmentTable.resourceId })
+                .from(attachmentTable)
+                .where(
+                  and(
+                    eq(attachmentTable.workspaceId, scope.ctx.workspaceId),
+                    eq(attachmentTable.resourceType, "agent"),
+                  ),
+                ),
+            ),
+          ),
+        )
+      : and(
+          eq(agentTable.organizationId, scope.orgId),
+          isNull(agentTable.workspaceId),
+        );
+
+  const rows = await database
+    .select({ color: agentTable.avatarColor, peers: count() })
+    .from(agentTable)
+    .where(and(isNull(agentTable.archivedAt), peers))
+    .groupBy(agentTable.avatarColor);
+
+  const counts = new Map(rows.map((row) => [row.color, row.peers]));
+  let color = 0;
+  let fewest = Infinity;
+  for (let candidate = 0; candidate < AGENT_AVATAR_COLOR_COUNT; candidate++) {
+    const used = counts.get(candidate) ?? 0;
+    if (used < fewest) {
+      fewest = used;
+      color = candidate;
+    }
+  }
+  return color;
+}
 
 type IdArrayFields = Pick<
   AgentUpdateFields,
@@ -268,12 +328,18 @@ export async function createAgent(
     }
   }
 
+  const avatarColor = await leastUsedAvatarColor(db, {
+    kind: "workspace",
+    ctx,
+  });
+
   const row = oneRow(
     await db
       .insert(agentTable)
       .values({
         id,
         ...data,
+        avatarColor,
         workspaceId: ctx.workspaceId,
         organizationId: null,
       })
@@ -561,6 +627,7 @@ type ArchivedAgentRow = {
   id: string;
   name: string;
   avatarKey: string | null;
+  avatarColor: number;
 };
 
 const toArchivedAgent = (
@@ -572,6 +639,7 @@ const toArchivedAgent = (
   return {
     id: row.id,
     name: row.name,
+    avatarColor: row.avatarColor,
     ...(avatarUrl ? { avatarUrl } : {}),
     reason,
   };
@@ -586,6 +654,7 @@ const listDetachedAgentsForWorkspace = async (
       id: agentTable.id,
       name: agentTable.name,
       avatarKey: agentTable.avatarKey,
+      avatarColor: agentTable.avatarColor,
     })
     .from(agentTable)
     .innerJoin(agentSessionTable, eq(agentSessionTable.agentId, agentTable.id))
@@ -620,6 +689,7 @@ export async function listArchivedAgents(
           id: agentTable.id,
           name: agentTable.name,
           avatarKey: agentTable.avatarKey,
+          avatarColor: agentTable.avatarColor,
         })
         .from(agentTable)
         .where(
@@ -641,6 +711,7 @@ export async function listArchivedAgents(
       id: agentTable.id,
       name: agentTable.name,
       avatarKey: agentTable.avatarKey,
+      avatarColor: agentTable.avatarColor,
     })
     .from(agentTable)
     .where(

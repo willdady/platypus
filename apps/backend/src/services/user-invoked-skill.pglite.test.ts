@@ -69,8 +69,8 @@ beforeEach(async () => {
     }),
   );
   await pg.exec(`
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "skill_ids")
-      VALUES ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm', '["${skill.id}"]');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "skill_ids", "avatar_color")
+      VALUES ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm', '["${skill.id}"]', 0);
   `);
 });
 

@@ -581,7 +581,9 @@ describe("kanban module — Boards and Columns", () => {
           { id: "m3", cardId: "card-b" },
         ],
         user: [{ id: "user-1", name: "Ada", image: "https://img/ada.png" }],
-        agent: [{ id: "agent-1", name: "Bot", avatarKey: null }],
+        agent: [
+          { id: "agent-1", name: "Bot", avatarKey: null, avatarColor: 3 },
+        ],
       });
 
     it("orders Columns by position, and Cards by position within each", async () => {
@@ -605,6 +607,7 @@ describe("kanban module — Boards and Columns", () => {
           id: "agent-1",
           name: "Archived Bot",
           avatarKey: null,
+          avatarColor: 3,
           archivedAt: "2026-01-01",
         },
       ];
@@ -620,7 +623,13 @@ describe("kanban module — Boards and Columns", () => {
         state.columns[0].cards.find((card) => card.id === "card-2")
           ?.resolvedAssignees,
       ).toEqual([
-        { type: "agent", id: "agent-1", name: "Archived Bot", image: null },
+        {
+          type: "agent",
+          id: "agent-1",
+          name: "Archived Bot",
+          image: null,
+          avatarColor: 3,
+        },
       ]);
     });
 
@@ -654,7 +663,13 @@ describe("kanban module — Boards and Columns", () => {
         createdByName: "Bot",
         lastEditedByName: "Ada",
         resolvedAssignees: [
-          { type: "agent", id: "agent-1", name: "Bot", image: null },
+          {
+            type: "agent",
+            id: "agent-1",
+            name: "Bot",
+            image: null,
+            avatarColor: 3,
+          },
         ],
         commentCount: 0,
         dueDate: "2026-05-01T00:00:00.000Z",

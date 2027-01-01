@@ -617,7 +617,7 @@ describe("loadSkill and readSkillFile", () => {
   it("seeds a slash command with the same result as loadSkill", async () => {
     const row = await importSkillBundle(wsScope, pdfZip());
     await pg.exec(
-      `INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "skill_ids") VALUES ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm', '["${row.id}"]')`,
+      `INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "skill_ids", "avatar_color") VALUES ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm', '["${row.id}"]', 0)`,
     );
     const seeded = await seedUserInvokedSkill({
       messages: [
@@ -778,7 +778,7 @@ describe("copying a bundled Skill into the Sandbox", () => {
       await pg.exec(`UPDATE "sandbox" SET ${broken}`);
       const row = await importSkillBundle(wsScope, scriptsZip());
       await pg.exec(
-        `INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "skill_ids", "tool_set_ids") VALUES ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm', '["${row.id}"]', '["sandbox"]')`,
+        `INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "skill_ids", "tool_set_ids", "avatar_color") VALUES ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm', '["${row.id}"]', '["sandbox"]', 0)`,
       );
       const warn = vi.spyOn(logger, "warn");
 
@@ -843,7 +843,7 @@ describe("copying a bundled Skill into the Sandbox", () => {
     await addSandbox();
     const row = await importSkillBundle(wsScope, scriptsZip());
     await pg.exec(
-      `INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "skill_ids", "tool_set_ids") VALUES ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm', '["${row.id}"]', '["sandbox"]')`,
+      `INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "skill_ids", "tool_set_ids", "avatar_color") VALUES ('agent-1', 'ws-1', 'p-1', 'Helper', 'Helps', 'm', '["${row.id}"]', '["sandbox"]', 0)`,
     );
 
     const seeded = await seedUserInvokedSkill({

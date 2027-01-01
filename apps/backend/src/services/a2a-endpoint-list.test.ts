@@ -38,8 +38,8 @@ afterAll(() => pg.close());
 describe("listA2aEndpoints", () => {
   it("marks endpoints whose Agent is archived and refuses them as not live", async () => {
     await pg.exec(`
-      INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "archived_at")
-        VALUES ('agent-arch', 'ws-1', 'p1', 'Gone', 'Archived', 'm', now());
+      INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "archived_at", "avatar_color")
+        VALUES ('agent-arch', 'ws-1', 'p1', 'Gone', 'Archived', 'm', now(), 0);
       INSERT INTO "a2a_endpoint" ("id", "workspace_id", "agent_id", "name", "description", "created_at")
         VALUES ('ep-arch', 'ws-1', 'agent-arch', 'Gone', 'd', '2026-01-04T00:00:00Z');
     `);

@@ -227,6 +227,7 @@ export function NotificationsDropdown({
                         agent={{
                           name: notif.agentName ?? "Platypus",
                           avatarUrl: notif.agentAvatarUrl,
+                          avatarColor: notif.agentAvatarColor,
                         }}
                         className="size-7 shrink-0 mt-0.5"
                       />

@@ -56,6 +56,7 @@ notification.get(
         updatedAt: r.updatedAt,
         agentName: r.agentName,
         agentAvatarUrl: avatarKeyToUrl(r.agentAvatarKey, baseUrl) ?? undefined,
+        agentAvatarColor: r.agentAvatarColor ?? undefined,
         isRead: r.readAt !== null,
       })),
     });
