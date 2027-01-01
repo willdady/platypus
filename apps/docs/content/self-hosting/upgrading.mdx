@@ -424,13 +424,12 @@ several at once, and each chosen item has a remove button. **Fallback model**,
 automatically when one of them has an error. Saving an existing Agent without
 edits changes nothing else.
 
-**The Input placeholder field is removed.** The Session input always uses its
-default placeholder text. Agents no longer have one: the field is gone from the
-Agent form, Agent responses and requests, the Agent Management tools and the
-database. A create or update request that sends `inputPlaceholder` is refused
-with a `400` because requests are strict. The upgrade drops the
-`agent.input_placeholder` column, so any custom placeholder text an Agent stored
-is lost.
+**The Input placeholder field is removed.** You can no longer set the message
+composer's placeholder text for each Agent: the field is gone from the Agent
+form, Agent responses and requests, the Agent Management tools and the database.
+A create or update request that sends `inputPlaceholder` is refused with a `400`
+because requests are strict. The upgrade drops the `agent.input_placeholder`
+column, so any custom placeholder text an Agent stored is lost.
 
 ### Chats are stored under new names
 
