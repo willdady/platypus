@@ -103,3 +103,6 @@ own Sessions. Withdrawn: "Generated titles go" and its first-message label, and
 the built note that a Session's label cannot be edited. Home also lists recent
 Sessions, so an Agent's screen is no longer the only way to reach one. The
 sidebar still lists Agents and never Sessions.
+
+Opening an Agent no longer always shows its most recently active Session: one that
+needs the User comes first.
