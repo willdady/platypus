@@ -880,7 +880,7 @@ export type PromptInputTextareaProps = ComponentProps<
 
 export function PromptInputTextarea({
   className,
-  placeholder = "What would you like to know?",
+  placeholder = "Message...",
   status,
   replyInFlight = false,
   onKeyDown,

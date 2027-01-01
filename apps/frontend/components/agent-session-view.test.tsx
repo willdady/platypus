@@ -827,9 +827,7 @@ describe("Session Artifact panel", () => {
     harness.turn.messages = [message("a1", "Hello")];
     renderAgentSession();
     const currentComposer = () =>
-      screen.getByPlaceholderText<HTMLTextAreaElement>(
-        "What would you like to know?",
-      );
+      screen.getByPlaceholderText<HTMLTextAreaElement>(/^Message/);
 
     fireEvent.change(currentComposer(), {
       target: { value: "half a message" },
@@ -2044,9 +2042,7 @@ describe("holding the composer", () => {
     });
     renderThrough(...DROPPED);
 
-    expect(
-      screen.getByPlaceholderText("What would you like to know?"),
-    ).toBeEnabled();
+    expect(screen.getByPlaceholderText(/^Message/)).toBeEnabled();
     expect(screen.getByTestId("submit")).toHaveAttribute(
       "data-status",
       "ready",
@@ -2372,10 +2368,9 @@ describe("transcript stability", () => {
     renderAgentSession();
     const before = agentSessionMessageRendered.mock.calls.length;
 
-    fireEvent.change(
-      screen.getByPlaceholderText("What would you like to know?"),
-      { target: { value: "hello" } },
-    );
+    fireEvent.change(screen.getByPlaceholderText(/^Message/), {
+      target: { value: "hello" },
+    });
 
     expect(agentSessionMessageRendered.mock.calls.length).toBe(before);
   });
@@ -2525,9 +2520,7 @@ describe("restoring the selection on a new Session", () => {
       />,
     );
 
-    expect(
-      screen.getByPlaceholderText("What would you like to know?"),
-    ).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Message a1...")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Agent info" }),
     ).toBeInTheDocument();
@@ -2540,8 +2533,7 @@ describe("loading", () => {
   const AGENTS_KEY = "http://test/organizations/org1/workspaces/ws1/agents";
   const loadingSkeleton = () =>
     screen.queryByRole("status", { name: "Loading session" });
-  const composer = () =>
-    screen.queryByPlaceholderText("What would you like to know?");
+  const composer = () => screen.queryByPlaceholderText(/^Message/);
   const rowInFlight = () =>
     harness.responses.set(AGENT_SESSION_KEY, {
       data: undefined,
@@ -4157,9 +4149,7 @@ describe("a new Session with no Agents", () => {
     renderWithAgent("as");
 
     expect(screen.queryByText("No agents yet")).not.toBeInTheDocument();
-    expect(
-      screen.getByPlaceholderText("What would you like to know?"),
-    ).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/^Message/)).toBeInTheDocument();
   });
 
   it("stays away while the Agents read is loading", () => {

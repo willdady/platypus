@@ -1475,7 +1475,9 @@ export function AgentSessionView({
                   placeholder={
                     runHeldElsewhere
                       ? "Run in progress..."
-                      : "What would you like to know?"
+                      : displayAgent
+                        ? `Message ${displayAgent.name}...`
+                        : "Message..."
                   }
                   status={composerStatus}
                   disabled={compacting}
