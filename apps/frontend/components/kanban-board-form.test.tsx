@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 import {
   authMock,
   swrMock,
@@ -76,9 +82,11 @@ describe("KanbanBoardForm label fields", () => {
     expect(
       await screen.findByRole("textbox", { name: "Label name for Bug" }),
     ).toHaveValue("Bug");
-    expect(
-      screen.getByRole("button", { name: "Delete label Bug" }),
-    ).toBeInTheDocument();
+    const deleteLabel = screen.getByRole("button", {
+      name: "Delete label Bug",
+    });
+    act(() => deleteLabel.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Delete label$/);
     expect(screen.getByRole("button", { name: "Red" })).toHaveAttribute(
       "aria-pressed",
       "true",

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  act,
   render,
   screen,
   within,
@@ -417,6 +418,10 @@ describe("AppSidebar Agents list", () => {
     const { rerender } = renderSidebar();
 
     expect(screen.getByRole("link", { name: "Research" })).toBeInTheDocument();
+    act(() =>
+      screen.getByRole("button", { name: "Actions for Research" }).focus(),
+    );
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Actions$/);
     const menu = openAgentMenu("Research");
     expect(
       within(menu)

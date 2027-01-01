@@ -224,6 +224,7 @@ export function KanbanBoardForm({
                 </div>
                 <IconAction
                   label={`Delete label ${labelName}`}
+                  tooltip="Delete label"
                   size="icon"
                   onClick={() => handleDeleteLabel(label.id)}
                   disabled={isSubmitting}

@@ -93,7 +93,7 @@ function AttachedWorkspaceChip({
             )}
           </button>
         </TooltipTrigger>
-        <TooltipContent>{`Detach ${workspace.workspaceName}`}</TooltipContent>
+        <TooltipContent>Detach</TooltipContent>
       </Tooltip>
     </Badge>
   );

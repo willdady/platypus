@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -480,9 +481,12 @@ describe("A2aEndpointForm", () => {
       <A2aEndpointForm orgId="org1" workspaceId="ws1" endpointId="ep-1" />,
     );
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Regenerate token Hermes" }),
-    );
+    const regenerateToken = screen.getByRole("button", {
+      name: "Regenerate token Hermes",
+    });
+    act(() => regenerateToken.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Regenerate token$/);
+    fireEvent.click(regenerateToken);
     fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
 
     await waitFor(() =>
@@ -575,9 +579,12 @@ describe("A2aTokens delete", () => {
         mutate={mutate}
       />,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Delete token Hermes" }),
-    );
+    const deleteToken = screen.getByRole("button", {
+      name: "Delete token Hermes",
+    });
+    act(() => deleteToken.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Delete token$/);
+    fireEvent.click(deleteToken);
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     return { mutate, dialog };

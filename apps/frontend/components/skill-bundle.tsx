@@ -246,6 +246,7 @@ export function SkillBundleCard({
                 </span>
                 <IconAction
                   label={`Download ${file.path}`}
+                  tooltip="Download"
                   href={`${skillUrl}/files/${file.id}`}
                   plainAnchor
                 >

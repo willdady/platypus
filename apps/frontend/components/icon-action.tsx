@@ -35,9 +35,10 @@ type IconActionTarget =
       download?: never;
     };
 
-// why: the tooltip text is the accessible name, so the visible and announced labels cannot drift
+// why: the tooltip defaults to the accessible name, so the two cannot drift; pass `tooltip` when the name carries a dynamic value, which a tooltip never shows
 export function IconAction({
   label,
+  tooltip = label,
   variant = "ghost",
   size = "icon-sm",
   className,
@@ -47,6 +48,7 @@ export function IconAction({
   ...target
 }: {
   label: string;
+  tooltip?: string;
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
   className?: string;
@@ -96,7 +98,7 @@ export function IconAction({
   return (
     <Tooltip>
       <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent>{tooltip}</TooltipContent>
     </Tooltip>
   );
 }

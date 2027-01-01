@@ -244,8 +244,8 @@ export function AgentSessionArtifactSplit({
           {splitShown && !sliding && (
             <ResizableHandle
               withHandle
-              // why: the panel's own left border draws the divider so its corner can round
-              className="bg-transparent animate-in fade-in duration-200"
+              // why: the panel's own left border draws the divider so its corner can round; z-20 keeps the grip above the panel's z-10
+              className="z-20 bg-transparent animate-in fade-in duration-200"
               aria-label="Resize the panel"
               disableDoubleClick
               onDoubleClick={resetSplit}

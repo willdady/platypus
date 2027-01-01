@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -1102,9 +1103,9 @@ describe("TriggerForm — Inbound Triggers", () => {
       "aria-invalid",
       "true",
     );
-    expect(
-      screen.getByRole("button", { name: "Remove input 1" }),
-    ).toBeInTheDocument();
+    const remove = screen.getByRole("button", { name: "Remove input 1" });
+    act(() => remove.focus());
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Remove input$/);
     expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
   });
 

@@ -276,6 +276,7 @@ function TriggerInboundFields({
                     </Field>
                     <IconAction
                       label={`Remove input ${index + 1}`}
+                      tooltip="Remove input"
                       onClick={() =>
                         updateInboundInputs((prev) =>
                           prev.filter((_, i) => i !== index),
