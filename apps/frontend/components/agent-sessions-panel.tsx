@@ -20,6 +20,7 @@ import {
 import type { AgentSessionListItem } from "@platypus/schemas";
 import { useAuth } from "@/components/auth-provider";
 import { AgentSessionDeleteDialog } from "@/components/agent-session-delete-dialog";
+import { SessionRenameDialog } from "@/components/session-rename-dialog";
 import {
   AgentSessionRow,
   type SessionListRow,
@@ -245,6 +246,7 @@ export function AgentSessionsPanel({
   isNewSession,
   turnInFlight,
   openSessionIsAutomated = false,
+  canRename = true,
   onClose,
 }: {
   scope: Scope & { workspaceId: string };
@@ -253,11 +255,14 @@ export function AgentSessionsPanel({
   isNewSession: boolean;
   turnInFlight: boolean;
   openSessionIsAutomated?: boolean;
+  canRename?: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
   const { ownsWorkspace } = useAuth();
   const canDelete = canChangeAgentSession(ownsWorkspace);
+  const canRenameSessions = canRename && canChangeAgentSession(ownsWorkspace);
+  const [renameTarget, setRenameTarget] = useState<SessionListRow | null>(null);
   const routes = workspaceRoutes(scope.orgId, scope.workspaceId);
   const [chosenTab, setChosenTab] = useState<TrayTab | null>(
     () => chosenTabByAgent.get(agentId) ?? null,
@@ -394,6 +399,8 @@ export function AgentSessionsPanel({
             showStateLabel={activeTab === "automated"}
             canDelete={canDelete}
             onDelete={deleteFlow.request}
+            canRename={activeTab === "sessions" && canRenameSessions}
+            onRename={setRenameTarget}
           />
         ))}
       </ul>
@@ -563,6 +570,20 @@ export function AgentSessionsPanel({
           </>,
         )}
       </Tabs>
+      {renameTarget && (
+        <SessionRenameDialog
+          session={renameTarget}
+          scope={scope}
+          open
+          onOpenChange={(open) => {
+            if (!open) setRenameTarget(null);
+          }}
+          onRenamed={() => {
+            void sessionsPaging.mutate();
+            void automatedPaging.mutate();
+          }}
+        />
+      )}
       <AgentSessionDeleteDialog
         scope={scope}
         agentSessionId={deleteFlow.target?.id}

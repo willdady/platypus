@@ -8,6 +8,7 @@ export const PATCH_ONLY_ENTITIES: ReadonlySet<string> = new Set([
   "artifacts",
   "members",
   "user-facts",
+  "sessions",
 ]);
 
 // why: kanban cards and comments live under boards/:id/…, so a top-level entry cannot name them

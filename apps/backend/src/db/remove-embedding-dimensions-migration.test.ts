@@ -75,6 +75,8 @@ beforeAll(async () => {
       VALUES ('agent-1', 'ws-1', 'p-extract', 'Helper', 'Helps', 'gpt-4o-mini');
   `);
   await applyMigration(pg, MIGRATION);
+  // why: current queries also select columns from later migrations
+  await applyMigration(pg, "0117_lethal_sandman");
   // why: recaps are new in 5.0, so no upgraded database already has one
   await pg.exec(`
     INSERT INTO "agent_session"

@@ -225,6 +225,8 @@ export const agentSession = pgTable(
         onDelete: "cascade",
       }),
     activeLeafId: t.text("active_leaf_id"),
+    // why: a name the Workspace Owner gave the Session; null means label it from its first message
+    title: t.text("title"),
     status: t
       .text("status")
       .$type<AgentSessionStatus>()

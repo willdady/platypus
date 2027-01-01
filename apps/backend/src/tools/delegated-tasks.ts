@@ -88,6 +88,7 @@ export const createDelegatedTaskTools = ({
         .select({
           id: agentSessionTable.id,
           activeLeafId: agentSessionTable.activeLeafId,
+          title: agentSessionTable.title,
           createdAt: agentSessionTable.createdAt,
           lastTurnAt: agentSessionTable.lastTurnAt,
           status: agentSessionTable.status,
@@ -115,6 +116,7 @@ export const createDelegatedTaskTools = ({
         rows.map((row) => ({
           id: row.id,
           activeLeafId: row.activeLeafId,
+          title: row.title,
           createdAt: row.createdAt,
           lastTurnAt: row.lastTurnAt,
         })),

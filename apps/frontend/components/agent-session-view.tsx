@@ -855,6 +855,7 @@ export function AgentSessionView({
           delegatedTaskReadOnly ||
           Boolean(delegatedBy)
         }
+        canRename={!agentIsArchived && !agentIsDetached}
         onClose={closeArtifact}
       />
     ) : null;

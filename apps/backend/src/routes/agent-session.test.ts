@@ -250,7 +250,7 @@ describe("Session Routes", () => {
           {
             id: "chat-1",
             workspaceId,
-            title: "Ignored",
+            title: null,
             activeLeafId: "u1",
           },
           { id: "chat-elsewhere", workspaceId: "ws-2", activeLeafId: "u1" },
@@ -1245,7 +1245,7 @@ describe("Session Routes", () => {
           {
             id: "chat-1",
             workspaceId,
-            title: "Session 1",
+            title: null,
             activeLeafId: "a1",
             memoryCursorId: "a1",
             memoryExtractionStatus: "completed",

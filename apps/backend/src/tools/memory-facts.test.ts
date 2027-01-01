@@ -82,19 +82,21 @@ const seedSession = async (seed: {
   id: string;
   workspaceId?: string;
   agentId?: string;
+  title?: string | null;
   lastTurnAt?: string;
   createdAt?: string;
 }) => {
   await pg.query(
     `INSERT INTO "agent_session"
-       ("id", "workspace_id", "agent_id", "last_turn_at", "created_at")
-     VALUES ($1, $2, $3, $4, $5)`,
+       ("id", "workspace_id", "agent_id", "title", "last_turn_at", "created_at")
+     VALUES ($1, $2, $3, $6, $4, $5)`,
     [
       seed.id,
       seed.workspaceId ?? "ws-1",
       seed.agentId ?? "agent-1",
       seed.lastTurnAt ?? "2026-01-01T00:00:00.000Z",
       seed.createdAt ?? "2026-01-01T00:00:00.000Z",
+      seed.title ?? null,
     ],
   );
 };
@@ -633,6 +635,27 @@ describe("forgetFact", () => {
         label: "2026-04-05 · First line",
         date: "2026-04-05T06:07:08.123Z",
         url: "https://app.example/org-1/workspace/ws-1/sessions/match",
+      },
+    ]);
+  });
+
+  it("names a matching Session by its stored title", async () => {
+    await seedSession({
+      id: "titled",
+      title: "Invoice chase",
+      lastTurnAt: "2026-04-05T06:07:08.123Z",
+    });
+    await seedMessage("titled", "titled:1", "First line", { active: true });
+    await seedRecap("titled", "Please send the invoice today");
+
+    const result = await forgetOk({ factIds: [], subject: "invoice" });
+
+    expect(result.sessions).toEqual([
+      {
+        id: "titled",
+        label: "2026-04-05 · Invoice chase",
+        date: "2026-04-05T06:07:08.123Z",
+        url: "https://app.example/org-1/workspace/ws-1/sessions/titled",
       },
     ]);
   });

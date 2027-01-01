@@ -38,6 +38,7 @@ import { describe, expect, it } from "vitest";
 import {
   a2aEndpointSchema,
   a2aTokenSchema,
+  AGENT_SESSION_LABEL_TEXT_MAX_LENGTH,
   agentSchema,
   artifactSchema,
   invitationRedemptionRegisterSchema,
@@ -2547,6 +2548,13 @@ describe("backend constants the concept pages quote", () => {
  * is imported rather than read from source text.
  */
 const SCHEMA_CONSTANTS = [
+  {
+    name: "AGENT_SESSION_LABEL_TEXT_MAX_LENGTH",
+    value: AGENT_SESSION_LABEL_TEXT_MAX_LENGTH,
+    phrase: (chars: number) => `${chars} characters`,
+    files: ["building-with-platypus/sessions.mdx"],
+    cost: "A Workspace Owner typing a Session name is refused at a length the page never warned of.",
+  },
   {
     name: "TOOL_RESULT_CLEARING_THRESHOLD",
     value: TOOL_RESULT_CLEARING_THRESHOLD,

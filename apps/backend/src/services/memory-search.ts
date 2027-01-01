@@ -48,6 +48,7 @@ export type PastSessionRow = {
 };
 
 type PastSessionQueryRow = PastSessionRow & {
+  title: string | null;
   active_leaf_id: string | null;
   created_at: string;
   last_turn_at: string | null;
@@ -152,6 +153,7 @@ const scopeSql = (args: {
 
 const rowColumns = sql`
   s."id" AS id,
+  s."title" AS title,
   to_char(
     COALESCE(s."last_turn_at", s."created_at"),
     'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
@@ -348,6 +350,7 @@ export const searchPastSessionRecapsByKeyword = async (
     rows.map((row) => ({
       id: row.id,
       activeLeafId: row.active_leaf_id,
+      title: row.title,
       createdAt: new Date(row.created_at),
       lastTurnAt: row.last_turn_at ? new Date(row.last_turn_at) : null,
       triggerLabel:

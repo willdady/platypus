@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resetMockDb, seedDb } from "../test-utils.ts";
 import {
   AGENT_SESSION_LABEL_PREVIEW_MAX_LENGTH,
+  agentSessionLabelForLoaded,
   agentSessionLabelFromMessages,
   agentSessionLabelFromParts,
   loadAgentSessionLabels,
@@ -152,6 +153,7 @@ describe("session labels", () => {
       {
         id: "run-1",
         activeLeafId: null,
+        title: null,
         createdAt: new Date("2026-03-04T12:00:00.000Z"),
         lastTurnAt: new Date("2026-09-10T12:00:00.000Z"),
         triggerLabel: {
@@ -192,6 +194,7 @@ describe("session labels", () => {
       {
         id: "chat-1",
         activeLeafId: "u1",
+        title: null,
         createdAt,
         lastTurnAt: new Date("2026-03-08T09:00:00.000Z"),
       },
@@ -241,7 +244,13 @@ describe("session labels", () => {
     });
 
     const labels = await loadAgentSessionLabels([
-      { id: "chat-1", activeLeafId: "reply-new", createdAt, lastTurnAt: null },
+      {
+        id: "chat-1",
+        activeLeafId: "reply-new",
+        title: null,
+        createdAt,
+        lastTurnAt: null,
+      },
     ]);
     expect(labels.get("chat-1")).toEqual({
       labelText: "Edited first message",
@@ -293,7 +302,13 @@ describe("session labels", () => {
       ...labelRows,
     });
     const edited = await loadAgentSessionLabels([
-      { id: "chat-1", activeLeafId: "new-reply", createdAt, lastTurnAt: null },
+      {
+        id: "chat-1",
+        activeLeafId: "new-reply",
+        title: null,
+        createdAt,
+        lastTurnAt: null,
+      },
     ]);
     expect(edited.get("chat-1")).toEqual({
       labelText: "Edited first line",
@@ -306,7 +321,13 @@ describe("session labels", () => {
       ...labelRows,
     });
     const original = await loadAgentSessionLabels([
-      { id: "chat-1", activeLeafId: "old-reply", createdAt, lastTurnAt: null },
+      {
+        id: "chat-1",
+        activeLeafId: "old-reply",
+        title: null,
+        createdAt,
+        lastTurnAt: null,
+      },
     ]);
     expect(original.get("chat-1")).toEqual({
       labelText: "Original first line",
@@ -355,13 +376,75 @@ describe("session labels", () => {
     });
 
     const labels = await loadAgentSessionLabels([
-      { id: "chat-1", activeLeafId: "reply-2", createdAt, lastTurnAt: null },
+      {
+        id: "chat-1",
+        activeLeafId: "reply-2",
+        title: null,
+        createdAt,
+        lastTurnAt: null,
+      },
     ]);
     expect(labels.get("chat-1")).toEqual({
       labelText: "Second question",
       label: "2026-03-04 · Second question",
     });
   });
+  it("uses a stored title instead of the first message, keeping the date", async () => {
+    resetMockDb();
+    seedDb({
+      agent_session: [
+        {
+          id: "chat-1",
+          activeLeafId: "u1",
+          title: "Release notes",
+          createdAt,
+        },
+      ],
+      agent_session_message: [
+        {
+          agentSessionId: "chat-1",
+          id: "u1",
+          parentId: null,
+          role: "user",
+          parts: [{ type: "text", text: "First line" }],
+          deletedAt: null,
+        },
+      ],
+    });
+
+    const labels = await loadAgentSessionLabels([
+      {
+        id: "chat-1",
+        activeLeafId: "u1",
+        title: "Release notes",
+        createdAt,
+        lastTurnAt: new Date("2026-03-08T09:00:00.000Z"),
+      },
+    ]);
+    expect(labels.get("chat-1")).toEqual({
+      labelText: "Release notes",
+      label: "2026-03-08 · Release notes",
+    });
+  });
+
+  it("uses a stored title for a loaded Session without reading its messages", async () => {
+    const label = await agentSessionLabelForLoaded({
+      agentSession: {
+        triggerRunId: null,
+        title: "Release notes",
+        createdAt,
+        lastTurnAt: new Date("2026-03-08T09:00:00.000Z"),
+      },
+      messages: [
+        { role: "user", parts: [{ type: "text", text: "First line" }] },
+      ],
+    });
+    expect(label).toEqual({
+      labelText: "Release notes",
+      label: "2026-03-08 · Release notes",
+    });
+  });
+
   it("never takes the label from a steering message", () => {
     const label = agentSessionLabelFromMessages({
       createdAt,

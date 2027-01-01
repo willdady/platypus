@@ -4,6 +4,7 @@ import type {
   a2aEndpointUpdateSchema,
   a2aTokenCreateSchema,
   agentCreateSchema,
+  agentSessionUpdateSchema,
   agentUpdateSchema,
   artifactCreateSchema,
   artifactUpdateSchema,
@@ -79,6 +80,7 @@ type EntityRequestSchemas = {
     create: typeof sandboxCreateSchema;
     update: typeof sandboxUpdateSchema;
   };
+  sessions: { update: typeof agentSessionUpdateSchema };
   skills: {
     create: typeof skillCreateSchema;
     update: typeof skillUpdateSchema;

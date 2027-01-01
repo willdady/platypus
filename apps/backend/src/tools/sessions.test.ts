@@ -35,6 +35,7 @@ const agentSessionRow = (id: string, over: Row = {}): Row => ({
   workspaceId,
   status: "succeeded",
   activeLeafId: null,
+  title: null,
   agentId: null,
   a2aClientName: null,
   triggerRunId: null,
@@ -238,6 +239,30 @@ describe("createAgentSessionTools", () => {
       expect(
         sessions.find((agentSession) => agentSession.id === "chat-trigger"),
       ).toMatchObject({ label: "Nightly · 2026-01-03 04:05 UTC" });
+    });
+
+    it("labels a Session by its stored title, keeping the date", async () => {
+      seedDb({
+        agent_session: [
+          agentSessionRow("chat-titled", {
+            title: "Release notes",
+            createdAt: new Date("2026-01-01T00:00:00.000Z"),
+            lastTurnAt: new Date("2026-01-05T12:00:00.000Z"),
+            activeLeafId: "m1",
+          }),
+        ],
+        agent_session_message: [
+          messageRow("chat-titled", "m1", null, "user", 1, [
+            { type: "text", text: "Original first line" },
+          ]),
+        ],
+      });
+
+      const { sessions } = await callOkTool(createTools().listSessions, {});
+
+      expect(
+        sessions.find((agentSession) => agentSession.id === "chat-titled"),
+      ).toMatchObject({ label: "2026-01-05 · Release notes" });
     });
 
     it("filters by Agent, Trigger and since", async () => {
@@ -541,6 +566,23 @@ describe("createAgentSessionTools", () => {
       });
       expect(result.session).not.toHaveProperty("title");
       expect(result.nextCursor).toBeNull();
+    });
+
+    it("uses a stored title in the Transcript header label", async () => {
+      seedAgentSession(
+        {
+          title: "Release notes",
+          createdAt: new Date("2026-01-01T00:00:00.000Z"),
+          lastTurnAt: new Date("2026-01-06T12:00:00.000Z"),
+        },
+        [messageRow("chat-1", "u1", null, "user", 1)],
+      );
+
+      const result = await callOkTool(createTools().readTranscript, {
+        agentSessionId: "chat-1",
+      });
+
+      expect(result.session.label).toBe("2026-01-06 · Release notes");
     });
 
     it("dates the Transcript header label by the Session's last Turn", async () => {

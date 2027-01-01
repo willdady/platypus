@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bot, Loader2, Zap } from "lucide-react";
+import { Bot, Loader2, Pencil, Zap } from "lucide-react";
 import type { AgentSessionListItem } from "@platypus/schemas";
 import { A2aClientIcon } from "@/components/a2a-client-icon";
 import { RowActionsMenu } from "@/components/row-actions-menu";
@@ -25,6 +25,8 @@ export function AgentSessionRow({
   showStateLabel = false,
   canDelete = false,
   onDelete,
+  canRename = false,
+  onRename,
 }: {
   session: SessionListRow;
   href: string;
@@ -34,10 +36,20 @@ export function AgentSessionRow({
   showStateLabel?: boolean;
   canDelete?: boolean;
   onDelete?: (session: SessionListRow) => void;
+  canRename?: boolean;
+  onRename?: (session: SessionListRow) => void;
 }) {
   const triggerRun = session.triggerName !== undefined;
   const client = a2aClientOf(session);
   const trailing = counterpart ?? client;
+  const canOfferRename =
+    canRename &&
+    onRename !== undefined &&
+    !triggerRun &&
+    !session.delegatedBy &&
+    !client;
+  const hasActions =
+    canOfferRename || (canDelete && onDelete !== undefined && !triggerRun);
   const stateLabel = !showStateLabel
     ? null
     : session.status === "failed"
@@ -113,7 +125,7 @@ export function AgentSessionRow({
           {content}
         </Link>
       )}
-      {canDelete && onDelete && !triggerRun && (
+      {hasActions && (
         <div
           className={cn(
             "group-hover/session:opacity-100 group-focus-within/session:opacity-100 has-data-[state=open]:opacity-100 pointer-coarse:opacity-100",
@@ -123,10 +135,25 @@ export function AgentSessionRow({
           <RowActionsMenu
             name={agentSessionLabel(session)}
             size="icon-xs"
-            remove={{
-              onSelect: () => onDelete(session),
-              disabled: session.status === "running",
-            }}
+            actions={
+              canOfferRename && onRename
+                ? [
+                    {
+                      label: "Rename",
+                      icon: <Pencil />,
+                      onSelect: () => onRename(session),
+                    },
+                  ]
+                : undefined
+            }
+            remove={
+              canDelete && onDelete && !triggerRun
+                ? {
+                    onSelect: () => onDelete(session),
+                    disabled: session.status === "running",
+                  }
+                : undefined
+            }
           />
         </div>
       )}
