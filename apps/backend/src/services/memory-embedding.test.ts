@@ -76,9 +76,9 @@ beforeAll(async () => {
           "memory_embedding_provider_id" = 'p-embed2'
       WHERE "id" = 'ws-2';
     INSERT INTO "agent"
-      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', 'ws-1', 'p-extract1', 'Agent 1', 'Helps', 'gpt-4o-mini'),
-             ('agent-2', 'ws-2', 'p-extract2', 'Agent 2', 'Helps', 'gpt-4o-mini');
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', 'ws-1', 'p-extract1', 'Agent 1', 'Helps', 'gpt-4o-mini', 0),
+             ('agent-2', 'ws-2', 'p-extract2', 'Agent 2', 'Helps', 'gpt-4o-mini', 0);
   `);
 }, 60_000);
 

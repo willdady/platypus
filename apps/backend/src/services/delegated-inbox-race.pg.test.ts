@@ -108,9 +108,9 @@ beforeAll(async () => {
       VALUES ('p1', '${ORG}', 'P', 'OpenAI', 'k', 'm', '[{"id":"m","passthroughFileTypes":[]}]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-1', '${WORKSPACE}', 'provider', 'p1');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "sub_agent_ids", "tool_set_ids")
-      VALUES ('child-agent', '${WORKSPACE}', 'p1', 'Child', 'Works', 'm', '[]', '["test.delegated-race"]'),
-             ('parent-agent', '${WORKSPACE}', 'p1', 'Parent', 'Asks', 'm', '["child-agent"]', '[]');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "sub_agent_ids", "tool_set_ids", "avatar_color")
+      VALUES ('child-agent', '${WORKSPACE}', 'p1', 'Child', 'Works', 'm', '[]', '["test.delegated-race"]', 0),
+             ('parent-agent', '${WORKSPACE}', 'p1', 'Parent', 'Asks', 'm', '["child-agent"]', '[]', 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('trigger-1', '${WORKSPACE}', 'parent-agent', 'cron', 'Nightly', 'Go',
               '{"cronExpression":"0 * * * *","timezone":"UTC","isOneOff":false}');

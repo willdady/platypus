@@ -157,8 +157,8 @@ beforeAll(async () => {
       VALUES ('p1', 'org-1', 'Provider', 'OpenAI', 'key', '[{"id":"m","passthroughFileTypes":[]}]'::jsonb, 'm');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-1', 'ws-1', 'provider', 'p1');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "tool_set_ids")
-      VALUES ('agent-1', 'ws-1', 'p1', 'Agent', 'Helps', 'm', '["${TOOL_SET}"]'::jsonb);
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "tool_set_ids", "avatar_color")
+      VALUES ('agent-1', 'ws-1', 'p1', 'Agent', 'Helps', 'm', '["${TOOL_SET}"]'::jsonb, 0);
   `);
 }, 60_000);
 

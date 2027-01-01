@@ -204,7 +204,11 @@ function MessageImageContent({
   );
 }
 
-type RequestingAgent = { name: string; avatarUrl?: string };
+type RequestingAgent = {
+  name: string;
+  avatarUrl?: string;
+  avatarColor?: number;
+};
 
 function RequestedBy({ agent }: { agent: RequestingAgent }) {
   return (

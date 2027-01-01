@@ -159,8 +159,8 @@ describe("removeMember", () => {
       VALUES ('p-b', 'org-1', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p-b' || '-' || 'ws-b', 'ws-b', 'provider', 'p-b');
-      INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id")
-        VALUES ('a-b', NULL, 'ws-b', 'p-b', 'Agent', 'Helps', 'm');
+      INSERT INTO "agent" ("id", "organization_id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+        VALUES ('a-b', NULL, 'ws-b', 'p-b', 'Agent', 'Helps', 'm', 0);
       INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
         VALUES ('t-live', 'ws-b', 'a-b', 'cron', 'Live', 'Go', '{}');
       INSERT INTO "agent_session" ("id", "workspace_id", "agent_id", "status", "run_heartbeat_at")

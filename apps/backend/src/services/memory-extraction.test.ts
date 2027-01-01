@@ -74,8 +74,8 @@ beforeAll(async () => {
       SET "memory_extraction_provider_id" = 'p-extract'
       WHERE "id" = 'ws-1';
     INSERT INTO "agent"
-      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', 'ws-1', 'p-extract', 'Agent', 'Helps', 'gpt-4o-mini');
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', 'ws-1', 'p-extract', 'Agent', 'Helps', 'gpt-4o-mini', 0);
   `);
 }, 60_000);
 

@@ -54,10 +54,10 @@ beforeEach(async () => {
       VALUES ('p1', 'org-1', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || 'ws-1', 'ws-1', 'provider', 'p1');
-    INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
+    INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
       VALUES
-        ('agent-1', 'ws-1', NULL, 'p1', 'Helper', 'Helps', 'm'),
-        ('agent-2', 'ws-1', NULL, 'p1', 'Other', 'Other', 'm');
+        ('agent-1', 'ws-1', NULL, 'p1', 'Helper', 'Helps', 'm', 0),
+        ('agent-2', 'ws-1', NULL, 'p1', 'Other', 'Other', 'm', 0);
     INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
       VALUES ('trig-1', 'ws-1', 'agent-1', 'cron', 'T', 'Go', '{}');
     INSERT INTO "trigger_run" ("id", "trigger_id") VALUES ('run-1', 'trig-1');
@@ -424,8 +424,8 @@ describe("retrieveMemorySnapshot on the migrated schema", () => {
 
   it("keeps a Shared Agent's facts and recaps inside this Workspace only", async () => {
     await pg.exec(`
-      INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id")
-        VALUES ('shared-agent', NULL, 'org-1', 'p1', 'Shared', 'Shared', 'm');
+      INSERT INTO "agent" ("id", "workspace_id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+        VALUES ('shared-agent', NULL, 'org-1', 'p1', 'Shared', 'Shared', 'm', 0);
     `);
     await pg.exec(`
       INSERT INTO "workspace_agent_pin" ("workspace_id", "agent_id") VALUES

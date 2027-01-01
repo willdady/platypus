@@ -604,6 +604,7 @@ describe("Agent Schema", () => {
     toolSetIds: [],
     skillIds: [],
     subAgentIds: [],
+    avatarColor: 0,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -1573,6 +1574,7 @@ describe("Scoped response schemas", () => {
       toolSetIds: [],
       skillIds: [],
       subAgentIds: [],
+      avatarColor: 0,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

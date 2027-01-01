@@ -79,8 +79,8 @@ beforeEach(async () => {
       VALUES ('p1', '${orgId}', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || '${workspaceId}', '${workspaceId}', 'provider', 'p1');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', '${workspaceId}', 'p1', 'Helper', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', '${workspaceId}', 'p1', 'Helper', 'Helps', 'm', 0);
   `);
 });
 
@@ -248,8 +248,8 @@ describe("archiving an Agent and saving a Trigger for it at the same moment", ()
     "makes the %s wait while archive holds the Agent, then refuses it",
     async (write) => {
       await holder.query(`
-        INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-          VALUES ('agent-2', '${workspaceId}', 'p1', 'Other', 'Helps', 'm');
+        INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+          VALUES ('agent-2', '${workspaceId}', 'p1', 'Other', 'Helps', 'm', 0);
         INSERT INTO "trigger" ("id", "workspace_id", "agent_id", "type", "name", "instruction", "config")
           VALUES ('t1', '${workspaceId}', 'agent-2', 'event', 'T', 'Go', '{"events":["card.created"]}');
       `);

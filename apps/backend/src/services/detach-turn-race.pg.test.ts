@@ -84,8 +84,8 @@ beforeEach(async () => {
       VALUES ('p1', '${orgId}', 'P', 'openai', 'k', 'm', '[]');
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || '${workspaceId}', '${workspaceId}', 'provider', 'p1');
-    INSERT INTO "agent" ("id", "organization_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', '${orgId}', 'p1', 'Helper', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "organization_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', '${orgId}', 'p1', 'Helper', 'Helps', 'm', 0);
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-1', '${workspaceId}', 'agent', 'agent-1');
   `);

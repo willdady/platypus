@@ -29,6 +29,7 @@ const sharedAgent = (id: string, name: string, over: Row = {}): Row => ({
   skillIds: ["secret-skill"],
   subAgentIds: [],
   avatarKey: null,
+  avatarColor: 0,
   archivedAt: null,
   ...over,
 });
@@ -204,12 +205,18 @@ describe("detached Shared Agents", () => {
       ["det-archived", "Gamma Archived Detached", "detached"],
     ]);
     expect(keysOf(body.results[0] ?? {})).toEqual([
+      "avatarColor",
       "avatarUrl",
       "id",
       "name",
       "reason",
     ]);
-    expect(keysOf(body.results[1] ?? {})).toEqual(["id", "name", "reason"]);
+    expect(keysOf(body.results[1] ?? {})).toEqual([
+      "avatarColor",
+      "id",
+      "name",
+      "reason",
+    ]);
     for (const row of body.results) {
       expect(row).not.toHaveProperty("description");
       expect(row).not.toHaveProperty("instructions");

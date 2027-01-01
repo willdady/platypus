@@ -521,16 +521,20 @@ export function AgentSessionView({
     a2aClientReadOnly || delegatedTaskReadOnly || triggerRunReadOnly;
   const delegatedBy = agentSessionData?.delegatedBy;
   const requesterName = delegatedBy?.agentName;
-  const requesterAvatarUrl = agents.find(
-    (agent) => agent.id === delegatedBy?.agentId,
-  )?.avatarUrl;
-  // why: one object while neither changes, or every message re-renders on each poll
+  const requester = agents.find((agent) => agent.id === delegatedBy?.agentId);
+  const requesterAvatarUrl = requester?.avatarUrl;
+  const requesterAvatarColor = requester?.avatarColor;
+  // why: one object while none changes, or every message re-renders on each poll
   const requestedBy = useMemo(
     () =>
       requesterName === undefined
         ? undefined
-        : { name: requesterName, avatarUrl: requesterAvatarUrl },
-    [requesterName, requesterAvatarUrl],
+        : {
+            name: requesterName,
+            avatarUrl: requesterAvatarUrl,
+            avatarColor: requesterAvatarColor,
+          },
+    [requesterName, requesterAvatarUrl, requesterAvatarColor],
   );
   const delegatedReadOnlyReason = delegatedTaskReadOnly
     ? `This task was delegated by ${delegatedBy?.agentName ?? "another Agent"}, so you can't reply to it.`

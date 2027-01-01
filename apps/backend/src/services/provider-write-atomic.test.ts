@@ -47,8 +47,8 @@ beforeEach(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-p1', 'ws-1', 'provider', 'p1'), ('att-p2', 'ws-1', 'provider', 'p2');
     UPDATE "workspace" SET "memory_embedding_provider_id" = 'p1' WHERE "id" = 'ws-1';
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', 'ws-1', 'p1', 'Helper', 'Helps', 'm', 0);
     INSERT INTO "agent_session" ("id", "workspace_id", "agent_id")
       VALUES ('session-1', 'ws-1', 'agent-1');
     INSERT INTO "agent_session_recap" ("agent_session_id", "recap", "covered_messages", "embedding")

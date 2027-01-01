@@ -47,8 +47,8 @@ beforeAll(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p-1' || '-' || 'ws-1', 'ws-1', 'provider', 'p-1'),
              ('att-' || 'p-2' || '-' || 'ws-1', 'ws-1', 'provider', 'p-2');
-    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('agent-1', 'ws-1', 'p-1', 'Agent 1', 'Helps', 'model-x');
+    INSERT INTO "agent" ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('agent-1', 'ws-1', 'p-1', 'Agent 1', 'Helps', 'model-x', 0);
     INSERT INTO "blueprint" ("id", "organization_id", "name", "memory_extraction_provider_id")
       VALUES ('bp-1', 'org-1', 'Starter', 'p-shared');
   `);

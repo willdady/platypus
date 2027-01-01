@@ -193,9 +193,9 @@ beforeEach(async () => {
     INSERT INTO "attachment" ("id", "workspace_id", "resource_type", "resource_id")
       VALUES ('att-' || 'p1' || '-' || '${WORKSPACE}', '${WORKSPACE}', 'provider', 'p1');
     INSERT INTO "agent"
-      ("id", "workspace_id", "provider_id", "name", "description", "model_id")
-      VALUES ('parent-agent', '${WORKSPACE}', 'p1', 'Parent', 'Helps', 'm'),
-             ('child-agent', '${WORKSPACE}', 'p1', 'Child', 'Works', 'm');
+      ("id", "workspace_id", "provider_id", "name", "description", "model_id", "avatar_color")
+      VALUES ('parent-agent', '${WORKSPACE}', 'p1', 'Parent', 'Helps', 'm', 0),
+             ('child-agent', '${WORKSPACE}', 'p1', 'Child', 'Works', 'm', 0);
     INSERT INTO "agent_session"
       ("id", "workspace_id", "agent_id", "status", "run_heartbeat_at")
       VALUES ('${PARENT}', '${WORKSPACE}', 'parent-agent', 'succeeded', now());
