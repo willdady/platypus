@@ -104,7 +104,7 @@ beforeAll(async () => {
       VALUES ('session-1', 'Chat', '${WORKSPACE}', 'agent-1', 'succeeded', now());
   `);
   await applyMigration(pg, MIGRATION);
-  await applyMigration(pg, "0117_furry_darkhawk");
+  await applyMigration(pg, "0117_agent_color_and_session_title");
 }, 120_000);
 
 afterAll(() => pg.close());

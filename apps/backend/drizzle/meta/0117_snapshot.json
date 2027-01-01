@@ -1,5 +1,5 @@
 {
-  "id": "0c769929-29d7-4b0c-b673-5903e5faa719",
+  "id": "1f717320-b95f-4200-b112-aa31495f55ec",
   "prevId": "e35c3962-8ff3-4c00-a940-3dca1cd267e1",
   "version": "7",
   "dialect": "postgresql",
@@ -930,6 +930,12 @@
         },
         "active_leaf_id": {
           "name": "active_leaf_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "title": {
+          "name": "title",
           "type": "text",
           "primaryKey": false,
           "notNull": false
