@@ -314,7 +314,7 @@ export function AppSidebar() {
               replying={agent.isRunning}
             />
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              <span className="truncate">{agent.name}</span>
+              <span className="flex-1 truncate">{agent.name}</span>
               {agent.isPinned && <PinnedMark />}
             </span>
           </Link>
