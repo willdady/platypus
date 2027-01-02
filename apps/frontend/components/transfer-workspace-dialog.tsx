@@ -18,7 +18,12 @@ import { FieldError, FieldGroup } from "@/components/ui/field";
 import { useBackendUrl } from "@/components/auth-provider";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useEntityForm } from "@/hooks/use-entity-form";
-import { scopedUrl, workspaceEntity, writeAt } from "@/lib/api-write";
+import {
+  ownWorkspacesUrl,
+  scopedUrl,
+  workspaceEntity,
+  writeAt,
+} from "@/lib/api-write";
 import {
   historyOutcome,
   NoRecipientHint,
@@ -66,7 +71,11 @@ export function TransferWorkspaceAction({
       return writeAt(`${url}/transfer`, {
         method: "POST",
         data,
-        revalidateKeys: [url, scopedUrl(backendUrl, "workspaces", { orgId })],
+        revalidateKeys: [
+          url,
+          scopedUrl(backendUrl, "workspaces", { orgId }),
+          ownWorkspacesUrl(backendUrl),
+        ],
       });
     },
     // why: the field shows its mapped rejection, so this dialog adds no toast

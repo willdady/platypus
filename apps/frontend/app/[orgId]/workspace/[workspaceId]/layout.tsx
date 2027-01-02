@@ -5,6 +5,7 @@ import { backendPath, readSeeds, serverRead } from "@/lib/server-read";
 import { SeededAuth } from "@/components/auth-provider";
 import { OpenAgentProvider } from "@/components/open-agent-provider";
 import { ProtectedRoute } from "@/components/protected-route";
+import { RememberWorkspace } from "@/components/remember-workspace";
 import type { Workspace } from "@platypus/schemas";
 
 function readWorkspace(orgId: string, workspaceId: string) {
@@ -48,6 +49,7 @@ export default async function WorkspaceLayout({
   return (
     <SeededAuth seeds={seeds} orgId={orgId} workspaceId={workspaceId}>
       <ProtectedRoute requireWorkspaceAccess>
+        <RememberWorkspace workspaceId={workspaceId} />
         <OpenAgentProvider orgId={orgId} workspaceId={workspaceId}>
           {children}
         </OpenAgentProvider>

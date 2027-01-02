@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   ArrowLeftRight,
   ChevronsUpDown,
@@ -10,16 +9,20 @@ import {
   Plus,
   Settings,
 } from "lucide-react";
-import type { Workspace } from "@platypus/schemas";
+import type { OwnWorkspace } from "@platypus/schemas";
 import { useAuth } from "@/components/auth-provider";
 import { canCreateWorkspace, canOpenOrgSettings } from "@/lib/authorization";
+import { ownWorkspacesEntity } from "@/lib/api-write";
 import { sortByName } from "@/lib/utils";
 import { useScopedList } from "@/hooks/use-scoped-list";
 import { useOrganization } from "@/hooks/use-organization";
+import { useWorkspace } from "@/hooks/use-workspace";
 import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { Button } from "@/components/ui/button";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ListError } from "@/components/list-state";
+import { LoadingRegion } from "@/components/list-skeletons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,26 +42,81 @@ type WorkspaceSwitcherProps = {
   onNavigate?: () => void;
 };
 
+type OrganizationGroup = {
+  organizationId: string;
+  organizationName: string;
+  workspaces: OwnWorkspace[];
+};
+
+function groupByOrganization(
+  workspaces: readonly OwnWorkspace[],
+): OrganizationGroup[] {
+  const groups = new Map<string, OrganizationGroup>();
+  for (const workspace of workspaces) {
+    let group = groups.get(workspace.organizationId);
+    if (!group) {
+      group = {
+        organizationId: workspace.organizationId,
+        organizationName: workspace.organizationName,
+        workspaces: [],
+      };
+      groups.set(workspace.organizationId, group);
+    }
+    group.workspaces.push(workspace);
+  }
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      workspaces: sortByName(group.workspaces),
+    }))
+    .sort((a, b) => a.organizationName.localeCompare(b.organizationName));
+}
+
+function WorkspaceListSkeleton() {
+  return (
+    <LoadingRegion label="Loading workspaces" className="p-1">
+      {Array.from({ length: 3 }).map((_, index) => (
+        <div
+          key={index}
+          data-testid="workspace-skeleton"
+          className="flex items-center gap-2 px-2 py-1.5"
+        >
+          <Skeleton className="size-4 shrink-0" />
+          <Skeleton className="h-4 w-28" />
+        </div>
+      ))}
+    </LoadingRegion>
+  );
+}
+
 export function WorkspaceSwitcher({
   orgId,
   workspaceId,
   presentation,
   onNavigate,
 }: WorkspaceSwitcherProps) {
-  const pathname = usePathname();
   const { actor } = useAuth();
   const org = orgRoutes(orgId);
+  const canAddWorkspace = canCreateWorkspace(actor);
+  const canManageOrg = canOpenOrgSettings(actor);
+  const hasActions = canAddWorkspace || canManageOrg;
 
-  const { results: allWorkspaces, isLoading: isWorkspacesLoading } =
-    useScopedList<Workspace>("workspaces", { orgId });
+  const {
+    data: ownWorkspacesData,
+    results: ownWorkspaces,
+    error: ownWorkspacesError,
+    isLoading: isOwnWorkspacesLoading,
+    mutate: mutateOwnWorkspaces,
+  } = useScopedList<OwnWorkspace>(ownWorkspacesEntity, {});
+  const { data: workspaceData, isLoading: isWorkspaceLoading } = useWorkspace(
+    orgId,
+    workspaceId,
+  );
   const { data: orgData, isLoading: isOrgLoading } = useOrganization(orgId);
-
-  const workspaces = sortByName(allWorkspaces);
-  const currentWorkspace = workspaces.find((w) => w.id === workspaceId);
 
   // why: placeholders keep each trigger steady until the names land
   const orgLoading = !orgData && isOrgLoading;
-  const workspaceLoading = !currentWorkspace && isWorkspacesLoading;
+  const workspaceLoading = !workspaceData && isWorkspaceLoading;
 
   const trigger =
     presentation === "bar" ? (
@@ -85,7 +143,7 @@ export function WorkspaceSwitcher({
           />
         ) : (
           <span className="min-w-0 truncate font-medium">
-            {currentWorkspace?.name}
+            {workspaceData?.name}
           </span>
         )}
         <ChevronsUpDown className="size-4 shrink-0" />
@@ -111,7 +169,7 @@ export function WorkspaceSwitcher({
                 className="h-3.5 w-28"
               />
             ) : (
-              <span className="font-medium">{currentWorkspace?.name}</span>
+              <span className="font-medium">{workspaceData?.name}</span>
             )}
             <ChevronsUpDown className="ml-auto size-4 shrink-0" />
           </div>
@@ -119,59 +177,88 @@ export function WorkspaceSwitcher({
       </SidebarMenuButton>
     );
 
+  // why: only the Workspace list scrolls inside the available height, so the actions stay in view below it
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
-        className="w-56 bg-sidebar-panel"
+        className="w-56 bg-sidebar-panel flex max-h-(--radix-dropdown-menu-content-available-height) flex-col overflow-hidden p-0"
         align="start"
         side="bottom"
       >
-        <DropdownMenuLabel className="text-xs text-muted-foreground">
-          Workspaces
-        </DropdownMenuLabel>
-        <DropdownMenuGroup>
-          {workspaces.map((workspace) => {
-            const href = workspaceRoutes(
-              workspace.organizationId,
-              workspace.id,
-            ).root;
-            return (
-              <DropdownMenuItem key={workspace.id} asChild>
-                <Link href={href} onClick={onNavigate}>
-                  {pathname.startsWith(href) ? (
-                    <FolderOpen />
-                  ) : (
-                    <FolderClosed />
-                  )}{" "}
-                  {workspace.name}
-                </Link>
-              </DropdownMenuItem>
-            );
-          })}
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          {canCreateWorkspace(actor) && (
-            <DropdownMenuItem asChild>
-              <Link href={org.createWorkspace} onClick={onNavigate}>
-                <Plus /> Add workspace
-              </Link>
+        <div
+          data-testid="workspace-switcher-list"
+          className="min-h-0 flex-1 overflow-y-auto p-1 max-h-(--radix-dropdown-menu-content-available-height)"
+        >
+          {ownWorkspacesError && !ownWorkspacesData ? (
+            <ListError
+              error={ownWorkspacesError}
+              subject="workspaces"
+              onRetry={() => void mutateOwnWorkspaces()}
+            />
+          ) : isOwnWorkspacesLoading || !ownWorkspacesData ? (
+            <WorkspaceListSkeleton />
+          ) : ownWorkspaces.length === 0 ? (
+            <DropdownMenuItem disabled>
+              You don&apos;t own any workspaces.
             </DropdownMenuItem>
+          ) : (
+            groupByOrganization(ownWorkspaces).map((group) => (
+              <DropdownMenuGroup key={group.organizationId}>
+                <DropdownMenuLabel className="text-xs text-muted-foreground">
+                  {group.organizationName}
+                </DropdownMenuLabel>
+                {group.workspaces.map((workspace) => {
+                  const href = workspaceRoutes(
+                    workspace.organizationId,
+                    workspace.id,
+                  ).root;
+                  const isCurrent = workspace.id === workspaceId;
+                  return (
+                    <DropdownMenuItem key={workspace.id} asChild>
+                      <Link
+                        href={href}
+                        onClick={onNavigate}
+                        aria-current={isCurrent ? "page" : undefined}
+                      >
+                        {isCurrent ? <FolderOpen /> : <FolderClosed />}{" "}
+                        {workspace.name}
+                      </Link>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuGroup>
+            ))
           )}
-          <DropdownMenuItem asChild>
-            <Link href={org.root} onClick={onNavigate}>
-              <ArrowLeftRight /> Switch org
-            </Link>
-          </DropdownMenuItem>
-          {canOpenOrgSettings(actor) && (
-            <DropdownMenuItem asChild>
-              <Link href={org.settings.root} onClick={onNavigate}>
-                <Settings /> Organization settings
-              </Link>
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuGroup>
+        </div>
+        {hasActions && (
+          <>
+            <DropdownMenuSeparator className="m-0" />
+            <DropdownMenuGroup className="p-1">
+              {canAddWorkspace && (
+                <DropdownMenuItem asChild>
+                  <Link href={org.createWorkspace} onClick={onNavigate}>
+                    <Plus /> Add workspace
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {canManageOrg && (
+                <>
+                  <DropdownMenuItem asChild>
+                    <Link href={org.root} onClick={onNavigate}>
+                      <ArrowLeftRight /> All workspaces
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href={org.settings.root} onClick={onNavigate}>
+                      <Settings /> Organization settings
+                    </Link>
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuGroup>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

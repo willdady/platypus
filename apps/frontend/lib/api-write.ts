@@ -235,6 +235,12 @@ export function scopedUrl(
 
 export const membershipEntity = "membership";
 
+export const ownWorkspacesEntity = "users/me/workspaces";
+
+export function ownWorkspacesUrl(backendUrl: string): string {
+  return scopedUrl(backendUrl, ownWorkspacesEntity, {});
+}
+
 export function workspaceEntity(workspaceId: string): string {
   return `workspaces/${workspaceId}`;
 }
@@ -479,10 +485,15 @@ export async function writeEntity<
   const collectionUrl = joinUrl(backendUrl, path);
   const url =
     id === undefined ? collectionUrl : joinUrl(backendUrl, `${path}/${id}`);
-  const revalidateKeys =
+  const changedKeys =
     method === "POST" || method === "DELETE"
       ? [collectionUrl]
       : [collectionUrl, url];
+  // why: a created, renamed or deleted Workspace changes the caller's own Workspace list too
+  const revalidateKeys =
+    entity === "workspaces"
+      ? [...changedKeys, ownWorkspacesUrl(backendUrl)]
+      : changedKeys;
 
   return performWrite<TResult, unknown>(url, method, data, revalidateKeys);
 }

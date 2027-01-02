@@ -218,6 +218,25 @@ export const workspaceSchema = z.object({
 
 export type Workspace = z.infer<typeof workspaceSchema>;
 
+/**
+ * A Workspace the caller owns, with the Organization it belongs to, as the
+ * Workspace switcher and the app root read it.
+ */
+export const ownWorkspaceSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  organizationId: z.string(),
+  organizationName: z.string(),
+});
+
+export type OwnWorkspace = z.infer<typeof ownWorkspaceSchema>;
+
+export const ownWorkspaceListSchema = z.object({
+  results: z.array(ownWorkspaceSchema),
+});
+
+export type OwnWorkspaceList = z.infer<typeof ownWorkspaceListSchema>;
+
 export const workspaceUpdateSchema = strictRequest(
   workspaceSchema.pick({
     name: true,

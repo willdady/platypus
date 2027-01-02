@@ -636,6 +636,26 @@ describe("useEntityDelete lifecycle", () => {
     ).toHaveLength(2);
   });
 
+  it("refreshes the caller's own Workspace list when deleting a Workspace", async () => {
+    stubAcceptedSave({});
+
+    const { result } = renderHook(() =>
+      useEntityDelete({
+        entity: "workspaces",
+        scope: { orgId: "org1" },
+        id: "ws1",
+      }),
+    );
+
+    await act(async () => {
+      await result.current.handleDelete();
+    });
+
+    expect(
+      revalidatedKeys(configuredMutate, ["http://test/users/me/workspaces"]),
+    ).toEqual(["http://test/users/me/workspaces"]);
+  });
+
   it("reopens the dialog idle after a successful delete", async () => {
     stubAcceptedSave({});
 

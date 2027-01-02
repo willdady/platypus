@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import {
   authMock,
+  authState,
   mockScopedSWR,
   mutate,
   push,
@@ -150,6 +151,37 @@ describe("CommandMenu", () => {
     ).toEqual(["Home", "Boards", "Artifacts"]);
     expect(screen.getAllByRole("option", { name: "Home" })).toHaveLength(1);
   });
+
+  it.each<"operator" | "org-admin">(["operator", "org-admin"])(
+    "offers %s All workspaces, opening the current Organization screen",
+    async (actor) => {
+      authState.actor = actor;
+      await openMenu();
+
+      const item = screen.getByRole("option", { name: "All workspaces" });
+      expect(
+        screen.queryByRole("option", { name: "Switch org" }),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(item);
+      expect(push).toHaveBeenCalledWith("/org1");
+    },
+  );
+
+  it.each<"workspace-owner" | "org-member">(["workspace-owner", "org-member"])(
+    "hides All workspaces from %s",
+    async (actor) => {
+      authState.actor = actor;
+      await openMenu();
+
+      expect(
+        screen.queryByRole("option", { name: "All workspaces" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("option", { name: "Switch org" }),
+      ).not.toBeInTheDocument();
+    },
+  );
 
   it("keeps each Board in the menu beside the Go to group", async () => {
     mockScopedSWR({ "/boards": [{ id: "b1", name: "Sprint planning" }] });

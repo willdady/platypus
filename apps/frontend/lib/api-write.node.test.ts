@@ -466,6 +466,26 @@ describe("writeEntity — outcomes", () => {
     });
   });
 
+  it("also revalidates the caller's own Workspace list after a Workspace write", async () => {
+    respond(200);
+
+    const result = await writeEntity(
+      BACKEND_URL,
+      "workspaces",
+      { orgId: "org1" },
+      { id: "ws1", data: { name: "Renamed" } },
+    );
+
+    expect(result).toMatchObject({
+      outcome: "success",
+      revalidateKeys: [
+        "http://localhost:4000/organizations/org1/workspaces",
+        "http://localhost:4000/organizations/org1/workspaces/ws1",
+        "http://localhost:4000/users/me/workspaces",
+      ],
+    });
+  });
+
   it.each([
     [
       "404 (NotFoundError)",

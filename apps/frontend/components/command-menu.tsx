@@ -31,12 +31,14 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { AgentAvatar } from "@/components/agent-avatar";
+import { useAuth } from "@/components/auth-provider";
+import { canOpenOrgSettings } from "@/lib/authorization";
 import { splitPinned } from "@/lib/pinned-agents";
 import type { Agent, KanbanBoard, Trigger } from "@platypus/schemas";
 import { useNewSessionButton } from "@/hooks/use-new-session-button";
 import { useWorkspaceOpenAgent } from "@/hooks/use-workspace-open-agent";
 import { useScopedList } from "@/hooks/use-scoped-list";
-import { appRoutes, userRoutes, workspaceRoutes } from "@/lib/routes";
+import { orgRoutes, userRoutes, workspaceRoutes } from "@/lib/routes";
 import { triggerListEntity, type Serialized } from "@/lib/api-write";
 
 // why: an item, not ListError, so Retry stays keyboard-reachable
@@ -63,6 +65,7 @@ type CommandMenuProps = {
 export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const { actor } = useAuth();
   const routes = workspaceRoutes(orgId, workspaceId);
   const scope = { orgId, workspaceId };
   const opener = useWorkspaceOpenAgent();
@@ -168,14 +171,16 @@ export function CommandMenu({ orgId, workspaceId }: CommandMenuProps) {
           </CommandItem>
         </CommandGroup>
         <CommandGroup heading="Actions">
-          <CommandItem
-            onSelect={() => {
-              runCommand(() => router.push(appRoutes.home));
-            }}
-          >
-            <ArrowLeftRight />
-            <span>Switch org</span>
-          </CommandItem>
+          {canOpenOrgSettings(actor) && (
+            <CommandItem
+              onSelect={() => {
+                runCommand(() => router.push(orgRoutes(orgId).root));
+              }}
+            >
+              <ArrowLeftRight />
+              <span>All workspaces</span>
+            </CommandItem>
+          )}
           <CommandItem
             onSelect={() => {
               runCommand(() => router.push(routes.agents.create));

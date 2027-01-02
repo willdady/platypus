@@ -7,11 +7,15 @@ import {
   within,
 } from "@testing-library/react";
 import { workspaceUpdateSchema } from "@platypus/schemas";
-import { expectSentBodyToMatchSchema } from "@/test/test-utils";
+import {
+  expectSentBodyToMatchSchema,
+  revalidatedKeys,
+} from "@/test/test-utils";
 import {
   authMock,
   swrMock,
   authState,
+  configuredMutate,
   refresh,
   toastSuccess,
   resetFormHarness,
@@ -200,7 +204,7 @@ describe("WorkspaceForm provider selects", () => {
 describe("WorkspaceForm save", () => {
   beforeEach(() => resetFormHarness());
 
-  it("saves on Enter in the Name field", async () => {
+  it("saves on Enter in the Name field and refreshes the caller's own Workspace list", async () => {
     setDataFor(WORKSPACE_KEY, RESEARCH);
     const fetchMock = stubAcceptedSave(RESEARCH);
     renderForm();
@@ -213,6 +217,11 @@ describe("WorkspaceForm save", () => {
     expect(
       expectSentBodyToMatchSchema(fetchMock, workspaceUpdateSchema),
     ).toMatchObject({ name: "Renamed" });
+    await waitFor(() =>
+      expect(
+        revalidatedKeys(configuredMutate, ["http://test/users/me/workspaces"]),
+      ).toEqual(["http://test/users/me/workspaces"]),
+    );
   });
 
   it("sends the edited settings, with an unset provider as null, and refreshes", async () => {

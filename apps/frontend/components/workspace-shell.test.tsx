@@ -54,10 +54,25 @@ function setRead(workspaceId: string, entity: string, data: unknown) {
 
 function seedSwitcher() {
   setRead("", "organizations/org1", { id: "org1", name: "Acme" });
-  setRead("", "workspaces", {
+  setRead("", "workspaces/ws1", {
+    id: "ws1",
+    name: "Alpha",
+    organizationId: "org1",
+  });
+  setRead("", "users/me/workspaces", {
     results: [
-      { id: "ws1", name: "Alpha", organizationId: "org1" },
-      { id: "ws2", name: "Beta", organizationId: "org1" },
+      {
+        id: "ws1",
+        name: "Alpha",
+        organizationId: "org1",
+        organizationName: "Acme",
+      },
+      {
+        id: "ws2",
+        name: "Beta",
+        organizationId: "org1",
+        organizationName: "Acme",
+      },
     ],
   });
 }
@@ -338,12 +353,27 @@ describe("WorkspaceShell switcher", () => {
   it("lists Workspaces by name without reordering the cached results", () => {
     const workspaces = {
       results: [
-        { id: "ws2", name: "Beta", organizationId: "org1" },
-        { id: "ws1", name: "Alpha", organizationId: "org1" },
+        {
+          id: "ws2",
+          name: "Beta",
+          organizationId: "org1",
+          organizationName: "Acme",
+        },
+        {
+          id: "ws1",
+          name: "Alpha",
+          organizationId: "org1",
+          organizationName: "Acme",
+        },
       ],
     };
     setRead("", "organizations/org1", { id: "org1", name: "Acme" });
-    setRead("", "workspaces", workspaces);
+    setRead("", "workspaces/ws1", {
+      id: "ws1",
+      name: "Alpha",
+      organizationId: "org1",
+    });
+    setRead("", "users/me/workspaces", workspaces);
     renderWorkspace();
 
     const names = within(openSwitcher())
