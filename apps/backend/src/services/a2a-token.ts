@@ -6,6 +6,8 @@ import {
   workspace as workspaceTable,
 } from "../db/schema.ts";
 import { NotFoundError } from "../errors.ts";
+import type { OwnerWriteScope } from "../scope.ts";
+import { lockWorkspace } from "./workspace-lock.ts";
 import {
   A2A_TOKEN_PREFIX,
   lookupA2aEndpoint,
@@ -79,30 +81,33 @@ export const authenticateA2aCall = async (
 };
 
 export const regenerateA2aToken = async (
-  workspaceId: string,
+  { workspaceId, ownerId }: OwnerWriteScope,
   endpointId: string,
   tokenId: string,
 ) => {
   const now = new Date();
   const { token, hash } = generateBearerToken(A2A_TOKEN_PREFIX);
-  const [row] = await db
-    .update(a2aTokenTable)
-    .set({
-      tokenHash: hash,
-      tokenCreatedAt: now,
-      tokenExpiresAt: sql`${now.toISOString()}::timestamp + (${a2aTokenTable.tokenExpiresAt} - ${a2aTokenTable.tokenCreatedAt})`,
-      tokenNotice: null,
-    })
-    .from(a2aEndpointTable)
-    .where(
-      and(
-        eq(a2aTokenTable.id, tokenId),
-        eq(a2aTokenTable.endpointId, endpointId),
-        eq(a2aEndpointTable.id, a2aTokenTable.endpointId),
-        eq(a2aEndpointTable.workspaceId, workspaceId),
-      ),
-    )
-    .returning(getTableColumns(a2aTokenTable));
+  const [row] = await db.transaction(async (tx) => {
+    await lockWorkspace(tx, workspaceId, ownerId);
+    return tx
+      .update(a2aTokenTable)
+      .set({
+        tokenHash: hash,
+        tokenCreatedAt: now,
+        tokenExpiresAt: sql`${now.toISOString()}::timestamp + (${a2aTokenTable.tokenExpiresAt} - ${a2aTokenTable.tokenCreatedAt})`,
+        tokenNotice: null,
+      })
+      .from(a2aEndpointTable)
+      .where(
+        and(
+          eq(a2aTokenTable.id, tokenId),
+          eq(a2aTokenTable.endpointId, endpointId),
+          eq(a2aEndpointTable.id, a2aTokenTable.endpointId),
+          eq(a2aEndpointTable.workspaceId, workspaceId),
+        ),
+      )
+      .returning(getTableColumns(a2aTokenTable));
+  });
   if (!row) throw new NotFoundError("A2A token not found");
   await stopRevokedA2aWork([endpointId]);
   return { ...toPublicToken(row), token };

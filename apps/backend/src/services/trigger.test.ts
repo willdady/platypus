@@ -35,7 +35,7 @@ import { hashBearerToken } from "./bearer-token.ts";
 import { getStorage } from "../storage/index.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 
-const ctx = { orgId: "org-1", workspaceId: "ws-1" };
+const ctx = { orgId: "org-1", workspaceId: "ws-1", ownerId: "u1" };
 const NEXT_RUN = new Date("2026-01-01T10:00:00Z");
 
 const asTool = { allowInbound: false } as const;
@@ -86,6 +86,7 @@ const triggerRow = (overrides: Row = {}): Row => ({
 
 const world = (rows: Store = {}) =>
   seedDb({
+    workspace: [{ id: "ws-1", organizationId: "org-1", ownerId: "u1" }],
     agent: [
       { id: "agent-1", workspaceId: "ws-1", organizationId: null },
       { id: "agent-other", workspaceId: "ws-2", organizationId: null },

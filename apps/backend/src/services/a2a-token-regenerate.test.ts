@@ -49,6 +49,12 @@ beforeEach(async () => {
   `);
 });
 
+const owner = (workspaceId: string) => ({
+  orgId: "org-1",
+  workspaceId,
+  ownerId: "u1",
+});
+
 const stored = async () =>
   (
     await pg.query<{ token_hash: string; token_notice: string | null }>(
@@ -60,7 +66,11 @@ describe("regenerateA2aToken", () => {
   it("issues a new value with the lifetime the token had, from now", async () => {
     const before = Date.now();
 
-    const regenerated = await regenerateA2aToken("ws-1", "ep-1", "tok-1");
+    const regenerated = await regenerateA2aToken(
+      owner("ws-1"),
+      "ep-1",
+      "tok-1",
+    );
 
     expect(regenerated).toMatchObject({ id: "tok-1", name: "Hermes" });
     const row = await stored();
@@ -75,7 +85,7 @@ describe("regenerateA2aToken", () => {
 
   it("leaves the token alone when the endpoint is in another Workspace", async () => {
     await expect(
-      regenerateA2aToken("ws-2", "ep-1", "tok-1"),
+      regenerateA2aToken(owner("ws-2"), "ep-1", "tok-1"),
     ).rejects.toBeInstanceOf(NotFoundError);
 
     expect((await stored()).token_hash).toBe("h");

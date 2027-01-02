@@ -25,7 +25,8 @@ const workspaceId = "ws-1";
 const orgId = "org-1";
 const frontendUrl = "http://localhost:3000";
 const timezone = "Australia/Melbourne";
-const ctx = { orgId, workspaceId };
+const ownerId = "user-1";
+const ctx = { orgId, workspaceId, ownerId };
 
 const cronCreate = {
   label: "Daily",
@@ -43,7 +44,13 @@ describe("createTriggerTools", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetMockDb();
-    tools = createTriggerTools(workspaceId, orgId, frontendUrl, timezone);
+    tools = createTriggerTools(
+      workspaceId,
+      orgId,
+      frontendUrl,
+      timezone,
+      ownerId,
+    );
   });
 
   it("returns the expected tool names", () => {

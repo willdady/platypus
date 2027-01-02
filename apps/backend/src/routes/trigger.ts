@@ -19,6 +19,7 @@ import {
   updateTrigger,
 } from "../services/trigger.ts";
 import { NotFoundError } from "../errors.ts";
+import { ownerWriteScope } from "../scope.ts";
 import type { Variables } from "../server.ts";
 import { logger } from "../logger.ts";
 
@@ -67,7 +68,7 @@ trigger.post(
   validate("json", triggerCreateSchema),
   async (c) => {
     const data = c.req.valid("json");
-    const scope = workspaceScopeOf(c);
+    const scope = ownerWriteScope(workspaceScopeOf(c));
 
     const { issuedToken, ...record } = await createTrigger(scope, data, {
       allowInbound: true,
@@ -98,9 +99,14 @@ trigger.patch(
     const triggerId = c.req.param("triggerId");
     const data = c.req.valid("json");
 
-    const record = await updateTrigger(workspaceScopeOf(c), triggerId, data, {
-      allowInbound: true,
-    });
+    const record = await updateTrigger(
+      ownerWriteScope(workspaceScopeOf(c)),
+      triggerId,
+      data,
+      {
+        allowInbound: true,
+      },
+    );
 
     logger.info(`Updated trigger '${triggerId}'`);
 
@@ -116,7 +122,10 @@ trigger.post(
   requireWorkspaceOwner,
   async (c) => {
     const triggerId = c.req.param("triggerId");
-    const issued = await regenerateTriggerToken(workspaceScopeOf(c), triggerId);
+    const issued = await regenerateTriggerToken(
+      ownerWriteScope(workspaceScopeOf(c)),
+      triggerId,
+    );
 
     logger.info(`Regenerated the token of trigger '${triggerId}'`);
 

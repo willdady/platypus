@@ -231,7 +231,7 @@ describe("archiving and claiming a turn at the same moment", () => {
 });
 
 describe("archiving an Agent and saving a Trigger for it at the same moment", () => {
-  const ctx = { orgId, workspaceId };
+  const ctx = { orgId, workspaceId, ownerId: "u1" };
   const fields = {
     agentId: "agent-1",
     type: "event" as const,

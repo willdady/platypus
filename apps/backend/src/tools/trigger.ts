@@ -34,15 +34,16 @@ import {
 import { formatIssues } from "../zod-issues.ts";
 import { toToolError } from "./tool-result.ts";
 import { NotFoundError } from "../errors.ts";
-import type { ScopeContext } from "../scope.ts";
+import type { OwnerWriteScope } from "../scope.ts";
 
 export function createTriggerTools(
   workspaceId: string,
   orgId: string,
   frontendUrl: string,
   timezone: string,
+  ownerId: string,
 ): Record<string, Tool> {
-  const ctx: ScopeContext = { orgId, workspaceId };
+  const ctx: OwnerWriteScope = { orgId, workspaceId, ownerId };
 
   const describeNextRun = (record: {
     type: string;

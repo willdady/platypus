@@ -43,6 +43,8 @@ export type ScopeContext = {
   workspaceId: string;
 };
 
+export type OwnerWriteScope = ScopeContext & { ownerId: string };
+
 export type WorkspaceScope = OrgScope &
   ScopeContext & {
     isWorkspaceOwner: boolean;
@@ -65,6 +67,12 @@ export const workspaceScope = (
   ...parent,
   workspaceId,
   isWorkspaceOwner,
+});
+
+export const ownerWriteScope = (scope: WorkspaceScope): OwnerWriteScope => ({
+  orgId: scope.orgId,
+  workspaceId: scope.workspaceId,
+  ownerId: actorUserId(scope.principal),
 });
 
 export const workspaceScopeForTrigger = (params: {

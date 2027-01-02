@@ -14,9 +14,8 @@ import { db, type Tx } from "../index.ts";
 import {
   trigger as triggerTable,
   triggerRun as triggerRunTable,
-  workspace as workspaceTable,
 } from "../db/schema.ts";
-import type { ScopeContext } from "../scope.ts";
+import type { OwnerWriteScope, ScopeContext } from "../scope.ts";
 import { NotFoundError, ValidationError } from "../errors.ts";
 import { nextCronRunAt } from "../utils/cron.ts";
 import {
@@ -25,6 +24,7 @@ import {
   issuedTokenFields,
 } from "./bearer-token.ts";
 import { lockAgent } from "./agent-session-run-lifecycle.ts";
+import { lockWorkspace } from "./workspace-lock.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import { requireBoard, requireColumn } from "./kanban-shared.ts";
 import {
@@ -160,13 +160,8 @@ const isPendingOneOff = (
   return typed.type === "cron" && typed.config.isOneOff === true;
 };
 
+// why: callers hold the Workspace lock, so concurrent writes can't pass the limit
 const requireOneOffRoom = async (tx: Tx, ctx: ScopeContext): Promise<void> => {
-  await tx
-    .select({ id: workspaceTable.id })
-    .from(workspaceTable)
-    .where(eq(workspaceTable.id, ctx.workspaceId))
-    // why: serialises concurrent writes, so the pending count can't pass the limit
-    .for("update");
   const rows = await listOwned(
     tx,
     "trigger",
@@ -231,7 +226,7 @@ const lockUsableAgent = async (
 };
 
 export async function createTrigger(
-  ctx: ScopeContext,
+  ctx: OwnerWriteScope,
   fields: TriggerCreateFields,
   { allowInbound }: TriggerWriteOptions,
 ): Promise<TriggerRow & { issuedToken?: string }> {
@@ -281,6 +276,8 @@ export async function createTrigger(
   };
   const row = oneRow(
     await db.transaction(async (tx) => {
+      // why: a transfer may have landed since the route checked the Owner
+      await lockWorkspace(tx, ctx.workspaceId, ctx.ownerId);
       if (oneOff) await requireOneOffRoom(tx, ctx);
       await lockUsableAgent(tx, ctx, fields.agentId);
       return tx.insert(triggerTable).values(values).returning();
@@ -290,7 +287,7 @@ export async function createTrigger(
 }
 
 export async function updateTrigger(
-  ctx: ScopeContext,
+  ctx: OwnerWriteScope,
   triggerId: string,
   fields: TriggerUpdateFields,
   { allowInbound }: TriggerWriteOptions,
@@ -376,6 +373,8 @@ export async function updateTrigger(
   }
 
   const row = await db.transaction(async (tx) => {
+    // why: a transfer may have landed since the route checked the Owner
+    await lockWorkspace(tx, ctx.workspaceId, ctx.ownerId);
     if (needsOneOffRoom) await requireOneOffRoom(tx, ctx);
     if (fields.agentId !== undefined) {
       await lockUsableAgent(tx, ctx, fields.agentId);
@@ -488,7 +487,7 @@ export const deleteTrigger = async (
 };
 
 export async function regenerateTriggerToken(
-  ctx: ScopeContext,
+  ctx: OwnerWriteScope,
   triggerId: string,
 ): Promise<{ token: string; tokenExpiresAt: Date }> {
   const existing = await requireOwned(db, "trigger", {
@@ -501,12 +500,15 @@ export async function regenerateTriggerToken(
   }
   const { token, hash } = generateBearerToken(INBOUND_TOKEN_PREFIX);
   const fields = issuedTokenFields(hash, typed.config.tokenExpiryDays);
-  const row = await updateOwned(
-    db,
-    "trigger",
-    { id: triggerId, workspaceId: ctx.workspaceId },
-    { ...fields, updatedAt: new Date() },
-  );
+  const row = await db.transaction(async (tx) => {
+    await lockWorkspace(tx, ctx.workspaceId, ctx.ownerId);
+    return updateOwned(
+      tx,
+      "trigger",
+      { id: triggerId, workspaceId: ctx.workspaceId },
+      { ...fields, updatedAt: new Date() },
+    );
+  });
   if (!row) {
     throw new NotFoundError("Trigger not found");
   }

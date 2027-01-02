@@ -32,7 +32,8 @@ import {
 import { ConflictError, NotFoundError } from "../errors.ts";
 import { logger } from "../logger.ts";
 import { backendBaseUrl } from "../base-urls.ts";
-import type { ScopeContext } from "../scope.ts";
+import type { OwnerWriteScope } from "../scope.ts";
+import { lockWorkspace } from "./workspace-lock.ts";
 import { resolveScoped } from "./scoped-resource.ts";
 import {
   deleteOwned,
@@ -128,7 +129,7 @@ export const getA2aEndpoint = async (workspaceId: string, id: string) => {
 };
 
 export const createA2aEndpoint = async (
-  ctx: ScopeContext,
+  ctx: OwnerWriteScope,
   fields: A2aEndpointCreate,
 ): Promise<A2aEndpointRow> => {
   const agent = await resolveScoped(db, "agent", fields.agentId, ctx);
@@ -136,37 +137,44 @@ export const createA2aEndpoint = async (
 
   const now = new Date();
   const row = oneRow(
-    await db
-      .insert(a2aEndpointTable)
-      .values({
-        id: nanoid(),
-        workspaceId: ctx.workspaceId,
-        agentId: fields.agentId,
-        name: fields.name ?? agent.row.name,
-        description: fields.description ?? agent.row.description,
-        enabled: fields.enabled,
-        search: fields.search,
-        includeMemories: fields.includeMemories,
-        extractMemories: fields.extractMemories,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning(),
+    await db.transaction(async (tx) => {
+      // why: a transfer may have landed since the route checked the Owner
+      await lockWorkspace(tx, ctx.workspaceId, ctx.ownerId);
+      return tx
+        .insert(a2aEndpointTable)
+        .values({
+          id: nanoid(),
+          workspaceId: ctx.workspaceId,
+          agentId: fields.agentId,
+          name: fields.name ?? agent.row.name,
+          description: fields.description ?? agent.row.description,
+          enabled: fields.enabled,
+          search: fields.search,
+          includeMemories: fields.includeMemories,
+          extractMemories: fields.extractMemories,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+    }),
   );
   return row;
 };
 
 export const updateA2aEndpoint = async (
-  workspaceId: string,
+  { workspaceId, ownerId }: OwnerWriteScope,
   id: string,
   fields: A2aEndpointUpdate,
 ): Promise<A2aEndpointRow> => {
-  const row = await updateOwned(
-    db,
-    "a2aEndpoint",
-    { id, workspaceId },
-    { ...fields, updatedAt: new Date() },
-  );
+  const row = await db.transaction(async (tx) => {
+    await lockWorkspace(tx, workspaceId, ownerId);
+    return updateOwned(
+      tx,
+      "a2aEndpoint",
+      { id, workspaceId },
+      { ...fields, updatedAt: new Date() },
+    );
+  });
   if (!row) throw new NotFoundError("A2A endpoint not found");
   if (!row.enabled) await stopRevokedA2aWork([id]);
   return row;
@@ -183,7 +191,7 @@ export const deleteA2aEndpoint = async (
 };
 
 export const createA2aToken = async (
-  workspaceId: string,
+  { workspaceId, ownerId }: OwnerWriteScope,
   endpointId: string,
   { name, expiryDays }: { name: string; expiryDays: number },
 ) => {
@@ -191,16 +199,19 @@ export const createA2aToken = async (
   const { token, hash } = generateBearerToken(A2A_TOKEN_PREFIX);
   const now = new Date();
   const row = oneRow(
-    await db
-      .insert(a2aTokenTable)
-      .values({
-        id: nanoid(),
-        endpointId,
-        name,
-        ...issuedTokenFields(hash, expiryDays, now),
-        createdAt: now,
-      })
-      .returning(),
+    await db.transaction(async (tx) => {
+      await lockWorkspace(tx, workspaceId, ownerId);
+      return tx
+        .insert(a2aTokenTable)
+        .values({
+          id: nanoid(),
+          endpointId,
+          name,
+          ...issuedTokenFields(hash, expiryDays, now),
+          createdAt: now,
+        })
+        .returning();
+    }),
   );
   return { ...toPublicToken(row), token };
 };

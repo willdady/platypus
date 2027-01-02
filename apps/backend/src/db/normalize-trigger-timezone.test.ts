@@ -72,7 +72,13 @@ beforeAll(async () => {
   db = drizzle(pg);
   holder.db = db;
   expect(await normalizeEmptyTriggerTimezones(db, HOST_ZONE)).toBe(1);
-  tools = createTriggerTools("ws-1", "org-1", "http://localhost:3000", "UTC");
+  tools = createTriggerTools(
+    "ws-1",
+    "org-1",
+    "http://localhost:3000",
+    "UTC",
+    "u1",
+  );
 }, 60_000);
 
 afterAll(() => pg.close());

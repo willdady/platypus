@@ -6130,7 +6130,12 @@ describe("POST /a2a/:endpointId — cutting off access stops running work", () =
     ],
     [
       "the Owner regenerates its token",
-      () => regenerateA2aToken("ws-1", "ep-1", "tok-1"),
+      () =>
+        regenerateA2aToken(
+          { orgId: "org-1", workspaceId: "ws-1", ownerId: "owner-1" },
+          "ep-1",
+          "tok-1",
+        ),
     ],
     [
       "an Org Admin revokes its token",
@@ -6139,7 +6144,12 @@ describe("POST /a2a/:endpointId — cutting off access stops running work", () =
     ["the Owner deletes the endpoint", () => deleteA2aEndpoint("ws-1", "ep-1")],
     [
       "the Owner disables the endpoint",
-      () => updateA2aEndpoint("ws-1", "ep-1", { enabled: false }),
+      () =>
+        updateA2aEndpoint(
+          { orgId: "org-1", workspaceId: "ws-1", ownerId: "owner-1" },
+          "ep-1",
+          { enabled: false },
+        ),
     ],
     [
       "an Org Admin revokes the endpoint",

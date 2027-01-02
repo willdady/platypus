@@ -22,6 +22,7 @@ import {
   updateA2aEndpoint,
 } from "../services/a2a-endpoint.ts";
 import { regenerateA2aToken } from "../services/a2a-token.ts";
+import { ownerWriteScope } from "../scope.ts";
 import type { Variables } from "../server.ts";
 
 const a2aEndpoint = new Hono<{ Variables: Variables }>();
@@ -48,7 +49,7 @@ a2aEndpoint.post(
   ...owner,
   validate("json", a2aEndpointCreateSchema),
   async (c) => {
-    const scope = workspaceScopeOf(c);
+    const scope = ownerWriteScope(workspaceScopeOf(c));
     return c.json(await createA2aEndpoint(scope, c.req.valid("json")), 201);
   },
 );
@@ -58,10 +59,10 @@ a2aEndpoint.patch(
   ...owner,
   validate("json", a2aEndpointUpdateSchema),
   async (c) => {
-    const { workspaceId } = workspaceScopeOf(c);
+    const scope = ownerWriteScope(workspaceScopeOf(c));
     return c.json(
       await updateA2aEndpoint(
-        workspaceId,
+        scope,
         c.req.param("endpointId"),
         c.req.valid("json"),
       ),
@@ -80,10 +81,10 @@ a2aEndpoint.post(
   ...owner,
   validate("json", a2aTokenCreateSchema),
   async (c) => {
-    const { workspaceId } = workspaceScopeOf(c);
+    const scope = ownerWriteScope(workspaceScopeOf(c));
     return c.json(
       await createA2aToken(
-        workspaceId,
+        scope,
         c.req.param("endpointId"),
         c.req.valid("json"),
       ),
@@ -106,10 +107,10 @@ a2aEndpoint.post(
   "/:endpointId/tokens/:tokenId/regenerate",
   ...owner,
   async (c) => {
-    const { workspaceId } = workspaceScopeOf(c);
+    const scope = ownerWriteScope(workspaceScopeOf(c));
     return c.json(
       await regenerateA2aToken(
-        workspaceId,
+        scope,
         c.req.param("endpointId"),
         c.req.param("tokenId"),
       ),
