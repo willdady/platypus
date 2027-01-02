@@ -219,10 +219,11 @@ describe("summary file parts and Sandbox uploads", () => {
     const prompts: PromptMessage[][] = [];
     const model = summaryModel(prompts);
     mockOpenProvider.mockReturnValue({ languageModel: () => model });
+    const image = await tinyPng();
     const stored = await storeFile(
       "chat-compact",
       "u1/1-photo.png",
-      await tinyPng(),
+      image,
       "image/png",
     );
     const path = withFileOnMessage(fiveTurns(), 0, {
@@ -248,6 +249,8 @@ describe("summary file parts and Sandbox uploads", () => {
     expect(filePart).toMatchObject({
       type: "file",
       mediaType: "image/png",
+      filename: "photo.png",
+      data: image.toString("base64"),
     });
   });
 

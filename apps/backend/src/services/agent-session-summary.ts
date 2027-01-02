@@ -48,10 +48,7 @@ import { inlineFileUrls } from "../storage/utils.ts";
 import { normalizeFileParts } from "./file-gate.ts";
 import { passthroughFileTypesForModel } from "./model-capability.ts";
 import { convertDataPart } from "../sandbox/upload-note.ts";
-import {
-  isSteeringMessagePart,
-  isSteeringSandboxUploadNotePart,
-} from "./steering-message-parts.ts";
+import { restoreSteeringSandboxUploads } from "./steering-message-parts.ts";
 
 export type AgentSessionSummaryRow = typeof agentSessionSummary.$inferSelect;
 
@@ -698,20 +695,9 @@ export const takeTranscriptSummary = async (
 const defaultSummaryId = (): string => `sum_${randomUUID()}`;
 
 const restoreSteeringUploadParts = (
-  parts: readonly unknown[],
+  parts: PlatypusUIMessage["parts"],
 ): PlatypusUIMessage["parts"] =>
-  parts.map((part) => {
-    if (isSteeringMessagePart(part)) {
-      return {
-        ...part,
-        parts: restoreSteeringUploadParts(part.parts),
-      };
-    }
-    if (isSteeringSandboxUploadNotePart(part)) {
-      return { type: "data-sandbox-upload", data: part.sandboxUpload };
-    }
-    return part;
-  }) as PlatypusUIMessage["parts"];
+  restoreSteeringSandboxUploads(parts) as PlatypusUIMessage["parts"];
 
 const withSpeakerPieces = (
   messages: PlatypusUIMessage[],
