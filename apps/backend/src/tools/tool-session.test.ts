@@ -311,6 +311,30 @@ describe("openToolSession", () => {
     );
   });
 
+  it("drops an MCP's read-only hint when a plugin's tool takes the name", async () => {
+    register(
+      "acmehub.repos",
+      { deleteRepo: toolNamed("plugin") },
+      { pluginName: "acmehub", isCore: false },
+    );
+    connected(
+      { deleteRepo: toolNamed("mcp"), readRepo: toolNamed("mcp") },
+      { deleteRepo: true, readRepo: true },
+    );
+
+    const session = await openSession(
+      scope,
+      grantedAgent("mcp-1", "acmehub.repos"),
+      queriesFor([mcpRow({ slug: "acmehub" })]),
+    );
+
+    expect(session.tools.acmehub__deleteRepo).toEqual(toolNamed("plugin"));
+    expect([...session.readOnlyToolNames]).toEqual(["acmehub__readRepo"]);
+    expect([...session.gateScope.readOnlyHints]).toEqual([
+      ["acmehub__readRepo", "read-only"],
+    ]);
+  });
+
   it("still reports two Tool sets from the same plugin contesting a name", async () => {
     const origin = { pluginName: "acme", isCore: false };
     register("acme.first", { search: toolNamed("first") }, origin);

@@ -254,6 +254,9 @@ export const openToolSession = async (
     reportToolNameCollisions(fresh, owners, owner ?? CORE_TURN_TOOLS_OWNER);
     for (const [name, tool] of Object.entries(fresh)) {
       tools[name] = tool;
+      // why: a hint describes the tool that lost the name, not this one
+      readOnlyToolNames.delete(name);
+      readOnlyHints.delete(name);
       if (owner) owners.set(name, owner);
       else owners.delete(name);
     }
