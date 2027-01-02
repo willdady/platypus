@@ -226,7 +226,8 @@ export function useLiveAgentSession({
     const submittedToStreaming =
       previous === "submitted" && effectiveStatus === "streaming";
     if (startedOrEnded || submittedToStreaming) refreshList("agents");
-  }, [effectiveStatus, refreshList]);
+    if (submittedToStreaming) refreshSessionList();
+  }, [effectiveStatus, refreshList, refreshSessionList]);
 
   const seenUserFactCalls = useRef(new Set<string>());
   useEffect(() => {

@@ -1,12 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { act, renderHook } from "@testing-library/react";
+import {
+  act,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { ChatStatus } from "ai";
 import type { PlatypusUIMessage } from "@platypus/schemas";
 import useSWR, { SWRConfig } from "swr";
 import { fetcher } from "@/lib/utils";
 import { authMock, jsonResponse, resetSharedSpies } from "@/test/test-utils";
 import { agentSessionMessage as message } from "@/test/agent-session-test-fixtures";
+import { AgentSessionsPanel } from "@/components/agent-sessions-panel";
 import { useLiveAgentSession } from "./use-live-agent-session";
 
 vi.mock("@/components/auth-provider", () => authMock);
@@ -150,6 +157,24 @@ async function open({ lists = false } = {}) {
       await act(() => vi.advanceTimersByTimeAsync(0));
     },
   };
+}
+
+function NewSessionWithTray() {
+  const { turnInFlight } = useLiveAgentSession({
+    scope,
+    agentSessionId: "session-1",
+    agents,
+  });
+  return (
+    <AgentSessionsPanel
+      scope={scope}
+      agentId="agent-2"
+      agentSessionId="session-1"
+      isNewSession={server.session === null}
+      turnInFlight={turnInFlight}
+      onClose={() => {}}
+    />
+  );
 }
 
 function userEntry(id: string): Entry {
@@ -369,6 +394,83 @@ describe("re-reading when something happens", () => {
     expect(reads).toContain(SESSION);
   });
 
+  it("shows a new Session under Replying now when its first reply starts streaming", async () => {
+    server.session = null;
+    const savedRow = {
+      id: "session-1",
+      status: "running",
+      labelText: "New session",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      lastActiveAt: "2026-01-01T00:00:00.000Z",
+    };
+    const emptyList = { results: [], totalCount: 0 };
+    let saved = false;
+    const sessionsPath = `${new URL(WORKSPACE).pathname}/sessions`;
+    vi.stubGlobal("fetch", (url: string) => {
+      reads.push(url);
+      if (url === INBOX)
+        return Promise.resolve(jsonResponse(200, { results: [] }));
+      if (url === TASKS) return Promise.resolve(jsonResponse(200, emptyList));
+      if (url === SESSION)
+        return Promise.resolve(
+          server.session
+            ? jsonResponse(200, server.session)
+            : jsonResponse(404, {}),
+        );
+      const parsed = new URL(url);
+      if (parsed.pathname === sessionsPath) {
+        const interactive =
+          parsed.searchParams.get("kind") === "interactive" ||
+          parsed.searchParams.get("status") === "running";
+        return Promise.resolve(
+          jsonResponse(
+            200,
+            saved && interactive
+              ? { results: [savedRow], totalCount: 1 }
+              : emptyList,
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse(404, {}));
+    });
+    const cache = new Map();
+    const config = { provider: () => cache };
+    const rendered = () => (
+      <SWRConfig value={config}>
+        <NewSessionWithTray />
+      </SWRConfig>
+    );
+    const view = render(rendered());
+    const pass = async (milliseconds: number) => {
+      for (let passed = 0; passed < milliseconds; passed += 500) {
+        await act(() => vi.advanceTimersByTimeAsync(500));
+        view.rerender(rendered());
+      }
+    };
+    await pass(3_000);
+    expect(reads).toContain(
+      `${WORKSPACE}/sessions?agentId=agent-2&kind=interactive&limit=30&offset=0`,
+    );
+
+    const setStatus = async (status: ChatStatus) => {
+      stream.status = status;
+      view.rerender(rendered());
+      await act(() => vi.advanceTimersByTimeAsync(0));
+    };
+    saved = true;
+    server.session = { status: "running" };
+    await setStatus("submitted");
+    await pass(500);
+    await setStatus("streaming");
+    await pass(500);
+
+    const replying = screen.getByRole("list", { name: "Replying now" });
+    expect(
+      within(replying).getByRole("link", { name: /New session/ }),
+    ).toBeInTheDocument();
+  });
+
   it("reads the Session as soon as its last waiting message is claimed", async () => {
     server.inbox = [userEntry("one")];
     const session = await open();
@@ -425,7 +527,7 @@ describe("refreshing the lists shown elsewhere", () => {
     );
   });
 
-  it("refreshes Agents as a reply starts and streams, and this Session's Artifacts and the Session list as it ends", async () => {
+  it("refreshes Agents as a reply starts, and the Session list as it starts streaming and ends", async () => {
     const session = await open({ lists: true });
     const during = async (status: ChatStatus) => {
       reads = [];
@@ -435,7 +537,7 @@ describe("refreshing the lists shown elsewhere", () => {
 
     expect(await during("submitted")).toEqual([AGENTS]);
     await session.pass(3_000);
-    expect(await during("streaming")).toEqual([AGENTS]);
+    expect(await during("streaming")).toEqual([SESSIONS, AGENTS]);
     await session.pass(3_000);
     expect(await during("ready")).toEqual([
       ARTIFACT_COUNT,
