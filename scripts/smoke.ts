@@ -132,12 +132,15 @@ try {
     modelId: MODEL,
   });
 
-  await page.goto(FRONTEND_URL);
-  await page.getByRole("link", { name: orgName }).click();
+  // The root opens an existing Workspace when the User has one.
+  await page.goto(`${FRONTEND_URL}/${orgId}`);
   await page.getByRole("link", { name: workspaceName }).click();
-  await page.getByRole("link", { name: "Open" }).click();
+  await page.getByRole("link", { name: /Smoke agent/ }).click();
 
-  const composer = page.getByPlaceholder("What would you like to know?");
+  const composer = page.getByPlaceholder("Message Smoke agent...");
+  // Text typed while the Session is still loading is lost.
+  await composer.waitFor();
+  await page.waitForLoadState("networkidle");
   await composer.fill("Say hello");
   await composer.press("Enter");
   await page.getByText(REPLY).waitFor({ timeout: 30_000 });

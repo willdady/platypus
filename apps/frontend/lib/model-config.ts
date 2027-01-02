@@ -1,4 +1,5 @@
 import {
+  aliasNameFromReference,
   classifyFile,
   findModelEntry,
   modelLabelFor,
@@ -73,6 +74,21 @@ export function findModelOption(
   return entry
     ? { value: modelReferenceFor(entry), label: modelLabelFor(entry) }
     : undefined;
+}
+
+export function describeModel(
+  providers: ReadonlyArray<Pick<Provider, "id" | "name" | "modelIds">>,
+  providerId: string,
+  reference: string,
+): { id: string; alias?: string; providerName?: string } {
+  const provider = providers.find((candidate) => candidate.id === providerId);
+  const entry =
+    provider && findModelEntry(getModelConfigs(provider), reference);
+  return {
+    id: entry?.id ?? aliasNameFromReference(reference) ?? reference,
+    alias: entry?.alias,
+    providerName: provider?.name,
+  };
 }
 
 // why: sole producer of ConcreteModelId, so a raw model id never reaches capability logic

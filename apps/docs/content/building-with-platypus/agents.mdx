@@ -280,10 +280,10 @@ You can choose several at once, and each chosen Sub-Agent is listed with a
 remove button.
 
 An Agent that has Sub-Agents shows them as small overlapping avatars under its
-name in the sidebar, and on its card on the Workspace home in place of the
-Sub-Agent count. Up to three avatars appear, followed by `+N` for any others.
-Hover the avatars on the home card to see every Sub-Agent's name. Avatars show
-only what the Agent can delegate to, never the Agents that delegate to it.
+name in the sidebar, and on its card on the Workspace home. Up to five avatars
+appear, followed by `+N` for any others. Hover them in either place to see every
+Sub-Agent's name. Avatars show only what the Agent can delegate to, never the
+Agents that delegate to it.
 
 At run time the parent gets a single **`delegate` tool**, however many
 Sub-Agents you chose, plus a list of them — name and Description — in its
@@ -557,6 +557,17 @@ finding. In your own Session the result block shows that partial text; in a
 Trigger run or an A2A Session, the Sub-Agent's row also says the answer was cut
 short at the step limit. Raising the parent's **Max steps** does not change
 this; the Sub-Agent's own field is the one that matters.
+
+## See what an Agent uses
+
+Each Agent's card on the Workspace home shows the id of the model it runs on,
+under its name. For the rest, click the **ⓘ** button on the card: it lists the
+model and its Provider, the Fallback model if there is one, and the Agent's Tool
+sets, Skills and Sub-Agents. When the Agent uses a [Model
+alias](/concepts/providers#model-aliases), the card shows the model the alias
+points at now, and **ⓘ** names the alias too.
+
+Click anywhere else on the card to open the Agent.
 
 ## Clone an Agent
 

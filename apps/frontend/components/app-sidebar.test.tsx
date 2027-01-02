@@ -466,7 +466,7 @@ describe("AppSidebar Sub-Agent avatars", () => {
 
   function subAgentAvatarCount(link: HTMLElement) {
     // eslint-disable-next-line testing-library/no-node-access
-    return link.querySelectorAll('[data-slot="avatar"].size-4').length;
+    return link.querySelectorAll('[data-slot="avatar"].size-5').length;
   }
 
   it("shows an Agent's Sub-Agents as avatars with one screen reader sentence, and none without Sub-Agents", () => {
@@ -484,7 +484,7 @@ describe("AppSidebar Sub-Agent avatars", () => {
     const chief = within(nav).getByRole("link", { name: /^Chief of Staff/ });
     expect(subAgentAvatarCount(chief)).toBe(2);
     // eslint-disable-next-line testing-library/no-node-access
-    expect(chief.querySelector('[data-slot="avatar"].size-4')).toHaveClass(
+    expect(chief.querySelector('[data-slot="avatar"].size-5')).toHaveClass(
       "border-sidebar",
     );
     expect(
@@ -518,6 +518,38 @@ describe("AppSidebar Sub-Agent avatars", () => {
     ).toBeInTheDocument();
   });
 
+  it("lists every Sub-Agent's name in a tooltip over the avatars", async () => {
+    const workers = ["Ann", "Ben", "Cat", "Dan", "Eve", "Fay"].map((name) =>
+      agent(name.toLowerCase(), name),
+    );
+    setRead("agents", {
+      results: [
+        ...workers,
+        withAgent(
+          "c1",
+          "Chief of Staff",
+          workers.map(({ id }) => id),
+        ),
+      ],
+    });
+    renderSidebar();
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerMove(screen.getByText("+1"), { pointerType: "mouse" });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(
+        within(screen.getByRole("tooltip"))
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+      ).toEqual(["Ann", "Ben", "Cat", "Dan", "Eve", "Fay"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the avatars inside the Agent's link so clicking them opens the Agent", () => {
     setRead("agents", {
       results: [
@@ -529,7 +561,7 @@ describe("AppSidebar Sub-Agent avatars", () => {
 
     const chief = screen.getByRole("link", { name: /^Chief of Staff/ });
     // eslint-disable-next-line testing-library/no-node-access
-    const avatar = chief.querySelector('[data-slot="avatar"].size-4');
+    const avatar = chief.querySelector('[data-slot="avatar"].size-5');
     expect(chief).toHaveAttribute(
       "href",
       "/org1/workspace/ws1/agents/c1/sessions",

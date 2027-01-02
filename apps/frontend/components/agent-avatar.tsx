@@ -52,8 +52,10 @@ export function AgentAvatar({
         }
       >
         <Bot
+          // why: the padding sits inside the drawing; an icon sized as a fraction of the circle lands between pixels and looks off centre
+          viewBox="-8 -8 40 40"
           className={cn(
-            "size-3/5",
+            "size-full",
             hue === undefined && "text-muted-foreground",
           )}
         />
@@ -66,7 +68,7 @@ export function AgentAvatar({
       <span
         role="img"
         aria-label="Replying"
-        className="absolute inset-0 animate-avatar-pulse rounded-full text-foreground/70 [box-shadow:0_0_0_1.5px_currentColor]"
+        className="absolute inset-0 animate-avatar-pulse rounded-full text-foreground/90 [box-shadow:0_0_0_1.5px_currentColor]"
       />
       {avatar}
     </span>

@@ -33,7 +33,7 @@ import { LoadingRegion } from "@/components/list-skeletons";
 import { ListError, ListState } from "@/components/list-state";
 import { SearchInput } from "@/components/search-input";
 import { AgentAvatar } from "@/components/agent-avatar";
-import { SubAgentAvatars } from "@/components/sub-agent-avatars";
+import { AgentAvatarGroup } from "@/components/agent-avatar-group";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -296,7 +296,7 @@ export function AppSidebar() {
           asChild
           isActive={active}
           // why: the replying ring grows past the row's edge
-          className="h-11 overflow-visible"
+          className="grid h-auto grid-cols-[auto_minmax(0,1fr)] gap-y-0 overflow-visible py-1.5"
         >
           <Link
             href={routes.agents.sessions(agent.id)}
@@ -316,16 +316,23 @@ export function AppSidebar() {
               decorative
               replying={agent.isRunning}
             />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className="min-w-0 flex-1 truncate">{agent.name}</span>
-                {agent.isPinned && <PinnedMark />}
-              </span>
-              <SubAgentAvatars
-                subAgents={subAgents}
-                className="border-sidebar"
-              />
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+              {agent.isPinned && <PinnedMark />}
             </span>
+            {subAgents.length > 0 && (
+              <span className="relative col-start-2 -mt-2 pt-[5px] pl-3.5">
+                <span
+                  aria-hidden="true"
+                  className="absolute top-px left-1 h-3.5 w-2 rounded-bl-xs border-b border-l border-muted-foreground/50"
+                />
+                <AgentAvatarGroup
+                  label="Can delegate to"
+                  agents={subAgents}
+                  className="border-sidebar"
+                />
+              </span>
+            )}
           </Link>
         </SidebarMenuButton>
         {(canManageMarks || settingsHref) && (

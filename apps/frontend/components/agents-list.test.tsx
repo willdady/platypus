@@ -85,7 +85,7 @@ describe("AgentsList replying", () => {
     const replying = { ...workspaceAgent, isRunning: true } as AgentWithScope;
     await renderAgents([orgAgent, replying]);
 
-    const card = screen.getByRole("group", { name: "Workspace Agent" });
+    const card = screen.getByRole("link", { name: /Workspace Agent/ });
     expect(
       within(card).getByRole("img", { name: "Replying" }),
     ).toBeInTheDocument();
@@ -414,6 +414,8 @@ describe("AgentsList pinning", () => {
       description: "desc",
       scope: "workspace",
       isPinned,
+      providerId: "p1",
+      modelId: "gpt-4o",
       toolSetIds: [],
       skillIds: [],
       subAgentIds: [],
@@ -568,60 +570,114 @@ describe("AgentsList empty state", () => {
   });
 });
 
-describe("AgentsList reference counts", () => {
-  it("counts tool sets, skills and sub-agents in singular and plural", async () => {
+describe("AgentsList model and details", () => {
+  const details = async (name = "Workspace Agent") => {
+    await setupUser().click(
+      screen.getByRole("button", { name: `Details for ${name}` }),
+    );
+    return screen.findByRole("dialog", { name: `${name} details` });
+  };
+  const provider = {
+    id: "p1",
+    name: "Main Provider",
+    modelIds: [{ id: "gpt-4o" }, { id: "claude-opus-5-6", alias: "flagship" }],
+  };
+
+  it("shows the model on the card, and everything else behind Details", async () => {
     mockScopedSWR({
       "/tools": [
-        { id: "t1", name: "Search" },
+        { id: "t1", name: "Web" },
         { id: "t2", name: "Files" },
       ],
-      "/skills": [{ id: "s1", name: "Writing" }],
+      "/skills": [{ id: "s1", name: "Research" }],
+      "/providers": [provider],
     });
     await renderAgents([
-      { ...workspaceAgent, toolSetIds: ["t1", "t2"], skillIds: ["s1"] },
+      {
+        ...workspaceAgent,
+        toolSetIds: ["t1", "t2", "gone"],
+        skillIds: ["s1"],
+        subAgentIds: ["a1"],
+        fallbackProviderId: "p1",
+        fallbackModelId: "alias:flagship",
+      },
+      orgAgent,
     ]);
 
-    expect(screen.getByText("2 tool sets")).toBeInTheDocument();
-    expect(screen.getByText("1 skill")).toBeInTheDocument();
-    expect(screen.getByText("0 sub-agents")).toBeInTheDocument();
-    vi.useFakeTimers();
-    try {
-      fireEvent.pointerMove(screen.getByText("2 tool sets"), {
-        pointerType: "mouse",
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000);
-      });
-      expect(screen.getByRole("tooltip")).toHaveTextContent("Search");
-    } finally {
-      vi.useRealTimers();
-    }
+    const card = screen.getByRole("link", { name: /^Workspace Agent/ });
+    expect(within(card).getByText("gpt-4o")).toBeInTheDocument();
+    expect(screen.queryByText("Research")).not.toBeInTheDocument();
+
+    const dialog = await details();
+    expect(push).not.toHaveBeenCalled();
+    expect(
+      within(dialog)
+        .getAllByRole("definition")
+        .map((row) => row.textContent),
+    ).toEqual([
+      "gpt-4oMain Provider",
+      "claude-opus-5-6 (alias flagship)Main Provider",
+      "WebFiles",
+      "Research",
+      "Shared Agent",
+    ]);
   });
 
-  it("suppresses only the loading tool-set and skill counts, keeping the meta line", async () => {
+  it("shows the real model id for an Agent that uses an alias", async () => {
+    mockScopedSWR({ "/providers": [provider] });
+    await renderAgents([{ ...workspaceAgent, modelId: "alias:flagship" }]);
+
+    expect(screen.getByText("claude-opus-5-6")).toBeInTheDocument();
+    expect(screen.queryByText(/alias:/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the stored model and says so when its Provider isn't available here", async () => {
+    await renderAgents([{ ...workspaceAgent, modelId: "alias:flagship" }]);
+
+    expect(screen.getByText("flagship")).toBeInTheDocument();
+    expect(
+      within(await details()).getByText(
+        "Provider not available in this workspace",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says None for what an Agent doesn't have", async () => {
+    await renderAgents([{ ...workspaceAgent, description: "" }]);
+
+    expect(screen.getByText("No description")).toBeInTheDocument();
+    expect(screen.getByText("No sub-agents")).toBeInTheDocument();
+    const dialog = await details();
+    expect(within(dialog).getAllByText("None")).toHaveLength(3);
+    expect(
+      within(dialog).queryByText("Fallback model"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("never says None while tool sets and skills are still loading", async () => {
     mockScopedSWR({
       "/tools": { isLoading: true },
       "/skills": { isLoading: true },
     });
-    await renderAgents([workspaceAgent]);
+    await renderAgents([
+      { ...workspaceAgent, toolSetIds: ["t1"], skillIds: ["s1"] },
+    ]);
 
-    expect(screen.queryByText("0 tool sets")).not.toBeInTheDocument();
-    expect(screen.queryByText("0 skills")).not.toBeInTheDocument();
-    expect(screen.getByText("0 sub-agents")).toBeInTheDocument();
+    expect(within(await details()).getAllByText("Loading...")).toHaveLength(2);
   });
 
-  it("shows failed tool-set and skill reads above the list and suppresses their counts", async () => {
+  it("shows failed tool-set and skill reads above the list and in Details", async () => {
     mockScopedSWR({
-      "/tools": { error: new Error("500") },
-      "/skills": { error: new Error("500") },
+      "/tools": { error: new Error("tools down") },
+      "/skills": { error: new Error("skills down") },
     });
     await renderAgents([workspaceAgent]);
 
     expect(screen.getByText(/Failed to load tool sets/)).toBeInTheDocument();
     expect(screen.getByText(/Failed to load skills/)).toBeInTheDocument();
-    expect(screen.queryByText("0 tool sets")).not.toBeInTheDocument();
-    expect(screen.queryByText("0 skills")).not.toBeInTheDocument();
-    expect(screen.getByText("0 sub-agents")).toBeInTheDocument();
+    expect(within(await details()).getAllByText("Couldn't load")).toHaveLength(
+      2,
+    );
   });
 });
 
@@ -639,13 +695,15 @@ describe("AgentsList Sub-Agent avatars", () => {
     };
   }
 
-  it("shows up to three avatars with +N, and the tooltip lists every name", async () => {
+  it("shows up to five avatars with +N, and the tooltip lists every name", async () => {
     const workers = [
       withSubAgents("w1", "Worker", []),
       withSubAgents("w2", "Researcher", []),
       withSubAgents("w3", "Writer", []),
       withSubAgents("w4", "Editor", []),
       withSubAgents("w5", "Reviewer", []),
+      withSubAgents("w6", "Planner", []),
+      withSubAgents("w7", "Tester", []),
     ];
     const chief = withSubAgents("c1", "Chief of Staff", [
       "w1",
@@ -653,23 +711,24 @@ describe("AgentsList Sub-Agent avatars", () => {
       "w3",
       "w4",
       "w5",
+      "w6",
+      "w7",
     ]);
     await renderAgents([chief, ...workers]);
 
-    const card = screen.getByRole("group", { name: "Chief of Staff" });
+    const card = screen.getByRole("link", { name: /^Chief of Staff/ });
     // eslint-disable-next-line testing-library/no-node-access
-    expect(card.querySelectorAll('[data-slot="avatar"].size-4')).toHaveLength(
-      3,
+    expect(card.querySelectorAll('[data-slot="avatar"].size-5')).toHaveLength(
+      5,
     );
     // eslint-disable-next-line testing-library/no-node-access
-    expect(card.querySelector('[data-slot="avatar"].size-4')).toHaveClass(
+    expect(card.querySelector('[data-slot="avatar"].size-5')).toHaveClass(
       "border-card",
     );
     expect(within(card).getByText("+2")).toBeInTheDocument();
-    expect(within(card).queryByText("0 sub-agents")).not.toBeInTheDocument();
     expect(
       within(card).getByText(
-        "Can delegate to Worker, Researcher, Writer, Editor, Reviewer",
+        "Can delegate to Worker, Researcher, Writer, Editor, Reviewer, Planner, Tester",
       ),
     ).toHaveClass("sr-only");
 
@@ -686,7 +745,15 @@ describe("AgentsList Sub-Agent avatars", () => {
         within(tooltip)
           .getAllByRole("listitem")
           .map((item) => item.textContent),
-      ).toEqual(["Worker", "Researcher", "Writer", "Editor", "Reviewer"]);
+      ).toEqual([
+        "Worker",
+        "Researcher",
+        "Writer",
+        "Editor",
+        "Reviewer",
+        "Planner",
+        "Tester",
+      ]);
     } finally {
       vi.useRealTimers();
     }
@@ -700,9 +767,9 @@ describe("AgentsList Sub-Agent avatars", () => {
     ]);
     await renderAgents([chief, withSubAgents("w1", "Worker", [])]);
 
-    const card = screen.getByRole("group", { name: "Chief of Staff" });
+    const card = screen.getByRole("link", { name: /^Chief of Staff/ });
     // eslint-disable-next-line testing-library/no-node-access
-    expect(card.querySelectorAll('[data-slot="avatar"].size-4')).toHaveLength(
+    expect(card.querySelectorAll('[data-slot="avatar"].size-5')).toHaveLength(
       1,
     );
     expect(
@@ -715,26 +782,22 @@ describe("AgentsList Sub-Agent avatars", () => {
 });
 
 describe("AgentsList card actions", () => {
-  it("renders each card's Open and menu once", async () => {
+  it("links each card, shared ones included, to the Agent's Sessions screen", async () => {
     await renderAgents([workspaceAgent, orgAgent]);
 
-    for (const item of screen.getAllByRole("listitem")) {
-      expect(within(item).getAllByRole("link", { name: "Open" })).toHaveLength(
-        1,
+    for (const agent of [workspaceAgent, orgAgent]) {
+      const card = screen.getByRole("link", {
+        name: new RegExp(`^${agent.name}`),
+      });
+      expect(card).toHaveAttribute(
+        "href",
+        `/org1/workspace/ws1/agents/${agent.id}/sessions`,
       );
       expect(
-        within(item).getAllByRole("button", { name: /^Actions for/ }),
-      ).toHaveLength(1);
+        within(card).getByRole("button", { name: `Actions for ${agent.name}` }),
+      ).toBeInTheDocument();
     }
-  });
-
-  it("opens the Agent's Sessions screen from Open", async () => {
-    await renderAgents([workspaceAgent]);
-
-    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
-      "href",
-      `/org1/workspace/ws1/agents/${workspaceAgent.id}/sessions`,
-    );
+    expect(screen.getAllByText("Organization")).toHaveLength(1);
   });
 
   describe("search", () => {
@@ -1032,6 +1095,8 @@ describe("AgentsList paging", () => {
       description: "desc",
       scope: "workspace",
       isPinned,
+      providerId: "p1",
+      modelId: "gpt-4o",
       toolSetIds: [],
       skillIds: [],
       subAgentIds: [],

@@ -38,6 +38,8 @@ const provider = {
 const agent = {
   id: "a1",
   name: "Triage",
+  providerId: "p1",
+  modelId: "gpt-4o",
   toolSetIds: [],
   skillIds: [],
   subAgentIds: [],

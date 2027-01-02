@@ -147,7 +147,12 @@ export function CardGridSkeleton({
   extra,
   actions = <IconButtonSkeleton />,
   className,
-}: CardSkeletonProps & { cards?: number; singleColumn?: boolean }) {
+  body,
+}: CardSkeletonProps & {
+  cards?: number;
+  singleColumn?: boolean;
+  body?: ReactNode;
+}) {
   return (
     <ul
       className={cn(
@@ -158,29 +163,35 @@ export function CardGridSkeleton({
       {Array.from({ length: cards }, (_, i) => (
         <li key={i}>
           <Item variant="outline" className={cn("h-full", className)}>
-            {media && <Skeleton className="size-12 shrink-0 rounded-full" />}
-            <ItemContent>
-              <div className="flex min-h-badge items-center gap-2">
-                <SkeletonLine className={at(TITLE_WIDTHS, i)} />
-                {titleBadges.map((width, j) => (
-                  <BadgeSkeleton key={j} className={width} />
-                ))}
-              </div>
-              <div>
-                {Array.from({ length: descriptionLines }, (_, j) => (
-                  <SkeletonLine
-                    key={j}
-                    lineClassName="h-4"
-                    className={cn(
-                      "h-3",
-                      j === descriptionLines - 1 ? "w-3/5" : "w-full",
-                    )}
-                  />
-                ))}
-              </div>
-              {extra}
-            </ItemContent>
-            {actions}
+            {body ?? (
+              <>
+                {media && (
+                  <Skeleton className="size-12 shrink-0 rounded-full" />
+                )}
+                <ItemContent>
+                  <div className="flex min-h-badge items-center gap-2">
+                    <SkeletonLine className={at(TITLE_WIDTHS, i)} />
+                    {titleBadges.map((width, j) => (
+                      <BadgeSkeleton key={j} className={width} />
+                    ))}
+                  </div>
+                  <div>
+                    {Array.from({ length: descriptionLines }, (_, j) => (
+                      <SkeletonLine
+                        key={j}
+                        lineClassName="h-4"
+                        className={cn(
+                          "h-3",
+                          j === descriptionLines - 1 ? "w-3/5" : "w-full",
+                        )}
+                      />
+                    ))}
+                  </div>
+                  {extra}
+                </ItemContent>
+                {actions}
+              </>
+            )}
           </Item>
         </li>
       ))}
