@@ -71,6 +71,13 @@ function renderTriggers(triggers: Trigger[], menuItem?: string) {
   return renderList(<TriggerList orgId="org1" workspaceId="ws1" />, menuItem);
 }
 
+async function openDetails(name: string) {
+  await setupUser().click(
+    screen.getByRole("button", { name: `Details for ${name}` }),
+  );
+  return screen.getByRole("dialog", { name: `${name} details` });
+}
+
 beforeEach(() => {
   resetListHarness();
   authState.ownsWorkspace = true;
@@ -342,22 +349,22 @@ describe("TriggerList toggle enabled", () => {
 });
 
 describe("TriggerList cron schedule", () => {
-  it("describes the schedule in plain English with the next run", async () => {
+  it("describes the schedule in plain English on the card", async () => {
     await renderTriggers([scheduledTrigger]);
 
-    expect(screen.getByText("At 12:00 AM (UTC)")).toBeInTheDocument();
-    expect(
-      screen.getByText("Next: formatted:2026-02-01T09:00:00.000Z"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Cron · At 12:00 AM")).toBeInTheDocument();
   });
 
-  it("keeps the raw expression reachable as a tooltip", async () => {
+  it("lists the expression, timezone and next run in Details", async () => {
     await renderTriggers([scheduledTrigger]);
 
-    expect(screen.getByText("At 12:00 AM (UTC)")).toHaveAttribute(
-      "title",
-      "At 12:00 AM (UTC)\n0 0 * * *",
+    const details = await openDetails("Nightly job");
+    expect(details).toHaveTextContent("ScheduleAt 12:00 AM0 0 * * *");
+    expect(details).toHaveTextContent("TimezoneUTC");
+    expect(details).toHaveTextContent(
+      "Next runformatted:2026-02-01T09:00:00.000Z",
     );
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("falls back to the raw expression when cron cannot be parsed", async () => {
@@ -368,21 +375,18 @@ describe("TriggerList cron schedule", () => {
       } as unknown as Trigger,
     ]);
 
-    expect(screen.getByText("nonsense")).toBeInTheDocument();
+    expect(screen.getByText("Cron · nonsense")).toBeInTheDocument();
   });
 
-  it("describes the schedule without a next run when the trigger is disabled", async () => {
-    await renderTriggers([{ ...scheduledTrigger, enabled: false }]);
+  it.each([
+    ["disabled", { enabled: false }],
+    ["without one scheduled", { nextRunAt: null }],
+  ])("lists no next run for a trigger %s", async (_, over) => {
+    await renderTriggers([{ ...scheduledTrigger, ...over }]);
 
-    expect(screen.getByText("At 12:00 AM (UTC)")).toBeInTheDocument();
-    expect(screen.queryByText(/Next:/)).not.toBeInTheDocument();
-  });
-
-  it("describes the schedule without a next run when none is scheduled", async () => {
-    await renderTriggers([{ ...scheduledTrigger, nextRunAt: null }]);
-
-    expect(screen.getByText("At 12:00 AM (UTC)")).toBeInTheDocument();
-    expect(screen.queryByText(/Next:/)).not.toBeInTheDocument();
+    const details = await openDetails("Nightly job");
+    expect(details).toHaveTextContent("Schedule");
+    expect(details).not.toHaveTextContent("Next run");
   });
 });
 
@@ -514,16 +518,13 @@ describe("TriggerList inbound triggers", () => {
       ...over,
     }) as unknown as Trigger;
 
-  it("renders an Inbound Trigger with its own badge and its input count, not as an Event Trigger", async () => {
+  it("names the type and counts its inputs", async () => {
     await renderTriggers([inboundTrigger()]);
 
-    expect(screen.getByText("Inbound")).toBeInTheDocument();
-    expect(screen.queryByText("Event")).not.toBeInTheDocument();
-    expect(screen.getByText("1 input")).toBeInTheDocument();
-    expect(screen.queryByText(/Called from outside/)).not.toBeInTheDocument();
+    expect(screen.getByText("Inbound · 1 input")).toBeInTheDocument();
   });
 
-  it("counts several inputs and lists them in a tooltip", async () => {
+  it("lists the inputs and token status in Details", async () => {
     await renderTriggers([
       inboundTrigger({
         config: {
@@ -537,29 +538,20 @@ describe("TriggerList inbound triggers", () => {
       }),
     ]);
 
-    vi.useFakeTimers();
-    try {
-      fireEvent.pointerMove(screen.getByText("2 inputs"), {
-        pointerType: "mouse",
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000);
-      });
-      const tooltip = screen.getByRole("tooltip");
-      expect(tooltip).toHaveTextContent("issueKey");
-      expect(tooltip).toHaveTextContent("summary");
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(screen.getByText("Inbound · 2 inputs")).toBeInTheDocument();
+    const details = await openDetails("Ready for AI");
+    expect(details).toHaveTextContent("InputsissueKeysummary");
+    expect(details).toHaveTextContent("TokenActive");
   });
 
-  it("draws no summary line for an input-less Trigger with a healthy token", async () => {
+  it("shows only the type for an input-less Trigger with a healthy token", async () => {
     await renderTriggers([inboundTrigger({ config: { inputs: [] } })]);
 
-    expect(screen.queryByText(/Inputs:|Token/)).not.toBeInTheDocument();
+    expect(screen.getByText("Inbound")).toBeInTheDocument();
+    expect(screen.queryByText(/token/i)).not.toBeInTheDocument();
   });
 
-  it("flags a trigger whose token was revoked or has expired", async () => {
+  it("flags a trigger whose token was revoked, has expired or soon will", async () => {
     await renderTriggers([
       inboundTrigger({
         id: "t3",
@@ -572,10 +564,12 @@ describe("TriggerList inbound triggers", () => {
         tokenStatus: "expired",
         tokenExpiresAt: new Date(Date.now() - 1000),
       }),
+      inboundTrigger({ id: "t5", name: "Soon", tokenStatus: "expiring" }),
     ]);
 
     expect(screen.getByText("No token")).toBeInTheDocument();
-    expect(screen.getByText("Expired")).toBeInTheDocument();
+    expect(screen.getByText("Token expired")).toBeInTheDocument();
+    expect(screen.getByText("Token expiring soon")).toBeInTheDocument();
   });
 });
 
@@ -590,48 +584,23 @@ describe("TriggerList event triggers", () => {
       config: { events },
     }) as unknown as Trigger;
 
-  it("counts a single event", async () => {
-    await renderTriggers([eventTrigger(["card.created"])]);
-
-    expect(screen.getByText("1 event")).toBeInTheDocument();
-  });
-
-  it("counts several events and lists them in a tooltip", async () => {
+  it("names its events on the card and in Details", async () => {
     await renderTriggers([eventTrigger(["card.created", "card.moved"])]);
 
-    vi.useFakeTimers();
-    try {
-      fireEvent.pointerMove(screen.getByText("2 events"), {
-        pointerType: "mouse",
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000);
-      });
-      const tooltip = screen.getByRole("tooltip");
-      expect(tooltip).toHaveTextContent("card.created");
-      expect(tooltip).toHaveTextContent("card.moved");
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(
+      screen.getByText("Event · Card created, Card moved"),
+    ).toBeInTheDocument();
+    expect(await openDetails("Card watcher")).toHaveTextContent(
+      "EventsCard createdCard moved",
+    );
   });
 });
 
 describe("TriggerList card content", () => {
-  it("draws a schedule, its next run and Last run in a two-line block", async () => {
-    await renderTriggers([
-      {
-        ...scheduledTrigger,
-        lastRunStatus: "success",
-        lastRunStartedAt: new Date(),
-      },
-    ]);
+  it("says a Trigger has no description", async () => {
+    await renderTriggers([cronTrigger]);
 
-    const block = screen.getByText((_, element) =>
-      Boolean(element?.classList.contains("min-h-9")),
-    );
-    expect(block).toHaveTextContent(
-      /^At 12:00 AM \(UTC\)·Next: formatted:2026-02-01T09:00:00\.000ZLast run:/,
-    );
+    expect(screen.getByText("No description")).toBeInTheDocument();
   });
 
   it("truncates the agent's name, with the full name on hover", async () => {
@@ -829,19 +798,21 @@ describe("TriggerList last run", () => {
         within(card).getByText(`relative:${startedAt}`),
       ).toBeInTheDocument();
     }
-    expect(screen.getAllByTitle(`formatted:${startedAt}`)).toHaveLength(3);
+    expect(
+      screen.getAllByTitle(`Last run: formatted:${startedAt}`),
+    ).toHaveLength(3);
   });
 
-  it("says Never on the last run line for a trigger that has never run", async () => {
+  it("says a trigger has never run", async () => {
     await renderTriggers([
       { ...cronTrigger, lastRunStatus: null, lastRunStartedAt: null },
     ]);
 
-    expect(screen.getByText("Last run:")).toBeInTheDocument();
-    expect(screen.getByText("Never")).toBeInTheDocument();
+    expect(screen.getByText("Never run")).toBeInTheDocument();
+    expect(await openDetails("Nightly job")).toHaveTextContent("Last runNever");
   });
 
-  it("keeps Fired in a fired One-off's title row and its status on the last run line", async () => {
+  it("shows a fired One-off as Fired, with its last run's status", async () => {
     await renderTriggers([
       ran(
         {
@@ -857,6 +828,7 @@ describe("TriggerList last run", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Show fired" }));
 
     expect(screen.getByText("Fired")).toBeInTheDocument();
+    expect(screen.getByText("One-off · At 12:00 AM")).toBeInTheDocument();
     expect(screen.getAllByRole("img", { name: "Failed" })).toHaveLength(1);
     expect(
       within(screen.getByRole("link", { name: /Nightly job/ })).getByRole(

@@ -12,7 +12,8 @@ import {
   CardGridSkeleton,
 } from "@/components/list-skeletons";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
-import { AgentCard, AgentCardSkeleton } from "@/components/agent-card";
+import { AgentCard } from "@/components/agent-card";
+import { CardLayoutSkeleton } from "@/components/card-layout";
 import { ArrowUpFromLine, Bot, Pin, PinOff, Plus } from "lucide-react";
 import {
   agentCreateSchema,
@@ -65,7 +66,12 @@ import { orgRoutes, withSessionsTray, workspaceRoutes } from "@/lib/routes";
 type SerializedAgent = Serialized<AgentResponse>;
 
 export function AgentCardsSkeleton({ cards }: { cards?: number }) {
-  return <CardGridSkeleton cards={cards} body={<AgentCardSkeleton />} />;
+  return (
+    <CardGridSkeleton
+      cards={cards}
+      body={<CardLayoutSkeleton mediaClassName="rounded-full" />}
+    />
+  );
 }
 
 const AGENTS_PAGE_SIZE = 8;

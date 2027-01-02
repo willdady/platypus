@@ -19,7 +19,7 @@ const badgeVariants = cva(
           "text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         success: "border-success/30 bg-success/10 text-success-foreground",
         warning: "border-warning/30 bg-warning/10 text-warning-foreground",
-        pill: "border-0 bg-secondary text-secondary-foreground text-2xs uppercase tracking-wider",
+        pill: "h-5 border-0 bg-secondary text-secondary-foreground text-2xs uppercase tracking-wider",
       },
     },
     defaultVariants: {

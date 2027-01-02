@@ -31,6 +31,8 @@ import {
 import { ListToolbar } from "@/components/list-toolbar";
 import { RowActionsMenu } from "@/components/row-actions-menu";
 import { AgentAvatarGroup } from "@/components/agent-avatar-group";
+import { CardLayout, CardLayoutSkeleton } from "@/components/card-layout";
+import { OrganizationBadge } from "@/components/organization-badge";
 import {
   ArrowUpFromLine,
   FolderGit2,
@@ -94,53 +96,49 @@ function UserInvocableBadge({ skill }: { skill: SerializedSkill }) {
   );
 }
 
-function SkillAgentsIndicator({
-  agents,
-  unavailable = false,
-}: {
-  agents: Serialized<Agent>[];
-  unavailable?: boolean;
-}) {
+function SkillAgents({ agents }: { agents: Serialized<Agent>[] }) {
+  if (agents.length > 0) {
+    return (
+      <AgentAvatarGroup
+        agents={sortByName(agents)}
+        label="Used by"
+        className="border-card"
+      />
+    );
+  }
   return (
-    <div className="mt-1 flex h-4 items-center text-xs text-muted-foreground">
-      {unavailable ? null : agents.length > 0 ? (
-        <AgentAvatarGroup
-          agents={sortByName(agents)}
-          label="Used by"
-          className="border-card"
-        />
-      ) : (
-        <span
-          className="flex min-w-0 items-center gap-1 cursor-default text-warning-foreground"
-          title="Warning: Skill not associated with any agents."
-        >
-          <TriangleAlert className="size-3 shrink-0" />
-          <span className="truncate">
-            <strong>Warning:</strong> Skill not associated with any agents.
-          </span>
-        </span>
-      )}
-    </div>
+    <span className="flex min-w-0 items-center gap-1 text-warning-foreground">
+      <TriangleAlert className="size-3 shrink-0" />
+      Not used by any agents
+    </span>
+  );
+}
+
+function SkillBadges({ skill }: { skill: SerializedSkill }) {
+  return (
+    <>
+      <UserInvocableBadge skill={skill} />
+      <NeedsSandboxBadge skill={skill} />
+    </>
   );
 }
 
 export function SkillCardsSkeleton({
   cards,
-  singleColumn,
-  agentLine = false,
+  singleColumn = false,
   sharingLines = false,
 }: {
   cards?: number;
   singleColumn?: boolean;
-  agentLine?: boolean;
   sharingLines?: boolean;
 }) {
   return (
     <CardGridSkeleton
       cards={cards}
       singleColumn={singleColumn}
+      body={singleColumn ? undefined : <CardLayoutSkeleton />}
       extra={
-        (agentLine || sharingLines) && (
+        sharingLines && (
           <SkeletonLine lineClassName="mt-1 h-4" className="h-3 w-24" />
         )
       }
@@ -392,7 +390,6 @@ export function SkillsList({
           <>
             <SkillCardsSkeleton
               singleColumn={!workspaceId}
-              agentLine={Boolean(workspaceId)}
               sharingLines={!workspaceId && canManageOrg}
             />
             {!workspaceId && (
@@ -433,28 +430,41 @@ export function SkillsList({
         }
         href={(skill) => `${editBasePath}/${skill.id}`}
         isShared={isSharedInWorkspace}
-        badges={(skill) => (
-          <>
-            <UserInvocableBadge skill={skill} />
-            <NeedsSandboxBadge skill={skill} />
-          </>
-        )}
-        meta={(skill) =>
-          workspaceId ? (
-            <SkillAgentsIndicator
-              agents={getAgentsForSkill(skill.id)}
-              unavailable={agentsUnavailable}
-            />
-          ) : (
-            canManageOrg && (
-              <div className="mt-1">
-                <SharedWithBadge
-                  orgId={orgId}
-                  resourceType="skill"
-                  resourceId={skill.id}
+        body={
+          workspaceId
+            ? (skill) => (
+                <CardLayout
+                  name={skill.name}
+                  actions={renderMenu(skill)}
+                  description={skill.description}
+                  wrapFooter
+                  footer={
+                    <>
+                      {agentsUnavailable ? (
+                        <span />
+                      ) : (
+                        <SkillAgents agents={getAgentsForSkill(skill.id)} />
+                      )}
+                      <span className="flex flex-wrap gap-1.5">
+                        <SkillBadges skill={skill} />
+                        {isSharedInWorkspace(skill) && <OrganizationBadge />}
+                      </span>
+                    </>
+                  }
                 />
-              </div>
-            )
+              )
+            : undefined
+        }
+        badges={(skill) => <SkillBadges skill={skill} />}
+        meta={(skill) =>
+          canManageOrg && (
+            <div className="mt-1">
+              <SharedWithBadge
+                orgId={orgId}
+                resourceType="skill"
+                resourceId={skill.id}
+              />
+            </div>
           )
         }
         menu={renderMenu}

@@ -4,14 +4,20 @@ The Workspace home's Agents, Triggers and Skills cards and the Boards page's car
 
 Build every card list on `EntityCardList`: it owns the grid, the loading/error/empty ladder and the card height, so a list fills its slots rather than re-building them. A list on a settings screen (beside the settings menu) sets `singleColumn`; the two-column grid is for full-width screens.
 
-A card that needs its own arrangement passes `body` (the Workspace home's `AgentCard`); the grid, link and ladder stay shared. Facts that don't fit on a card go in a **Details** popover opened by an ⓘ button, which also works by touch.
+The Workspace home's cards pass `body` with a `CardLayout`: name and actions on top, then the description, then a footer. The grid, link and ladder stay shared. Facts that don't fit on a card go in a **Details** popover opened by an ⓘ button (`CardDetails`), which also works by touch.
 
 Card height follows the column count:
 
-- **Two columns**: every card is one height, so neighbours line up. The description box is reserved, and each `meta` line stays one line tall even when empty (`h-4`).
+- **Two columns**: every card is one height, so neighbours line up. On a phone the grid is one column, and a card may grow (a Skill with three badges). The description box is reserved, and each `meta` line stays one line tall even when empty (`h-4`).
 - **One column**: each card fits its content. A missing description or `meta` line takes no space: render nothing rather than a blank line, and leave it out of the skeleton too.
 
 In both, `meta` text is `truncate`d with a `title`, and a list of names becomes a count with a tooltip (`CountTooltip`) — except a list of Agents (an Agent's Sub-Agents, the Agents that use a Skill), which shows as `AgentAvatarGroup`.
+
+## Badges
+
+A badge that says something about the item (Organization, Needs Sandbox, Disabled) always has an icon. A badge that only shows a value (a label, name, version or count) never does.
+
+Check the icon at 12px on a non-retina (1x) screen. If its lines blur, they fall between pixels: shift its `viewBox` by 1 (see `OrganizationBadge`) or pick another icon.
 
 ## What clicking a card opens
 

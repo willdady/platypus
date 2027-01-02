@@ -22,13 +22,16 @@ You'll find Triggers in the **Triggers** section of **Home**, the first item in 
 shows every type; pick **Cron**, **Event** or **Inbound** in the menu above it,
 which reads **All types** by default, to see only that type.
 
-Each card in the list carries badges beside its name: its type (**Cron**,
-**Event** or **Inbound**), **One-off** for a One-off Trigger, **Fired** once a
-One-off has fired, and **Disabled** for a Trigger that is switched off. An
-Inbound card also shows how many inputs the Trigger takes and flags its token:
-**Token expiring soon**, **Expired** or **No token**. An Event card shows how
-many events the Trigger listens for. Hover over a count to see each input or
-event by name.
+Under its name, each card says what starts the Trigger: its type (**Cron**,
+**Event** or **Inbound**, or **One-off** for a One-off Trigger), then its
+schedule, its events or how many inputs it takes. An Inbound Trigger with a token
+problem says so there instead: **Token expiring soon**, **Token expired** or
+**No token**. A badge marks a Trigger that is **Disabled**, and a One-off that has
+**Fired**. The bottom of the card shows the Agent it runs and its last run.
+
+Click the **ⓘ** button on a card for the rest: the cron expression, timezone and
+next run of a Cron Trigger, each event by name, or each input and the token's
+status.
 
 ## Create a Trigger
 
@@ -100,10 +103,9 @@ time the Trigger will fire, in UTC and in the Trigger's timezone. Set a
 you, so tell it rather than letting the time be read in the deployment's default
 zone.
 
-Once saved, the Triggers list describes the schedule in plain English with its
-timezone, such as "At 09:00 AM (UTC)". Hover it to see the underlying cron
-expression. While the Trigger is enabled, the list also shows the next time it
-will fire.
+Once saved, the Trigger's card describes the schedule in plain English, such as
+"At 09:00 AM". Click **ⓘ** on the card for the cron expression, the timezone and,
+while the Trigger is enabled, the next time it will fire.
 
 ### Or choose events (Event)
 
@@ -638,10 +640,9 @@ the row's three-dot menu. Older runs are pruned per Trigger — see
 [What a run does](#what-a-run-does).
 
 To see whether a Trigger is failing, you don't need this page: every Trigger in
-the Workspace home list shows a **Last run** line with how long ago its newest
-run started, followed by an icon for that run's status. Hover the time for the
-exact date, or the icon for the status. A Trigger that
-has never run shows **Last run: Never**.
+the Workspace home list shows how long ago its newest run started, beside an icon
+for that run's status. Hover the time for the exact date, or the icon for the
+status. A Trigger that has never run shows **Never run**.
 
 Trigger runs is for history and detail: "what fired here recently?" and "why
 did that run fail?". Two filters narrow it, and both live in the address bar, so a

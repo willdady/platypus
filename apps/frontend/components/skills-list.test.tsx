@@ -203,17 +203,10 @@ describe("SkillsList delete", () => {
 });
 
 describe("SkillsList card meta", () => {
-  it("truncates the no-agents warning to one line, with the full text on hover", async () => {
+  it("warns that no Agent uses a Skill", async () => {
     await renderSkills([workspaceSkill]);
 
-    expect(
-      screen.getByText("Skill not associated with any agents.", {
-        exact: false,
-      }),
-    ).toHaveClass("truncate");
-    expect(
-      screen.getByTitle("Warning: Skill not associated with any agents."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Not used by any agents")).toBeInTheDocument();
   });
 
   it("shows the Agents that use a Skill as avatars, with no button on the card", async () => {
@@ -249,15 +242,12 @@ describe("SkillsList card meta", () => {
     expect(screen.getByRole("group", { name: "Shared Skill" })).toHaveClass(
       "border-warning",
     );
-    expect(
-      screen.getByTitle("Warning: Skill not associated with any agents."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Not used by any agents")).toBeInTheDocument();
   });
 });
 
 describe("SkillsList agent read", () => {
-  const warning = () =>
-    screen.queryByTitle("Warning: Skill not associated with any agents.");
+  const warning = () => screen.queryByText("Not used by any agents");
 
   it("shows one read failure above the list, not a warning on every card", async () => {
     mockScopedSWR({

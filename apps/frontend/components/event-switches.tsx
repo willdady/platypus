@@ -6,7 +6,7 @@ import {
 import { FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 
-const EVENT_LABELS: Record<WebhookEvent, string> = {
+export const EVENT_LABELS: Record<WebhookEvent, string> = {
   "notification.created": "Notification created",
   "notification.updated": "Notification updated",
   "notification.read": "Notification read",
