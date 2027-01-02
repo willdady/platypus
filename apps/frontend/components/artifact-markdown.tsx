@@ -1,16 +1,13 @@
 "use client";
 
-import { isPresentableUrl } from "@platypus/schemas";
-import { useMemo, type ClassAttributes, type ImgHTMLAttributes } from "react";
+import { useMemo } from "react";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import type { ExtraProps } from "streamdown";
-import { useBackendUrl } from "@/components/auth-provider";
-import { resolveArtifactImageSource } from "@/lib/artifact-file";
 import {
   MessageResponse,
   type MessageResponseProps,
 } from "./ai-elements/message";
+import { MarkdownImage, type MarkdownImageProps } from "./markdown-image";
 
 // why: picture/source srcSet loads without the image rule, so those tags are dropped whole
 const REQUEST_TRIGGERING_ELEMENTS = new Set([
@@ -43,57 +40,6 @@ const artifactRehypePlugins: NonNullable<
   MessageResponseProps["rehypePlugins"]
 > = [rehypeRaw, [rehypeSanitize, artifactSchema]];
 
-type ArtifactImageProps = ClassAttributes<HTMLImageElement> &
-  ImgHTMLAttributes<HTMLImageElement> &
-  ExtraProps;
-
-function ArtifactImage({
-  storageBaseUrl,
-  ...props
-}: ArtifactImageProps & { storageBaseUrl?: string | null }) {
-  const backendUrl = useBackendUrl();
-  const url = typeof props.src === "string" ? props.src : undefined;
-  const alt = typeof props.alt === "string" ? props.alt : undefined;
-  const resolved = url
-    ? resolveArtifactImageSource(url, backendUrl, storageBaseUrl)
-    : undefined;
-
-  if (resolved !== undefined) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={resolved}
-        alt={alt ?? ""}
-        className="max-w-full rounded-lg border"
-        loading="lazy"
-        decoding="async"
-      />
-    );
-  }
-
-  return (
-    <span
-      data-blocked-image=""
-      className="my-2 inline-flex max-w-full flex-col gap-1 rounded-lg border-2 border-dashed px-3 py-2 text-muted-foreground text-xs"
-    >
-      <span>Image blocked{alt ? `: ${alt}` : ""}</span>
-      {url &&
-        (isPresentableUrl(url) ? (
-          <a
-            href={url}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="truncate underline"
-          >
-            {url}
-          </a>
-        ) : (
-          <span className="truncate">{url}</span>
-        ))}
-    </span>
-  );
-}
-
 export type ArtifactGutter = "document" | "source";
 
 // why: a document outgrows its pane-high box, hiding the pane's inset; source scrolls inside its block
@@ -115,8 +61,8 @@ export function ArtifactMarkdown({
 }) {
   const components = useMemo(
     () => ({
-      img: (props: ArtifactImageProps) => (
-        <ArtifactImage {...props} storageBaseUrl={storageBaseUrl} />
+      img: (props: MarkdownImageProps) => (
+        <MarkdownImage {...props} storageBaseUrl={storageBaseUrl} />
       ),
     }),
     [storageBaseUrl],

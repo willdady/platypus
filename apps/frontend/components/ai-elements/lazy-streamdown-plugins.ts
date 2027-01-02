@@ -1,5 +1,6 @@
 import type { CodeHighlighterPlugin, ThemeInput } from "@streamdown/code";
 import type { DiagramPlugin, MermaidConfig } from "@streamdown/mermaid";
+import { loadsRemoteImage, MERMAID_SAFETY } from "./mermaid-safety";
 import {
   DARK_ROOT_STYLE,
   darkMermaidTheme,
@@ -68,18 +69,27 @@ function lazyMermaid(
     getMermaid: (config) => ({
       initialize: (next) => {
         void loadMermaid().then((plugin) =>
-          plugin
-            .getMermaid()
-            .initialize({ ...MERMAID_STYLE, ...theme, ...next }),
+          plugin.getMermaid().initialize({
+            ...MERMAID_STYLE,
+            ...theme,
+            ...next,
+            ...MERMAID_SAFETY,
+          }),
         );
       },
       render: async (id, source) => {
+        if (loadsRemoteImage(source)) {
+          throw new Error(
+            "This diagram loads an image, which Platypus blocks. Remove the image to show the diagram.",
+          );
+        }
         const plugin = await loadMermaid();
         const { svg } = await plugin
           .getMermaid({
             ...MERMAID_STYLE,
             ...(namesStockTheme(source) ? stockTheme : theme),
             ...config,
+            ...MERMAID_SAFETY,
           })
           .render(id, source);
         if (!rootStyle) return { svg };

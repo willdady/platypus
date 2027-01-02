@@ -265,6 +265,17 @@ picks the colours; a block with no label, or a language the Session doesn't
 recognise, shows as plain text. The first block in a language you haven't seen
 yet in a session can take a moment to colour while its highlighting loads.
 
+## Images in replies
+
+A reply shows an image only when the file is in Platypus's own storage. An image
+on any other site is not loaded: you see **Image blocked** with the address as a
+link, so you can decide whether to open it. The same goes for an Agent's
+reasoning, Board cards and comments, Notifications, and the preview of a Skill
+you install from GitHub.
+
+If your deployment serves files from a bucket or CDN, an image a reply links to
+at that address is blocked too. Files attached to a message still show.
+
 ## Web search
 
 Whether a Session can search the web is an **Agent** setting: the **Web search**
@@ -344,6 +355,11 @@ When a reply contains a code block marked `mermaid`, the Session draws it as a
 diagram instead of showing the text. Ask the assistant for a flowchart,
 sequence diagram or similar and it appears inline, with buttons to copy,
 download and view it fullscreen, and zoom controls on the diagram itself.
+
+A diagram can't contain images. Platypus leaves out an image in a label, and
+shows an error instead of a diagram that has an image shape or a background
+image. A diagram can't set its own font or theme CSS either; theme colours still
+work.
 
 If the diagram's syntax is invalid, the Session shows the parse error in place of
 the diagram. Expand **Show Code** to see the source, or ask the assistant to fix

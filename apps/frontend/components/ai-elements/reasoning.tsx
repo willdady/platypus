@@ -7,6 +7,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { linkSafety } from "@/components/link-safety";
+import { imageSafety } from "@/components/markdown-image";
 import { cn } from "@/lib/utils";
 import { BrainIcon, ChevronDownIcon } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -187,7 +188,11 @@ export const ReasoningContent = memo(
         )}
         {...props}
       >
-        <Streamdown linkSafety={linkSafety} controls={controls}>
+        <Streamdown
+          linkSafety={linkSafety}
+          components={imageSafety}
+          controls={controls}
+        >
           {children}
         </Streamdown>
       </CollapsibleContent>

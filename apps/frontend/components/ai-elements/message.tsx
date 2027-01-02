@@ -7,6 +7,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { linkSafety } from "@/components/link-safety";
+import { imageSafety } from "@/components/markdown-image";
 import { FILE_KIND_ICONS, fileKindLabel } from "@/lib/file-kind";
 import { attachmentKind } from "@/lib/message-parts";
 import { useStreamdownControls } from "@/hooks/use-streamdown-controls";
@@ -130,6 +131,7 @@ export const MessageResponse = memo(
     return (
       <Streamdown
         linkSafety={linkSafety}
+        components={imageSafety}
         controls={controls}
         plugins={resolvedTheme === "dark" ? darkPlugins : lightPlugins}
         {...props}
