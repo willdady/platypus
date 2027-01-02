@@ -82,6 +82,7 @@ type SidebarAgent = {
   isHidden?: boolean;
   lastActiveAt?: string | null;
   isRunning?: boolean;
+  subAgentIds: string[];
 };
 
 function agent(id: string, name: string, over: Partial<SidebarAgent> = {}) {
@@ -455,6 +456,87 @@ describe("AppSidebar Agents list", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(state.mutateAgents).toHaveBeenCalledOnce();
+  });
+});
+
+describe("AppSidebar Sub-Agent avatars", () => {
+  function withAgent(id: string, name: string, subAgentIds: string[]) {
+    return agent(id, name, { subAgentIds });
+  }
+
+  function subAgentAvatarCount(link: HTMLElement) {
+    // eslint-disable-next-line testing-library/no-node-access
+    return link.querySelectorAll('[data-slot="avatar"].size-4').length;
+  }
+
+  it("shows an Agent's Sub-Agents as avatars with one screen reader sentence, and none without Sub-Agents", () => {
+    setRead("agents", {
+      results: [
+        agent("w1", "Worker"),
+        agent("r1", "Researcher"),
+        withAgent("c1", "Chief of Staff", ["r1", "w1"]),
+        agent("s1", "Solo"),
+      ],
+    });
+    renderSidebar();
+
+    const nav = screen.getByRole("navigation", { name: "Agents" });
+    const chief = within(nav).getByRole("link", { name: /^Chief of Staff/ });
+    expect(subAgentAvatarCount(chief)).toBe(2);
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(chief.querySelector('[data-slot="avatar"].size-4')).toHaveClass(
+      "border-sidebar",
+    );
+    expect(
+      within(chief).getByText("Can delegate to Researcher, Worker"),
+    ).toHaveClass("sr-only");
+    expect(within(chief).queryByRole("button")).not.toBeInTheDocument();
+
+    const solo = within(nav).getByRole("link", { name: "Solo" });
+    expect(subAgentAvatarCount(solo)).toBe(0);
+    expect(within(solo).queryByText(/Can delegate to/)).not.toBeInTheDocument();
+  });
+
+  it("keeps an Agent's avatars when the filter hides its Sub-Agents from the list", () => {
+    setRead("agents", {
+      results: [
+        agent("w1", "Worker"),
+        agent("r1", "Researcher"),
+        withAgent("c1", "Chief of Staff", ["r1", "w1"]),
+      ],
+    });
+    renderSidebar();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter agents" }), {
+      target: { value: "chief" },
+    });
+    const nav = screen.getByRole("navigation", { name: "Agents" });
+    const chief = within(nav).getByRole("link", { name: /^Chief of Staff/ });
+    expect(subAgentAvatarCount(chief)).toBe(2);
+    expect(
+      within(chief).getByText("Can delegate to Researcher, Worker"),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the avatars inside the Agent's link so clicking them opens the Agent", () => {
+    setRead("agents", {
+      results: [
+        agent("w1", "Worker"),
+        withAgent("c1", "Chief of Staff", ["w1"]),
+      ],
+    });
+    renderSidebar();
+
+    const chief = screen.getByRole("link", { name: /^Chief of Staff/ });
+    // eslint-disable-next-line testing-library/no-node-access
+    const avatar = chief.querySelector('[data-slot="avatar"].size-4');
+    expect(chief).toHaveAttribute(
+      "href",
+      "/org1/workspace/ws1/agents/c1/sessions",
+    );
+    expect(avatar).not.toBeNull();
+    expect(chief).toContainElement(avatar as HTMLElement);
+    expect(within(chief).queryByRole("link")).not.toBeInTheDocument();
   });
 });
 

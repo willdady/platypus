@@ -18,6 +18,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
 import { CountTooltip } from "@/components/count-tooltip";
+import { SubAgentAvatars } from "@/components/sub-agent-avatars";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   ArrowUpFromLine,
   Bot,
@@ -59,6 +65,7 @@ import { writeEntity, type Scope, type Serialized } from "@/lib/api-write";
 import { pinAgent } from "@/lib/pin";
 import { parseCloneBody } from "@/lib/parse-write-body";
 import { splitPinned } from "@/lib/pinned-agents";
+import { resolveSubAgents } from "@/lib/sub-agents";
 import { PinnedMark } from "@/components/pinned-mark";
 import { pickKeys, sortByName } from "@/lib/utils";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
@@ -219,13 +226,6 @@ export function AgentsList({
       .filter(Boolean) as string[];
   };
 
-  const getSubAgentNames = (subAgentIds: string[]) => {
-    if (subAgentIds.length === 0) return [];
-    return subAgentIds
-      .map((id) => agents.find((a) => a.id === id)?.name)
-      .filter(Boolean) as string[];
-  };
-
   const cloneReferences = (agent: SerializedAgent) => {
     const keep = (ids: string[] | undefined, visible: { id: string }[]) =>
       ids?.filter((id) => visible.some((resource) => resource.id === id));
@@ -347,7 +347,7 @@ export function AgentsList({
   const renderMeta = (agent: SerializedAgent) => {
     const toolSetNames = getToolSetNames(agent.toolSetIds);
     const skillNames = getSkillNames(agent.skillIds);
-    const subAgentNames = getSubAgentNames(agent.subAgentIds);
+    const subAgents = resolveSubAgents(agent, agents);
     return (
       <div className="flex h-4 items-center gap-3 mt-auto overflow-hidden text-xs text-muted-foreground">
         {!toolSetsUnavailable && (
@@ -364,11 +364,31 @@ export function AgentsList({
             names={skillNames}
           />
         )}
-        <CountTooltip
-          icon={<Bot className="size-3" />}
-          noun="sub-agent"
-          names={subAgentNames}
-        />
+        {subAgents.length > 0 ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="flex shrink-0 cursor-default items-center">
+                <SubAgentAvatars
+                  subAgents={subAgents}
+                  className="border-card"
+                />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              <ul className="text-left">
+                {subAgents.map((subAgent) => (
+                  <li key={subAgent.id}>{subAgent.name}</li>
+                ))}
+              </ul>
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          <CountTooltip
+            icon={<Bot className="size-3" />}
+            noun="sub-agent"
+            names={[]}
+          />
+        )}
       </div>
     );
   };

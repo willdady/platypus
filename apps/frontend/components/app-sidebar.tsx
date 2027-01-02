@@ -33,6 +33,7 @@ import { LoadingRegion } from "@/components/list-skeletons";
 import { ListError, ListState } from "@/components/list-state";
 import { SearchInput } from "@/components/search-input";
 import { AgentAvatar } from "@/components/agent-avatar";
+import { SubAgentAvatars } from "@/components/sub-agent-avatars";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -73,6 +74,7 @@ import { orgRoutes, workspaceRoutes } from "@/lib/routes";
 import { sortByName } from "@/lib/utils";
 import { WorkspaceSheetNavigation } from "@/components/workspace-sheet-navigation";
 import type { Serialized } from "@/lib/api-write";
+import { resolveSubAgents } from "@/lib/sub-agents";
 import { useState } from "react";
 
 type SidebarAgent = Serialized<AgentResponse>;
@@ -287,6 +289,7 @@ export function AppSidebar() {
   const renderAgent = (agent: SidebarAgent) => {
     const active = agent.id === activeAgentId;
     const settingsHref = settingsHrefOf(agent);
+    const subAgents = resolveSubAgents(agent, agents);
     return (
       <SidebarMenuItem key={agent.id}>
         <SidebarMenuButton
@@ -313,9 +316,17 @@ export function AppSidebar() {
               decorative
               replying={agent.isRunning}
             />
-            <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              <span className="flex-1 truncate">{agent.name}</span>
-              {agent.isPinned && <PinnedMark />}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+                {agent.isPinned && <PinnedMark />}
+              </span>
+              {subAgents.length > 0 && (
+                <SubAgentAvatars
+                  subAgents={subAgents}
+                  className="border-sidebar"
+                />
+              )}
             </span>
           </Link>
         </SidebarMenuButton>
