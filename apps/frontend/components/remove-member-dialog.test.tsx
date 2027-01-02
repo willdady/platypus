@@ -20,6 +20,7 @@ import {
 } from "@/test/list-test-harness";
 import {
   expectSentBodyToMatchSchema,
+  revalidatedKeys,
   selectOption,
   stubPendingSave,
 } from "@/test/test-utils";
@@ -241,6 +242,9 @@ describe("RemoveMemberDialog", () => {
         { workspaceId: "ws-b", action: "delete" },
       ],
     });
+    expect(
+      revalidatedKeys(mutate, ["http://test/users/me/workspaces"]),
+    ).toEqual(["http://test/users/me/workspaces"]);
   });
 
   it("copies the first Workspace's choices to the rest with apply to all", async () => {

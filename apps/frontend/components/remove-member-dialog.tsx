@@ -26,7 +26,12 @@ import { useMutation } from "@/hooks/use-mutation";
 import { ListError } from "@/components/list-state";
 import { LoadingRegion } from "@/components/list-skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
-import { scopedUrl, writeAt, type Serialized } from "@/lib/api-write";
+import {
+  ownWorkspacesUrl,
+  scopedUrl,
+  writeAt,
+  type Serialized,
+} from "@/lib/api-write";
 import {
   NoRecipientHint,
   TransferFields,
@@ -113,6 +118,7 @@ export function RemoveMemberDialog({
       revalidateKeys: [
         membersUrl,
         scopedUrl(backendUrl, "workspaces", { orgId }),
+        ownWorkspacesUrl(backendUrl),
       ],
     });
     if (outcome.outcome === "success") {

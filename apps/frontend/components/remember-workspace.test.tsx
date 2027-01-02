@@ -33,4 +33,14 @@ describe("RememberWorkspace", () => {
 
     expect(localStorage.getItem("last-workspace:u1")).toBe("ws-own");
   });
+
+  it("writes under the signed-in User's key, keeping another User's remembered Workspace", () => {
+    const { rerender } = render(<RememberWorkspace workspaceId="ws-1" />);
+
+    auth.user = { id: "u2" };
+    rerender(<RememberWorkspace workspaceId="ws-2" />);
+
+    expect(localStorage.getItem("last-workspace:u1")).toBe("ws-1");
+    expect(localStorage.getItem("last-workspace:u2")).toBe("ws-2");
+  });
 });

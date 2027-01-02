@@ -174,6 +174,7 @@ export function WorkspaceSwitcher({
       </SidebarMenuButton>
     );
 
+  // why: only the Workspace list scrolls inside the available height, so the actions stay in view below it
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>

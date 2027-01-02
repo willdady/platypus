@@ -10,7 +10,13 @@ type Read = {
   mutate?: ReturnType<typeof vi.fn>;
 };
 
-const state = vi.hoisted(() => {
+type SwitcherState = {
+  actor: Actor;
+  reads: Map<string, Read>;
+  mutate: ReturnType<typeof vi.fn>;
+};
+
+const state: SwitcherState = vi.hoisted(() => {
   const actor: Actor = "workspace-owner";
   const reads = new Map<string, Read>();
   return { actor, reads, mutate: vi.fn() };
