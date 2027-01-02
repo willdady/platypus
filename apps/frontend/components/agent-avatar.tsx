@@ -2,7 +2,7 @@ import { Bot } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 
-type AgentAvatarAgent = {
+export type AgentAvatarAgent = {
   name: string;
   avatarUrl?: string;
   avatarColor?: number;

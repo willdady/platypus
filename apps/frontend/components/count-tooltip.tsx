@@ -5,6 +5,28 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+export function NameListTooltip({
+  names,
+  children,
+}: {
+  names: readonly string[];
+  children: ReactNode;
+}) {
+  if (!names.length) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>
+        <ul className="text-left">
+          {names.map((name, index) => (
+            <li key={index}>{name}</li>
+          ))}
+        </ul>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function CountTooltip({
   icon,
   noun,
@@ -31,17 +53,5 @@ export function CountTooltip({
       )}
     </span>
   );
-  if (!names.length) return label;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{label}</TooltipTrigger>
-      <TooltipContent>
-        <ul className="text-left">
-          {names.map((name, index) => (
-            <li key={index}>{name}</li>
-          ))}
-        </ul>
-      </TooltipContent>
-    </Tooltip>
-  );
+  return <NameListTooltip names={names}>{label}</NameListTooltip>;
 }

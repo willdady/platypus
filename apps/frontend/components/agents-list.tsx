@@ -17,13 +17,8 @@ import {
 } from "@/components/list-skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
-import { CountTooltip } from "@/components/count-tooltip";
+import { CountTooltip, NameListTooltip } from "@/components/count-tooltip";
 import { SubAgentAvatars } from "@/components/sub-agent-avatars";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import {
   ArrowUpFromLine,
   Bot,
@@ -365,23 +360,11 @@ export function AgentsList({
           />
         )}
         {subAgents.length > 0 ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="flex shrink-0 cursor-default items-center">
-                <SubAgentAvatars
-                  subAgents={subAgents}
-                  className="border-card"
-                />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              <ul className="text-left">
-                {subAgents.map((subAgent) => (
-                  <li key={subAgent.id}>{subAgent.name}</li>
-                ))}
-              </ul>
-            </TooltipContent>
-          </Tooltip>
+          <NameListTooltip names={subAgents.map((subAgent) => subAgent.name)}>
+            <span className="flex shrink-0 cursor-default items-center">
+              <SubAgentAvatars subAgents={subAgents} className="border-card" />
+            </span>
+          </NameListTooltip>
         ) : (
           <CountTooltip
             icon={<Bot className="size-3" />}

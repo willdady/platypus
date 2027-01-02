@@ -321,12 +321,10 @@ export function AppSidebar() {
                 <span className="min-w-0 flex-1 truncate">{agent.name}</span>
                 {agent.isPinned && <PinnedMark />}
               </span>
-              {subAgents.length > 0 && (
-                <SubAgentAvatars
-                  subAgents={subAgents}
-                  className="border-sidebar"
-                />
-              )}
+              <SubAgentAvatars
+                subAgents={subAgents}
+                className="border-sidebar"
+              />
             </span>
           </Link>
         </SidebarMenuButton>

@@ -1,12 +1,7 @@
-import { AgentAvatar } from "@/components/agent-avatar";
+import { AgentAvatar, type AgentAvatarAgent } from "@/components/agent-avatar";
 import { cn } from "@/lib/utils";
 
-type SubAgentAvatar = {
-  id: string;
-  name: string;
-  avatarUrl?: string;
-  avatarColor?: number;
-};
+type SubAgentAvatar = AgentAvatarAgent & { id: string };
 
 export function SubAgentAvatars({
   subAgents,
