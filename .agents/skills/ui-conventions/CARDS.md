@@ -9,7 +9,7 @@ Card height follows the column count:
 - **Two columns**: every card is one height, so neighbours line up. The description box is reserved, and each `meta` line stays one line tall even when empty (`h-4`).
 - **One column**: each card fits its content. A missing description or `meta` line takes no space: render nothing rather than a blank line, and leave it out of the skeleton too.
 
-In both, `meta` text is `truncate`d with a `title`, and a list of names becomes a count with a tooltip (`CountTooltip`).
+In both, `meta` text is `truncate`d with a `title`, and a list of names becomes a count with a tooltip (`CountTooltip`) — except an Agent's Sub-Agents, which show as `SubAgentAvatars`.
 
 ## What clicking a card opens
 

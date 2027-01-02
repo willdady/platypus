@@ -625,6 +625,95 @@ describe("AgentsList reference counts", () => {
   });
 });
 
+describe("AgentsList Sub-Agent avatars", () => {
+  function withSubAgents(
+    id: string,
+    name: string,
+    subAgentIds: string[],
+  ): AgentWithScope {
+    return {
+      ...workspaceAgent,
+      id,
+      name,
+      subAgentIds,
+    };
+  }
+
+  it("shows up to three avatars with +N, and the tooltip lists every name", async () => {
+    const workers = [
+      withSubAgents("w1", "Worker", []),
+      withSubAgents("w2", "Researcher", []),
+      withSubAgents("w3", "Writer", []),
+      withSubAgents("w4", "Editor", []),
+      withSubAgents("w5", "Reviewer", []),
+    ];
+    const chief = withSubAgents("c1", "Chief of Staff", [
+      "w1",
+      "w2",
+      "w3",
+      "w4",
+      "w5",
+    ]);
+    await renderAgents([chief, ...workers]);
+
+    const card = screen.getByRole("group", { name: "Chief of Staff" });
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(card.querySelectorAll('[data-slot="avatar"].size-4')).toHaveLength(
+      3,
+    );
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(card.querySelector('[data-slot="avatar"].size-4')).toHaveClass(
+      "border-card",
+    );
+    expect(within(card).getByText("+2")).toBeInTheDocument();
+    expect(within(card).queryByText("0 sub-agents")).not.toBeInTheDocument();
+    expect(
+      within(card).getByText(
+        "Can delegate to Worker, Researcher, Writer, Editor, Reviewer",
+      ),
+    ).toHaveClass("sr-only");
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerMove(within(card).getByText("+2"), {
+        pointerType: "mouse",
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      const tooltip = screen.getByRole("tooltip");
+      expect(
+        within(tooltip)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+      ).toEqual(["Worker", "Researcher", "Writer", "Editor", "Reviewer"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops archived and detached Sub-Agents from the avatars and screen reader names", async () => {
+    const chief = withSubAgents("c1", "Chief of Staff", [
+      "w1",
+      "archived",
+      "detached",
+    ]);
+    await renderAgents([chief, withSubAgents("w1", "Worker", [])]);
+
+    const card = screen.getByRole("group", { name: "Chief of Staff" });
+    // eslint-disable-next-line testing-library/no-node-access
+    expect(card.querySelectorAll('[data-slot="avatar"].size-4')).toHaveLength(
+      1,
+    );
+    expect(
+      within(card).getByText("Can delegate to Worker"),
+    ).toBeInTheDocument();
+    expect(
+      within(card).queryByText(/archived|detached/),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("AgentsList card actions", () => {
   it("renders each card's Open and menu once", async () => {
     await renderAgents([workspaceAgent, orgAgent]);
