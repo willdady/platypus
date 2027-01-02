@@ -11,7 +11,12 @@ import {
   useBackendUrl,
 } from "@/components/auth-provider";
 import { optionalFetcher, joinUrl } from "@/lib/utils";
-import { scopedUrl, writeAt, type Serialized } from "@/lib/api-write";
+import {
+  ownWorkspacesUrl,
+  scopedUrl,
+  writeAt,
+  type Serialized,
+} from "@/lib/api-write";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
@@ -82,6 +87,7 @@ export default function InviteTokenPage() {
         return;
       }
       await refreshSession();
+      void mutate(ownWorkspacesUrl(backendUrl));
       enterWorkspace(outcome.data);
     } finally {
       setIsSubmitting(false);
@@ -124,6 +130,7 @@ export default function InviteTokenPage() {
       return;
     }
     void mutate(scopedUrl(backendUrl, "organizations", {}));
+    void mutate(ownWorkspacesUrl(backendUrl));
     enterWorkspace(outcome.data);
   };
 

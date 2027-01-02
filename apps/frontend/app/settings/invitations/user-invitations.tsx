@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { joinUrl } from "@/lib/utils";
-import { scopedUrl, writeAt } from "@/lib/api-write";
+import { ownWorkspacesUrl, scopedUrl, writeAt } from "@/lib/api-write";
 import { type InvitationListItem } from "@platypus/schemas";
 import { Button } from "@/components/ui/button";
 import { Mail, Check, X } from "lucide-react";
@@ -45,6 +45,7 @@ function UserInvitationsPage() {
       toast.success("Invitation accepted");
       void mutate();
       void globalMutate(scopedUrl(backendUrl, "organizations", {}));
+      void globalMutate(ownWorkspacesUrl(backendUrl));
     } else {
       toast.error(result.message);
     }

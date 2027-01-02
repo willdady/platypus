@@ -1,49 +1,113 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-const state = vi.hoisted(() => ({
-  isAuthLoading: false,
-  actor: "operator",
-  organizations: [] as { id: string; name: string }[],
-  error: undefined as { status: number; message: string } | undefined,
-  mutate: vi.fn(),
-}));
+type Read = {
+  data?: unknown;
+  error?: { status: number; message: string };
+  isLoading?: boolean;
+  mutate: ReturnType<typeof vi.fn>;
+};
+
+const state = vi.hoisted(() => {
+  const user: { id: string } | null = { id: "u1" };
+  const reads: Record<string, Read> = {};
+  return {
+    isAuthLoading: false,
+    user,
+    actor: "operator",
+    router: { replace: vi.fn() },
+    reads,
+  };
+});
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => state.router,
   usePathname: () => "/",
+  useParams: () => ({}),
 }));
 
 vi.mock("@/components/auth-provider", () => ({
   useBackendUrl: () => "http://test",
   useAuth: () => ({
-    user: { id: "u1" },
+    user: state.user,
     actor: state.actor,
     isAuthLoading: state.isAuthLoading,
+    orgMembership: null,
+    accessReadError: null,
+    retryAccessReads: vi.fn(),
   }),
   useAuthClient: () => ({}),
 }));
 
 vi.mock("@/hooks/use-scoped-swr", () => ({
-  useScopedSWR: () => ({
-    data: state.error ? undefined : { results: state.organizations },
-    error: state.error,
-    isLoading: false,
-    mutate: state.mutate,
-  }),
+  useScopedSWR: (entity: string) => {
+    const read = state.reads[entity];
+    return {
+      data: read?.data,
+      error: read?.error,
+      isLoading: read?.isLoading ?? false,
+      mutate: read?.mutate,
+    };
+  },
 }));
 
 import Home from "./page";
 
+const OWN_ENTITY = "users/me/workspaces";
+
+function ownWorkspace(
+  id: string,
+  name: string,
+  organizationId = "org1",
+  organizationName = "Acme",
+) {
+  return { id, name, organizationId, organizationName };
+}
+
+function setOwn(
+  results: ReturnType<typeof ownWorkspace>[],
+  overrides: Partial<Read> = {},
+) {
+  state.reads[OWN_ENTITY] = {
+    data: { results },
+    isLoading: false,
+    mutate: vi.fn(),
+    ...overrides,
+  };
+}
+
+function setOrganizations(
+  results: { id: string; name: string }[],
+  overrides: Partial<Read> = {},
+) {
+  state.reads.organizations = {
+    data: { results },
+    isLoading: false,
+    mutate: vi.fn(),
+    ...overrides,
+  };
+}
+
+const OWN_MUTATE = vi.fn();
+const ORGANIZATIONS_MUTATE = vi.fn();
+
 beforeEach(() => {
-  state.error = undefined;
-  state.mutate.mockReset();
+  localStorage.clear();
+  state.isAuthLoading = false;
+  state.user = { id: "u1" };
   state.actor = "operator";
+  state.reads = {};
+  state.router.replace.mockReset();
+  OWN_MUTATE.mockReset();
+  ORGANIZATIONS_MUTATE.mockReset();
+  setOwn([], { mutate: OWN_MUTATE });
+  setOrganizations([], { mutate: ORGANIZATIONS_MUTATE });
 });
 
 afterEach(() => {
   state.isAuthLoading = false;
-  state.organizations = [];
+  state.user = { id: "u1" };
+  state.actor = "operator";
 });
 
 function expectThemedSpinner() {
@@ -59,10 +123,98 @@ describe("Home", () => {
     expectThemedSpinner();
   });
 
+  it("shows a themed spinner while deciding which Workspace to open", () => {
+    setOwn([ownWorkspace("ws1", "Alpha")]);
+    render(<Home />);
+
+    expectThemedSpinner();
+    expect(screen.queryByText("No organizations yet")).not.toBeInTheDocument();
+    expect(state.router.replace).toHaveBeenCalledWith("/org1/workspace/ws1");
+  });
+
+  it("replaces to the remembered Workspace while it is still among the User's own", () => {
+    localStorage.setItem("last-workspace:u1", "ws2");
+    setOwn([
+      ownWorkspace("ws1", "Alpha", "org1", "Acme"),
+      ownWorkspace("ws2", "Beta", "org2", "Globex"),
+    ]);
+
+    render(<Home />);
+
+    expect(state.router.replace).toHaveBeenCalledWith("/org2/workspace/ws2");
+  });
+
+  it("opens the first own Workspace by name when none is remembered", () => {
+    setOwn([
+      ownWorkspace("ws2", "Beta", "org2", "Globex"),
+      ownWorkspace("ws1", "Alpha", "org1", "Acme"),
+    ]);
+
+    render(<Home />);
+
+    expect(state.router.replace).toHaveBeenCalledWith("/org1/workspace/ws1");
+  });
+
+  it("falls back to the first own Workspace by name when the remembered one is gone", () => {
+    localStorage.setItem("last-workspace:u1", "ws-gone");
+    setOwn([ownWorkspace("ws2", "Beta"), ownWorkspace("ws1", "Alpha")]);
+
+    render(<Home />);
+
+    expect(state.router.replace).toHaveBeenCalledWith("/org1/workspace/ws1");
+  });
+
+  it("keeps each User's remembered Workspace separate in one browser", () => {
+    localStorage.setItem("last-workspace:u1", "ws2");
+    const workspaces = [
+      ownWorkspace("ws1", "Alpha"),
+      ownWorkspace("ws2", "Beta"),
+    ];
+    setOwn(workspaces);
+
+    state.user = { id: "u2" };
+    render(<Home />);
+
+    expect(state.router.replace).toHaveBeenCalledWith("/org1/workspace/ws1");
+  });
+
+  it("uses the remembered Workspace for the User who set it", () => {
+    localStorage.setItem("last-workspace:u1", "ws2");
+    setOwn([ownWorkspace("ws1", "Alpha"), ownWorkspace("ws2", "Beta")]);
+
+    render(<Home />);
+
+    expect(state.router.replace).toHaveBeenCalledWith("/org1/workspace/ws2");
+  });
+
+  it("shows the Workspace error card with a retry when the own Workspaces read fails", () => {
+    setOwn([], {
+      data: undefined,
+      error: { status: 500, message: "Server error" },
+      mutate: OWN_MUTATE,
+    });
+    setOrganizations([{ id: "org1", name: "Acme" }], {
+      mutate: ORGANIZATIONS_MUTATE,
+    });
+
+    render(<Home />);
+
+    expect(screen.getByText("Couldn't load workspaces")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Couldn't load organizations"),
+    ).not.toBeInTheDocument();
+    expect(state.router.replace).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(OWN_MUTATE).toHaveBeenCalledOnce();
+    expect(ORGANIZATIONS_MUTATE).not.toHaveBeenCalled();
+  });
+
   it("shows a themed spinner while redirecting to the first organization", () => {
-    state.organizations = [{ id: "org1", name: "Acme" }];
+    setOrganizations([{ id: "org1", name: "Acme" }]);
     render(<Home />);
     expectThemedSpinner();
+    expect(state.router.replace).toHaveBeenCalledWith("/org1");
   });
 
   it("says there are no organizations yet when the user has none", () => {
@@ -93,13 +245,17 @@ describe("Home", () => {
   });
 
   it("shows a failed organization read with a retry, not an empty page", () => {
-    state.error = { status: 500, message: "Server error" };
+    setOrganizations([], {
+      data: undefined,
+      error: { status: 500, message: "Server error" },
+      mutate: ORGANIZATIONS_MUTATE,
+    });
 
     render(<Home />);
 
     expect(screen.getByText("Couldn't load organizations")).toBeInTheDocument();
     expect(screen.queryByText("No organizations yet")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(state.mutate).toHaveBeenCalledOnce();
+    expect(ORGANIZATIONS_MUTATE).toHaveBeenCalledOnce();
   });
 });

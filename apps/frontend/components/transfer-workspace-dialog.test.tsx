@@ -18,6 +18,7 @@ import {
 } from "@/test/list-test-harness";
 import {
   expectSentBodyToMatchSchema,
+  revalidatedKeys,
   selectOption,
   stubPendingSave,
 } from "@/test/test-utils";
@@ -121,6 +122,9 @@ describe("TransferWorkspaceAction", () => {
       newOwnerId: "u-new",
       keepHistory: true,
     });
+    expect(
+      revalidatedKeys(mutate, ["http://test/users/me/workspaces"]),
+    ).toEqual(["http://test/users/me/workspaces"]);
   });
 
   it("shows the members read failure with a retry instead of hiding the action", async () => {

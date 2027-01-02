@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import {
   authMock,
+  configuredMutate,
   swrMock,
   push,
   resetFormHarness,
@@ -18,7 +19,11 @@ import {
   toastError,
 } from "@/test/form-test-harness";
 import { workspaceCreateSchema } from "@platypus/schemas";
-import { expectSentBodyToMatchSchema, selectOption } from "@/test/test-utils";
+import {
+  expectSentBodyToMatchSchema,
+  revalidatedKeys,
+  selectOption,
+} from "@/test/test-utils";
 import { elsewhereClicked, GuardLink } from "@/test/unsaved-changes-harness";
 import { UnsavedChangesProvider } from "./unsaved-changes-guard";
 
@@ -185,6 +190,9 @@ describe("WorkspaceWizard", () => {
       sharedProviderIds: ["shared-1"],
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(
+      revalidatedKeys(configuredMutate, ["http://test/users/me/workspaces"]),
+    ).toEqual(["http://test/users/me/workspaces"]);
   });
 
   it("creates the sandbox with the workspace when one is configured", async () => {
