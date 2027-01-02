@@ -146,6 +146,20 @@ describe.each(["bar", "sheet"] as const)(
       /* eslint-enable testing-library/no-node-access */
     });
 
+    it.each<Actor>(["workspace-owner", "org-member"])(
+      "omits the separator and action group for %s with no actions",
+      (actor) => {
+        state.actor = actor;
+        seedCurrent({ workspaceId: "ws-m" });
+        seedOwn([ownWorkspace("ws-m", "Marketing", "org-acme", "Acme")]);
+        renderSwitcher(presentation, "ws-m");
+
+        const menu = openMenu();
+        expect(within(menu).queryByRole("separator")).not.toBeInTheDocument();
+        expect(within(menu).getAllByRole("group")).toHaveLength(1);
+      },
+    );
+
     it("keeps the list inside the scrollable max-height area and the actions below it", () => {
       state.actor = "org-admin";
       seedCurrent({ workspaceId: "ws-m" });

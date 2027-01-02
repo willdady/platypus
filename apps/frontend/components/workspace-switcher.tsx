@@ -97,6 +97,9 @@ export function WorkspaceSwitcher({
 }: WorkspaceSwitcherProps) {
   const { actor } = useAuth();
   const org = orgRoutes(orgId);
+  const canAddWorkspace = canCreateWorkspace(actor);
+  const canManageOrg = canOpenOrgSettings(actor);
+  const hasActions = canAddWorkspace || canManageOrg;
 
   const {
     data: ownWorkspacesData,
@@ -228,30 +231,34 @@ export function WorkspaceSwitcher({
             ))
           )}
         </div>
-        <DropdownMenuSeparator className="m-0" />
-        <DropdownMenuGroup className="p-1">
-          {canCreateWorkspace(actor) && (
-            <DropdownMenuItem asChild>
-              <Link href={org.createWorkspace} onClick={onNavigate}>
-                <Plus /> Add workspace
-              </Link>
-            </DropdownMenuItem>
-          )}
-          {canOpenOrgSettings(actor) && (
-            <>
-              <DropdownMenuItem asChild>
-                <Link href={org.root} onClick={onNavigate}>
-                  <ArrowLeftRight /> All workspaces
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href={org.settings.root} onClick={onNavigate}>
-                  <Settings /> Organization settings
-                </Link>
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuGroup>
+        {hasActions && (
+          <>
+            <DropdownMenuSeparator className="m-0" />
+            <DropdownMenuGroup className="p-1">
+              {canAddWorkspace && (
+                <DropdownMenuItem asChild>
+                  <Link href={org.createWorkspace} onClick={onNavigate}>
+                    <Plus /> Add workspace
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {canManageOrg && (
+                <>
+                  <DropdownMenuItem asChild>
+                    <Link href={org.root} onClick={onNavigate}>
+                      <ArrowLeftRight /> All workspaces
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href={org.settings.root} onClick={onNavigate}>
+                      <Settings /> Organization settings
+                    </Link>
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuGroup>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

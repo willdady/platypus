@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Building, FolderClosed, Plus } from "lucide-react";
@@ -54,6 +54,12 @@ function FullPageCard({
   );
 }
 
+// why: Home starts one fresh read per signed-in User, since SWR can dedupe mount revalidation after a User switch
+const FRESH_READ_CONFIG = {
+  revalidateOnMount: false,
+  revalidateIfStale: false,
+} as const;
+
 export default function Home() {
   const { user, actor, isAuthLoading: isAuthLoadingUser } = useAuth();
   const router = useRouter();
@@ -63,14 +69,23 @@ export default function Home() {
     results: ownWorkspaces,
     error: ownWorkspacesError,
     mutate: mutateOwnWorkspaces,
-  } = useScopedList<OwnWorkspace>(ownWorkspacesEntity, {});
+  } = useScopedList<OwnWorkspace>(ownWorkspacesEntity, {}, FRESH_READ_CONFIG);
 
   const {
     data: organizationsData,
     results: organizations,
     error: organizationsError,
     mutate: mutateOrganizations,
-  } = useScopedList<Organization>("organizations", {});
+  } = useScopedList<Organization>("organizations", {}, FRESH_READ_CONFIG);
+
+  const userId = user?.id ?? null;
+  const [freshOwnFor, setFreshOwnFor] = useState<string | null>(null);
+  const [freshOrganizationsFor, setFreshOrganizationsFor] = useState<
+    string | null
+  >(null);
+  const ownWorkspacesFresh = userId !== null && freshOwnFor === userId;
+  const organizationsFresh =
+    userId !== null && freshOrganizationsFor === userId;
 
   const sortedOwnWorkspaces = useMemo(
     () => sortByName(ownWorkspaces),
@@ -78,7 +93,27 @@ export default function Home() {
   );
 
   useEffect(() => {
-    if (!user || isAuthLoadingUser || !ownWorkspacesData) return;
+    if (!userId) return;
+    let cancelled = false;
+    const settleOwn = () => {
+      if (!cancelled) setFreshOwnFor(userId);
+    };
+    const settleOrganizations = () => {
+      if (!cancelled) setFreshOrganizationsFor(userId);
+    };
+    void Promise.resolve(mutateOwnWorkspaces()).then(settleOwn, settleOwn);
+    void Promise.resolve(mutateOrganizations()).then(
+      settleOrganizations,
+      settleOrganizations,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, mutateOwnWorkspaces, mutateOrganizations]);
+
+  useEffect(() => {
+    if (!user || isAuthLoadingUser || !ownWorkspacesFresh) return;
+    if (ownWorkspacesError || !ownWorkspacesData) return;
 
     const rememberedId = rememberedWorkspace(user.id);
     const target =
@@ -89,14 +124,22 @@ export default function Home() {
       return;
     }
 
+    if (!organizationsFresh || organizationsError || !organizationsData) {
+      return;
+    }
     if (organizations.length > 0) {
       router.replace(orgRoutes(organizations[0].id).root);
     }
   }, [
     user,
     isAuthLoadingUser,
+    ownWorkspacesFresh,
+    ownWorkspacesError,
     ownWorkspacesData,
     sortedOwnWorkspaces,
+    organizationsFresh,
+    organizationsError,
+    organizationsData,
     organizations,
     router,
   ]);
@@ -109,11 +152,11 @@ export default function Home() {
     return <ProtectedRoute>{null}</ProtectedRoute>;
   }
 
-  if (!ownWorkspacesData && !ownWorkspacesError) {
+  if (!ownWorkspacesFresh) {
     return <PageSpinner />;
   }
 
-  if (ownWorkspacesError && !ownWorkspacesData) {
+  if (ownWorkspacesError) {
     return (
       <FullPageCard
         heading="Workspaces"
@@ -127,15 +170,19 @@ export default function Home() {
     );
   }
 
+  if (!ownWorkspacesData) {
+    return <PageSpinner />;
+  }
+
   if (sortedOwnWorkspaces.length > 0) {
     return <PageSpinner />;
   }
 
-  if (!organizationsData && !organizationsError) {
+  if (!organizationsFresh) {
     return <PageSpinner />;
   }
 
-  if (organizationsError && !organizationsData) {
+  if (organizationsError) {
     return (
       <FullPageCard
         heading="Organizations"
@@ -147,6 +194,10 @@ export default function Home() {
         }
       />
     );
+  }
+
+  if (!organizationsData) {
+    return <PageSpinner />;
   }
 
   if (organizations.length > 0) {
