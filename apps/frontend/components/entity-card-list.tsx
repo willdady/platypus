@@ -82,6 +82,8 @@ function EntityCardGrid<T extends EntityCard>({
             className={cn(
               "min-h-badge max-w-full",
               (badges || isShared) && "min-w-0",
+              // why: on a phone, badges that don't fit would squeeze the name to nothing
+              singleColumn && "flex-wrap gap-y-1",
             )}
           >
             <span className="truncate" title={item.name}>

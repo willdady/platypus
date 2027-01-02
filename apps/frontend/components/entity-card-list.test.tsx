@@ -364,6 +364,15 @@ describe("EntityCardList card height", () => {
     expect(screen.getAllByRole("listitem", { hidden: true })).toHaveLength(2);
   });
 
+  it("lets badges wrap below the name in one column", () => {
+    renderCards({ singleColumn: true, badges: () => <span>Badge</span> });
+
+    const title = screen.getByText(
+      (_, element) => element?.getAttribute("data-slot") === "item-title",
+    );
+    expect(title).toHaveClass("flex-wrap");
+  });
+
   it("truncates the name, with the full name on hover", () => {
     renderCards();
 
