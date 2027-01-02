@@ -37,7 +37,9 @@ beforeEach(async () => {
     INSERT INTO "user" ("id", "name", "email", "email_verified", "created_at", "updated_at") VALUES
       ('u-a', 'Ada', 'ada@example.com', true, now(), now()),
       ('u-b', 'Bea', 'bea@example.com', true, now(), now()),
-      ('u-c', 'Cal', 'cal@example.com', true, now(), now());
+      ('u-c', 'Cal', 'cal@example.com', true, now(), now()),
+      ('super', 'Sue', 'sue@example.com', true, now(), now());
+    UPDATE "user" SET "role" = 'admin' WHERE "id" = 'super';
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme'), ('org-2', 'Other');
     INSERT INTO "organization_member" ("id", "organization_id", "user_id", "role") VALUES
       ('m-a', 'org-1', 'u-a', 'admin'),
@@ -175,6 +177,53 @@ describe("changeMemberRole", () => {
       new ConflictError("Cannot demote the last organization admin"),
     );
     expect(await admins()).toEqual(["m-b"]);
+  });
+
+  it("lets a Super Admin who isn't a member promote", async () => {
+    await changeMemberRole({
+      orgId: "org-1",
+      memberId: "m-c",
+      role: "admin",
+      actorUserId: "super",
+    });
+
+    expect(await admins()).toEqual(["m-a", "m-b", "m-c"]);
+  });
+
+  it.each([
+    ["themselves", "m-b"],
+    ["another member", "m-c"],
+  ])(
+    "refuses a caller demoted since the request began who promotes %s",
+    async (_who, memberId) => {
+      await pg.exec(
+        `UPDATE "organization_member" SET "role" = 'member' WHERE "id" = 'm-b'`,
+      );
+
+      await expect(
+        changeMemberRole({
+          orgId: "org-1",
+          memberId,
+          role: "admin",
+          actorUserId: "u-b",
+        }),
+      ).rejects.toThrow(ConflictError);
+      expect(await admins()).toEqual(["m-a"]);
+    },
+  );
+
+  it("refuses a caller removed since the request began", async () => {
+    await pg.exec(`DELETE FROM "organization_member" WHERE "id" = 'm-b'`);
+
+    await expect(
+      changeMemberRole({
+        orgId: "org-1",
+        memberId: "m-c",
+        role: "admin",
+        actorUserId: "u-b",
+      }),
+    ).rejects.toThrow(ConflictError);
+    expect(await admins()).toEqual(["m-a"]);
   });
 
   it("leaves one admin when two admins demote each other at once", async () => {

@@ -125,6 +125,34 @@ const whileOrganizationLocked = async <T>(
   }
 };
 
+describe("promoting while the caller's own demotion is landing", () => {
+  it("waits for the demotion, then refuses", async () => {
+    await holder.query("BEGIN");
+    await holder.query(
+      `SELECT "id" FROM "organization" WHERE "id" = 'org-1' FOR UPDATE`,
+    );
+    await holder.query(
+      `UPDATE "organization_member" SET "role" = 'member' WHERE "id" = 'm-b'`,
+    );
+    const promoting = changeMemberRole({
+      orgId: "org-1",
+      memberId: "m-b",
+      role: "admin",
+      actorUserId: "u-b",
+    });
+    promoting.catch(() => {});
+    try {
+      expect(await waitForBlockedBy(promoting)).toBe("blocked");
+      await holder.query("COMMIT");
+      await expect(promoting).rejects.toThrow("no longer an admin");
+    } finally {
+      await holder.query("ROLLBACK");
+    }
+
+    expect(await idsWhereRole("admin")).toEqual(["m-a"]);
+  });
+});
+
 describe("the last-admin guard's Organization row lock", () => {
   it("makes a demotion wait for the lock", async () => {
     const demoted = await whileOrganizationLocked(() =>

@@ -3,7 +3,10 @@ import { db } from "../index.ts";
 import { organizationMember } from "../db/schema.ts";
 import { NotFoundError } from "../errors.ts";
 import { revokePendingInvitations } from "./invitation-revoke.ts";
-import { requireAdminRemains } from "./last-admin-guard.ts";
+import {
+  lockOrganizationAsAdmin,
+  requireAdminRemains,
+} from "./last-admin-guard.ts";
 
 export const changeMemberRole = ({
   orgId,
@@ -26,6 +29,9 @@ export const changeMemberRole = ({
             loss: "demote",
           })
         : undefined;
+    if (role === "admin") {
+      await lockOrganizationAsAdmin(tx, { orgId, actorUserId });
+    }
     const [updated] = await tx
       .update(organizationMember)
       .set({ role, updatedAt: new Date() })

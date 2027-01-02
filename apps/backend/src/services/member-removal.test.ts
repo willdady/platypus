@@ -50,7 +50,9 @@ beforeEach(async () => {
       ('admin', 'Ada', 'ada@example.com', true, now(), now()),
       ('u-old', 'Olive', 'olive@example.com', true, now(), now()),
       ('u-new', 'Nina', 'nina@example.com', true, now(), now()),
-      ('u-out', 'Otto', 'otto@example.com', true, now(), now());
+      ('u-out', 'Otto', 'otto@example.com', true, now(), now()),
+      ('super', 'Sue', 'sue@example.com', true, now(), now());
+    UPDATE "user" SET "role" = 'admin' WHERE "id" = 'super';
     INSERT INTO "organization" ("id", "name") VALUES ('org-1', 'Acme'), ('org-2', 'Other');
     INSERT INTO "organization_member" ("id", "organization_id", "user_id", "role") VALUES
       ('m-admin', 'org-1', 'admin', 'admin'),
@@ -92,6 +94,22 @@ const before = [
 const allMembers = ["m-admin", "m-new", "m-old", "m-old-2", "m-out"];
 
 describe("removeMember", () => {
+  it("refuses a caller demoted since the request began", async () => {
+    await pg.exec(
+      `UPDATE "organization_member" SET "role" = 'member' WHERE "id" = 'm-admin'`,
+    );
+
+    await expect(
+      remove([
+        { workspaceId: "ws-a", action: "delete" },
+        { workspaceId: "ws-b", action: "delete" },
+      ]),
+    ).rejects.toThrow(ConflictError);
+
+    expect(await workspaces()).toEqual(before);
+    expect(await members()).toEqual(allMembers);
+  });
+
   it("transfers and deletes each owned Workspace, then removes the member", async () => {
     await remove([
       {

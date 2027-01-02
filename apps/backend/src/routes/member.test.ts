@@ -179,6 +179,7 @@ describe("Member Routes", () => {
     it("refuses to demote the last admin of the organization", async () => {
       mockSession({ id: "super-1", role: "admin" });
       const fake = seedDb({
+        user: [user("super-1", { role: "admin" }), user("u1")],
         organization_member: [
           membership("m1", "u1", "admin"),
           membership("m-other", "u-other", "admin", "org-2"),
@@ -294,6 +295,7 @@ describe("Member Routes", () => {
     it("refuses to remove the last admin of the organization", async () => {
       mockSession({ id: "super-1", role: "admin" });
       const fake = seedDb({
+        user: [user("super-1", { role: "admin" }), user("u1")],
         organization_member: [
           membership("m1", "u1", "admin"),
           membership("m-other", "u-other", "admin", "org-2"),
