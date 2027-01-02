@@ -420,9 +420,7 @@ describe("re-reading when something happens", () => {
         );
       const parsed = new URL(url);
       if (parsed.pathname === sessionsPath) {
-        const interactive =
-          parsed.searchParams.get("kind") === "interactive" ||
-          parsed.searchParams.get("status") === "running";
+        const interactive = parsed.searchParams.get("kind") === "interactive";
         return Promise.resolve(
           jsonResponse(
             200,
