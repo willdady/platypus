@@ -43,6 +43,12 @@ import {
 } from "../runs/agent-plan.ts";
 import { DeadlineExceededError, withDeadline } from "../utils/abort-race.ts";
 import { splitStoredMessage } from "./agent-session-message-pieces.ts";
+import { backendBaseUrl } from "../base-urls.ts";
+import { inlineFileUrls } from "../storage/utils.ts";
+import { normalizeFileParts } from "./file-gate.ts";
+import { passthroughFileTypesForModel } from "./model-capability.ts";
+import { convertDataPart } from "../sandbox/upload-note.ts";
+import { restoreSteeringSandboxUploads } from "./steering-message-parts.ts";
 
 export type AgentSessionSummaryRow = typeof agentSessionSummary.$inferSelect;
 
@@ -451,6 +457,7 @@ Each substantial thing the assistant produced (a guide, plan, policy, document, 
 
 ## Sources and tool findings
 The tools used and what they found that still matters: sources consulted (with URLs where given), the key finding from each, and the sources or tool calls that failed or returned nothing.
+List every file the user attached or uploaded to the Sandbox, by name (and path for a Sandbox upload), with the details from it that later answers depend on.
 
 ## Corrections and dead ends
 Mistakes found and fixed, approaches tried and dropped, and anything the user corrected or rejected, so it is not repeated.
@@ -473,6 +480,7 @@ export const TRANSCRIPT_SUMMARY_REQUEST =
 export type TranscriptSummaryModel = {
   model: LanguageModel;
   modelId: string;
+  passthroughFileTypes: string[];
   outputCeiling?: number;
   textBudgetChars?: number;
   reasoningSettings?: ReasoningCallSettings;
@@ -482,6 +490,8 @@ const TRANSCRIPT_SUMMARY_MAX_CALLS = 12;
 
 export type TranscriptSummaryPassInput = {
   agentSessionId: string;
+  orgId: string;
+  workspaceId: string;
   model: TranscriptSummaryModel;
   path: PlatypusUIMessage[];
   triggeredFromOccupancy: number;
@@ -498,6 +508,8 @@ export const takeTranscriptSummary = async (
 ): Promise<AgentSessionSummaryRow | undefined> => {
   const {
     agentSessionId,
+    orgId,
+    workspaceId,
     model,
     path,
     triggeredFromOccupancy,
@@ -527,7 +539,12 @@ export const takeTranscriptSummary = async (
     return {
       anchorIndex: index,
       ...(priorText !== undefined ? { priorText } : {}),
-      modelMessages: await clearedModelMessages(messages, readOnlyToolNames),
+      modelMessages: await clearedModelMessages(
+        messages,
+        { orgId, workspaceId, agentSessionId },
+        model,
+        readOnlyToolNames,
+      ),
     };
   };
 
@@ -677,28 +694,49 @@ export const takeTranscriptSummary = async (
 
 const defaultSummaryId = (): string => `sum_${randomUUID()}`;
 
+const restoreSteeringUploadParts = (
+  parts: PlatypusUIMessage["parts"],
+): PlatypusUIMessage["parts"] =>
+  restoreSteeringSandboxUploads(parts) as PlatypusUIMessage["parts"];
+
 const withSpeakerPieces = (
   messages: PlatypusUIMessage[],
 ): PlatypusUIMessage[] =>
-  messages.flatMap((message) =>
-    splitStoredMessage(message).map((piece) => ({
+  messages.flatMap((message) => {
+    const parts = Array.isArray(message.parts)
+      ? restoreSteeringUploadParts(message.parts)
+      : message.parts;
+    return splitStoredMessage({ ...message, parts }).map((piece) => ({
       id: message.id,
       role: piece.speaker,
       parts: piece.parts,
-    })),
-  );
+    }));
+  });
 
 const clearedModelMessages = async (
   messages: PlatypusUIMessage[],
+  scope: { orgId: string; workspaceId: string; agentSessionId: string },
+  model: TranscriptSummaryModel,
   readOnlyToolNames?: ReadonlySet<string>,
-): Promise<ModelMessage[]> =>
-  clearStaleToolResults(
-    await convertToModelMessages(withSpeakerPieces(messages), {
+): Promise<ModelMessage[]> => {
+  const inlined = await inlineFileUrls(messages, backendBaseUrl(), scope);
+  const { messages: normalized } = await normalizeFileParts(
+    inlined,
+    model.passthroughFileTypes,
+    {
+      maxExtractedTextChars:
+        model.textBudgetChars ?? DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
+    },
+  );
+  return clearStaleToolResults(
+    await convertToModelMessages(withSpeakerPieces(normalized), {
       ignoreIncompleteToolCalls: true,
+      convertDataPart,
     }),
     { keepRecent: 0, batchSize: TOOL_CLEARING_BATCH },
     (toolName) => readOnlyToolNames?.has(toolName) ?? false,
   );
+};
 
 export type SummariserSource = { agentId: string };
 
@@ -724,6 +762,10 @@ const resolveSummariserModel = async (
   return {
     model: plan.model,
     modelId: resolvedModelId,
+    passthroughFileTypes: passthroughFileTypesForModel(
+      provider,
+      resolvedModelId,
+    ),
     textBudgetChars: plan.textBudgetChars,
     ...(plan.maxOutputTokens !== undefined
       ? { outputCeiling: plan.maxOutputTokens }
@@ -796,6 +838,8 @@ export const registerTranscriptSummary = (
 
 const takeFromReading = (args: {
   agentSessionId: string;
+  orgId: string;
+  workspaceId: string;
   model: TranscriptSummaryModel;
   path: PlatypusUIMessage[];
   summaries: readonly AgentSessionSummaryRow[];
@@ -810,6 +854,8 @@ const takeFromReading = (args: {
   );
   return takeTranscriptSummary({
     agentSessionId: args.agentSessionId,
+    orgId: args.orgId,
+    workspaceId: args.workspaceId,
     model: args.model,
     path: args.path,
     triggeredFromOccupancy: args.triggeredFromOccupancy ?? 0,
@@ -826,12 +872,15 @@ const takeFromReading = (args: {
 
 export const beforeTurn = async (args: {
   agentSessionId?: string;
+  orgId: string;
+  workspaceId: string;
   path: PlatypusUIMessage[];
   summaries: AgentSessionSummaryRow[];
   contextWindow?: number;
   textBudgetChars?: number;
   model: LanguageModel;
   modelId: string;
+  passthroughFileTypes: string[];
   outputCeiling?: number;
   reasoningSettings?: ReasoningCallSettings;
   readOnlyToolNames?: ReadonlySet<string>;
@@ -844,11 +893,14 @@ export const beforeTurn = async (args: {
 }> => {
   const {
     agentSessionId,
+    orgId,
+    workspaceId,
     path,
     contextWindow,
     textBudgetChars = DEFAULT_MAX_EXTRACTED_TEXT_CHARS,
     model,
     modelId,
+    passthroughFileTypes,
     outputCeiling,
     reasoningSettings,
     readOnlyToolNames,
@@ -881,6 +933,7 @@ export const beforeTurn = async (args: {
     const summaryModel: TranscriptSummaryModel = {
       model,
       modelId,
+      passthroughFileTypes,
       textBudgetChars,
       ...(outputCeiling !== undefined ? { outputCeiling } : {}),
       ...(reasoningSettings !== undefined ? { reasoningSettings } : {}),
@@ -890,6 +943,8 @@ export const beforeTurn = async (args: {
       async (summarySignal) => {
         return takeFromReading({
           agentSessionId,
+          orgId,
+          workspaceId,
           model: summaryModel,
           path,
           summaries,
@@ -976,6 +1031,8 @@ export const afterTurn = (args: {
     );
     return takeFromReading({
       agentSessionId,
+      orgId,
+      workspaceId,
       model,
       path,
       summaries,
@@ -1018,6 +1075,8 @@ export const compactTranscript = async (args: {
     );
     return takeTranscriptSummary({
       agentSessionId,
+      orgId,
+      workspaceId,
       model,
       path,
       triggeredFromOccupancy: projectedOccupancyOf(path)?.projected ?? 0,

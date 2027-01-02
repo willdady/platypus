@@ -809,7 +809,7 @@ The expanded summary also shows a quiet **Summarised by** line: the model that
 wrote the summary, and the input and output tokens it used. Those tokens are the
 summary's own cost; they are not counted in any reply's **Input** or **Output**.
 
-Three things follow from that, and all are worth knowing:
+Four things follow from that, and all are worth knowing:
 
 - **Details above the line can come back fuzzier.** A summary keeps the intent,
   the instructions, constraints and preferences you set, your requests (quoted
@@ -826,6 +826,11 @@ Three things follow from that, and all are worth knowing:
 - **The line marks roughly where the Session started growing.** The first summary
   leaves the newest few turns in full, so it sits a few turns back. Once a
   summary is in place, later ones leave only the last turn in full.
+- **Files above the line are read for the summary, then live on only in it.**
+  An image, text file or PDF in the condensed stretch reaches the summarising
+  model the way it reaches a reply, and a Sandbox upload is listed by its path
+  and size. Afterwards the assistant has only what the summary recorded about
+  those files, so attach a file again if you need a detailed answer about it.
 
 The meter beside the input shows **—** for a moment when a summary has just been
 taken: the number it was showing described the conversation _before_ the

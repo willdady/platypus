@@ -108,7 +108,13 @@ describe("takeTranscriptSummary", () => {
     const fake = seedSummaryTable();
     const row = await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model: summaryModel(), modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: {
+        model: summaryModel(),
+        modelId: "openai:gpt",
+        passthroughFileTypes: [],
+      },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,
@@ -146,9 +152,12 @@ describe("takeTranscriptSummary", () => {
     const prompts: PromptMessage[][] = [];
     const row = await takeTranscriptSummary({
       agentSessionId: "chat-1",
+      orgId: "org-1",
+      workspaceId: "ws-1",
       model: {
         model: summaryModel(prompts, "The agent model summary."),
         modelId: "agent-model",
+        passthroughFileTypes: [],
       },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
@@ -165,7 +174,13 @@ describe("takeTranscriptSummary", () => {
     seedSummaryTable();
     const row = await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model: summaryModel(), modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: {
+        model: summaryModel(),
+        modelId: "openai:gpt",
+        passthroughFileTypes: [],
+      },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,
@@ -206,7 +221,13 @@ describe("takeTranscriptSummary", () => {
     };
     await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: {
+        model: summaryModel(prompts),
+        modelId: "openai:gpt",
+        passthroughFileTypes: [],
+      },
       path,
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,
@@ -230,7 +251,13 @@ describe("takeTranscriptSummary", () => {
     };
     await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: {
+        model: summaryModel(prompts),
+        modelId: "openai:gpt",
+        passthroughFileTypes: [],
+      },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
       previousSummary: previous,
@@ -270,7 +297,9 @@ describe("takeTranscriptSummary", () => {
     });
     const row = await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model, modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: { model, modelId: "openai:gpt", passthroughFileTypes: [] },
       path: sixTurns(),
       triggeredFromOccupancy: 9_800,
       previousSummary: undefined,
@@ -318,7 +347,13 @@ describe("takeTranscriptSummary", () => {
 
     const row = await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model: windowedModel(prompts, 3), modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: {
+        model: windowedModel(prompts, 3),
+        modelId: "openai:gpt",
+        passthroughFileTypes: [],
+      },
       path,
       triggeredFromOccupancy: 9_800,
       previousSummary: undefined,
@@ -421,9 +456,12 @@ describe("takeTranscriptSummary", () => {
       const path = thirteenTurns();
       const row = await takeTranscriptSummary({
         agentSessionId: "chat-1",
+        orgId: "org-1",
+        workspaceId: "ws-1",
         model: {
           model: savedThenFailsModel(later),
           modelId: "openai:gpt",
+          passthroughFileTypes: [],
         },
         path,
         triggeredFromOccupancy: 9_800,
@@ -525,7 +563,9 @@ describe("takeTranscriptSummary", () => {
     });
     const row = await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model, modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: { model, modelId: "openai:gpt", passthroughFileTypes: [] },
       path: sixTurns(),
       triggeredFromOccupancy: 9_800,
       previousSummary: undefined,
@@ -543,7 +583,9 @@ describe("takeTranscriptSummary", () => {
     await expect(
       takeTranscriptSummary({
         agentSessionId: "chat-1",
-        model: { model, modelId: "openai:gpt" },
+        orgId: "org-1",
+        workspaceId: "ws-1",
+        model: { model, modelId: "openai:gpt", passthroughFileTypes: [] },
         path: sixTurns(),
         triggeredFromOccupancy: 8_200,
         previousSummary: undefined,
@@ -557,7 +599,13 @@ describe("takeTranscriptSummary", () => {
     const prompts: PromptMessage[][] = [];
     await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: {
+        model: summaryModel(prompts),
+        modelId: "openai:gpt",
+        passthroughFileTypes: [],
+      },
       path: sixTurns(),
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,
@@ -573,7 +621,13 @@ describe("takeTranscriptSummary", () => {
     await expect(
       takeTranscriptSummary({
         agentSessionId: "chat-1",
-        model: { model: summaryModel([], " "), modelId: "openai:gpt" },
+        orgId: "org-1",
+        workspaceId: "ws-1",
+        model: {
+          model: summaryModel([], " "),
+          modelId: "openai:gpt",
+          passthroughFileTypes: [],
+        },
         path: sixTurns(),
         triggeredFromOccupancy: 8_200,
         previousSummary: undefined,
@@ -589,9 +643,12 @@ describe("takeTranscriptSummary", () => {
     await expect(
       takeTranscriptSummary({
         agentSessionId: "chat-1",
+        orgId: "org-1",
+        workspaceId: "ws-1",
         model: {
           model: summaryModel([], "## Intent\nThe user wants to", "length"),
           modelId: "openai:gpt",
+          passthroughFileTypes: [],
         },
         path: sixTurns(),
         triggeredFromOccupancy: 8_200,
@@ -612,6 +669,8 @@ describe("takeTranscriptSummary", () => {
       const calls: { system: string; maxOutputTokens?: number }[] = [];
       await takeTranscriptSummary({
         agentSessionId: "chat-1",
+        orgId: "org-1",
+        workspaceId: "ws-1",
         model: {
           model: new MockLanguageModelV3({
             doGenerate: (options) => {
@@ -632,6 +691,7 @@ describe("takeTranscriptSummary", () => {
             },
           }),
           modelId: "openai:gpt",
+          passthroughFileTypes: [],
           ...(outputCeiling !== undefined ? { outputCeiling } : {}),
         },
         path: sixTurns(),
@@ -750,7 +810,13 @@ describe("takeTranscriptSummary", () => {
     const fake = seedSummaryTable();
     const row = await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model: summaryModel(), modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: {
+        model: summaryModel(),
+        modelId: "openai:gpt",
+        passthroughFileTypes: [],
+      },
       path: [user("u1"), assistant("a1"), user("u2"), assistant("a2")],
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,
@@ -812,7 +878,13 @@ describe("the in-flight registry", () => {
     };
     const row = await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: {
+        model: summaryModel(prompts),
+        modelId: "openai:gpt",
+        passthroughFileTypes: [],
+      },
       path,
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,
@@ -864,7 +936,13 @@ describe("the in-flight registry", () => {
     };
     const row = await takeTranscriptSummary({
       agentSessionId: "chat-1",
-      model: { model: summaryModel(prompts), modelId: "openai:gpt" },
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      model: {
+        model: summaryModel(prompts),
+        modelId: "openai:gpt",
+        passthroughFileTypes: [],
+      },
       path,
       triggeredFromOccupancy: 8_200,
       previousSummary: undefined,

@@ -67,6 +67,23 @@ export const isSteeringSandboxUploadNotePart = (
 ): part is { type: "text"; sandboxUpload: unknown } =>
   isTextPart(part) && "sandboxUpload" in part;
 
+// why: a stored steering upload is marked on a text note, so the summary can put back the data part a Turn converts to the same note
+export const restoreSteeringSandboxUploads = (
+  parts: readonly unknown[],
+): unknown[] =>
+  parts.map((part) => {
+    if (isSteeringMessagePart(part)) {
+      return {
+        ...part,
+        parts: restoreSteeringSandboxUploads(part.parts),
+      };
+    }
+    if (isSteeringSandboxUploadNotePart(part)) {
+      return { type: "data-sandbox-upload", data: part.sandboxUpload };
+    }
+    return part;
+  });
+
 // why: the stored and live steering part keeps files as the entry's own file part and marks a sandbox upload note
 export const replaceSteeringPartParts = (
   currentParts: readonly unknown[],

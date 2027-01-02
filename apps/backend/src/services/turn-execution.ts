@@ -702,9 +702,15 @@ export const prepareTurn = async (
       resolvedModelId,
       agent,
     );
+    const passthroughFileTypes = passthroughFileTypesForModel(
+      provider,
+      resolvedModelId,
+    );
     // why: summary applied before file inlining, so files it covers are not fetched
     const summaryRead = await beforeTurn({
       agentSessionId: run?.runId,
+      orgId,
+      workspaceId,
       path: messages,
       summaries: agentSessionSummaries ?? [],
       allowLeafSummary: request.automatic === true,
@@ -712,6 +718,7 @@ export const prepareTurn = async (
       textBudgetChars,
       model: context.plan.model,
       modelId: context.resolvedModelId,
+      passthroughFileTypes,
       outputCeiling: context.plan.maxOutputTokens,
       ...(Object.keys(summaryReasoning).length > 0
         ? { reasoningSettings: summaryReasoning }
@@ -720,10 +727,6 @@ export const prepareTurn = async (
       signal,
     });
 
-    const passthroughFileTypes = passthroughFileTypesForModel(
-      provider,
-      resolvedModelId,
-    );
     const { messages: inlinedMessages, cappedFileParts } =
       await normalizeFileParts(
         origin && run
