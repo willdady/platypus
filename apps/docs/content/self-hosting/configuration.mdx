@@ -148,11 +148,12 @@ repeat it.
 | `@platypus/ssh`            | Gate-able | The SSH Sandbox backend — attach to a host you already run. Viable in horizontally-scaled deployments.                                                                                                                |
 | `@platypus/daytona`        | Gate-able | The Daytona Sandbox backend — hosted sandboxes on your Daytona account. Viable in horizontally-scaled deployments.                                                                                                    |
 | `@platypus/exa`            | Gate-able | The Exa Web-search backend — search and page reading through Exa's hosted API. Needs an Exa API key.                                                                                                                  |
+| `@platypus/parallel`       | Gate-able | Web search through Parallel's hosted Search MCP. Search only, no API key required.                                                                                                                                    |
 | `@platypus/decision-gate`  | Gate-able | The decision-model Tool gate — asks a decision model whether each tool call is destructive, and, when configured, whether a tool's result carries instructions aimed at the assistant. See [Tool gates](#tool-gates). |
 
-The one always-on Plugin loads unconditionally and must not be listed. The six
+The one always-on Plugin loads unconditionally and must not be listed. The seven
 gate-able ones load only when named in `PLATYPUS_PLUGINS`. There is nothing to
-install for any of the seven. A third-party Plugin is an npm package that does
+install for any of the eight. A third-party Plugin is an npm package that does
 need installing — see [Installing Plugins](/extending/installing-plugins).
 
 **The default:** `PLATYPUS_PLUGINS` has **no default in code**. Unset or empty
@@ -343,7 +344,27 @@ config, and [Docker adapter](/self-hosting/sandbox/docker) for the opt-in
 
 A Provider without built-in search can still serve an Agent's **Web search**
 through a [Web-search backend](/concepts/providers#web-search). Platypus ships
-one:
+two Web-search backends. Both are off by default.
+
+- **Parallel** — `@platypus/parallel`. Searches the web without an API key.
+  It cannot open a page by URL. The model's search queries go to
+  [Parallel's hosted Search MCP](https://docs.parallel.ai/integrations/mcp/quickstart),
+  even if the model runs locally. Keyless searches are free and have lower
+  rate limits.
+
+  Add `@platypus/parallel` to `PLATYPUS_PLUGINS`, keeping your other Plugins.
+  For example, if you use Web Fetch, set
+
+  ```
+  PLATYPUS_PLUGINS=@platypus/web-fetch,@platypus/parallel
+  ```
+
+  Restart the backend. As an Org Admin, open a Provider's **Advanced settings**,
+  set **Web search** to **Parallel** and save. Turn on **Web search** for each
+  Agent that should search. Results appear in **Sources** above the reply.
+
+  To disable Parallel, restore the Provider's previous setting, remove
+  `@platypus/parallel` from the list and restart the backend.
 
 - **Exa** — `@platypus/exa`. Searches and reads pages through
   [Exa](https://exa.ai)'s hosted API, so queries and the URLs the model reads
