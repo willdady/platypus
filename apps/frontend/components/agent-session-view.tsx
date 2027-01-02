@@ -167,6 +167,10 @@ import { ListError } from "./list-state";
 import { SessionNotFound } from "./session-not-found";
 import { builtInCommandOf } from "@/lib/slash-commands";
 
+// why: a phone's header is short, and the Agent's name needs the room more than the icon
+const HEADER_BADGE =
+  "max-md:px-1.5 max-md:tracking-normal max-md:[&>svg]:hidden";
+
 const ESCAPE_OWNERS =
   '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
@@ -951,9 +955,9 @@ export function AgentSessionView({
       <AgentAvatar agent={headerAgent} className="size-5 shrink-0" decorative />
       <span className="truncate text-sm font-medium">{headerAgent.name}</span>
       {openingAgent ? null : agentIsDetached ? (
-        <ArchivedBadge label="Detached" />
+        <ArchivedBadge label="Detached" className={HEADER_BADGE} />
       ) : (
-        agentIsArchived && <ArchivedBadge />
+        agentIsArchived && <ArchivedBadge className={HEADER_BADGE} />
       )}
     </div>
   ) : null;

@@ -1,8 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
 import Link from "next/link";
-import { Network, Plus } from "lucide-react";
+import { KeyRound, Network, Plus } from "lucide-react";
 import type { A2aEndpointListItem } from "@platypus/schemas";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -21,10 +20,6 @@ import { useEnabledToggle } from "@/hooks/use-enabled-toggle";
 import { ListFooter } from "@/components/list-pagination";
 import { workspaceRoutes } from "@/lib/routes";
 import { ButtonRowSkeleton, CardGridSkeleton } from "./list-skeletons";
-
-function StatusBadge({ children }: { children: ReactNode }) {
-  return <Badge variant="pill">{children}</Badge>;
-}
 
 function A2aEndpointsList({
   orgId,
@@ -102,7 +97,10 @@ function A2aEndpointsList({
             {!endpoint.enabled && <DisabledBadge />}
             {endpoint.agentArchived && <ArchivedBadge label="Agent archived" />}
             {endpoint.liveTokenCount === 0 && (
-              <StatusBadge>No active tokens</StatusBadge>
+              <Badge variant="pill">
+                <KeyRound />
+                No active tokens
+              </Badge>
             )}
           </>
         )}

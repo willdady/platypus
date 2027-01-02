@@ -9,7 +9,7 @@ The Workspace home's cards pass `body` with a `CardLayout`: name and actions on 
 Card height follows the column count:
 
 - **Two columns**: every card is one height, so neighbours line up. On a phone the grid is one column, and a card may grow (a Skill with three badges). The description box is reserved, and each `meta` line stays one line tall even when empty (`h-4`).
-- **One column**: each card fits its content. A missing description or `meta` line takes no space: render nothing rather than a blank line, and leave it out of the skeleton too.
+- **One column**: each card fits its content. A missing description or `meta` line takes no space: render nothing rather than a blank line, and leave it out of the skeleton too. Badges that don't fit beside the name wrap below it.
 
 In both, `meta` text is `truncate`d with a `title`, and a list of names becomes a count with a tooltip (`CountTooltip`) — except a list of Agents (an Agent's Sub-Agents, the Agents that use a Skill), which shows as `AgentAvatarGroup`.
 
