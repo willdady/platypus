@@ -141,7 +141,7 @@ function EntityCardGrid<T extends EntityCard>({
       aria-label={label}
       className={cn(
         "grid grid-cols-1 gap-2",
-        !singleColumn && "auto-rows-fr lg:grid-cols-2 lg:gap-4",
+        !singleColumn && "lg:auto-rows-fr lg:grid-cols-2 lg:gap-4",
       )}
     >
       {items.map((item) => (

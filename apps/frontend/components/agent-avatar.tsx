@@ -37,6 +37,7 @@ export function AgentAvatar({
         />
       )}
       <AvatarFallback
+        className="@container"
         role={decorative ? undefined : "img"}
         aria-label={
           decorative ? undefined : `${agent.name || "Assistant"} avatar`
@@ -52,10 +53,11 @@ export function AgentAvatar({
         }
       >
         <Bot
-          // why: the padding sits inside the drawing; an icon sized as a fraction of the circle lands between pixels and looks off centre
-          viewBox="-8 -8 40 40"
+          // why: padding sits inside the drawing so it stays on whole pixels; one unit right and up offsets the antenna, which bends left and adds height
+          viewBox="-9 -7 40 40"
           className={cn(
-            "size-full",
+            // why: from 40px the sideways shift is a whole pixel or more, which shows
+            "size-full @min-[2.5rem]:-translate-x-px",
             hue === undefined && "text-muted-foreground",
           )}
         />

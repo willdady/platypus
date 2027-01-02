@@ -324,7 +324,7 @@ export function AppSidebar() {
               <span className="relative col-start-2 -mt-2 pt-[5px] pl-3.5">
                 <span
                   aria-hidden="true"
-                  className="absolute top-px left-1 h-3.5 w-2 rounded-bl-xs border-b border-l border-muted-foreground/50"
+                  className="absolute top-0.5 left-1 h-[13px] w-2 rounded-bl-xs border-b border-l border-muted-foreground/50"
                 />
                 <AgentAvatarGroup
                   label="Can delegate to"

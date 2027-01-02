@@ -357,7 +357,7 @@ describe("EntityCardList card height", () => {
       items: [item, { id: "i2", name: "Beta", description: "" }],
     });
 
-    expect(screen.getByRole("list")).not.toHaveClass("auto-rows-fr");
+    expect(screen.getByRole("list")).not.toHaveClass("lg:auto-rows-fr");
     // why: Beta has no description, so Alpha's is the only one drawn
     expect(screen.getByRole("paragraph")).toHaveTextContent("First");
     expect(screen.getByRole("paragraph")).not.toHaveClass("min-h-[2lh]");

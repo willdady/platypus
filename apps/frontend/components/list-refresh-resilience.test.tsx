@@ -48,7 +48,7 @@ const skill = { id: "s1", name: "Triage skill" } as unknown as Skill;
 const trigger = {
   id: "t1",
   name: "Nightly triage",
-  triggerType: "event",
+  type: "event",
   config: { events: [] },
 } as unknown as Trigger;
 

@@ -53,7 +53,7 @@ import {
 import type { FormErrors } from "@/lib/form-errors";
 import { workspaceRoutes } from "@/lib/routes";
 import { type Serialized } from "@/lib/api-write";
-import { TRIGGER_TYPE_LABELS } from "@/components/trigger-list";
+import { TRIGGER_TYPE_LABELS } from "@/components/trigger-card";
 import { useOrganization } from "@/hooks/use-organization";
 import { useWorkspace } from "@/hooks/use-workspace";
 import { useAuth } from "@/components/auth-provider";

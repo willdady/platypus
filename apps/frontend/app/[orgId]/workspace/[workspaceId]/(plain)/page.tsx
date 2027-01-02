@@ -108,7 +108,7 @@ function WorkspaceSkeleton() {
         descriptionWidth="w-96"
       >
         <Skeleton className="h-9 w-full sm:w-64" />
-        <SkillCardsSkeleton cards={2} agentLine />
+        <SkillCardsSkeleton cards={2} />
         <ButtonRowSkeleton widths={["w-32"]} />
       </CollapsibleSectionSkeleton>
 
