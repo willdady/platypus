@@ -13,7 +13,10 @@ import useSWR, { SWRConfig } from "swr";
 import { fetcher } from "@/lib/utils";
 import { authMock, jsonResponse, resetSharedSpies } from "@/test/test-utils";
 import { agentSessionMessage as message } from "@/test/agent-session-test-fixtures";
-import { AgentSessionsPanel } from "@/components/agent-sessions-panel";
+import {
+  AgentSessionsButton,
+  AgentSessionsPanel,
+} from "@/components/agent-sessions-panel";
 import { useLiveAgentSession } from "./use-live-agent-session";
 
 vi.mock("@/components/auth-provider", () => authMock);
@@ -166,14 +169,24 @@ function NewSessionWithTray() {
     agents,
   });
   return (
-    <AgentSessionsPanel
-      scope={scope}
-      agentId="agent-2"
-      agentSessionId="session-1"
-      isNewSession={server.session === null}
-      turnInFlight={turnInFlight}
-      onClose={() => {}}
-    />
+    <>
+      <AgentSessionsButton
+        scope={scope}
+        agentId="agent-2"
+        agentSessionId="session-1"
+        turnInFlight={turnInFlight}
+        pressed={false}
+        onClick={() => {}}
+      />
+      <AgentSessionsPanel
+        scope={scope}
+        agentId="agent-2"
+        agentSessionId="session-1"
+        isNewSession={server.session === null}
+        turnInFlight={turnInFlight}
+        onClose={() => {}}
+      />
+    </>
   );
 }
 
@@ -433,7 +446,7 @@ describe("re-reading when something happens", () => {
       return Promise.resolve(jsonResponse(404, {}));
     });
     const cache = new Map();
-    const config = { provider: () => cache };
+    const config = { provider: () => cache, dedupingInterval: 0 };
     const rendered = () => (
       <SWRConfig value={config}>
         <NewSessionWithTray />
@@ -450,22 +463,39 @@ describe("re-reading when something happens", () => {
     expect(reads).toContain(
       `${WORKSPACE}/sessions?agentId=agent-2&kind=interactive&limit=30&offset=0`,
     );
+    expect(
+      screen.getByRole("button", { name: "Sessions with this agent, 0" }),
+    ).toBeInTheDocument();
 
     const setStatus = async (status: ChatStatus) => {
       stream.status = status;
       view.rerender(rendered());
       await act(() => vi.advanceTimersByTimeAsync(0));
     };
-    saved = true;
-    server.session = { status: "running" };
+    reads = [];
     await setStatus("submitted");
     await pass(500);
+    expect(reads).toContain(
+      `${WORKSPACE}/sessions?agentId=agent-2&kind=interactive&limit=1`,
+    );
+    expect(
+      screen.getByRole("button", { name: "Sessions with this agent, 0" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Replying now" }),
+    ).not.toBeInTheDocument();
+
+    saved = true;
+    server.session = { status: "running" };
     await setStatus("streaming");
     await pass(500);
 
     const replying = screen.getByRole("list", { name: "Replying now" });
     expect(
       within(replying).getByRole("link", { name: /New session/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sessions with this agent, 1" }),
     ).toBeInTheDocument();
   });
 
