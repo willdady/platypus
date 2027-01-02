@@ -1,5 +1,29 @@
 # Changelog
 
+## [5.2.0](https://github.com/willdady/platypus/compare/v5.1.0...v5.2.0) (2027-01-02)
+
+
+### Features
+
+* **frontend:** redesign the Skill and Trigger cards ([#2781](https://github.com/willdady/platypus/issues/2781)) ([2830cc3](https://github.com/willdady/platypus/commit/2830cc399aa03ce815996106e74b0ddf74ae9167))
+* **frontend:** show an Agent's Sub-Agents as avatars ([#2777](https://github.com/willdady/platypus/issues/2777)) ([8547db1](https://github.com/willdady/platypus/commit/8547db1814c751d8fb9a6f4b81beef4d8dc3909d))
+* **frontend:** show the model on Agent cards and polish Agent avatars ([#2780](https://github.com/willdady/platypus/issues/2780)) ([b701f97](https://github.com/willdady/platypus/commit/b701f971be33a68e69148361676813760e942fa5))
+* give each Agent a default avatar colour ([#2766](https://github.com/willdady/platypus/issues/2766)) ([6ce317d](https://github.com/willdady/platypus/commit/6ce317d09222727aa061cb0a986d2506e89041af)), refs [#2762](https://github.com/willdady/platypus/issues/2762)
+* open the last-used Workspace and switch across Organizations ([#2778](https://github.com/willdady/platypus/issues/2778)) ([782e8f7](https://github.com/willdady/platypus/commit/782e8f72c9335c206d02ed98692aa118cf03adca))
+* rename a Session ([#2768](https://github.com/willdady/platypus/issues/2768)) ([2dcb151](https://github.com/willdady/platypus/commit/2dcb151e44057e0425764df761696c241dd80150)), refs [#2754](https://github.com/willdady/platypus/issues/2754)
+
+
+### Bug Fixes
+
+* **backend:** check the caller's role in the same transaction as a member change ([ba63d25](https://github.com/willdady/platypus/commit/ba63d2519d772abe89c8c872f1af28c5c57c0307))
+* **backend:** keep a tool's read-only label with the tool it describes ([c502e5f](https://github.com/willdady/platypus/commit/c502e5fb4a9d9f18f3ab568fe8d79b551bb7d7f1))
+* **backend:** read files and Sandbox uploads in transcript summaries ([#2776](https://github.com/willdady/platypus/issues/2776)) ([158f250](https://github.com/willdady/platypus/commit/158f250fda4b7924a92e3f83f3e83f1905a0623c))
+* **backend:** save Triggers and A2A endpoints under the Workspace lock ([68f66ec](https://github.com/willdady/platypus/commit/68f66ecfa35501f8415742e7357cf76a0c90e06f))
+* **frontend:** keep a card's name visible beside its badges on a phone ([#2782](https://github.com/willdady/platypus/issues/2782)) ([abb4c0b](https://github.com/willdady/platypus/commit/abb4c0b26ed4768ad16ea77fe2f21035c675fdd2))
+* **frontend:** show a new Session in the tray once its reply streams ([#2775](https://github.com/willdady/platypus/issues/2775)) ([b30eb37](https://github.com/willdady/platypus/commit/b30eb37f797f68ffee34b8de2efab1afcb7910cb))
+* **frontend:** show images in Markdown and diagrams only from Platypus's own storage ([9e27031](https://github.com/willdady/platypus/commit/9e2703175b6dc6942216669a84f1c5844e9cfb83))
+* let drizzle-kit prompts take keyboard input ([152f528](https://github.com/willdady/platypus/commit/152f5281d554868376b8a99aff77b5a2a06d2588))
+
 ## [5.1.0](https://github.com/willdady/platypus/compare/v5.0.0...v5.1.0) (2027-01-01)
 
 
