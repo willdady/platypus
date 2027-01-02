@@ -1,6 +1,6 @@
 ---
 title: Web-search backends
-description: Serve an Agent's Web search from your own search service by supplying two executors — core owns the tools around them.
+description: Serve an Agent's Web search from your own search service by supplying a search executor and an optional page reader — core owns the tools around them.
 ---
 
 import { Callout } from "nextra/components";
@@ -14,14 +14,14 @@ OpenAI-compatible endpoint such as vLLM, Ollama or LiteLLM, or Bedrock. An Org
 Admin points a Provider at your backend, and Agents on that Provider can turn
 **Web search** on, which they never could before.
 
-Core owns this Extension point and every backend that fills it is a Plugin. One
-ships in the box — Exa, enabled as described in [Configuration → Web
-search](/self-hosting/configuration#web-search). This page is for writing your
-own.
+Core owns this Extension point and every backend that fills it is a Plugin.
+Platypus ships with Parallel for search only and Exa for search and page
+reading. See [Configuration → Web search](/self-hosting/configuration#web-search)
+to enable either one. This page is for writing your own.
 
 ## You supply executors, not tools
 
-Your contribution returns two plain functions, typed by
+Your contribution returns one or two plain functions, typed by
 [`@platypuschat/plugin-sdk`](https://www.npmjs.com/package/@platypuschat/plugin-sdk).
 Core builds the `Tool` objects around them. Read the exact shapes off the package
 you have installed — this page states the rules those types don't encode.
