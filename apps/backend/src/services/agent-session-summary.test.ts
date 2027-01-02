@@ -670,7 +670,10 @@ const stubPassIO = () => {
   mockResolveGenerationPlan.mockReset();
   mockResolveGenerationPlan.mockResolvedValue({
     plan: { model: { id: "chat-model" } },
-    provider: { id: "p1" },
+    provider: makeProviderRow({
+      id: "p1",
+      modelIds: [{ id: "m1", passthroughFileTypes: [] }],
+    }),
     resolvedModelId: "m1",
   });
 };
@@ -686,6 +689,9 @@ describe("beforeTurn", () => {
     });
 
     const result = await beforeTurn({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      passthroughFileTypes: [],
       path: fiveTurns(),
       summaries: [summary],
       model: {} as never,
@@ -703,6 +709,9 @@ describe("beforeTurn", () => {
     const path = withReading(fiveTurns(), 9_600);
 
     const result = await beforeTurn({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      passthroughFileTypes: [],
       agentSessionId: "chat-1",
       path,
       summaries: [],
@@ -725,6 +734,9 @@ describe("beforeTurn", () => {
     path[0] = { ...start, parts: [{ type: "text", text: "x".repeat(2_000) }] };
 
     const result = await beforeTurn({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      passthroughFileTypes: [],
       agentSessionId: "chat-1",
       path,
       summaries: [],
@@ -742,6 +754,9 @@ describe("beforeTurn", () => {
     const path = withReading(fiveTurns(), 9_600);
 
     const result = await beforeTurn({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      passthroughFileTypes: [],
       agentSessionId: "chat-1",
       path,
       summaries: [],
@@ -776,6 +791,9 @@ describe("beforeTurn", () => {
     });
 
     await beforeTurn({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      passthroughFileTypes: [],
       agentSessionId: "chat-1",
       path: withReading(fiveTurns(), 1_000, "sum-broken"),
       summaries: [broken, intact],
@@ -797,6 +815,9 @@ describe("beforeTurn", () => {
     mockGenerateText.mockRejectedValueOnce(new Error("model exploded"));
 
     const result = await beforeTurn({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      passthroughFileTypes: [],
       agentSessionId: "chat-1",
       path,
       summaries: [],
@@ -814,6 +835,9 @@ describe("beforeTurn", () => {
     seedSummaryTable();
 
     await beforeTurn({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      passthroughFileTypes: [],
       agentSessionId: "chat-1",
       path: withReading(fiveTurns(), 9_600),
       summaries: [],
@@ -835,6 +859,9 @@ describe("beforeTurn", () => {
     const path = withReading(fiveTurns(), 9_600);
 
     const result = await beforeTurn({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      passthroughFileTypes: [],
       path,
       summaries: [],
       contextWindow: 10_000,
@@ -860,6 +887,9 @@ describe("beforeTurn", () => {
     const path = withReading(fiveTurns(), 9_600);
 
     const result = await beforeTurn({
+      orgId: "org-1",
+      workspaceId: "ws-1",
+      passthroughFileTypes: [],
       agentSessionId: "chat-1",
       path,
       summaries: [summary],
