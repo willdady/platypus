@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { type ComponentProps, type ReactNode } from "react";
 import {
   Item,
   ItemTitle,
@@ -33,6 +33,8 @@ type CardExtras = {
 
 type EntityCardSlots<T extends EntityCard> = {
   href?: (item: T) => string | undefined;
+  linkProps?: (item: T) => Omit<ComponentProps<typeof Link>, "href">;
+  body?: (item: T) => ReactNode;
   media?: (item: T) => ReactNode;
   badges?: (item: T) => ReactNode;
   actions?: (item: T) => ReactNode;
@@ -50,6 +52,8 @@ function EntityCardGrid<T extends EntityCard>({
   descriptionLines = 2,
   "aria-label": label,
   href,
+  linkProps,
+  body,
   media,
   badges,
   actions,
@@ -70,7 +74,7 @@ function EntityCardGrid<T extends EntityCard>({
     const shared = isShared?.(item) ?? false;
     const actionsNode = actions?.(item);
     const menuNode = menu?.(item);
-    const content = (
+    const content = body?.(item) ?? (
       <>
         {media?.(item)}
         <ItemContent>
@@ -116,7 +120,9 @@ function EntityCardGrid<T extends EntityCard>({
         className={cn("h-full cursor-pointer", extras.className)}
         asChild
       >
-        <Link href={link}>{content}</Link>
+        <Link href={link} {...linkProps?.(item)}>
+          {content}
+        </Link>
       </Item>
     ) : (
       <Item

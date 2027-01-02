@@ -103,13 +103,15 @@ describe("Workspace home", () => {
       description: "desc",
       scope: "workspace",
       isPinned,
+      providerId: "p1",
+      modelId: "gpt-4o",
       toolSetIds: [],
       skillIds: [],
       subAgentIds: [],
     });
     mockScopedSWR({
       "/agents": [agent("a1", "Triage", false), agent("a2", "Writer", true)],
-      "/providers": [{ id: "p1", name: "OpenAI" }],
+      "/providers": [{ id: "p1", name: "OpenAI", modelIds: [] }],
       ...workspaceRead,
     });
     await renderList(<Workspace />);
@@ -135,12 +137,14 @@ describe("Workspace home", () => {
           name: "Hidden Helper",
           description: "desc",
           isHidden: true,
+          providerId: "p1",
+          modelId: "gpt-4o",
           toolSetIds: [],
           skillIds: [],
           subAgentIds: [],
         },
       ],
-      "/providers": [{ id: "p1", name: "OpenAI" }],
+      "/providers": [{ id: "p1", name: "OpenAI", modelIds: [] }],
       ...workspaceRead,
     });
     await renderList(<Workspace />);
@@ -160,12 +164,14 @@ describe("Workspace home", () => {
           name: "Triage",
           description: "desc",
           isPinned: false,
+          providerId: "p1",
+          modelId: "gpt-4o",
           toolSetIds: [],
           skillIds: [],
           subAgentIds: [],
         },
       ],
-      "/providers": [{ id: "p1", name: "OpenAI" }],
+      "/providers": [{ id: "p1", name: "OpenAI", modelIds: [] }],
       ...workspaceRead,
     });
     await renderList(<Workspace />);
@@ -178,12 +184,14 @@ describe("Workspace home", () => {
 
   it("renders no count tiles above the Agents section", async () => {
     mockScopedSWR({
-      "/providers": [{ id: "p1", name: "OpenAI" }],
+      "/providers": [{ id: "p1", name: "OpenAI", modelIds: [] }],
       "/agents": [
         {
           id: "a1",
           name: "Triage",
           description: "desc",
+          providerId: "p1",
+          modelId: "gpt-4o",
           toolSetIds: [],
           skillIds: [],
           subAgentIds: [],

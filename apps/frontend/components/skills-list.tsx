@@ -30,10 +30,9 @@ import {
 } from "@/components/list-pagination";
 import { ListToolbar } from "@/components/list-toolbar";
 import { RowActionsMenu } from "@/components/row-actions-menu";
-import { CountTooltip } from "@/components/count-tooltip";
+import { AgentAvatarGroup } from "@/components/agent-avatar-group";
 import {
   ArrowUpFromLine,
-  Bot,
   FolderGit2,
   Plus,
   Share2,
@@ -105,10 +104,10 @@ function SkillAgentsIndicator({
   return (
     <div className="mt-1 flex h-4 items-center text-xs text-muted-foreground">
       {unavailable ? null : agents.length > 0 ? (
-        <CountTooltip
-          icon={<Bot className="size-3" />}
-          noun="agent"
-          names={agents.map((agent) => agent.name)}
+        <AgentAvatarGroup
+          agents={sortByName(agents)}
+          label="Used by"
+          className="border-card"
         />
       ) : (
         <span

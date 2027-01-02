@@ -105,8 +105,8 @@
   --warning-foreground: oklch(0.9 0.1 75);
   --success: oklch(0.792 0.209 151.711);
   --success-foreground: oklch(0.871 0.15 154.449);
-  --avatar-bg: 0.45 0.1;
-  --avatar-fg: 0.92 0.05;
+  --avatar-bg: 0.58 0.14;
+  --avatar-fg: 0.985 0.02;
 }
 
 @keyframes collapsible-down {
@@ -143,9 +143,12 @@
   }
 }
 
-/* The keyframes start from the ring's own look, so with reduced motion, where
-   this plays once, a still ring stays round the avatar. */
+/* The ring starts hidden behind the avatar, so it never pops in. With reduced
+   motion this plays once and the ring's own look stays: a still ring. */
 @keyframes avatar-pulse {
+  from {
+    transform: scale(0.9);
+  }
   50% {
     opacity: 0.8;
   }

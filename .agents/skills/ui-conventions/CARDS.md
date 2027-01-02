@@ -4,12 +4,14 @@ The Workspace home's Agents, Triggers and Skills cards and the Boards page's car
 
 Build every card list on `EntityCardList`: it owns the grid, the loading/error/empty ladder and the card height, so a list fills its slots rather than re-building them. A list on a settings screen (beside the settings menu) sets `singleColumn`; the two-column grid is for full-width screens.
 
+A card that needs its own arrangement passes `body` (the Workspace home's `AgentCard`); the grid, link and ladder stay shared. Facts that don't fit on a card go in a **Details** popover opened by an ⓘ button, which also works by touch.
+
 Card height follows the column count:
 
 - **Two columns**: every card is one height, so neighbours line up. The description box is reserved, and each `meta` line stays one line tall even when empty (`h-4`).
 - **One column**: each card fits its content. A missing description or `meta` line takes no space: render nothing rather than a blank line, and leave it out of the skeleton too.
 
-In both, `meta` text is `truncate`d with a `title`, and a list of names becomes a count with a tooltip (`CountTooltip`) — except an Agent's Sub-Agents, which show as `SubAgentAvatars`.
+In both, `meta` text is `truncate`d with a `title`, and a list of names becomes a count with a tooltip (`CountTooltip`) — except a list of Agents (an Agent's Sub-Agents, the Agents that use a Skill), which shows as `AgentAvatarGroup`.
 
 ## What clicking a card opens
 
@@ -17,7 +19,7 @@ In both, `meta` text is `truncate`d with a `title`, and a list of names becomes 
 
 | Item    | Card click opens             | Why                                   |
 | ------- | ---------------------------- | ------------------------------------- |
-| Agent   | nothing — **Open** is primary | the visible button is the main action |
+| Agent   | its latest Session           | talking to it is the main action      |
 | Board   | the board                    | its main view                         |
 | Trigger | its runs, filtered to it     | the runs are what a Trigger produces  |
 | Skill   | Edit                         | it has no view beyond its settings    |

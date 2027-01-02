@@ -216,17 +216,31 @@ describe("SkillsList card meta", () => {
     ).toBeInTheDocument();
   });
 
-  it("does not put a button in the agent count on a card", async () => {
+  it("shows the Agents that use a Skill as avatars, with no button on the card", async () => {
     mockScopedSWR({
       "/skills": [workspaceSkill],
-      "/agents": [{ id: "ag1", name: "Writer", skillIds: ["s2"] }],
+      "/agents": ["Gus", "Ann", "Ben", "Cat", "Dan", "Eve", "Fay", "Zed"].map(
+        (name) => ({
+          id: name,
+          name,
+          avatarColor: 1,
+          skillIds: name === "Zed" ? [] : ["s2"],
+        }),
+      ),
     });
     await renderList(<SkillsList orgId="org1" workspaceId="ws1" />);
 
-    expect(screen.getByText("1 agent: Writer")).toHaveClass("sr-only");
+    const names = screen.getByText("Used by Ann, Ben, Cat, Dan, Eve, Fay, Gus");
+    expect(names).toHaveClass("sr-only");
+    expect(screen.getByText("+2")).toBeInTheDocument();
+    expect(screen.queryByText(/7 agents/)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /1 agent/ }),
+      screen.queryByRole("button", { name: /Used by/ }),
     ).not.toBeInTheDocument();
+    await setupUser().hover(names);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "AnnBenCatDanEveFayGus",
+    );
   });
 
   it("warns on a shared Skill card that no Agent uses", async () => {

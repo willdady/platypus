@@ -1,10 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ItemActions } from "@/components/ui/item";
 import { Button } from "@/components/ui/button";
 import { ArchivedAgentsSection } from "@/components/archived-agents-section";
-import { AgentAvatar } from "@/components/agent-avatar";
 import { ArchiveAgentDialog } from "@/components/archive-agent-dialog";
 import { CloneDialog } from "@/components/clone-dialog";
 import { EmptyCard } from "@/components/empty-card";
@@ -12,27 +10,15 @@ import { EntityCardList } from "@/components/entity-card-list";
 import {
   ButtonRowSkeleton,
   CardGridSkeleton,
-  IconButtonSkeleton,
-  SkeletonLine,
 } from "@/components/list-skeletons";
-import { Skeleton } from "@/components/ui/skeleton";
 import { RowActionsMenu, type RowAction } from "@/components/row-actions-menu";
-import { CountTooltip, NameListTooltip } from "@/components/count-tooltip";
-import { SubAgentAvatars } from "@/components/sub-agent-avatars";
-import {
-  ArrowUpFromLine,
-  Bot,
-  Loader2,
-  Pin,
-  PinOff,
-  Plus,
-  Wrench,
-  Sparkles,
-} from "lucide-react";
+import { AgentCard, AgentCardSkeleton } from "@/components/agent-card";
+import { ArrowUpFromLine, Bot, Pin, PinOff, Plus } from "lucide-react";
 import {
   agentCreateSchema,
   AGENT_NAME_MAX_LENGTH,
   type Agent,
+  type Provider,
   type AgentResponse,
   type ArchivedAgent,
   type ToolSet,
@@ -61,7 +47,6 @@ import { pinAgent } from "@/lib/pin";
 import { parseCloneBody } from "@/lib/parse-write-body";
 import { splitPinned } from "@/lib/pinned-agents";
 import { resolveSubAgents } from "@/lib/sub-agents";
-import { PinnedMark } from "@/components/pinned-mark";
 import { pickKeys, sortByName } from "@/lib/utils";
 import { ListFooter, ListPagination } from "@/components/list-pagination";
 import { ARCHIVED_AGENTS_ENTITY } from "@/lib/agent-archive";
@@ -79,37 +64,8 @@ import { orgRoutes, withSessionsTray, workspaceRoutes } from "@/lib/routes";
 
 type SerializedAgent = Serialized<AgentResponse>;
 
-const agentCardActionsClassName =
-  "basis-full justify-between pl-16 xl:basis-auto xl:pl-0";
-
 export function AgentCardsSkeleton({ cards }: { cards?: number }) {
-  return (
-    <CardGridSkeleton
-      cards={cards}
-      media
-      className="items-stretch"
-      extra={
-        <div className="flex gap-3 mt-auto">
-          {["w-16", "w-14", "w-20"].map((width) => (
-            <SkeletonLine
-              key={width}
-              lineClassName="h-4"
-              className={`h-3 ${width}`}
-            />
-          ))}
-        </div>
-      }
-      actions={
-        <ItemActions
-          data-testid="skeleton-card-actions"
-          className={agentCardActionsClassName}
-        >
-          <Skeleton className="h-8 w-15" />
-          <IconButtonSkeleton />
-        </ItemActions>
-      }
-    />
-  );
+  return <CardGridSkeleton cards={cards} body={<AgentCardSkeleton />} />;
 }
 
 const AGENTS_PAGE_SIZE = 8;
@@ -165,6 +121,9 @@ export function AgentsList({
     mutate: mutateSkills,
   } = useScopedList<Skill>("skills", scope);
   const skillsFailed = Boolean(skillsError && !skillsData);
+
+  // why: the Workspace home reads this list first and shows its failure in place of the Agents
+  const { results: providers } = useScopedList<Provider>("providers", scope);
 
   const orgAgentDetach = useSharedDetach<SerializedAgent>({
     resourceType: "agent",
@@ -338,43 +297,8 @@ export function AgentsList({
     );
   };
 
-  // why: only references that resolve here — a detached one must drop out of count and tooltip
-  const renderMeta = (agent: SerializedAgent) => {
-    const toolSetNames = getToolSetNames(agent.toolSetIds);
-    const skillNames = getSkillNames(agent.skillIds);
-    const subAgents = resolveSubAgents(agent, agents);
-    return (
-      <div className="flex h-4 items-center gap-3 mt-auto overflow-hidden text-xs text-muted-foreground">
-        {!toolSetsUnavailable && (
-          <CountTooltip
-            icon={<Wrench className="size-3" />}
-            noun="tool set"
-            names={toolSetNames}
-          />
-        )}
-        {!skillsUnavailable && (
-          <CountTooltip
-            icon={<Sparkles className="size-3" />}
-            noun="skill"
-            names={skillNames}
-          />
-        )}
-        {subAgents.length > 0 ? (
-          <NameListTooltip names={subAgents.map((subAgent) => subAgent.name)}>
-            <span className="flex shrink-0 cursor-default items-center">
-              <SubAgentAvatars subAgents={subAgents} className="border-card" />
-            </span>
-          </NameListTooltip>
-        ) : (
-          <CountTooltip
-            icon={<Bot className="size-3" />}
-            noun="sub-agent"
-            names={[]}
-          />
-        )}
-      </div>
-    );
-  };
+  const unread = (loading: boolean) =>
+    loading ? "Loading..." : "Couldn't load";
 
   const cloneRefs = agentToClone && cloneReferences(agentToClone);
 
@@ -463,39 +387,36 @@ export function AgentsList({
           )
         }
         aria-label="Agents"
-        wrap={(agent, card) => card({ className: "items-stretch" })}
-        media={(agent) => (
-          <AgentAvatar
+        href={(agent) => routes.agents.sessions(agent.id)}
+        linkProps={(agent) => ({
+          // why: a click goes straight to the latest Session, so this route is rarely needed
+          prefetch: false,
+          onNavigate: (event) => {
+            if (!opener) return;
+            event.preventDefault();
+            void opener.openAgent(agent.id);
+          },
+        })}
+        body={(agent) => (
+          // why: only references that resolve here — a detached one must drop out of the lists
+          <AgentCard
             agent={agent}
-            className="size-12 self-start"
-            decorative
-            replying={agent.isRunning}
+            providers={providers}
+            toolSets={
+              toolSetsUnavailable
+                ? unread(isLoadingToolSets)
+                : getToolSetNames(agent.toolSetIds)
+            }
+            skills={
+              skillsUnavailable
+                ? unread(isLoadingSkills)
+                : getSkillNames(agent.skillIds)
+            }
+            subAgents={resolveSubAgents(agent, agents)}
+            opening={opener?.openingAgentId === agent.id}
+            menu={renderMenu(agent)}
           />
         )}
-        badges={(agent) => agent.isPinned && <PinnedMark />}
-        isShared={(agent) => agent.scope === "organization"}
-        meta={renderMeta}
-        actions={(agent) => (
-          <Button size="sm" asChild>
-            <Link
-              href={routes.agents.sessions(agent.id)}
-              // why: a click goes straight to the latest Session, so this route is rarely needed
-              prefetch={false}
-              onNavigate={(event) => {
-                if (!opener) return;
-                event.preventDefault();
-                void opener.openAgent(agent.id);
-              }}
-            >
-              {opener?.openingAgentId === agent.id && (
-                <Loader2 aria-hidden className="animate-spin" />
-              )}
-              Open
-            </Link>
-          </Button>
-        )}
-        actionsClassName={agentCardActionsClassName}
-        menu={renderMenu}
       />
 
       {agents.length > 0 && (
